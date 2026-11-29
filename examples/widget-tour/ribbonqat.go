@@ -4,8 +4,9 @@ import "github.com/egoist/mygo/ui/widget"
 
 // ribbonQAT shows a ribbon with a Quick Access Toolbar, which draws in the
 // tour's header bar while this page shows, a gallery of styles, which a
-// label previews and shows the pick of, and a contextual tab, Format of
-// Picture Tools, that a check box shows.
+// label previews and shows the pick of, a contextual tab, Format of
+// Picture Tools, that a check box shows, and a File tab opening the
+// Backstage view.
 func ribbonQAT() widget.Control {
 	saved := widget.Label("Quick Access: Save, Undo")
 	save := widget.ToolButton("Save").SetIcon(lucide(lucideIcons[0]))
@@ -43,9 +44,15 @@ func ribbonQAT() widget.Control {
 		}
 		saved.SetText(text)
 	})
+	file := widget.Label("File: not saved")
+	ribbon.SetBackstage("File").
+		AddPage("Info", widget.Label("tour.txt, 12 KB, edited today")).
+		AddCommand("Save", func() { file.SetText("File: saved") }).
+		AddSeparator().
+		AddPage("Print", widget.VBox(8).Add(widget.Label("Printer: the system's default"), widget.Button("Print")))
 	var picture *widget.CheckBoxWidget
 	picture = widget.CheckBox("Picture selected").OnChange(func() {
 		ribbon.SetCategoryVisible("Picture Tools", picture.Checked())
 	})
-	return widget.VBox(4).Add(ribbon, widget.HBox(8).Add(picture, saved, style))
+	return widget.VBox(4).Add(ribbon, widget.HBox(8).Add(picture, saved, style, file))
 }

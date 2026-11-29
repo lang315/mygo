@@ -75,6 +75,16 @@ type RibbonWidget struct {
 	// back as it closes, and reports whether it did: nil until AddGallery
 	// installs it.
 	galleryTip func(tp ribbonTip, back Control) bool
+
+	// The Backstage view (backstage.go), nil until SetBackstage installs
+	// it: fileTab builds its File tab first in the strip, fileTip opens it
+	// for its tip, giving the focus back to back as it closes, and reports
+	// whether tp was its tip, and stage builds it over the form while it
+	// shows, at the end of the ribbon's build.
+	backstage *BackstageWidget
+	fileTab   func(c *ui.Context)
+	fileTip   func(tp ribbonTip, back Control) bool
+	stage     func(c *ui.Context)
 }
 
 // ribbonStrip is the strip being built: ui's tabs, the tab shown, the
@@ -262,6 +272,9 @@ func (r *RibbonWidget) SetCollapsed(on bool) *RibbonWidget {
 func (r *RibbonWidget) Collapsed() bool { mu.Lock(); defer mu.Unlock(); return r.collapsed }
 
 func (r *RibbonWidget) build(c *ui.Context) ui.Element {
+	if r.stage != nil {
+		defer r.stage(c)
+	}
 	col := ui.Column(c).AlignSelf(ui.Stretch)
 	r.shown = r.shown[:0]
 	if r.giveBack != nil && (r.held == 0 || !c.KeyDown(r.held)) {
@@ -369,8 +382,13 @@ func (r *RibbonWidget) tipMode(c *ui.Context, col ui.Element) {
 // runTip acts on tp's command as its access key would, and ends the tips:
 // a tool button clicks, or toggles and runs OnChange; any other control,
 // a drop-down button too, takes the focus; a gallery opens its drop-down
-// (galleryTip). A disabled one does nothing. Under mu.
+// (galleryTip); the File tab's opens the Backstage (fileTip). A disabled
+// one does nothing. Under mu.
 func (r *RibbonWidget) runTip(tp ribbonTip) {
+	if r.fileTip != nil && r.fileTip(tp, r.tipBack) {
+		r.leaveTips(false) // the Backstage takes the focus, and gives it back
+		return
+	}
 	if r.galleryTip != nil && r.galleryTip(tp, r.tipBack) {
 		r.leaveTips(false) // the drop-down takes the focus, and gives it back
 		return
@@ -492,6 +510,9 @@ func (r *RibbonWidget) strip(c *ui.Context, p *int) ui.Element {
 	s := &r.sb
 	*s = ribbonStrip{tabs: ui.TabsKeyedBase(c, p, r.keys), p: p, look: lookOf(skinhook.KindTabHeader), taken: r.qatTaken}
 	s.tabs.List.Gap(t.Space(1)).OnChange(r.changed).Children(func() {
+		if r.fileTab != nil {
+			r.fileTab(c)
+		}
 		if r.bands != nil {
 			r.bands(c)
 			return
