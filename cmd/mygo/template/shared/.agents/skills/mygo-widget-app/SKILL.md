@@ -117,6 +117,8 @@ func customerField(all []Customer, pick func(id int, ok bool)) widget.Control {
 
 While the app loads or saves and the user must wait, call `widget.Form.ShowWait(caption, description)` and `widget.Form.CloseWait()` (safe from any goroutine): a `widget.ProgressPanel` centred over the dimmed form, which takes no click or key until it closes. A second `ShowWait` changes its text. Not a modal `Dialog` of your own, nor disabling every control. Show a `widget.ProgressPanel(caption)` inline where only part of a page is busy. Read `docs/ui/widget/progresspanel.md`.
 
+While the app starts, before its form shows, call `widget.ShowSplash(widget.Splash{Image, Title, Status})` in `main` before `widget.Run` (it does not wait), `widget.SplashScreen.SetStatus(text)` as it loads, and `widget.SplashScreen.CloseWhenShown(w)` in `Run`'s func, so the form shows before the splash goes. Not `widget.SplashScreen.Close()` before the form shows: the app quits when its last window closes. Read `docs/ui/widget/splash.md`.
+
 ## Search, paths, sections, colors
 
 Use these, not a hand-made equivalent:
@@ -125,6 +127,7 @@ Use these, not a hand-made equivalent:
 - `widget.BreadCrumb(items...)` shows where the user is in a path; `widget.BreadCrumbWidget.OnSelect(fn)` gets the index clicked, and the app trims its path to `[:i+1]` and calls `widget.BreadCrumbWidget.SetItems`. Read `docs/ui/widget/breadcrumb.md`.
 - `widget.Accordion()` with `widget.AccordionWidget.AddSection(title, controls...)` is sections of a form, one open at a time; `widget.AccordionWidget.Open` is -1 for none. For a navigation pane use `widget.NavBar()`. Read `docs/ui/widget/accordion.md`.
 - A setup flow of several pages is `widget.Wizard()` with `widget.WizardWidget.AddStep(title, content)`: it has the step bar and Previous, Next (Done) and Cancel, with Enter and Escape. Check a step in `widget.WizardWidget.OnValidate`: give each step its own `widget.ErrorProvider()` and return the one of that step's `Validate()` (one provider runs every step's rules). Close the form in `widget.WizardWidget.OnFinish` and `widget.WizardWidget.OnCancel`. Not a `TabControl` with buttons of your own. `widget.StepProgressBar(steps...)` shows the steps alone. Read `docs/ui/widget/wizard.md`.
+- A panel that slides in over part of a form is `widget.FlyoutPanel(owner, content)`, placed where `owner` would be: `widget.FlyoutPanelWidget.ShowPopup` and `widget.FlyoutPanelWidget.HidePopup`, from `widget.FlyoutPanelWidget.SetEdge(widget.FlyoutRight)` (the end; `widget.FlyoutLeft`, `widget.FlyoutTop`, `widget.FlyoutBottom`). Escape and a click outside close it (`widget.FlyoutPanelWidget.SetCloseOnOutsideClick(false)` keeps it on a click); read the content in `widget.FlyoutPanelWidget.OnClosed`. Not a `mygo.NewFlyout`, which is a window of its own. Read `docs/ui/widget/flyoutpanel.md`.
 - `widget.ColorEdit()` picks a color inline in a form (`widget.ColorEditWidget.Color`, `widget.ColorEditWidget.SetColor`); `widget.ColorDialog` is the picker in a dialog. Read `docs/ui/widget/coloredit.md`.
 - `widget.TextBoxWidget.SetSuggestions(items...)` suggests as the user types; `widget.TextBoxWidget.SetMRU(max)` remembers the last entries after Enter. A `Password` box ignores both. Read `docs/ui/widget/textbox-suggestions.md`.
 
