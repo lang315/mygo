@@ -1506,7 +1506,12 @@ placed as before. The widget's own `Align`/`VAlign` still wins.
   sides, and no accent); with one they take it, with the x. `SetClosable(false)`
   takes the x and the keys away. Not done: reordering tabs by drag, a menu of
   the tabs past the strip's width (the strip clips them), Ctrl+W and Cmd+W
-  (the default menu's Close Window), and tabs floated out to windows.
+  (the default menu's Close Window) outside a tabbed form, and tabs floated
+  out to windows.
+  `SetNewPageButton(fn)` puts a "+" after the last tab that runs `fn` for the
+  app to add a page, which then shows; Ctrl+T clicks it. `Form.SetTitleTabs(t)`
+  draws the tabs in the form's title bar, as a browser's, with Ctrl+W and
+  Ctrl+Tab from anywhere in the form; see [Tabbed form](widget/tabform.md).
 - `Sidebar()`: pages chosen in a list at the side; `Add(name, title, w)`,
   `Remove`, `Selected`, `Select`, `SetMenuWidth`.
 - `NavBar()`: a side panel of groups that open and close, each holding items
@@ -1724,3 +1729,5 @@ buttons at its ends (Sway: floating windows only; a tiled one keeps
 Sway's title bar unless its config says `default_border pixel` or `none`).
 Hyprland draws no title bar: there the option only adds the window
 buttons.
+`SetTitleTabs(tabs)`, before `Show`, puts a `TabControl`'s tabs in the header
+bar in place of the title, as a browser does; see [Tabbed form](widget/tabform.md).

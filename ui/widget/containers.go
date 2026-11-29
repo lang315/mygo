@@ -221,6 +221,14 @@ type TabControlWidget struct {
 	// so that a control never made closable links none of it.
 	closable  func(c *ui.Context, col ui.Element, p *int) ui.Element
 	onClosing func(page Control) bool // OnPageClosing's
+
+	// plus, set by SetNewPageButton, builds the strip with a "+" after the
+	// last tab, which runs newPage (tabform.go); nil without one. titled is
+	// set while its form's header bar drew the strip in this frame
+	// (Form.SetTitleTabs), so that build draws the page alone.
+	plus    func(c *ui.Context, col ui.Element, p *int) ui.Element
+	newPage func()
+	titled  bool
 }
 
 // pageKey tells the tab of a page apart from the others'. It is not empty:
@@ -330,53 +338,76 @@ func (n *TabControlWidget) OnSwitch(fn func()) *TabControlWidget {
 }
 
 func (n *TabControlWidget) build(c *ui.Context) ui.Element {
+	if tabPage != nil { // the page alone, its strip in the form's title bar (tabform.go)
+		if e, ok := tabPage(c, n); ok {
+			return e
+		}
+	}
 	col := ui.Column(c).Gap(c.Theme().Space(2))
 	return col.Children(func() {
 		p, _ := n.page.bind()
 		var strip ui.Element
-		if n.closable != nil {
-			strip = n.closable(c, col, p)
+		if n.plus != nil { // the tabs and a "+" (tabform.go)
+			strip = n.plus(c, col, p)
 		} else {
-			keys := make([]any, len(n.keys))
-			for i, k := range n.keys {
-				keys[i] = k // a tab keeps the focus of its page, whatever its index
-			}
-			if look := lookOf(skinhook.KindTabHeader); look != nil {
-				strip = n.headers(c, p, keys, look)
-			} else {
-				strip = ui.TabsKeyed(c, p, keys, n.labels)
-			}
-			strip.OnChange(onChange(&n.page, n.onSwitch))
+			strip = n.tabs(c, col, p)
 		}
-		n.inner = strip // Focus (an access key) goes to the tabs, not to the column around them
-		look := lookOf(skinhook.KindTabStrip)
-		if tk, _ := skinOf(c); tk != nil && n.strip.empty() {
-			strip.Background(tk.Chrome).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border)
-		}
-		if look != nil || !n.strip.empty() {
-			// The skin's look under StripStyle's, property by property.
-			dark, hover, focused, pressed := c.Theme().Dark, strip.Hovered(), strip.Focused(), strip.Pressed()
-			var st props
-			if look != nil {
-				st = look.effective(dark, hover, false, focused, pressed, n.disabled)
-			}
-			if !n.strip.empty() {
-				own := n.strip.effective(dark, hover, false, focused, pressed, n.disabled)
-				st.over(&own)
-			}
-			st.apply(c, strip, n) // n keys the strip's text color, apart from the control's
-		}
-		// Tabs clamps *p while it builds, without OnChange: see it here.
-		if changed := *p != n.page.value; changed {
-			n.page.value = *p
-			if n.onSwitch != nil {
-				Post(n.onSwitch)
-			}
-		}
+		n.endStrip(c, strip, p)
 		if i := *p; i >= 0 && i < len(n.pages) {
 			buildPage(c, n.pages[i])
 		}
 	})
+}
+
+// tabs builds the strip of tabs, with the keys of closable tabs on col.
+// Under mu.
+func (n *TabControlWidget) tabs(c *ui.Context, col ui.Element, p *int) ui.Element {
+	var strip ui.Element
+	if n.closable != nil {
+		strip = n.closable(c, col, p)
+	} else {
+		keys := make([]any, len(n.keys))
+		for i, k := range n.keys {
+			keys[i] = k // a tab keeps the focus of its page, whatever its index
+		}
+		if look := lookOf(skinhook.KindTabHeader); look != nil {
+			strip = n.headers(c, p, keys, look)
+		} else {
+			strip = ui.TabsKeyed(c, p, keys, n.labels)
+		}
+		strip.OnChange(onChange(&n.page, n.onSwitch))
+	}
+	n.inner = strip // Focus (an access key) goes to the tabs, not to the column around them
+	return strip
+}
+
+// endStrip styles strip, which holds the tabs, and takes the choice of the
+// tabs, *p. Under mu.
+func (n *TabControlWidget) endStrip(c *ui.Context, strip ui.Element, p *int) {
+	look := lookOf(skinhook.KindTabStrip)
+	if tk, _ := skinOf(c); tk != nil && n.strip.empty() {
+		strip.Background(tk.Chrome).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border)
+	}
+	if look != nil || !n.strip.empty() {
+		// The skin's look under StripStyle's, property by property.
+		dark, hover, focused, pressed := c.Theme().Dark, strip.Hovered(), strip.Focused(), strip.Pressed()
+		var st props
+		if look != nil {
+			st = look.effective(dark, hover, false, focused, pressed, n.disabled)
+		}
+		if !n.strip.empty() {
+			own := n.strip.effective(dark, hover, false, focused, pressed, n.disabled)
+			st.over(&own)
+		}
+		st.apply(c, strip, n) // n keys the strip's text color, apart from the control's
+	}
+	// Tabs clamps *p while it builds, without OnChange: see it here.
+	if changed := *p != n.page.value; changed {
+		n.page.value = *p
+		if n.onSwitch != nil {
+			Post(n.onSwitch)
+		}
+	}
 }
 
 // headers builds the strip of tabs as ui.TabsKeyed does, each tab with the

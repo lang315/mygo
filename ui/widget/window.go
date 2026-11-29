@@ -58,6 +58,9 @@ type Form struct {
 	toasts        []toastOp      // ShowToast and CloseToast since the last frame, for it to hand to ui
 	wait          *waitText      // ShowWait's, nil when not waiting
 	onShown       func()         // SplashScreen.CloseWhenShown's: run once, when the window next shows
+
+	// titleTabs is SetTitleTabs's: the header bar draws its tabs (tabform.go).
+	titleTabs *TabControlWidget
 }
 
 // quit quits the app; tests replace it.
@@ -575,6 +578,10 @@ func (h *HeaderBarWidget) build(c *ui.Context) ui.Element {
 		outer := axis
 		axis = horizontal
 		defer func() { axis = outer }()
+		if headerTabs != nil && h.win.titleTabs != nil { // tabs in place of the title (tabform.go)
+			headerTabs(c, h, row)
+			return
+		}
 		ui.Row(c).Grow(1).Basis(lead).Gap(t.Space(2)).Children(func() {
 			for _, w := range h.start {
 				render(c, w)
