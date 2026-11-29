@@ -589,8 +589,9 @@ func pumpInputMessages(stopMsg uint32) (stopped, gotQuit bool) {
 //
 // The system can also drop the button with the window in front and under the
 // point, which leaves no window in front: a move sent after the button then
-// reaches the app with no button before it, and the window is brought to the
-// front and clicked again. resent says when that happened.
+// reaches the app with no button before it, and the window of the app that
+// was in front at the start is brought back to the front (resendFront) and the
+// window clicked again. resent says when that happened.
 func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, missed string, moves int, resent string) {
 	w := theBackend.windows[hwnd]
 	lastClick = ""
@@ -654,13 +655,19 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 	var placed uintptr
 	downs := 0        // for the diagnosis of a click that did not come back
 	var seen []string // the mouse messages the loop handled, for the same
+	again := w.hwnd   // the window brought to the front before the click is sent again
 	for attempt := 0; time.Now().Before(deadline); attempt++ {
 		if attempt > 0 {
 			// The click went to another app's window that rose over the
 			// point after the check: the runner's terminal, which Windows
 			// raises when a window of the app closes; or to no window. Bring
-			// the window back to the front, as a user does, and click again.
-			procSetForegroundWindow.Call(w.hwnd)
+			// the window back to the front, as a user does, and click again;
+			// or, for a button that went nowhere, the window that was in
+			// front at the start (resendFront).
+			if again != w.hwnd {
+				TestGrantForeground()
+			}
+			procSetForegroundWindow.Call(again)
 		}
 		under := rootAt(pt)
 		if !ownWindow(under) {
@@ -694,7 +701,16 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 		fg, _, _ := procGetForegroundWindow.Call()
 		fronts += "; after the move: " + describeWindow(fg)
 		raise("after the move")
+		if again != w.hwnd && w.active {
+			// The click sent again is not the one sent first: an inactive
+			// window's press, which ConsumeActivationClick eats, became an
+			// active one's.
+			resent += fmt.Sprintf("; the window was active before click %d, with %s in front after the move%s", attempt+1, describeWindow(fg), raised)
+		}
 		placed, _, _ = user32.NewProc("SetCursorPos").Call(uintptr(pt.X), uintptr(pt.Y))
+		if attempt > 0 {
+			lastClick += "; "
+		}
 		lastClick += fmt.Sprintf("click %d, before the button: %s", attempt+1, clickState(w, x, y))
 		mouse := user32.NewProc("mouse_event")
 		const leftDown, leftUp = 0x0002, 0x0004
@@ -738,7 +754,8 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 			}
 			if lost {
 				fg, _, _ := procGetForegroundWindow.Call()
-				resent += fmt.Sprintf("; the button of click %d went to no window of the app, with %s in front, and it was clicked again", attempt+1, describeWindow(fg))
+				resent += fmt.Sprintf("; the button of click %d went to no window of the app, with %s in front (%s), and it was clicked again", attempt+1, describeWindow(fg), clickState(w, x, y))
+				again = resendFront(front, w.hwnd, ownWindow(front))
 				break
 			}
 			// Messages of the click wait in the queue a moment: once they have
@@ -746,6 +763,7 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 			// the click went elsewhere. A slow app that has not answered while
 			// its window is under the point gets no second click.
 			if pumped && clickWentElsewhere(downs, ownWindow(rootAt(pt))) {
+				again = w.hwnd
 				break
 			}
 			if !pumped {
@@ -847,6 +865,19 @@ func mouseMessage(m uint32) bool { return m >= 0x0200 && m <= 0x020E || m >= 0x0
 // received, with another app's window now over its point, went to that
 // window: sending it again to the app's window is then not a double click.
 func clickWentElsewhere(downs int, ownUnderPoint bool) bool { return downs == 0 && !ownUnderPoint }
+
+// resendFront returns the window to bring to the front before a click whose
+// button went to no window is sent again: the app's window that was in front
+// when the click started, so the click sent again finds w as the first did.
+// Raising w would make it active, and the press ConsumeActivationClick eats
+// on an inactive window a click of an active one (TestConsumeActivationClick
+// counted two clicks).
+func resendFront(start, w uintptr, startOwn bool) uintptr {
+	if startOwn {
+		return start
+	}
+	return w
+}
 
 // moveCursorTo moves the cursor off pt and onto it with the system's input,
 // as a mouse does, and handles messages until the move onto pt reaches a
