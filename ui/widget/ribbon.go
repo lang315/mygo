@@ -80,8 +80,9 @@ type RibbonWidget struct {
 	// it: fileTab builds its File tab first in the strip, fileTip opens it
 	// for its tip, giving the focus back to back as it closes, and reports
 	// whether tp was its tip, and stage builds it over the form while it
-	// shows, at the end of the ribbon's build.
-	backstage *BackstageWidget
+	// shows, at the end of the ribbon's build. backstage is a Control, not
+	// its type, so that a ribbon without one keeps none of its methods.
+	backstage Control
 	fileTab   func(c *ui.Context)
 	fileTip   func(tp ribbonTip, back Control) bool
 	stage     func(c *ui.Context)

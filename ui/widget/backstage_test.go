@@ -335,8 +335,9 @@ func TestBackstageRTL(t *testing.T) {
 func TestBackstageOffIsUnchanged(t *testing.T) {
 	_, tt := tipKit(t)
 	home, insert := nodeOf(t, tt, ui.RoleTab, "Home").Bounds, nodeOf(t, tt, ui.RoleTab, "Insert").Bounds
-	if home != offHome || insert != offInsert || len(tt.Nodes()) != offNodes {
-		t.Fatalf("without a Backstage: Home %v, Insert %v, %d nodes; before, %v, %v, %d", home, insert, len(tt.Nodes()), offHome, offInsert, offNodes)
+	// Home first at the window's corner, Insert one gap of the strip after it.
+	if home.X != 0 || home.Y != 0 || !near1(insert.X-(home.X+home.W), offGap) || len(tt.Nodes()) != offNodes {
+		t.Fatalf("without a Backstage: Home %v, Insert %v, %d nodes; before, Home at 0 0, Insert %v after it, %d nodes", home, insert, len(tt.Nodes()), offGap, offNodes)
 	}
 	typeTip(tt, ui.KeyF10)
 	wantTips(t, tt, tabTips)
@@ -345,12 +346,11 @@ func TestBackstageOffIsUnchanged(t *testing.T) {
 	}
 }
 
-// The ribbon's Home and Insert tabs, and its form's nodes, before
-// backstage.go (main b08e03a30).
-var (
-	offHome   = ui.Rect{X: 0, Y: 0, W: 59.091297, H: 32.310547}
-	offInsert = ui.Rect{X: 63.091297, Y: 0.5, W: 54.63916, H: 31.310547}
-	offNodes  = 16
+// The gap between the ribbon's Home and Insert tabs, and its form's nodes,
+// before backstage.go (main b08e03a30), which do not hang on the font.
+const (
+	offGap   = 4
+	offNodes = 16
 )
 
 // 7. The setters from another goroutine while frames run show on a following
@@ -454,8 +454,72 @@ func TestBackstageCoversTheForm(t *testing.T) {
 	k.tt.Frame()
 	k.tt.Key(ui.Ctrl, ui.KeyF1)
 	k.tt.Frame()
-	if got := tipsRead(k.tt); len(got) != 0 || k.r.Collapsed() {
-		t.Fatalf("keys under the Backstage: tips %v, collapsed %v", got, k.r.Collapsed())
+	// The ribbon is out of assistive technology's sight under it: closed, it
+	// shows no tips, its tab and its groups as they were.
+	k.s.Close()
+	k.tt.Frame()
+	if got := tipsRead(k.tt); len(got) != 0 || k.r.Collapsed() || k.r.Tab() != 0 || !k.shows("Paste") {
+		t.Fatalf("keys under the Backstage: tips %v, collapsed %v, tab %d, Paste shows %v", got, k.r.Collapsed(), k.r.Tab(), k.shows("Paste"))
+	}
+}
+
+// Own case: a measure (a form's SetSize(w, 0)) in the frame it opens leaves
+// the Backstage to the frame: it shows, with the focus in it.
+func TestBackstageSurvivesAMeasure(t *testing.T) {
+	k := newStageKit(t)
+	k.tt.ClickAt(centre(nodeOf(t, k.tt, ui.RoleTextField, "Body").Bounds))
+	k.tt.Frame()
+	k.s.Show()
+	k.form.SetSize(700, 0)
+	k.tt.Frame()
+	if _, ok := k.stage(); !ok || k.tt.Focused("Body") {
+		t.Fatalf("after a measure: shows %v, the text box focused %v", ok, k.tt.Focused("Body"))
+	}
+	typeTip(k.tt, ui.KeyDown)
+	typeTip(k.tt, ui.KeyEnter)
+	k.ran()
+	if k.saved != 1 {
+		t.Fatalf("after a measure, Down and Enter ran Save %d times, want once", k.saved)
+	}
+}
+
+// Own case: the File tab is not one of the ribbon's tabs: Tab and SetTab
+// do not count it, the arrows pass it, and the commands' tips and their
+// letters work as without it.
+func TestBackstageFileIsNoTab(t *testing.T) {
+	k := newStageKit(t)
+	if k.r.Tab() != 0 || !k.shows("Paste") {
+		t.Fatalf("Tab() %d, Paste shows %v: want Home, tab 0", k.r.Tab(), k.shows("Paste"))
+	}
+	k.r.SetTab(1)
+	k.tt.Frame()
+	if !k.shows("Table") || k.shows("Paste") {
+		t.Fatal("SetTab(1) does not show Insert")
+	}
+	k.r.SetTab(0).Focus()
+	k.tt.Frame()
+	typeTip(k.tt, ui.KeyRight)
+	if k.r.Tab() != 1 {
+		t.Fatalf("Right from Home: Tab %d, want Insert's 1", k.r.Tab())
+	}
+	typeTip(k.tt, ui.KeyLeft)
+	if k.r.Tab() != 0 {
+		t.Fatalf("Left from Insert: Tab %d, want Home's 0", k.r.Tab())
+	}
+	typeTip(k.tt, ui.KeyLeft) // wraps to the last tab, past File
+	if k.r.Tab() != 1 || k.s.IsOpen() {
+		t.Fatalf("Left from Home: Tab %d, open %v; want Insert and closed", k.r.Tab(), k.s.IsOpen())
+	}
+	k.r.SetTab(0)
+	k.tt.Frame()
+	// On Home's commands, File has no badge, and C clicks Cut.
+	typeTip(k.tt, ui.KeyF10)
+	typeTip(k.tt, ui.KeyH)
+	wantTips(t, k.tt, homeTips)
+	typeTip(k.tt, ui.KeyC)
+	Update(func() {})
+	if len(k.cutRan) != 1 || k.s.IsOpen() {
+		t.Fatalf("the tip C: Cut ran %d times, open %v; want once and closed", len(k.cutRan), k.s.IsOpen())
 	}
 }
 

@@ -20,7 +20,6 @@ type BackstageWidget struct {
 	sel      int // the page shown, an index of items, -1 for none
 	hl       int // the item the arrows are on, -1 for none
 	open     bool
-	focus    bool    // opening: the column takes the focus as it builds
 	back     Control // the control the key tips took the focus from, which gets it back
 	onClosed func()
 	// What only the drawing thread touches, under mu while building: the
@@ -56,7 +55,7 @@ func (r *RibbonWidget) SetBackstage(title string) *BackstageWidget {
 			s.mnemonic = func() { s.openFor(nil) } // at the end of the form's build: the key's release draws it
 			r.backstage, r.fileTab, r.fileTip, r.stage = s, s.buildTab, s.tip, s.buildStage
 		}
-		s = r.backstage
+		s = r.backstage.(*BackstageWidget)
 		s.title = title
 	})
 	return s
@@ -115,7 +114,7 @@ func (s *BackstageWidget) openFor(back Control) {
 	if s.open {
 		return
 	}
-	s.open, s.focus, s.back = true, true, back
+	s.open, s.back = true, back
 	if s.sel < 0 {
 		for i, it := range s.items {
 			if it.page {
@@ -130,9 +129,6 @@ func (s *BackstageWidget) openFor(back Control) {
 // shut closes the Backstage, giving the focus back to the control the key
 // tips took it from, and posts OnClosed when the user closed it. Under mu.
 func (s *BackstageWidget) shut(user bool) {
-	if !s.open {
-		return
-	}
 	s.open = false
 	if s.back != nil {
 		focusLater(s.back)
@@ -214,7 +210,7 @@ func (s *BackstageWidget) buildTabText() {
 // the end of the ribbon's build (stage).
 func (s *BackstageWidget) buildStage(c *ui.Context) {
 	s.c = c
-	if !s.open || c.Measuring() {
+	if !s.open {
 		return
 	}
 	ui.Overlay(c, s.cover)
@@ -241,16 +237,13 @@ func (s *BackstageWidget) buildInside() {
 	s.content()
 }
 
-// buildColumn builds the column, in the accent, which holds the focus and
-// answers Up, Down and Enter. Under mu, building.
+// buildColumn builds the column, in the accent, which answers Up, Down and
+// Enter: the first element to take the focus, it has it as the modal box
+// shows. Under mu, building.
 func (s *BackstageWidget) buildColumn() {
 	c, t := s.c, s.c.Theme()
 	col := ui.Column(c).Width(t.Rem(13)).Shrink(0).Background(t.Accent).TextColor(t.AccentText).
 		Padding(t.Space(1), 0).Focusable().FocusRing(false)
-	if s.focus && !c.Measuring() {
-		col.Focus()
-		s.focus = false
-	}
 	switch {
 	case col.Shortcut(0, ui.KeyUp):
 		s.hl = s.step(-1)
@@ -321,7 +314,7 @@ func (s *BackstageWidget) buildItemText() {
 
 // shown is the content of the page shown, nil for none. Under mu.
 func (s *BackstageWidget) shown() Control {
-	if s.sel < 0 || s.sel >= len(s.items) {
+	if s.sel < 0 { // items only grow: a page selected stays
 		return nil
 	}
 	return s.items[s.sel].content
