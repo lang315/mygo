@@ -9,7 +9,7 @@ import (
 )
 
 // navigation shows a ribbon with a Quick Access Toolbar and a contextual
-// tab, a search box filtering a list, a breadcrumb path, an accordion, a color edit, and text boxes with suggestions and a history.
+// tab, a search box filtering a list, a breadcrumb path, an accordion, a color edit, text boxes with suggestions and a history, and a button opening a tabbed form.
 func navigation() widget.Control {
 	cities := []string{"Hanoi", "Hue", "Da Nang", "Ho Chi Minh City", "Can Tho"}
 	found := widget.Label(strings.Join(cities, ", "))
@@ -57,5 +57,22 @@ func navigation() widget.Control {
 		widget.HBox(8).Add(color, tint),
 		widget.TextBox().SetPlaceholder("City").SetAccessibleName("City").SetSuggestions(cities...),
 		widget.TextBox().SetPlaceholder("Recent searches").SetMRU(5),
+		widget.Button("Tabbed form…").OnClick(func() { tabbedForm().Show() }),
 	)
+}
+
+// tabbedForm is a form whose tabs are in its title bar, as a browser's: a
+// "+" (and Ctrl+T) opens a page, an x (and Ctrl+W) closes one.
+func tabbedForm() *widget.Form {
+	tabs := widget.TabControl().SetClosable(true)
+	n := 0
+	add := func() {
+		n++
+		tabs.AddPage(fmt.Sprintf("Page %d", n), widget.VBox(8).Add(
+			widget.Label(fmt.Sprintf("Page %d", n)).Bold(),
+			widget.MultilineTextBox().SetPlaceholder("Notes").Expand()))
+	}
+	add()
+	tabs.SetNewPageButton(add)
+	return widget.NewForm("Tabbed form", 700, 450).SetTitleTabs(tabs)
 }

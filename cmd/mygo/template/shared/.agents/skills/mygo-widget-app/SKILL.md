@@ -175,6 +175,8 @@ func documents(form *widget.Form) *widget.TabControlWidget {
 
 - `widget.TabControlWidget.OnPageClosing(fn)` runs on the event goroutine with the page before it closes; `false` keeps it. `widget.Confirm` may block there.
 - A closed page goes as `widget.TabControlWidget.RemovePage` takes it out; `widget.TabControlWidget.OnSwitch` runs when the page shown closes, and on Ctrl+Tab. Read `docs/ui/widget.md` (TabControl).
+- `widget.TabControlWidget.SetNewPageButton(fn)` puts a "+" after the last tab; `fn` adds the page with `widget.TabControlWidget.AddPage`, and the page added shows. Ctrl+T clicks it.
+- For a browser-like window whose tabs are in the title bar, call `widget.Form.SetTitleTabs(tabs)` before `Show`: the tabs replace the title, the pages fill the form, the window buttons keep their place, and Ctrl+W, Ctrl+T and Ctrl+Tab work from anywhere in the form. Not a `HeaderBar` with tab buttons packed in it. Read `docs/ui/widget/tabform.md`.
 
 ## Command ribbon
 
