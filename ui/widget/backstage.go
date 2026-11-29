@@ -20,6 +20,7 @@ type BackstageWidget struct {
 	sel      int // the page shown, an index of items, -1 for none
 	hl       int // the item the arrows are on, -1 for none
 	open     bool
+	seen     int     // the ribbon's hides the last build saw: a hide closes the Backstage
 	back     Control // the control the key tips took the focus from, which gets it back
 	onClosed func()
 	// What only the drawing thread touches, under mu while building: the
@@ -115,6 +116,7 @@ func (s *BackstageWidget) openFor(back Control) {
 		return
 	}
 	s.open, s.back = true, back
+	s.seen = s.r.hides // only a hide from now on closes it
 	if s.sel < 0 {
 		for i, it := range s.items {
 			if it.page {
@@ -206,10 +208,16 @@ func (s *BackstageWidget) buildTabText() {
 	ui.Text(s.c, s.title).SingleLine().AccessHidden(true) // the tab's label
 }
 
-// buildStage builds the Backstage over the form while it shows. Under mu, at
-// the end of the ribbon's build (stage).
+// buildStage builds the Backstage over the form while it shows. The ribbon
+// out of sight since the last build (its page hidden, its form shown again)
+// closes it, as a gallery's drop-down, without OnClosed: no user closed it.
+// Under mu, at the end of the ribbon's build (stage).
 func (s *BackstageWidget) buildStage(c *ui.Context) {
 	s.c = c
+	if s.seen != s.r.hides {
+		s.seen = s.r.hides
+		s.shut(false)
+	}
 	if !s.open {
 		return
 	}

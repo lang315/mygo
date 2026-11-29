@@ -269,6 +269,14 @@ file.OnClosed(func() { editor.Focus() })
   `OnClosed(fn)` runs `fn` on the event goroutine after the user closed it,
   with the back arrow, Escape or a command (after the command's `fn`),
   never after `Show` or `Close`.
+- It closes when the ribbon goes out of sight: its page of a `TabControl`
+  hidden, the ribbon hidden, or its form shown again. That is no user's
+  closing: `OnClosed` does not run.
+- The controls of its pages are the form's, open or not:
+  `ValidateChildren`, `OnValidating` and the rules of an `ErrorProvider`
+  (`Rule`) reach them, so a rule on a field of an Options page fails
+  `ValidateChildren`. `FocusFirst` does not open the Backstage to show such
+  a field.
 - While it shows, the form under it is inert: it takes no pointer, Tab
   does not reach it, and its shortcuts, access keys and key tips wait.
   Assistive technology reads the Backstage as a dialog named by its title,

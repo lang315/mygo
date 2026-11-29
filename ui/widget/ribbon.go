@@ -714,5 +714,8 @@ func (r *RibbonWidget) children() []Control {
 			}
 		}
 	}
+	if r.backstage != nil { // its pages' controls, which ValidateChildren and rules reach
+		cs = append(cs, r.backstage)
+	}
 	return cs
 }

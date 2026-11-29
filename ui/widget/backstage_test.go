@@ -483,6 +483,58 @@ func TestBackstageSurvivesAMeasure(t *testing.T) {
 	}
 }
 
+// Round 2: the ribbon out of sight (hidden, or its form shown again) closes
+// the Backstage, as a gallery's drop-down, with no OnClosed: no user closed
+// it. Show in the frame the ribbon shows again opens it.
+func TestBackstageClosesOutOfSight(t *testing.T) {
+	k := newStageKit(t)
+	k.s.Show()
+	k.tt.Frame()
+	k.r.SetVisible(false)
+	k.tt.Frame()
+	k.r.SetVisible(true)
+	k.tt.Frame()
+	k.ran()
+	if _, ok := k.stage(); ok || k.s.IsOpen() || k.closed != 0 {
+		t.Fatalf("the ribbon hidden and shown again: open %v, shows %v, OnClosed ran %d times; want closed and none", k.s.IsOpen(), ok, k.closed)
+	}
+	k.r.SetVisible(false)
+	k.tt.Frame()
+	k.r.SetVisible(true)
+	k.s.Show()
+	k.tt.Frame()
+	if _, ok := k.stage(); !ok || !k.s.IsOpen() {
+		t.Fatalf("Show as the ribbon shows again: open %v, shows %v", k.s.IsOpen(), ok)
+	}
+	// Its form shown again (Form.Show counts a show for what it holds).
+	mu.Lock()
+	k.form.keep.shown()
+	mu.Unlock()
+	k.tt.Frame()
+	k.ran()
+	if _, ok := k.stage(); ok || k.s.IsOpen() || k.closed != 0 {
+		t.Fatalf("its form shown again: open %v, shows %v, OnClosed ran %d times; want closed and none", k.s.IsOpen(), ok, k.closed)
+	}
+}
+
+// Round 2: ValidateChildren reaches the controls of the Backstage's pages,
+// open or not: a rule failing on a field of its Options page fails it.
+func TestBackstageValidateChildren(t *testing.T) {
+	withMac(t, false)
+	k := newRibbonKit(t)
+	errs := ErrorProvider()
+	name := Rule(errs, TextBox(), Required("Enter your name"))
+	k.r.SetBackstage("File").AddPage("Options", Fields().Row("Name", name))
+	k.tester(800)
+	if k.form.ValidateChildren() {
+		t.Fatal("ValidateChildren passed with an empty required field on the Backstage's Options page")
+	}
+	name.SetText("Ada")
+	if !k.form.ValidateChildren() {
+		t.Fatal("ValidateChildren failed with the Options page's field filled")
+	}
+}
+
 // Own case: the File tab is not one of the ribbon's tabs: Tab and SetTab
 // do not count it, the arrows pass it, and the commands' tips and their
 // letters work as without it.
