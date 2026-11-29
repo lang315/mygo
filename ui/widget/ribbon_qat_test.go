@@ -840,7 +840,14 @@ func TestRibbonQATAllocNothingAtRest(t *testing.T) {
 	got := ui.NewTester(content(VBox(0).Add(k.r, k.body)), 800, 400)
 	q := newQATKit(t)
 	q.r.AddTab("Format").AddGroup("Arrange").AddSmall(ToolButton("Rotate"))
-	ref := ui.NewTester(content(VBox(0).Add(HBox(0).Add(q.undo, q.redo), Label("Picture Tools"), q.r, q.body)), 800, 400)
+	// The band's name as bandTabs draws it: at 0.8 rem its glyphs join on
+	// Linux (text.System.GlyphRun), which a Label's would not.
+	band := Custom(func(c *ui.Context) ui.Element {
+		t := c.Theme()
+		return ui.Text(c, "Picture Tools").SingleLine().FontSize(t.Rem(0.8)).TextColor(t.Text).
+			Background(chartColor(plainChartColors, 0)).Padding(t.Space(0.5), t.Space(2))
+	})
+	ref := ui.NewTester(content(VBox(0).Add(HBox(0).Add(q.undo, q.redo), band, q.r, q.body)), 800, 400)
 	empty := newQATKit(t)
 	empty.r.AddQuickAccess()
 	gotEmpty := ui.NewTester(content(VBox(0).Add(empty.r, empty.body)), 800, 400)
