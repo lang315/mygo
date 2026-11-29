@@ -373,6 +373,14 @@ func TestTabFormKeys(t *testing.T) {
 	if a := k.askedPages(); len(a) != 3 {
 		t.Fatalf("Ctrl+W asked about %d pages in all, want 3", len(a))
 	}
+	// Ctrl+T in the empty form: the page shows, and OnSwitch runs once.
+	before = k.switches.Load()
+	k.tt.Key(ui.Ctrl, ui.KeyT)
+	k.flush(t)
+	k.state(t, []string{"New 1"}, 0)
+	if n := k.switches.Load() - before; n != 1 {
+		t.Fatalf("the first page of an empty control ran OnSwitch %d times, want 1", n)
+	}
 }
 
 // T3b. In the title bar the tabs clamp a page out of range, as in the
@@ -561,5 +569,22 @@ func TestTabFormAllocations(t *testing.T) {
 	t.Logf("allocations in a frame: title tabs %v, the same in a header bar's form %v", got, ref)
 	if got > ref {
 		t.Fatalf("a frame with title tabs allocates %v, without %v", got, ref)
+	}
+	// The "+" in a plain form, against the same control without it.
+	plain := func(plus bool) float64 {
+		nb := TabControl().AddPage("Alpha", Label("a")).AddPage("Beta", Label("b")).SetClosable(true)
+		if plus {
+			nb.SetNewPageButton(func() {})
+		}
+		tt := ui.NewTester(NewForm("Plain", 800, 400).SetContent(nb).view, 800, 400)
+		for range 10 {
+			tt.Frame()
+		}
+		return allocrun.Least(30, tt.Frame)
+	}
+	got, ref = plain(true), plain(false)
+	t.Logf("allocations in a frame: a plain TabControl with the + %v, without %v", got, ref)
+	if got > ref {
+		t.Fatalf("a frame with the + allocates %v, without %v", got, ref)
 	}
 }

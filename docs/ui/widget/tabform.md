@@ -27,6 +27,9 @@ widget.NewForm("Editor", 900, 600).SetTitleTabs(tabs).Show()
   - On every OS the window buttons keep their place, and the tabs stop before
     them: the header bar leaves `c.TitleBar()`'s insets free. More tabs than
     fit are cut at the "+", which stays in view; Ctrl+Tab still reaches them.
+  - Under a Wayland compositor that decorates windows, its title bar shows
+    above the tabs unless the header bar draws the only one:
+    `form.HeaderBar().ClientDecorations(true)`, before `Show`.
   - The empty part of the strip moves the window, as the rest of a header
     bar does. A tab and the "+" do not.
   - The tab control draws its tabs itself, over its pages, while the header
