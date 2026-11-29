@@ -227,7 +227,63 @@ styles.OnSelect(func(i int) { apply(i) })
   and closes its drop-down, which closes too when its tab is no longer
   shown. It is opt-in: an app that adds no gallery does not link it.
 
-Not in the ribbon: the application menu (the File tab), a gallery's
-groups of items, its filter and resizing, a group's dialog launcher, a
+## Backstage view
+
+The Backstage view is what Office's File tab opens: a view over the whole
+form with the app's commands (Save, Exit) and pages (Info, Print):
+
+```go
+file := ribbon.SetBackstage("File")
+file.AddPage("Info", infoPage).
+	AddCommand("Save", doSave).
+	AddSeparator().
+	AddPage("Print", printPage).
+	AddCommand("Exit", func() { form.Close() })
+file.OnClosed(func() { editor.Focus() })
+```
+
+- `SetBackstage(title)` adds a first tab titled `title`, before the others,
+  filled with the theme's `Accent` (the skin's accent under a skin), its
+  text in `AccentText`. It returns the `BackstageWidget`; a second call
+  retitles the same one. The tab is not one of the ribbon's tabs: `Tab`,
+  `SetTab` and the tabs' arrows do not count it.
+- A click on the tab, its key tip (from its title, as a tab's: F for
+  "File") or Alt and that letter open the Backstage. It covers the whole
+  form, filled with the theme's `Background`: a column at the start, in the
+  `Accent`, holds a back arrow at its top, then the pages and commands in
+  the order added; the page shown fills the rest, in a scroller as a
+  `TabControl`'s page.
+- `AddPage(text, content)` adds a page. The first page shows when the
+  Backstage first opens, and it opens again on the page it showed last.
+  `AddCommand(text, fn)` adds a command: choosing it closes the Backstage
+  and runs `fn` on the event goroutine. `AddSeparator()` draws a line
+  between entries.
+- The back arrow (named "Close") and Escape close it, and the focus goes
+  back to the control that had it before: before the click, or before F10
+  or Alt for the key tip.
+- Keyboard: the column takes the focus as it opens. Up and Down move in it,
+  past separators, stopping at its ends; Enter shows the page or runs the
+  command they are on. A page's own controls keep their keys; Tab goes
+  round the column and the page.
+- `Show()` opens it and `Close()` closes it; `IsOpen()` reports it.
+  `OnClosed(fn)` runs `fn` on the event goroutine after the user closed it,
+  with the back arrow, Escape or a command (after the command's `fn`),
+  never after `Show` or `Close`.
+- It closes when the ribbon goes out of sight: its page of a `TabControl`
+  hidden, the ribbon hidden, or its form shown again. That is no user's
+  closing: `OnClosed` does not run.
+- The controls of its pages are the form's, open or not:
+  `ValidateChildren`, `OnValidating` and the rules of an `ErrorProvider`
+  (`Rule`) reach them, so a rule on a field of an Options page fails
+  `ValidateChildren`. `FocusFirst` does not open the Backstage to show such
+  a field.
+- While it shows, the form under it is inert: it takes no pointer, Tab
+  does not reach it, and its shortcuts, access keys and key tips wait.
+  Assistive technology reads the Backstage as a dialog named by its title,
+  and its page entries as checked while shown.
+- In RTL the column is at the right, and the back arrow points right.
+- It is opt-in: an app that calls no `SetBackstage` does not link it.
+
+Not in the ribbon: a gallery's groups of items, its filter and resizing, a group's dialog launcher, a
 dialog to customize the toolbar, and groups that shrink to fewer or
 smaller items in a narrow window.

@@ -1400,11 +1400,13 @@ placed as before. The widget's own `Align`/`VAlign` still wins.
   `AddSmall`, `Tab`, `SetTab`, `SetCollapsed`, `Collapsed`; a Quick Access
   Toolbar (`AddQuickAccess`, `SetQuickAccessBelow`, `QuickAccess`,
   `SetQuickAccess`, `OnQuickAccessChange`), contextual tabs
-  (`AddContextualTab`, `SetCategoryVisible`) and galleries (`AddGallery`,
-  `GalleryItem`, `RibbonGalleryWidget`); see
+  (`AddContextualTab`, `SetCategoryVisible`), galleries (`AddGallery`,
+  `GalleryItem`, `RibbonGalleryWidget`) and the Backstage view
+  (`SetBackstage`, `BackstageWidget`); see
   [Ribbon](widget/ribbon.md), [Quick Access Toolbar](widget/ribbon.md#quick-access-toolbar),
-  [contextual tabs](widget/ribbon.md#contextual-tabs) and
-  [galleries](widget/ribbon.md#galleries).
+  [contextual tabs](widget/ribbon.md#contextual-tabs),
+  [galleries](widget/ribbon.md#galleries) and
+  [the Backstage view](widget/ribbon.md#backstage-view).
 - `GroupBox(title)`: a border and a title around one widget.
 - `Card()`: a titled box whose body `ShowBody(false)` hides.
 - `FlowPanel(spacing)`: a row that wraps. `.Justify()` fills every line,
