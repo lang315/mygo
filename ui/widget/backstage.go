@@ -53,7 +53,7 @@ func (r *RibbonWidget) SetBackstage(title string) *BackstageWidget {
 			s.cover, s.inside, s.column, s.entries = s.buildCover, s.buildInside, s.buildColumn, s.buildEntries
 			s.content, s.scroll, s.page = s.buildContent, s.buildScroll, s.buildPage
 			s.tabText, s.arrow, s.itemText = s.buildTabText, s.buildArrow, s.buildItemText
-			s.mnemonic = s.openByKey
+			s.mnemonic = func() { s.openFor(nil) } // at the end of the form's build: the key's release draws it
 			r.backstage, r.fileTab, r.fileTip, r.stage = s, s.buildTab, s.tip, s.buildStage
 		}
 		s = r.backstage
@@ -125,16 +125,6 @@ func (s *BackstageWidget) openFor(back Control) {
 		}
 	}
 	s.hl = s.sel
-}
-
-// openByKey opens the Backstage for Alt and the File tab's letter, at the
-// end of the form's build, which ran the ribbon's: the next frame shows it.
-// Under mu (mnemonic).
-func (s *BackstageWidget) openByKey() {
-	s.openFor(nil)
-	if s.c != nil && !s.c.Measuring() {
-		s.c.AnimationFrame()
-	}
 }
 
 // shut closes the Backstage, giving the focus back to the control the key

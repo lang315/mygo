@@ -288,6 +288,8 @@ func TestBackstageKeys(t *testing.T) {
 		t.Fatalf("the KeyTip F: open %v, the text box focused %v", k.s.IsOpen(), k.tt.Focused("Body"))
 	}
 	wantTips(t, k.tt, map[string]string{})
+	k.s.Show() // open already: it changes nothing, the focus to give back too
+	k.tt.Frame()
 	holdEvents(t)
 	typeTip(k.tt, ui.KeyEscape)
 	settleTips(t, k.tt)
@@ -298,8 +300,7 @@ func TestBackstageKeys(t *testing.T) {
 	// Alt+F opens it, with no text box focused: one takes Alt and a letter
 	// in a Tester, the ribbon's tabs' too.
 	k = newStageKit(t)
-	k.tt.Key(ui.Alt, ui.KeyF)
-	k.tt.Frame()
+	k.tt.Key(ui.Alt, ui.KeyF) // no Frame after it: the press's and the release's draw it
 	if _, ok := k.stage(); !ok || !k.s.IsOpen() {
 		t.Fatalf("Alt+F: open %v, shows %v", k.s.IsOpen(), ok)
 	}
