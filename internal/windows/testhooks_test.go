@@ -43,3 +43,24 @@ func TestClickWentElsewhere(t *testing.T) {
 		}
 	}
 }
+
+// A click whose button went nowhere is sent again with the app's window
+// that was in front at the start back in front, so an inactive window stays
+// inactive and eats the press again (TestConsumeActivationClick).
+func TestResendFront(t *testing.T) {
+	const other, w, terminal = 0x10, 0x20, 0x30
+	for _, c := range []struct {
+		start    uintptr
+		startOwn bool
+		want     uintptr
+	}{
+		{other, true, other}, // another window of the app was in front: w stays inactive
+		{w, true, w},         // w was in front
+		{terminal, false, w}, // another app's window: w was raised before the first click too
+		{0, false, w},        // none
+	} {
+		if got := resendFront(c.start, w, c.startOwn); got != c.want {
+			t.Errorf("resendFront(%#x, %#x, %v) = %#x, want %#x", c.start, w, c.startOwn, got, c.want)
+		}
+	}
+}
