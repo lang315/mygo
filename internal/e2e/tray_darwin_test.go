@@ -351,4 +351,47 @@ func TestTrayMenuOnDesktop(t *testing.T) {
 	if p := policy(); p != 0 {
 		t.Errorf("the app's activation policy is %d as the menu closed, want regular (0)", p)
 	}
+
+	// Clicks the window server delivers as the user's: the menu opened by a
+	// click on the icon and closed by another opens again on the next one.
+	// The button tracked the press that opened it until a release, and the
+	// menu took the closing click's: it took the next click as that release.
+	b := tray.Bounds()
+	x, y := float64(b.X)+float64(b.Width)/2, float64(b.Y)+float64(b.Height)/2
+	clickIcon := func() {
+		t.Helper()
+		for _, down := range []bool{true, false} {
+			var ok bool
+			mygo.RunOnMain(func() { ok = darwin.TestPostMouse(x, y, down) })
+			if !ok {
+				t.Skip("this process may not post events (Accessibility)")
+			}
+		}
+	}
+	posted := func() (n int) {
+		mygo.RunOnMain(func() { n = darwin.TestTrayReleasesPosted() })
+		return n
+	}
+	// The menu takes the closing click's release where it closes on the
+	// release, and the action then posts the release of the press that
+	// opened it; where it closes on the press, still held, the click's own
+	// release ends the button's tracking. Tried until a release went up.
+	for try := 0; ; try++ {
+		if try == 5 {
+			t.Fatal("no release posted in 5 closes by a click on the icon: the menu never took the closing click's release")
+		}
+		n := posted()
+		clickIcon()
+		eventually(t, "the icon's click opened the menu", func() bool { s, _ := shown(); return s })
+		clickIcon()
+		eventually(t, "the icon's click closed the menu", func() bool { s, _ := shown(); return !s })
+		mygo.RunOnMain(func() {}) // after the action returned
+		if posted() > n {
+			break
+		}
+	}
+	clickIcon()
+	eventually(t, "the next click on the icon opened the menu", func() bool { s, _ := shown(); return s })
+	mygo.RunOnMain(darwin.TestDismissTrayMenu)
+	eventually(t, "the menu closed", func() bool { s, _ := shown(); return !s })
 }
