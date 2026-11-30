@@ -337,6 +337,12 @@ func popoverDelegateMethods() []objc.MethodDef {
 				w.popoverClosing = false
 				return
 			}
+			// AppKit closed it on a press on its icon, before the button
+			// had the press: the icon's action, which comes on the press,
+			// skips it (closedBy), as the flyout it would toggle is gone.
+			if t, ok := w.flyout.Tray.(*tray); ok {
+				t.closedBy = t.pressStamp()
+			}
 			w.cleanup()
 			w.h.Closed()
 		}),
@@ -368,6 +374,23 @@ func (t *tray) pressed() bool {
 		return false
 	}
 	return inRect(msgPoint(class("NSEvent"), sel("mouseLocation")), t.frame())
+}
+
+// pressStamp is the timestamp of the event being handled when it is a
+// press in the icon's window, and else 0.
+func (t *tray) pressStamp() float64 {
+	if t.item == 0 {
+		return 0
+	}
+	ev := send(t.b.app, "currentEvent")
+	if ev == 0 || send(ev, "window") != send(t.button, "window") {
+		return 0
+	}
+	switch sendInt(ev, "type") {
+	case 1, 3: // NSEventTypeLeftMouseDown, RightMouseDown
+		return msgFloat(ev, sel("timestamp"))
+	}
+	return 0
 }
 
 // inRect reports whether p is in r, its far edges excluded.

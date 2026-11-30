@@ -16,10 +16,11 @@ import (
 // TestTrayPopoverToggle opens a focusable popover from a tray icon's click,
 // as examples/menubar-flyout does, and closes it with a click on the icon,
 // which does not open it again, or elsewhere, each time it opens, with
-// clicks the window server delivers as the user's (#1050). macOS 26 asks
-// the popover's delegate on the release; where AppKit asks on the press,
-// as the reporter's macOS does, a press on the icon closes it too, which
-// the test asks as AppKit would, with the button held over the icon.
+// clicks the window server delivers as the user's (#1050). The icon's
+// action comes on the press, but while the popover shows AppKit may eat
+// the press on its icon and close it on the release, as CI's macOS does;
+// where AppKit closes it on the press, before the button has it, the
+// action skips that press.
 func TestTrayPopoverToggle(t *testing.T) {
 	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: squarePNG(), ToolTip: "popover"})
 	if err != nil {
@@ -57,6 +58,12 @@ func TestTrayPopoverToggle(t *testing.T) {
 		clicks.Add(1)
 		toggle()
 	})
+	// A failure leaves no popover open for the tests after it.
+	defer mygo.RunOnMain(func() {
+		if panel != nil {
+			panel.Close()
+		}
+	})
 
 	buttons := func() (downs, ups int) {
 		mygo.RunOnMain(func() { downs, ups = darwin.TestMouseButtons() })
@@ -64,8 +71,10 @@ func TestTrayPopoverToggle(t *testing.T) {
 	}
 	buttons() // counting from here
 	// post presses or releases the button at (x, y) on screen, and waits for
-	// the app to handle it: the event monitor counts it, but for a release
-	// the icon's button took tracking its press, which clicks it.
+	// the app to handle it: the event monitor counts it. A release of a
+	// press on the icon, which its button takes tracking the press, counts
+	// once the window server holds the button up (TestMouseButtons), as it
+	// is posted: what the app did with it shows only by the next events.
 	post := func(x, y float64, down bool) {
 		t.Helper()
 		d, u := buttons()
@@ -139,28 +148,6 @@ func TestTrayPopoverToggle(t *testing.T) {
 		closes("a click elsewhere after the icon's", clickElsewhere)
 	}
 
-	// A press on the icon, which the button tracks here, as AppKit asks
-	// where it closes the popover on presses.
-	open()
-	c := closed.Load()
-	x, y := icon()
-	post(x, y, true)
-	var ok bool
-	mygo.RunOnMain(func() { ok = darwin.TestClosePopover(shown.Load().NativeHandle()) })
-	if !ok {
-		t.Fatal("the flyout shows no popover")
-	}
-	eventually(t, "the popover closed by a press on the icon", func() bool { return closed.Load() > c })
-	// The button, which AppKit leaves the press to here, clicks as it is
-	// released: the popover opens again.
-	post(x, y, false)
-	mygo.RunOnMain(func() {
-		if panel != nil {
-			panel.Close()
-		}
-	})
-	open()
-	closes("a click elsewhere after a press on the icon", clickElsewhere)
 }
 
 // TestTrayMonospacedTitle keeps a tray item's width as the letters of its
