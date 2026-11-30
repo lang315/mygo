@@ -111,26 +111,33 @@ func TestMenuSeenClickedScreenHidden(t *testing.T) {
 	}
 }
 
-// TestRegularAfterMenuClosed turns the app regular again as the active
-// Space changes after the menu that turned it accessory closed.
+// TestRegularAfterMenuClosed turns the app regular again once the menu
+// that turned it accessory closed, with no app full screen.
 func TestRegularAfterMenuClosed(t *testing.T) {
-	if !regularAfterMenu(true, false) {
-		t.Error("Space changed, menu closed: stays accessory, want regular")
+	if !regularAfterMenu(true, false, false) {
+		t.Error("menu closed, no full screen: stays accessory, want regular")
 	}
 }
 
-// TestRegularAfterMenuOpen keeps the app accessory as the active Space
-// changes while the menu is open.
+// TestRegularAfterMenuOpen keeps the app accessory while the menu is open.
 func TestRegularAfterMenuOpen(t *testing.T) {
-	if regularAfterMenu(true, true) {
-		t.Error("Space changed, menu open: regular, want accessory")
+	if regularAfterMenu(true, true, false) {
+		t.Error("menu open: regular, want accessory")
 	}
 }
 
 // TestRegularAfterMenuUserAccessory never turns regular an app accessory
 // by its own policy, which no menu turned.
 func TestRegularAfterMenuUserAccessory(t *testing.T) {
-	if regularAfterMenu(false, false) {
+	if regularAfterMenu(false, false, false) {
 		t.Error("accessory by the app's policy: regular, want accessory")
+	}
+}
+
+// TestRegularAfterMenuFullScreen keeps the app accessory while an app is
+// full screen, where turning regular would take the user to its Space.
+func TestRegularAfterMenuFullScreen(t *testing.T) {
+	if regularAfterMenu(true, false, true) {
+		t.Error("an app full screen: regular, want accessory")
 	}
 }

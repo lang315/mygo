@@ -77,7 +77,7 @@ type Backend struct {
 	// app accessory to show over another app's full screen (tray.popUp):
 	// the app turns regular again as it next becomes active, where that
 	// takes no Space from the user, or as the user leaves the full screen
-	// Space (regularOffSpace). SetActivationPolicy clears it.
+	// Space (regularOffFullScreen). SetActivationPolicy clears it.
 	regularOnActive bool
 }
 
@@ -171,7 +171,7 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	send(send(workspace(), "notificationCenter"), "addObserver:selector:name:object:", uintptr(b.delegate), uintptr(sel("preferencesChanged:")),
 		uintptr(nsString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification")), 0)
 	// The user leaving another app's full screen, for an app a tray icon's
-	// menu turned accessory (regularOffSpace).
+	// menu turned accessory (regularOffFullScreen).
 	send(send(workspace(), "notificationCenter"), "addObserver:selector:name:object:", uintptr(b.delegate), uintptr(sel("activeSpaceChanged:")),
 		uintptr(nsString("NSWorkspaceActiveSpaceDidChangeNotification")), 0)
 	// The languages and regional formats of the user: Foundation tells of
@@ -413,7 +413,7 @@ func registerAppDelegate() {
 			theBackend.h.LocaleChanged()
 		}),
 		method("activeSpaceChanged:", func(self id, _ objc.SEL, n id) {
-			theBackend.regularOffSpace()
+			theBackend.regularOffFullScreen()
 		}),
 	})
 }
@@ -451,25 +451,25 @@ func (b *Backend) regularAgain() {
 	}
 }
 
-// regularOffSpace turns the app regular again (regularAgain) as the active
-// Space changes: a tray item that does not activate the app would
-// otherwise leave it with no Dock icon after the user left the full screen
-// Space. The menu, reopened accessory, showed over that full screen, so a
-// Space change after it closed is the user leaving it. No read of the
-// full screen itself is trusted: currentSystemPresentationOptions does not
-// show another app's.
-func (b *Backend) regularOffSpace() {
-	if regularAfterMenu(b.regularOnActive, openTrayMenu != 0) {
+// regularOffFullScreen turns the app regular again (regularAgain) as the
+// active Space changes, or a tray icon's menu closes (popUp), once no app
+// is full screen in front (currentSystemPresentationOptions): a tray item
+// that does not activate the app would otherwise leave it with no Dock
+// icon after the user left the full screen Space.
+func (b *Backend) regularOffFullScreen() {
+	const nsApplicationPresentationFullScreen = 1 << 10
+	fullScreen := sendInt(b.app, "currentSystemPresentationOptions")&nsApplicationPresentationFullScreen != 0
+	if regularAfterMenu(b.regularOnActive, openTrayMenu != 0, fullScreen) {
 		b.regularAgain()
 	}
 }
 
-// regularAfterMenu reports whether the app turns regular again as the
-// active Space changes: turned accessory by a tray icon's menu (pending),
-// and the menu closed, the change being the user leaving the Space it
-// showed on, not one it tracks through.
-func regularAfterMenu(pending, menuOpen bool) bool {
-	return pending && !menuOpen
+// regularAfterMenu reports whether the app turns regular again: turned
+// accessory by a tray icon's menu (pending), the menu closed, and no app
+// full screen, where turning regular would take the user to the app's own
+// Space.
+func regularAfterMenu(pending, menuOpen, fullScreen bool) bool {
+	return pending && !menuOpen && !fullScreen
 }
 
 func (a appController) Activate()                               { send(a.b.app, "activateIgnoringOtherApps:", 1) }
