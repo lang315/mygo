@@ -4,29 +4,137 @@ package darwin
 
 import "testing"
 
-// TestSecondaryClick tells a status item's right-clicks from its clicks: the
-// right button's, and the primary button's with Control held, whatever else is.
-func TestSecondaryClick(t *testing.T) {
-	const (
-		leftUp, rightUp                 = 2, 4
-		shift, control, option, command = 1 << 17, 1 << 18, 1 << 19, 1 << 20
-	)
-	for _, c := range []struct {
-		typ, flags uint
-		want       bool
-	}{
-		{leftUp, 0, false},
-		{leftUp, shift, false},
-		{leftUp, option, false},
-		{leftUp, command, false},
-		{leftUp, control, true},
-		{leftUp, control | shift, true},
-		{rightUp, 0, true},
-		{rightUp, control, true},
-	} {
-		if got := secondaryClick(c.typ, c.flags); got != c.want {
-			t.Errorf("type %d, flags %#x: %v, want %v", c.typ, c.flags, got, c.want)
+// The events and modifier flags a status item's action sees: it is sent on
+// the press (NSEventTypeLeftMouseDown, RightMouseDown), or from
+// Accessibility (AXPress) with whatever event is current, or none.
+const (
+	evNone, evLeftDown, evLeftUp, evRightDown, evRightUp, evKeyDown = 0, 1, 2, 3, 4, 10
+	shift, control, option, command                                 = 1 << 17, 1 << 18, 1 << 19, 1 << 20
+)
+
+// TestSecondaryClickRightPress takes the right button's press as a
+// right-click.
+func TestSecondaryClickRightPress(t *testing.T) {
+	if !secondaryClick(evRightDown, 0) {
+		t.Error("right press: false, want true")
+	}
+}
+
+// TestSecondaryClickControlPress takes the primary button's press with
+// Control held as a right-click, with other modifiers too.
+func TestSecondaryClickControlPress(t *testing.T) {
+	if !secondaryClick(evLeftDown, control) {
+		t.Error("Control-press: false, want true")
+	}
+	if !secondaryClick(evLeftDown, control|shift) {
+		t.Error("Control-Shift-press: false, want true")
+	}
+}
+
+// TestSecondaryClickLeftPress takes the primary button's press as a click.
+func TestSecondaryClickLeftPress(t *testing.T) {
+	if secondaryClick(evLeftDown, 0) {
+		t.Error("press: true, want false")
+	}
+}
+
+// TestSecondaryClickCommandPress takes the primary button's press with
+// modifiers other than Control as a click.
+func TestSecondaryClickCommandPress(t *testing.T) {
+	for _, flags := range []uint{command, shift, option} {
+		if secondaryClick(evLeftDown, flags) {
+			t.Errorf("press with flags %#x: true, want false", flags)
 		}
+	}
+}
+
+// TestSecondaryClickNotMouse takes an action that no press sent, as
+// Accessibility's AXPress, as a click: with no event, or a key's.
+func TestSecondaryClickNotMouse(t *testing.T) {
+	for _, typ := range []uint{evNone, evKeyDown} {
+		if secondaryClick(typ, 0) {
+			t.Errorf("event type %d: true, want false", typ)
+		}
+	}
+}
+
+// TestSecondaryClickVoiceOver takes VoiceOver's VO-Space, a key held with
+// Control and Option, as a click, not a Control-click.
+func TestSecondaryClickVoiceOver(t *testing.T) {
+	if secondaryClick(evKeyDown, control|option) {
+		t.Error("VO-Space: true, want false")
+	}
+}
+
+// TestSecondaryClickRelease takes a release, which never sends the action
+// now, as a click: it is a past event that AXPress finds current.
+func TestSecondaryClickRelease(t *testing.T) {
+	if secondaryClick(evLeftUp, control) {
+		t.Error("Control-release: true, want false")
+	}
+	if secondaryClick(evRightUp, 0) {
+		t.Error("right release: true, want false")
+	}
+}
+
+// TestMenuPointClickedCopy opens the menu under the copy of the icon the
+// user clicked, on a second display, not under the item's window.
+func TestMenuPointClickedCopy(t *testing.T) {
+	window := NSRect{Origin: NSPoint{X: 500, Y: 1050}, Size: NSSize{Width: 30, Height: 24}}
+	clicked := NSRect{Origin: NSPoint{X: 2000, Y: 1050}, Size: NSSize{Width: 30, Height: 24}}
+	if got, want := menuPoint(window, clicked, window), (NSPoint{X: 2000, Y: 1050}); got != want {
+		t.Errorf("menuPoint = %+v, want %+v", got, want)
+	}
+}
+
+// TestMenuPointNoClick opens the menu under the item's window before any
+// click, as PopUpMenu may.
+func TestMenuPointNoClick(t *testing.T) {
+	window := NSRect{Origin: NSPoint{X: 500, Y: 1050}, Size: NSSize{Width: 30, Height: 24}}
+	if got, want := menuPoint(window, NSRect{}, NSRect{}), (NSPoint{X: 500, Y: 1050}); got != want {
+		t.Errorf("menuPoint = %+v, want %+v", got, want)
+	}
+}
+
+// TestTrayActionFor pops the menu up for any click of an icon with a menu,
+// and else tells clicks from right-clicks by secondaryClick.
+func TestTrayActionFor(t *testing.T) {
+	for _, c := range []struct {
+		menu       bool
+		typ, flags uint
+		want       trayAction
+	}{
+		{true, evLeftDown, 0, trayPopUp},
+		{true, evRightDown, 0, trayPopUp},
+		{true, evLeftDown, control, trayPopUp},
+		{false, evLeftDown, 0, trayClicked},
+		{false, evRightDown, 0, trayRightClicked},
+		{false, evLeftDown, control, trayRightClicked},
+		{false, evNone, 0, trayClicked},
+		{true, evNone, 0, trayPopUp},
+	} {
+		if got := trayActionFor(c.menu, c.typ, c.flags); got != c.want {
+			t.Errorf("menu %v, type %d, flags %#x: %v, want %v", c.menu, c.typ, c.flags, got, c.want)
+		}
+	}
+}
+
+// TestPressClosedPopover forgets the press that closed the icon's popover
+// once its action asks, so only that press's action is skipped.
+func TestPressClosedPopover(t *testing.T) {
+	tr := &tray{closedBy: 5}
+	if tr.pressClosedPopover(6) {
+		t.Error("another press: true, want false")
+	}
+	tr.closedBy = 5
+	if !tr.pressClosedPopover(5) {
+		t.Error("the press that closed it: false, want true")
+	}
+	if tr.pressClosedPopover(5) {
+		t.Error("asked again: true, want false")
+	}
+	if (&tray{}).pressClosedPopover(0) {
+		t.Error("no press, none closed it: true, want false")
 	}
 }
 

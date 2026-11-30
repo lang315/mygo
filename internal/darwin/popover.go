@@ -308,10 +308,16 @@ func popoverDelegateMethods() []objc.MethodDef {
 		// icon's action never comes, so the click only closes it. AppKit
 		// asks on the release (macOS 26) or on the press, and keeping it
 		// open on a press on the icon kept it open for good, as it then no
-		// longer closed on clicks elsewhere either (#1050).
+		// longer closed on clicks elsewhere either (#1050). The icon's
+		// action comes on the press: where AppKit asks first and the
+		// button still has the press, the action skips it (closedBy).
 		method("popoverShouldClose:", func(self id, _ objc.SEL, popover id) bool {
 			if w := b().windowFor(self); w != nil {
-				return w.h.ShouldClose()
+				ok := w.h.ShouldClose()
+				if t, is := w.flyout.Tray.(*tray); is && ok {
+					t.closedBy = t.pressStamp()
+				}
+				return ok
 			}
 			return true
 		}),
@@ -368,6 +374,23 @@ func (t *tray) pressed() bool {
 		return false
 	}
 	return inRect(msgPoint(class("NSEvent"), sel("mouseLocation")), t.frame())
+}
+
+// pressStamp is the timestamp of the event being handled when it is a
+// press in the icon's window, and else 0.
+func (t *tray) pressStamp() float64 {
+	if t.item == 0 {
+		return 0
+	}
+	ev := send(t.b.app, "currentEvent")
+	if ev == 0 || send(ev, "window") != send(t.button, "window") {
+		return 0
+	}
+	switch sendInt(ev, "type") {
+	case 1, 3: // NSEventTypeLeftMouseDown, RightMouseDown
+		return msgFloat(ev, sel("timestamp"))
+	}
+	return 0
 }
 
 // inRect reports whether p is in r, its far edges excluded.

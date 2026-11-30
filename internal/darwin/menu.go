@@ -1586,19 +1586,53 @@ type tray struct {
 	// one of them, or out of sight on a display whose menu bar has no room
 	// for it; the copies share its size. Zero until a click.
 	clicked, of NSRect
+	// menu is the menu SetMenu built, retained, which the icon's action
+	// pops up: the status item never holds it (popUp).
+	menu id
+	// closedBy is the timestamp of the press on the icon that closed the
+	// popover of a flyout shown from it, as AppKit asked the popover
+	// before the button had the press (pressClosedPopover). Zero for none.
+	closedBy float64
 }
 
-// secondaryClick reports whether a click on a status item, ending with an
-// event of type typ and modifier flags, is a right-click: the right button's,
-// or the primary button's with Control held, as a Control-click is a
-// secondary click across macOS, and in windows of native UI.
+// secondaryClick reports whether a click on a status item, whose action
+// came with an event of type typ and modifier flags, is a right-click: the
+// right button's press, or the primary button's with Control held, as a
+// Control-click is a secondary click across macOS, and in windows of
+// native UI. The action comes on the press (NewTray); anything else, as
+// Accessibility's AXPress finds current, or no event, is a click, Control
+// held or not, as VoiceOver's keys hold it.
 func secondaryClick(typ, flags uint) bool {
 	const (
-		leftMouseUp  = 2       // NSEventTypeLeftMouseUp
-		rightMouseUp = 4       // NSEventTypeRightMouseUp
-		control      = 1 << 18 // NSEventModifierFlagControl
+		leftMouseDown  = 1       // NSEventTypeLeftMouseDown
+		rightMouseDown = 3       // NSEventTypeRightMouseDown
+		control        = 1 << 18 // NSEventModifierFlagControl
 	)
-	return typ == rightMouseUp || typ == leftMouseUp && flags&control != 0
+	return typ == rightMouseDown || typ == leftMouseDown && flags&control != 0
+}
+
+// trayAction is what a click on a status item does.
+type trayAction int
+
+const (
+	trayClicked trayAction = iota
+	trayRightClicked
+	trayPopUp // the icon's menu opens
+)
+
+// trayActionFor decides what the click of an icon, with a menu or not,
+// whose action came with an event of type typ and flags, does: with a menu
+// it opens, whatever the click, as AppKit's own status item menus do, and
+// neither Clicked nor RightClicked is told; without one, secondaryClick
+// tells them apart.
+func trayActionFor(menu bool, typ, flags uint) trayAction {
+	switch {
+	case menu:
+		return trayPopUp
+	case secondaryClick(typ, flags):
+		return trayRightClicked
+	}
+	return trayClicked
 }
 
 func registerTrayTarget() {
@@ -1610,10 +1644,23 @@ func registerTrayTarget() {
 			}
 			ev := send(theBackend.app, "currentEvent")
 			t.noteClick(ev)
-			if ev != 0 && secondaryClick(uint(sendInt(ev, "type")), uint(send(ev, "modifierFlags"))) {
+			var typ, flags uint
+			var stamp float64
+			if ev != 0 {
+				typ, flags = uint(sendInt(ev, "type")), uint(send(ev, "modifierFlags"))
+				stamp = msgFloat(ev, sel("timestamp"))
+			}
+			switch trayActionFor(t.menu != 0, typ, flags) {
+			case trayPopUp:
+				t.popUp(t.menu)
+			case trayRightClicked:
 				t.h.RightClicked()
-			} else {
-				t.h.Clicked()
+			default:
+				// The press that closed the icon's popover only closes it:
+				// told, a toggle would open it again.
+				if !t.pressClosedPopover(stamp) {
+					t.h.Clicked()
+				}
 			}
 		}),
 		// The menu bar under the button turned dark or light: with the
@@ -1645,7 +1692,12 @@ func (b *Backend) NewTray(_ string, h platform.TrayHandler) (platform.Tray, erro
 		t.button = send(t.item, "button")
 		send(t.button, "setTarget:", uintptr(trayTarget))
 		send(t.button, "setAction:", uintptr(sel("mygoTrayClicked:")))
-		send(t.button, "sendActionOn:", 1<<2|1<<4) // left and right mouse up
+		// Left and right mouse down: the action handles every click on the
+		// press, and opens the menu itself (popUp). On macOS 27, which
+		// draws the menu bar as one window, a status item's own menu,
+		// opened by AppKit on the release, did not open while another app
+		// was full screen; Stats' icons, opened on the press, did.
+		send(t.button, "sendActionOn:", 1<<1|1<<3)
 		t.setTitleFont()
 		send(t.button, "addObserver:forKeyPath:options:context:", uintptr(trayTarget), uintptr(nsString("effectiveAppearance")), 0, 0)
 	})
@@ -1734,20 +1786,27 @@ func (t *tray) SetToolTip(tip string) {
 	withPool(func() { send(t.button, "setToolTip:", uintptr(nsString(tip))) })
 }
 
+// SetMenu keeps the menu the icon's action pops up (popUp), and never gives
+// it to the status item (setMenu:), which AppKit would open itself on the
+// release: on macOS 27 it did not, while another app was full screen
+// (NewTray). A menu open as it changes stays open; the next click opens
+// the new one.
 func (t *tray) SetMenu(m *platform.Menu) {
 	withPool(func() {
 		dropOwner(t.owner)
-		if m == nil {
-			send(t.item, "setMenu:", 0)
-			return
+		release(t.menu)
+		t.menu = 0
+		if m != nil {
+			t.menu = retain(t.b.buildMenu(m, "", t.owner))
 		}
-		send(t.item, "setMenu:", uintptr(t.b.buildMenu(m, "", t.owner)))
 	})
 }
 
 // SetActivatable does nothing: AppKit reports its clicks itself.
 func (t *tray) SetActivatable(bool) {}
 
+// PopUpMenu opens m as a click on the icon opens its menu (popUp), without
+// a click: under the copy of the icon last clicked.
 func (t *tray) PopUpMenu(m *platform.Menu) {
 	if m == nil || t.item == 0 {
 		return
@@ -1755,19 +1814,50 @@ func (t *tray) PopUpMenu(m *platform.Menu) {
 	withPool(func() {
 		owner := newOwner()
 		defer dropOwner(owner)
-		menu := t.b.buildMenu(m, "", owner)
-		// Let the status item place and track its menu, including the
-		// button's highlight. Keep its previous menu alive while swapped.
-		previous := retain(send(t.item, "menu"))
-		defer release(previous)
-		send(t.item, "setMenu:", uintptr(menu))
-		send(t.button, "performClick:", 0)
-		// Menu actions run in a nested event loop: they may destroy the
-		// tray or install another menu, which we must leave intact.
-		if t.item != 0 && send(t.item, "menu") == menu {
-			send(t.item, "setMenu:", uintptr(previous))
-		}
+		t.popUp(t.b.buildMenu(m, "", owner))
 	})
+}
+
+// popUp opens menu under the copy of the icon the user last clicked
+// (menuPoint), with the button highlighted while it shows, as AppKit opens
+// a status item's own menu, and returns as it closes. Its items' actions
+// run in the menu's loop, before it returns: they may destroy the tray or
+// set another menu, so menu is kept alive until then, and the button,
+// which goes with the status item, is touched after only if it is still
+// there.
+func (t *tray) popUp(menu id) {
+	win := send(t.button, "window")
+	if win == 0 {
+		return
+	}
+	retain(menu)
+	defer release(menu)
+	send(t.button, "highlight:", 1)
+	// In no view, at a point on screen: the button's own coordinates are
+	// its window's, whose copy of the icon may be on another display than
+	// the one clicked.
+	msgPopUpMenu(menu, sel("popUpMenuPositioningItem:atLocation:inView:"), 0, menuPoint(msgRect(win, sel("frame")), t.clicked, t.of), 0)
+	if t.item != 0 {
+		send(t.button, "highlight:", 0)
+	}
+}
+
+// menuPoint is where on screen the top left of an icon's menu goes, given
+// its window's frame and the copy clicked (itemFrame): at the item's left
+// edge, under its bottom one (Cocoa's coordinates rise upward).
+func menuPoint(window, clicked, of NSRect) NSPoint {
+	return itemFrame(window, clicked, of).Origin
+}
+
+// pressClosedPopover reports whether the press at stamp (its event's
+// timestamp, 0 for none) closed the popover of a flyout shown from the
+// icon, and forgets that press: AppKit, asking the popover on the press
+// before the button had it on some macOS, closed it already, and the
+// action must not toggle it open again (#1050).
+func (t *tray) pressClosedPopover(stamp float64) bool {
+	closed := stamp != 0 && stamp == t.closedBy
+	t.closedBy = 0
+	return closed
 }
 
 func (t *tray) Bounds() platform.Rect {
@@ -1849,6 +1939,8 @@ func (t *tray) Destroy() {
 		}
 		send(t.button, "removeObserver:forKeyPath:", uintptr(trayTarget), uintptr(nsString("effectiveAppearance")))
 		dropOwner(t.owner)
+		release(t.menu)
+		t.menu = 0
 		send(send(class("NSStatusBar"), "systemStatusBar"), "removeStatusItem:", uintptr(t.item))
 		release(t.item)
 	})
