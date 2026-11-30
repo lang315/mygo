@@ -119,6 +119,37 @@ func TestTrayActionFor(t *testing.T) {
 	}
 }
 
+// TestTrayRelease ends the button's tracking of the press that popped the
+// menu up only when the menu took the press's release: closed by an item,
+// or by a click on the icon whose release it took (no button down, none
+// queued), never while a release is to come, which would make two.
+func TestTrayRelease(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		typ      uint
+		onButton bool
+		down     uint
+		queued   bool
+		up       uint
+		post     bool
+	}{
+		{"left press, menu took its release", evLeftDown, true, 0, false, evLeftUp, true},
+		{"right press, menu took its release", evRightDown, true, 0, false, evRightUp, true},
+		{"closed on a press still held", evLeftDown, true, 1, false, 0, false},
+		{"right press, a button held", evRightDown, true, 2, false, 0, false},
+		{"a release queued", evLeftDown, true, 0, true, 0, false},
+		{"press on another window", evLeftDown, false, 0, false, 0, false},
+		{"no event (PopUpMenu, AXPress)", evNone, false, 0, false, 0, false},
+		{"a key's event (VoiceOver)", evKeyDown, true, 0, false, 0, false},
+		{"a release current", evLeftUp, true, 0, false, 0, false},
+	} {
+		up, post := trayRelease(c.typ, c.onButton, c.down, c.queued)
+		if up != c.up || post != c.post {
+			t.Errorf("%s: %d, %v, want %d, %v", c.name, up, post, c.up, c.post)
+		}
+	}
+}
+
 // TestPressClosedPopover forgets the press that closed the icon's popover
 // once its action asks, so only that press's action is skipped.
 func TestPressClosedPopover(t *testing.T) {

@@ -1663,7 +1663,7 @@ func registerTrayTarget() {
 			}
 			switch trayActionFor(t.menu != 0, typ, flags) {
 			case trayPopUp:
-				t.popUp(t.menu)
+				t.popUpPressed(ev, typ)
 			case trayRightClicked:
 				t.h.RightClicked()
 			default:
@@ -1882,6 +1882,63 @@ func (t *tray) popUp(menu id) {
 	if t.item != 0 {
 		send(t.button, "highlight:", 0)
 	}
+}
+
+// popUpPressed pops the icon's menu up (popUp) from the action of ev, of
+// type typ, the event current as it came, 0 for none, and then ends the
+// button's tracking of the press that sent the action, when the menu took
+// its release (trayRelease): the button tracks the press until its release
+// after the action returns, so with none to come it took the next click on
+// the icon as that release, and the click opened nothing. The release is
+// posted at the head of the queue, where the button's tracking takes it
+// before any later event.
+func (t *tray) popUpPressed(ev id, typ uint) {
+	var number int
+	var at NSPoint
+	onButton := false
+	if ev != 0 {
+		onButton = send(ev, "window") == send(t.button, "window")
+		number = sendInt(ev, "windowNumber")
+		at = msgPoint(ev, sel("locationInWindow"))
+	}
+	t.popUp(t.menu)
+	withPool(func() {
+		const ups = 1<<2 | 1<<4 // NSEventMaskLeftMouseUp, RightMouseUp
+		queued := msgNextEvent(t.b.app, sel("nextEventMatchingMask:untilDate:inMode:dequeue:"), ups,
+			send(class("NSDate"), "distantPast"), nsString("NSEventTrackingRunLoopMode"), false) != 0
+		up, post := trayRelease(typ, onButton, uint(send(class("NSEvent"), "pressedMouseButtons")), queued)
+		if !post {
+			return
+		}
+		rel := msgMouseEvent(class("NSEvent"), sel("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
+			up, at, 0, msgFloat(class("NSProcessInfo"), sel("systemUptime")), number, 0, 0, 1, 0)
+		if rel != 0 {
+			send(t.b.app, "postEvent:atStart:", uintptr(rel), 1)
+		}
+	})
+}
+
+// trayRelease is the release, of type up, that ends the button's tracking
+// of the press of type typ that sent the icon's action, on the button's
+// window or not (onButton), as the menu that the action popped up closes,
+// with the mouse buttons down then (pressedMouseButtons) and a release in
+// the app's queue or not: posted (post) only for a press on the button,
+// once no button is down and no release is queued, as the menu took the
+// press's release: closed by a click on an item, or on the icon where the
+// menu took that click's release too. A button down or a release queued
+// ends the tracking itself; an action that no press sent (Accessibility's
+// AXPress, PopUpMenu) has no tracking to end.
+func trayRelease(typ uint, onButton bool, down uint, queued bool) (up uint, post bool) {
+	if !onButton || down != 0 || queued {
+		return 0, false
+	}
+	switch typ {
+	case 1: // NSEventTypeLeftMouseDown
+		return 2, true // LeftMouseUp
+	case 3: // NSEventTypeRightMouseDown
+		return 4, true // RightMouseUp
+	}
+	return 0, false
 }
 
 // openTrayMenu is the tray icon's menu being shown (popUp), 0 for none.
