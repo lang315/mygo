@@ -1843,9 +1843,10 @@ func (t *tray) PopUpMenu(m *platform.Menu) {
 // looks at where it shows, and closes it when it is on no Space the user
 // sees: it opens again with the app accessory, whose menus show on the
 // full screen Space, and the app turns regular again as it next becomes
-// active, or as the user leaves the full screen Space (regularAgain).
-// Turned regular as the menu closes, the app would take the user to its
-// own Space. The menu opened again is watched too, but left open wherever
+// active, or once no app is full screen (regularOffFullScreen), as the
+// menu closes or the active Space changes. Turned regular as the menu
+// closes over a full screen, the app would take the user to its own Space.
+// The menu opened again is watched too, but left open wherever
 // it shows (closeOffSpace).
 func (t *tray) popUp(menu id) {
 	win := send(t.button, "window")
@@ -1877,6 +1878,8 @@ func (t *tray) popUp(menu id) {
 		t.reopens++
 	}
 	openTrayMenu = 0
+	// The user may have left the full screen Space as the menu showed.
+	t.b.regularOffFullScreen()
 	if t.item != 0 {
 		send(t.button, "highlight:", 0)
 	}

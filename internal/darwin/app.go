@@ -452,10 +452,10 @@ func (b *Backend) regularAgain() {
 }
 
 // regularOffFullScreen turns the app regular again (regularAgain) as the
-// active Space changes, once no app is full screen in front
-// (currentSystemPresentationOptions): a tray item that does not activate
-// the app would otherwise leave it with no Dock icon after the user left
-// the full screen Space.
+// active Space changes, or a tray icon's menu closes (popUp), once no app
+// is full screen in front (currentSystemPresentationOptions): a tray item
+// that does not activate the app would otherwise leave it with no Dock
+// icon after the user left the full screen Space.
 func (b *Backend) regularOffFullScreen() {
 	const nsApplicationPresentationFullScreen = 1 << 10
 	fullScreen := sendInt(b.app, "currentSystemPresentationOptions")&nsApplicationPresentationFullScreen != 0
