@@ -285,3 +285,37 @@ func TestTrayMenuOverFullScreen(t *testing.T) {
 		t.Errorf("process %d in front as the menu closed, want the full screen peer %d", pid, peer.Process.Pid)
 	}
 }
+
+// TestTrayMenuOnDesktop opens a tray icon's menu with no app full screen:
+// it shows where it opened, and the app stays regular, its Dock icon kept.
+func TestTrayMenuOnDesktop(t *testing.T) {
+	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: squarePNG(), ToolTip: "desktop",
+		Menu: mygo.NewMenu([]*mygo.MenuItem{{Label: "Item"}})})
+	if err != nil {
+		t.Skip("no tray: ", err)
+	}
+	defer tray.Destroy()
+	waitTrayLaidOut(t, tray)
+	policy := func() (p int) {
+		mygo.RunOnMain(func() { p = darwin.TestActivationPolicy() })
+		return p
+	}
+	if p := policy(); p != 0 {
+		t.Fatalf("the app's activation policy is %d, want regular (0)", p)
+	}
+	go tray.PopUpMenu() // returns as the menu closes
+	shown := func() (shown, onActiveSpace bool) {
+		mygo.RunOnMain(func() { shown, onActiveSpace = darwin.TestTrayMenuShown() })
+		return shown, onActiveSpace
+	}
+	defer mygo.RunOnMain(darwin.TestDismissTrayMenu)
+	eventually(t, "the menu shown", func() bool { s, _ := shown(); return s })
+	if _, on := shown(); !on {
+		t.Error("the menu shows on no Space the user sees")
+	}
+	mygo.RunOnMain(darwin.TestDismissTrayMenu)
+	eventually(t, "the menu closed", func() bool { s, _ := shown(); return !s })
+	if p := policy(); p != 0 {
+		t.Errorf("the app's activation policy is %d as the menu closed, want regular (0)", p)
+	}
+}
