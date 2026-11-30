@@ -344,8 +344,16 @@ var (
 // TestMouseButtons returns how many presses and releases of the primary
 // button the application took from the window server since the first
 // call, which starts counting them: a test that posts them with
-// TestPostMouse waits for them so.
+// TestPostMouse waits for them so. A release that a control tracking its
+// press takes, as a tray icon's button does, never reaches the counting
+// monitor: once the window server holds the button up, every press
+// counted is released.
 func TestMouseButtons() (downs, ups int) {
+	defer func() {
+		if ups < downs && sendInt(class("NSEvent"), "pressedMouseButtons")&1 == 0 {
+			ups = downs
+		}
+	}()
 	if testButtons == 0 {
 		blk := newBlock(func(_ objc.Block, ev id) id {
 			if sendInt(ev, "type") == 1 { // NSEventTypeLeftMouseDown
@@ -366,18 +374,6 @@ var (
 	testButtons        id
 	testDowns, testUps int
 )
-
-// TestClosePopover asks a flyout's popover to close as AppKit asks a
-// transient one as the user presses outside it (performClose:), and
-// reports whether it has one.
-func TestClosePopover(handle uintptr) bool {
-	w := theBackend.byNSWindow[id(handle)]
-	if w == nil || w.popover == 0 {
-		return false
-	}
-	send(w.popover, "performClose:", 0)
-	return true
-}
 
 func testClick(handle uintptr, x, y float64, viaApp bool) {
 	testMouse(handle, x, y, viaApp, 1, 2) // NSEventTypeLeftMouseDown, LeftMouseUp
@@ -1862,13 +1858,13 @@ func TestPostKey(code uint16) {
 	}
 }
 
-// TestTrayMenuImages returns the items of the menu a tray's status item
-// holds, by title, true for those showing a 16×16 image.
+// TestTrayMenuImages returns the items of the menu a tray holds for its
+// icon's clicks, by title, true for those showing a 16×16 image.
 func TestTrayMenuImages() map[string]bool {
 	items := map[string]bool{}
 	withPool(func() {
 		for _, t := range theBackend.trays {
-			for _, it := range arrayItems(send(send(t.item, "menu"), "itemArray")) {
+			for _, it := range arrayItems(send(t.menu, "itemArray")) {
 				img := send(it, "image")
 				items[goString(send(it, "title"))] = img != 0 && msgSize(img, sel("size")) == NSSize{16, 16}
 			}
