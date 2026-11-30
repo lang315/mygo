@@ -1878,6 +1878,7 @@ func (t *tray) popUp(menu id) {
 		t.reopens++
 	}
 	openTrayMenu = 0
+	lastReopens = t.reopens
 	// The user may have left the full screen Space as the menu showed.
 	t.b.regularOffFullScreen()
 	if t.item != 0 {
@@ -1887,6 +1888,10 @@ func (t *tray) popUp(menu id) {
 
 // openTrayMenu is the tray icon's menu being shown (popUp), 0 for none.
 var openTrayMenu id
+
+// lastReopens is how many times the last tray icon's menu shown (popUp)
+// was opened again, for TestTrayMenuReopened.
+var lastReopens int
 
 // watchSpace has checkSpace run after delay seconds while the icon's menu
 // tracks the mouse. popUp cancels it as the menu closes.

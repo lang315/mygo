@@ -268,7 +268,11 @@ func TestTrayMenuOverFullScreen(t *testing.T) {
 	eventually(t, "the full screen peer in front", func() bool { return front() == peer.Process.Pid })
 	eventually(t, "the full screen Space showing", func() bool { return !onDesk() })
 
-	go tray.PopUpMenu() // returns as the menu closes
+	popped := make(chan struct{})
+	go func() {
+		tray.PopUpMenu() // returns as the menu closes
+		close(popped)
+	}()
 	shown := func() (shown, onActiveSpace bool) {
 		mygo.RunOnMain(func() { shown, onActiveSpace = darwin.TestTrayMenuShown() })
 		return shown, onActiveSpace
@@ -281,10 +285,28 @@ func TestTrayMenuOverFullScreen(t *testing.T) {
 	})
 	mygo.RunOnMain(darwin.TestDismissTrayMenu)
 	eventually(t, "the menu closed", func() bool { s, _ := shown(); return !s })
-	// Turned regular as the menu closed, the app would take the user to its
-	// own Space: it stays accessory until it is next active.
-	if p := policy(); p != 1 {
-		t.Errorf("the app's activation policy is %d as the menu closed, want accessory (1)", p)
+	eventually(t, "PopUpMenu returned", func() bool {
+		select {
+		case <-popped:
+			return true
+		default:
+			return false
+		}
+	})
+	var reopened bool
+	mygo.RunOnMain(func() { reopened = darwin.TestTrayMenuReopened() })
+	if reopened {
+		// macOS 27 showed the menu of the regular app on its own Space, and
+		// it opened again with the app accessory. Turned regular as the menu
+		// closed, the app would take the user to its own Space: it stays
+		// accessory until it is next active, or the user leaves.
+		if p := policy(); p != 1 {
+			t.Errorf("the app's activation policy is %d as the reopened menu closed, want accessory (1)", p)
+		}
+	} else if p := policy(); p != 0 {
+		// macOS 26 shows a regular app's menu over the full screen: no
+		// reopen, and the app stays regular.
+		t.Errorf("the app's activation policy is %d as the menu closed, not reopened, want regular (0)", p)
 	}
 	if pid := front(); pid != peer.Process.Pid {
 		t.Errorf("process %d in front as the menu closed, want the full screen peer %d", pid, peer.Process.Pid)
