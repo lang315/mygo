@@ -247,11 +247,16 @@ func TestTrayMenuOverFullScreen(t *testing.T) {
 	if err := peer.Start(); err != nil {
 		t.Fatal(err)
 	}
-	// The peer quits by its stdin, leaving full screen, as the test returns.
+	// The peer quits by its stdin, leaving full screen, as the test returns,
+	// and the test waits for the desktop's Space, leaving none behind.
 	defer func() {
 		_, _ = stdin.Write([]byte("\n"))
 		_ = stdin.Close()
 		_ = peer.Wait()
+		eventually(t, "the desktop Space back", onDesk)
+		// Off the full screen Space, the app the menu turned accessory is
+		// regular again.
+		eventually(t, "the app regular again", func() bool { return policy() == 0 })
 	}()
 	if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "full screen\n" {
 		t.Fatalf("full screen peer %q: %v", line, err)
