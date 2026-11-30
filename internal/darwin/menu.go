@@ -1590,8 +1590,8 @@ type tray struct {
 	// pops up: the status item never holds it (popUp).
 	menu id
 	// closedBy is the timestamp of the press on the icon that closed the
-	// popover of a flyout shown from it, as AppKit asked the popover
-	// before the button had the press (pressClosedPopover). Zero for none.
+	// popover of a flyout shown from it, as AppKit closed it before the
+	// button had the press (pressClosedPopover). Zero for none.
 	closedBy float64
 }
 
@@ -1851,9 +1851,12 @@ func menuPoint(window, clicked, of NSRect) NSPoint {
 
 // pressClosedPopover reports whether the press at stamp (its event's
 // timestamp, 0 for none) closed the popover of a flyout shown from the
-// icon, and forgets that press: AppKit, asking the popover on the press
+// icon, and forgets that press: AppKit, closing the popover on the press
 // before the button had it on some macOS, closed it already, and the
-// action must not toggle it open again (#1050).
+// action must not toggle it open again (#1050). Recorded as the popover
+// tells it closed (popoverDidClose:), not as AppKit asks: a yes does not
+// close it on that press where AppKit eats the press and closes on the
+// release.
 func (t *tray) pressClosedPopover(stamp float64) bool {
 	closed := stamp != 0 && stamp == t.closedBy
 	t.closedBy = 0

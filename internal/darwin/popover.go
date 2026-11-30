@@ -308,16 +308,10 @@ func popoverDelegateMethods() []objc.MethodDef {
 		// icon's action never comes, so the click only closes it. AppKit
 		// asks on the release (macOS 26) or on the press, and keeping it
 		// open on a press on the icon kept it open for good, as it then no
-		// longer closed on clicks elsewhere either (#1050). The icon's
-		// action comes on the press: where AppKit asks first and the
-		// button still has the press, the action skips it (closedBy).
+		// longer closed on clicks elsewhere either (#1050).
 		method("popoverShouldClose:", func(self id, _ objc.SEL, popover id) bool {
 			if w := b().windowFor(self); w != nil {
-				ok := w.h.ShouldClose()
-				if t, is := w.flyout.Tray.(*tray); is && ok {
-					t.closedBy = t.pressStamp()
-				}
-				return ok
+				return w.h.ShouldClose()
 			}
 			return true
 		}),
@@ -342,6 +336,12 @@ func popoverDelegateMethods() []objc.MethodDef {
 			if w.popoverClosing {
 				w.popoverClosing = false
 				return
+			}
+			// AppKit closed it on a press on its icon, before the button
+			// had the press: the icon's action, which comes on the press,
+			// skips it (closedBy), as the flyout it would toggle is gone.
+			if t, ok := w.flyout.Tray.(*tray); ok {
+				t.closedBy = t.pressStamp()
 			}
 			w.cleanup()
 			w.h.Closed()
