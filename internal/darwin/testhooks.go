@@ -2159,7 +2159,8 @@ func TestTrayMenuShown() (shown, onActiveSpace bool) {
 	if openTrayMenu == 0 {
 		return false, false
 	}
-	return menuWindows(theBackend.app)
+	shown, onActiveSpace, _ = menuWindows(theBackend, NSPoint{})
+	return shown, onActiveSpace
 }
 
 // TestDismissTrayMenu closes the tray icon's menu being shown, if one is.

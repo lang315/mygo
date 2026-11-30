@@ -1017,7 +1017,8 @@ func (t *Tray) SetToolTip(tip string) { t.do(func(n platform.Tray) { n.SetToolTi
 //
 // On macOS, a regular app's menu shows over another app's full screen with
 // the app turned accessory: its Dock icon goes away until the app is next
-// active (ActivationPolicy still reports regular).
+// active, or the user leaves the full screen (ActivationPolicy still
+// reports regular).
 func (t *Tray) SetMenu(m *Menu) {
 	t.menu = m
 	snap := m.snapshot()
