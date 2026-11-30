@@ -2151,3 +2151,45 @@ func TestSetStatusItemPosition(name string, pos int) {
 		send(defaults, "setObject:forKey:", uintptr(nsNumberInt(pos)), uintptr(key))
 	})
 }
+
+// TestTrayMenuShown reports whether a tray icon's menu is being shown
+// (popUp) in a menu window, and whether that window is on the active
+// Space, where the user sees it.
+func TestTrayMenuShown() (shown, onActiveSpace bool) {
+	if openTrayMenu == 0 {
+		return false, false
+	}
+	shown, onActiveSpace, _ = menuWindows(theBackend, NSPoint{})
+	return shown, onActiveSpace
+}
+
+// TestTrayMenuReopened reports whether the last tray icon's menu shown
+// was opened again with the app accessory, as it showed on no Space the
+// user sees.
+func TestTrayMenuReopened() bool { return lastReopens > 0 }
+
+// TestRegularAgainBy returns what last turned the app regular again after
+// a tray icon's menu turned it accessory: "activation", "space change", or
+// "" for nothing yet.
+func TestRegularAgainBy() string { return regularAgainBy }
+
+// TestDismissTrayMenu closes the tray icon's menu being shown, if one is.
+func TestDismissTrayMenu() {
+	if openTrayMenu != 0 {
+		send(openTrayMenu, "cancelTracking")
+	}
+}
+
+// TestActivationPolicy returns the app's activation policy: 0 regular, 1
+// accessory, 2 prohibited.
+func TestActivationPolicy() int { return sendInt(theBackend.app, "activationPolicy") }
+
+// TestFrontmostPID returns the process identifier of the app in front, 0
+// for none.
+func TestFrontmostPID() int {
+	a := send(send(class("NSWorkspace"), "sharedWorkspace"), "frontmostApplication")
+	if a == 0 {
+		return 0
+	}
+	return sendInt(a, "processIdentifier")
+}

@@ -73,6 +73,12 @@ type Backend struct {
 	// dockIcon is the image SetDockIcon gave (retained), given again as
 	// the app turns regular.
 	dockIcon id
+	// regularOnActive is set when a tray icon's menu turned the regular
+	// app accessory to show over another app's full screen (tray.popUp):
+	// the app turns regular again as it next becomes active, where that
+	// takes no Space from the user, or as the user leaves the full screen
+	// Space (regularOffSpace). SetActivationPolicy clears it.
+	regularOnActive bool
 }
 
 // New creates the macOS backend.
@@ -164,6 +170,10 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 		uintptr(nsString("NSSystemColorsDidChangeNotification")), 0)
 	send(send(workspace(), "notificationCenter"), "addObserver:selector:name:object:", uintptr(b.delegate), uintptr(sel("preferencesChanged:")),
 		uintptr(nsString("NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification")), 0)
+	// The user leaving another app's full screen, for an app a tray icon's
+	// menu turned accessory (regularOffSpace).
+	send(send(workspace(), "notificationCenter"), "addObserver:selector:name:object:", uintptr(b.delegate), uintptr(sel("activeSpaceChanged:")),
+		uintptr(nsString("NSWorkspaceActiveSpaceDidChangeNotification")), 0)
 	// The languages and regional formats of the user: Foundation tells of
 	// a new current locale, and System Settings of new languages, a new
 	// time and date format, which the current locale may not change. The
@@ -362,6 +372,7 @@ func registerAppDelegate() {
 			return true
 		}),
 		method("applicationDidBecomeActive:", func(self id, _ objc.SEL, n id) {
+			theBackend.regularAgain("activation")
 			theBackend.h.DidBecomeActive()
 		}),
 		method("applicationDidResignActive:", func(self id, _ objc.SEL, n id) {
@@ -401,23 +412,70 @@ func registerAppDelegate() {
 		method("localeChanged:", func(self id, _ objc.SEL, n id) {
 			theBackend.h.LocaleChanged()
 		}),
+		method("activeSpaceChanged:", func(self id, _ objc.SEL, n id) {
+			theBackend.regularOffSpace()
+		}),
 	})
 }
 
 type appController struct{ b *Backend }
 
 func (a appController) SetActivationPolicy(p string) {
-	send(a.b.app, "setActivationPolicy:", activationPolicy(p))
-	if p == "regular" && a.b.dockIcon != 0 {
+	a.b.regularOnActive = false
+	a.b.setPolicy(activationPolicy(p))
+	if p == "regular" {
+		send(a.b.app, "activateIgnoringOtherApps:", 1)
+	}
+}
+
+// setPolicy gives the app the activation policy p.
+func (b *Backend) setPolicy(p uintptr) {
+	send(b.app, "setActivationPolicy:", p)
+	if p == nsApplicationActivationPolicyRegular && b.dockIcon != 0 {
 		// The Dock tile a process gets as it turns regular shows its
 		// bundle's icon, or the generic one, whatever icon the app set
 		// before: AppKit keeps applicationIconImage but does not give it
 		// to the new tile. Given again, it reaches the tile.
-		send(a.b.app, "setApplicationIconImage:", uintptr(a.b.dockIcon))
+		send(b.app, "setApplicationIconImage:", uintptr(b.dockIcon))
 	}
-	if p == "regular" {
-		send(a.b.app, "activateIgnoringOtherApps:", 1)
+}
+
+// regularAgain turns the app regular again, as it becomes active, after a
+// tray icon's menu turned it accessory (regularOnActive). Active already,
+// it takes the Space of no other app, as it would turning regular while
+// another app is full screen. by names the caller, kept in regularAgainBy.
+func (b *Backend) regularAgain(by string) {
+	if b.regularOnActive {
+		b.regularOnActive = false
+		regularAgainBy = by
+		b.setPolicy(nsApplicationActivationPolicyRegular)
 	}
+}
+
+// regularAgainBy is what last turned the app regular again (regularAgain):
+// "activation" or "space change", "" for nothing yet; for the tests'
+// messages (TestRegularAgainBy).
+var regularAgainBy string
+
+// regularOffSpace turns the app regular again (regularAgain) as the active
+// Space changes: a tray item that does not activate the app would
+// otherwise leave it with no Dock icon after the user left the full screen
+// Space. The menu, reopened accessory, showed over that full screen, so a
+// Space change after it closed is the user leaving it. No read of the
+// full screen itself is trusted: currentSystemPresentationOptions does not
+// show another app's.
+func (b *Backend) regularOffSpace() {
+	if regularAfterMenu(b.regularOnActive, openTrayMenu != 0) {
+		b.regularAgain("space change")
+	}
+}
+
+// regularAfterMenu reports whether the app turns regular again as the
+// active Space changes: turned accessory by a tray icon's menu (pending),
+// and the menu closed, the change being the user leaving the Space it
+// showed on, not one it tracks through.
+func regularAfterMenu(pending, menuOpen bool) bool {
+	return pending && !menuOpen
 }
 
 func (a appController) Activate()                               { send(a.b.app, "activateIgnoringOtherApps:", 1) }
