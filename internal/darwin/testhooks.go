@@ -344,13 +344,13 @@ var (
 // TestMouseButtons returns how many presses and releases of the primary
 // button the application took from the window server since the first
 // call, which starts counting them: a test that posts them with
-// TestPostMouse waits for them so. A release that a control tracking its
-// press takes, as a tray icon's button does, never reaches the counting
-// monitor: once the window server holds the button up, every press
-// counted is released.
+// TestPostMouse waits for them so. The release of a press on a tray icon,
+// which the icon's button takes tracking the press, never reaches the
+// counting monitor: it counts once the window server holds the button
+// up, which is as it is posted, not as the app took it.
 func TestMouseButtons() (downs, ups int) {
 	defer func() {
-		if ups < downs && sendInt(class("NSEvent"), "pressedMouseButtons")&1 == 0 {
+		if ups < downs && testTrayPress && sendInt(class("NSEvent"), "pressedMouseButtons")&1 == 0 {
 			ups = downs
 		}
 	}()
@@ -358,6 +358,10 @@ func TestMouseButtons() (downs, ups int) {
 		blk := newBlock(func(_ objc.Block, ev id) id {
 			if sendInt(ev, "type") == 1 { // NSEventTypeLeftMouseDown
 				testDowns++
+				testTrayPress = false
+				for _, t := range theBackend.trays {
+					testTrayPress = testTrayPress || t.item != 0 && send(t.button, "window") == send(ev, "window")
+				}
 			} else {
 				testUps++
 			}
@@ -369,10 +373,12 @@ func TestMouseButtons() (downs, ups int) {
 }
 
 // testButtons is TestMouseButtons's monitor, counting into testDowns and
-// testUps. Main thread only.
+// testUps; testTrayPress is whether the last press was on a tray icon.
+// Main thread only.
 var (
 	testButtons        id
 	testDowns, testUps int
+	testTrayPress      bool
 )
 
 func testClick(handle uintptr, x, y float64, viaApp bool) {

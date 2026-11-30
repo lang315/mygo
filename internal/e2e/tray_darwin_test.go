@@ -65,9 +65,10 @@ func TestTrayPopoverToggle(t *testing.T) {
 	}
 	buttons() // counting from here
 	// post presses or releases the button at (x, y) on screen, and waits for
-	// the app to handle it: the event monitor counts it, or for a release
-	// the icon's button took tracking its press, the window server holds
-	// the button up (TestMouseButtons).
+	// the app to handle it: the event monitor counts it. A release of a
+	// press on the icon, which its button takes tracking the press, counts
+	// once the window server holds the button up (TestMouseButtons), as it
+	// is posted: what the app did with it shows only by the next events.
 	post := func(x, y float64, down bool) {
 		t.Helper()
 		d, u := buttons()
