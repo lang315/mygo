@@ -2168,6 +2168,11 @@ func TestTrayMenuShown() (shown, onActiveSpace bool) {
 // user sees.
 func TestTrayMenuReopened() bool { return lastReopens > 0 }
 
+// TestTrayReleasesPosted returns how many releases a tray icon's action
+// posted to end its button's tracking, as the menu it popped up took the
+// press's release (popUpPressed).
+func TestTrayReleasesPosted() int { return trayReleasesPosted }
+
 // TestRegularAgainBy returns what last turned the app regular again after
 // a tray icon's menu turned it accessory: "activation", "space change", or
 // "" for nothing yet.

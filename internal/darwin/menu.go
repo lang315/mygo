@@ -1903,19 +1903,37 @@ func (t *tray) popUpPressed(ev id, typ uint) {
 	}
 	t.popUp(t.menu)
 	withPool(func() {
-		const ups = 1<<2 | 1<<4 // NSEventMaskLeftMouseUp, RightMouseUp
-		queued := msgNextEvent(t.b.app, sel("nextEventMatchingMask:untilDate:inMode:dequeue:"), ups,
-			send(class("NSDate"), "distantPast"), nsString("NSEventTrackingRunLoopMode"), false) != 0
-		up, post := trayRelease(typ, onButton, uint(send(class("NSEvent"), "pressedMouseButtons")), queued)
+		up, post := trayRelease(typ, onButton, uint(send(class("NSEvent"), "pressedMouseButtons")), releaseQueued(t.b.app))
 		if !post {
 			return
 		}
-		rel := msgMouseEvent(class("NSEvent"), sel("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
-			up, at, 0, msgFloat(class("NSProcessInfo"), sel("systemUptime")), number, 0, 0, 1, 0)
-		if rel != 0 {
+		if rel := releaseEvent(up, at, number); rel != 0 {
 			send(t.b.app, "postEvent:atStart:", uintptr(rel), 1)
+			trayReleasesPosted++
 		}
 	})
+}
+
+// trayReleasesPosted counts the releases popUpPressed posted, for
+// TestTrayReleasesPosted. Main thread only.
+var trayReleasesPosted int
+
+// releaseQueued reports whether app's queue holds a release of the left
+// or right button, leaving it there.
+func releaseQueued(app id) bool {
+	const ups = 1<<2 | 1<<4 // NSEventMaskLeftMouseUp, RightMouseUp
+	return msgNextEvent(app, sel("nextEventMatchingMask:untilDate:inMode:dequeue:"), ups,
+		send(class("NSDate"), "distantPast"), nsString("NSEventTrackingRunLoopMode"), false) != 0
+}
+
+// releaseEvent is a release of type up, at at in the window numbered
+// number, as the user's would come now: stamped with the system's uptime,
+// the clock of events' timestamps, not the press's, which came before the
+// menu showed.
+func releaseEvent(up uint, at NSPoint, number int) id {
+	now := msgFloat(send(class("NSProcessInfo"), "processInfo"), sel("systemUptime"))
+	return msgMouseEvent(class("NSEvent"), sel("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
+		up, at, 0, now, number, 0, 0, 1, 0)
 }
 
 // trayRelease is the release, of type up, that ends the button's tracking

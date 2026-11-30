@@ -150,6 +150,31 @@ func TestTrayRelease(t *testing.T) {
 	}
 }
 
+// TestReleaseEvent builds the release a tray icon's action posts, through
+// AppKit: a wrong selector or signature aborts the test. The queue it is
+// posted to, which only the main thread may read, is the e2e tests'.
+func TestReleaseEvent(t *testing.T) {
+	load()
+	withPool(func() {
+		send(class("NSApplication"), "sharedApplication")
+		for _, up := range []uint{evLeftUp, evRightUp} {
+			ev := releaseEvent(up, NSPoint{X: 3, Y: 4}, 0)
+			if ev == 0 {
+				t.Fatalf("type %d: no event", up)
+			}
+			if got := uint(sendInt(ev, "type")); got != up {
+				t.Errorf("type %d: event of type %d", up, got)
+			}
+			if got := msgPoint(ev, sel("locationInWindow")); got != (NSPoint{X: 3, Y: 4}) {
+				t.Errorf("type %d: at %+v, want {3 4}", up, got)
+			}
+			if ts := msgFloat(ev, sel("timestamp")); ts <= 0 {
+				t.Errorf("type %d: timestamp %v, want the uptime", up, ts)
+			}
+		}
+	})
+}
+
 // TestPressClosedPopover forgets the press that closed the icon's popover
 // once its action asks, so only that press's action is skipped.
 func TestPressClosedPopover(t *testing.T) {
