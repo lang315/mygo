@@ -368,10 +368,28 @@ func TestTrayMenuOnDesktop(t *testing.T) {
 			}
 		}
 	}
-	clickIcon()
-	eventually(t, "the icon's click opened the menu", func() bool { s, _ := shown(); return s })
-	clickIcon()
-	eventually(t, "the icon's click closed the menu", func() bool { s, _ := shown(); return !s })
+	posted := func() (n int) {
+		mygo.RunOnMain(func() { n = darwin.TestTrayReleasesPosted() })
+		return n
+	}
+	// The menu takes the closing click's release where it closes on the
+	// release, and the action then posts the release of the press that
+	// opened it; where it closes on the press, still held, the click's own
+	// release ends the button's tracking. Tried until a release went up.
+	for try := 0; ; try++ {
+		if try == 5 {
+			t.Fatal("no release posted in 5 closes by a click on the icon: the menu never took the closing click's release")
+		}
+		n := posted()
+		clickIcon()
+		eventually(t, "the icon's click opened the menu", func() bool { s, _ := shown(); return s })
+		clickIcon()
+		eventually(t, "the icon's click closed the menu", func() bool { s, _ := shown(); return !s })
+		mygo.RunOnMain(func() {}) // after the action returned
+		if posted() > n {
+			break
+		}
+	}
 	clickIcon()
 	eventually(t, "the next click on the icon opened the menu", func() bool { s, _ := shown(); return s })
 	mygo.RunOnMain(darwin.TestDismissTrayMenu)
