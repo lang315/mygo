@@ -73,6 +73,11 @@ type Backend struct {
 	// dockIcon is the image SetDockIcon gave (retained), given again as
 	// the app turns regular.
 	dockIcon id
+	// regularOnActive is set when a tray icon's menu turned the regular
+	// app accessory to show over another app's full screen (tray.popUp):
+	// the app turns regular again as it next becomes active, where that
+	// takes no Space from the user. SetActivationPolicy clears it.
+	regularOnActive bool
 }
 
 // New creates the macOS backend.
@@ -362,6 +367,7 @@ func registerAppDelegate() {
 			return true
 		}),
 		method("applicationDidBecomeActive:", func(self id, _ objc.SEL, n id) {
+			theBackend.regularAgain()
 			theBackend.h.DidBecomeActive()
 		}),
 		method("applicationDidResignActive:", func(self id, _ objc.SEL, n id) {
@@ -407,16 +413,33 @@ func registerAppDelegate() {
 type appController struct{ b *Backend }
 
 func (a appController) SetActivationPolicy(p string) {
-	send(a.b.app, "setActivationPolicy:", activationPolicy(p))
-	if p == "regular" && a.b.dockIcon != 0 {
+	a.b.regularOnActive = false
+	a.b.setPolicy(activationPolicy(p))
+	if p == "regular" {
+		send(a.b.app, "activateIgnoringOtherApps:", 1)
+	}
+}
+
+// setPolicy gives the app the activation policy p.
+func (b *Backend) setPolicy(p uintptr) {
+	send(b.app, "setActivationPolicy:", p)
+	if p == nsApplicationActivationPolicyRegular && b.dockIcon != 0 {
 		// The Dock tile a process gets as it turns regular shows its
 		// bundle's icon, or the generic one, whatever icon the app set
 		// before: AppKit keeps applicationIconImage but does not give it
 		// to the new tile. Given again, it reaches the tile.
-		send(a.b.app, "setApplicationIconImage:", uintptr(a.b.dockIcon))
+		send(b.app, "setApplicationIconImage:", uintptr(b.dockIcon))
 	}
-	if p == "regular" {
-		send(a.b.app, "activateIgnoringOtherApps:", 1)
+}
+
+// regularAgain turns the app regular again, as it becomes active, after a
+// tray icon's menu turned it accessory (regularOnActive). Active already,
+// it takes the Space of no other app, as it would turning regular while
+// another app is full screen.
+func (b *Backend) regularAgain() {
+	if b.regularOnActive {
+		b.regularOnActive = false
+		b.setPolicy(nsApplicationActivationPolicyRegular)
 	}
 }
 

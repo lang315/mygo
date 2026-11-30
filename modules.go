@@ -1014,6 +1014,10 @@ func (t *Tray) SetToolTip(tip string) { t.do(func(n platform.Tray) { n.SetToolTi
 
 // SetMenu sets the menu shown when the icon is clicked; nil removes it so
 // clicks reach OnClick.
+//
+// On macOS, a regular app's menu shows over another app's full screen with
+// the app turned accessory: its Dock icon goes away until the app is next
+// active (ActivationPolicy still reports regular).
 func (t *Tray) SetMenu(m *Menu) {
 	t.menu = m
 	snap := m.snapshot()

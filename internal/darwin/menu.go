@@ -1593,6 +1593,9 @@ type tray struct {
 	// popover of a flyout shown from it, as AppKit closed it before the
 	// button had the press (pressClosedPopover). Zero for none.
 	closedBy float64
+	// offSpace is set when checkSpace closed the menu being shown, on no
+	// Space the user sees, for popUp to open it again.
+	offSpace bool
 }
 
 // secondaryClick reports whether a click on a status item, whose action
@@ -1637,6 +1640,11 @@ func trayActionFor(menu bool, typ, flags uint) trayAction {
 
 func registerTrayTarget() {
 	classDef("MyGoTrayTarget", "NSObject", nil, []objc.MethodDef{
+		method("mygoTraySpace:", func(self id, _ objc.SEL, button id) {
+			if t := theBackend.trays[button]; t != nil {
+				t.checkSpace()
+			}
+		}),
 		method("mygoTrayClicked:", func(self id, _ objc.SEL, sender id) {
 			t := theBackend.trays[sender]
 			if t == nil {
@@ -1825,6 +1833,15 @@ func (t *tray) PopUpMenu(m *platform.Menu) {
 // set another menu, so menu is kept alive until then, and the button,
 // which goes with the status item, is touched after only if it is still
 // there.
+//
+// macOS 27 shows the menu of a regular app (one with a Dock icon) on the
+// app's own Space, out of sight while another app is full screen, though
+// the menu tracks the mouse as if it showed. As it tracks, checkSpace
+// looks at where it shows, and closes it when it is on no Space the user
+// sees: it opens again with the app accessory, whose menus show on the
+// full screen Space, and the app turns regular again as it next becomes
+// active (regularAgain). Turned regular as the menu closes, the app would
+// take the user to its own Space.
 func (t *tray) popUp(menu id) {
 	win := send(t.button, "window")
 	if win == 0 {
@@ -1836,10 +1853,68 @@ func (t *tray) popUp(menu id) {
 	// In no view, at a point on screen: the button's own coordinates are
 	// its window's, whose copy of the icon may be on another display than
 	// the one clicked.
-	msgPopUpMenu(menu, sel("popUpMenuPositioningItem:atLocation:inView:"), 0, menuPoint(msgRect(win, sel("frame")), t.clicked, t.of), 0)
+	at := menuPoint(msgRect(win, sel("frame")), t.clicked, t.of)
+	t.offSpace = false
+	openTrayMenu = menu
+	if sendInt(t.b.app, "activationPolicy") == nsApplicationActivationPolicyRegular {
+		t.watchSpace(0)
+	}
+	msgPopUpMenu(menu, sel("popUpMenuPositioningItem:atLocation:inView:"), 0, at, 0)
+	send(class("NSObject"), "cancelPreviousPerformRequestsWithTarget:selector:object:", uintptr(trayTarget), uintptr(sel("mygoTraySpace:")), uintptr(t.button))
+	if t.offSpace && t.item != 0 {
+		t.b.setPolicy(nsApplicationActivationPolicyAccessory)
+		t.b.regularOnActive = true
+		msgPopUpMenu(menu, sel("popUpMenuPositioningItem:atLocation:inView:"), 0, at, 0)
+	}
+	openTrayMenu = 0
 	if t.item != 0 {
 		send(t.button, "highlight:", 0)
 	}
+}
+
+// openTrayMenu is the tray icon's menu being shown (popUp), 0 for none.
+var openTrayMenu id
+
+// watchSpace has checkSpace run after delay seconds while the icon's menu
+// tracks the mouse. popUp cancels it as the menu closes.
+func (t *tray) watchSpace(delay float64) {
+	modes := send(class("NSArray"), "arrayWithObject:", uintptr(nsString("NSEventTrackingRunLoopMode")))
+	msgPerformAfter(trayTarget, sel("performSelector:withObject:afterDelay:inModes:"), sel("mygoTraySpace:"), t.button, delay, modes)
+}
+
+// checkSpace closes the icon's menu being shown, for popUp to open it
+// again, when it shows on no Space the user sees (offSpace), and looks
+// again while it is not shown yet.
+func (t *tray) checkSpace() {
+	if openTrayMenu == 0 {
+		return
+	}
+	shown, seen := menuWindows(t.b.app)
+	switch {
+	case !shown:
+		t.watchSpace(0.02)
+	case !seen:
+		t.offSpace = true
+		send(openTrayMenu, "cancelTrackingWithoutAnimation")
+	}
+}
+
+// menuWindows reports whether the app shows a menu window (at the level of
+// pop-up menus), and whether one is on the active Space.
+func menuWindows(app id) (shown, onActiveSpace bool) {
+	const nsPopUpMenuWindowLevel = 101
+	ws := send(app, "windows")
+	for i := range sendInt(ws, "count") {
+		w := send(ws, "objectAtIndex:", uintptr(i))
+		if sendInt(w, "level") != nsPopUpMenuWindowLevel || !sendBool(w, "isVisible") {
+			continue
+		}
+		shown = true
+		if sendBool(w, "isOnActiveSpace") {
+			onActiveSpace = true
+		}
+	}
+	return shown, onActiveSpace
 }
 
 // menuPoint is where on screen the top left of an icon's menu goes, given

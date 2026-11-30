@@ -56,6 +56,7 @@ var (
 	msgColor           func(cls id, sel objc.SEL, r, g, b, a float64) id
 	msgOtherEvent      func(cls id, sel objc.SEL, typ uint, loc NSPoint, flags uint, ts float64, wn int, ctx id, subtype int16, d1, d2 int) id
 	msgPopUpMenu       func(menu id, sel objc.SEL, item id, loc NSPoint, view id) bool
+	msgPerformAfter    func(obj id, sel objc.SEL, action objc.SEL, arg id, delay float64, modes id)
 	msgNextEvent       func(app id, sel objc.SEL, mask uint64, until id, mode id, dequeue bool) id
 	msgPointFromView   func(obj id, sel objc.SEL, p NSPoint, view id) NSPoint
 	msgDateSince       func(cls id, sel objc.SEL, seconds float64) id
@@ -164,6 +165,7 @@ func load() {
 		purego.RegisterFunc(&msgColor, msgSendAddr)
 		purego.RegisterFunc(&msgOtherEvent, msgSendAddr)
 		purego.RegisterFunc(&msgPopUpMenu, msgSendAddr)
+		purego.RegisterFunc(&msgPerformAfter, msgSendAddr)
 		purego.RegisterFunc(&msgNextEvent, msgSendAddr)
 		purego.RegisterFunc(&msgPointFromView, msgSendAddr)
 		purego.RegisterFunc(&msgDateSince, msgSendAddr)

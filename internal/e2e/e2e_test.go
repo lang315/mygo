@@ -119,6 +119,10 @@ func TestMain(m *testing.M) {
 		coverPeer()
 		return
 	}
+	if os.Getenv("MYGO_E2E_FULLSCREEN_PEER") != "" {
+		fullScreenPeer()
+		return
+	}
 	if os.Getenv("MYGO_E2E_FAKE_PORTAL") == "1" {
 		fakePortal()
 		return

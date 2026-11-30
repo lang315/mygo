@@ -3,7 +3,10 @@
 package e2e
 
 import (
+	"bufio"
 	"fmt"
+	"os"
+	"os/exec"
 	"sync/atomic"
 	"testing"
 
@@ -197,5 +200,88 @@ func TestTrayKeepsPosition(t *testing.T) {
 	}
 	if pos != 321 {
 		t.Errorf("saved position = %d after Destroy, want 321", pos)
+	}
+}
+
+// TestTrayMenuOverFullScreen opens a tray icon's menu while another app is
+// full screen. macOS 27 shows the menu of a regular app on the app's own
+// Space, out of sight there: it must show on the full screen Space, and
+// leave the user on it as it closes.
+func TestTrayMenuOverFullScreen(t *testing.T) {
+	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: squarePNG(), ToolTip: "full screen",
+		Menu: mygo.NewMenu([]*mygo.MenuItem{{Label: "Item"}})})
+	if err != nil {
+		t.Skip("no tray: ", err)
+	}
+	defer tray.Destroy()
+	waitTrayLaidOut(t, tray)
+	// The tests after this one want the app regular, as it started.
+	defer mygo.App.SetActivationPolicy(mygo.ActivationPolicyRegular)
+	policy := func() (p int) {
+		mygo.RunOnMain(func() { p = darwin.TestActivationPolicy() })
+		return p
+	}
+	if p := policy(); p != 0 {
+		t.Fatalf("the app's activation policy is %d, want regular (0)", p)
+	}
+
+	// A window on the desktop's Space, which leaves the active Space as the
+	// peer's full screen Space shows.
+	desk := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
+	waitOnScreen(desk)
+	onDesk := func() (on bool) {
+		mygo.RunOnMain(func() { on = darwin.TestOnActiveSpace(desk.NativeHandle()) })
+		return on
+	}
+
+	peer := exec.CommandContext(wait.Context(t), os.Args[0], "-test.run=^$")
+	peer.Env = append(os.Environ(), "MYGO_E2E_FULLSCREEN_PEER=1")
+	stdin, err := peer.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := peer.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// The peer quits by its stdin, leaving full screen, as the test returns.
+	defer func() {
+		_, _ = stdin.Write([]byte("\n"))
+		_ = stdin.Close()
+		_ = peer.Wait()
+	}()
+	if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "full screen\n" {
+		t.Fatalf("full screen peer %q: %v", line, err)
+	}
+	front := func() (pid int) {
+		mygo.RunOnMain(func() { pid = darwin.TestFrontmostPID() })
+		return pid
+	}
+	eventually(t, "the full screen peer in front", func() bool { return front() == peer.Process.Pid })
+	eventually(t, "the full screen Space showing", func() bool { return !onDesk() })
+
+	go tray.PopUpMenu() // returns as the menu closes
+	shown := func() (shown, onActiveSpace bool) {
+		mygo.RunOnMain(func() { shown, onActiveSpace = darwin.TestTrayMenuShown() })
+		return shown, onActiveSpace
+	}
+	// A failure leaves no menu open for the tests after it.
+	defer mygo.RunOnMain(darwin.TestDismissTrayMenu)
+	eventually(t, "the menu shown on the full screen Space", func() bool {
+		s, on := shown()
+		return s && on
+	})
+	mygo.RunOnMain(darwin.TestDismissTrayMenu)
+	eventually(t, "the menu closed", func() bool { s, _ := shown(); return !s })
+	// Turned regular as the menu closed, the app would take the user to its
+	// own Space: it stays accessory until it is next active.
+	if p := policy(); p != 1 {
+		t.Errorf("the app's activation policy is %d as the menu closed, want accessory (1)", p)
+	}
+	if pid := front(); pid != peer.Process.Pid {
+		t.Errorf("process %d in front as the menu closed, want the full screen peer %d", pid, peer.Process.Pid)
 	}
 }
