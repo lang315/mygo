@@ -224,6 +224,10 @@ func TestTrayMenuOverFullScreen(t *testing.T) {
 	if p := policy(); p != 0 {
 		t.Fatalf("the app's activation policy is %d, want regular (0)", p)
 	}
+	regularBy := func() (by string) {
+		mygo.RunOnMain(func() { by = darwin.TestRegularAgainBy() })
+		return by
+	}
 
 	// A window on the desktop's Space, which leaves the active Space as the
 	// peer's full screen Space shows.
@@ -256,7 +260,9 @@ func TestTrayMenuOverFullScreen(t *testing.T) {
 		eventually(t, "the desktop Space back", onDesk)
 		// Off the full screen Space, the app the menu turned accessory is
 		// regular again.
-		eventually(t, "the app regular again", func() bool { return policy() == 0 })
+		if !wait.Poll(func() bool { return policy() == 0 }) {
+			t.Errorf("the app regular again never happened: policy %d, last turned regular again by %q", policy(), regularBy())
+		}
 	}()
 	if line, err := bufio.NewReader(stdout).ReadString('\n'); err != nil || line != "full screen\n" {
 		t.Fatalf("full screen peer %q: %v", line, err)
@@ -296,17 +302,17 @@ func TestTrayMenuOverFullScreen(t *testing.T) {
 	var reopened bool
 	mygo.RunOnMain(func() { reopened = darwin.TestTrayMenuReopened() })
 	if reopened {
-		// macOS 27 showed the menu of the regular app on its own Space, and
-		// it opened again with the app accessory. Turned regular as the menu
+		// The menu of the regular app showed on no Space the user sees, and
+		// opened again with the app accessory. Turned regular as the menu
 		// closed, the app would take the user to its own Space: it stays
 		// accessory until it is next active, or the user leaves.
 		if p := policy(); p != 1 {
-			t.Errorf("the app's activation policy is %d as the reopened menu closed, want accessory (1)", p)
+			t.Errorf("the app's activation policy is %d as the reopened menu closed, want accessory (1); last turned regular again by %q", p, regularBy())
 		}
 	} else if p := policy(); p != 0 {
-		// macOS 26 shows a regular app's menu over the full screen: no
-		// reopen, and the app stays regular.
-		t.Errorf("the app's activation policy is %d as the menu closed, not reopened, want regular (0)", p)
+		// The menu showed where the user sees it: no reopen, and the app
+		// stays regular.
+		t.Errorf("the app's activation policy is %d as the menu closed, not reopened, want regular (0); last turned regular again by %q", p, regularBy())
 	}
 	if pid := front(); pid != peer.Process.Pid {
 		t.Errorf("process %d in front as the menu closed, want the full screen peer %d", pid, peer.Process.Pid)

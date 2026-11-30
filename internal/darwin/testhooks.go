@@ -2165,8 +2165,13 @@ func TestTrayMenuShown() (shown, onActiveSpace bool) {
 
 // TestTrayMenuReopened reports whether the last tray icon's menu shown
 // was opened again with the app accessory, as it showed on no Space the
-// user sees (macOS 27 over another app's full screen).
+// user sees.
 func TestTrayMenuReopened() bool { return lastReopens > 0 }
+
+// TestRegularAgainBy returns what last turned the app regular again after
+// a tray icon's menu turned it accessory: "activation", "space change", or
+// "" for nothing yet.
+func TestRegularAgainBy() string { return regularAgainBy }
 
 // TestDismissTrayMenu closes the tray icon's menu being shown, if one is.
 func TestDismissTrayMenu() {

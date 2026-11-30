@@ -372,7 +372,7 @@ func registerAppDelegate() {
 			return true
 		}),
 		method("applicationDidBecomeActive:", func(self id, _ objc.SEL, n id) {
-			theBackend.regularAgain()
+			theBackend.regularAgain("activation")
 			theBackend.h.DidBecomeActive()
 		}),
 		method("applicationDidResignActive:", func(self id, _ objc.SEL, n id) {
@@ -443,13 +443,19 @@ func (b *Backend) setPolicy(p uintptr) {
 // regularAgain turns the app regular again, as it becomes active, after a
 // tray icon's menu turned it accessory (regularOnActive). Active already,
 // it takes the Space of no other app, as it would turning regular while
-// another app is full screen.
-func (b *Backend) regularAgain() {
+// another app is full screen. by names the caller, kept in regularAgainBy.
+func (b *Backend) regularAgain(by string) {
 	if b.regularOnActive {
 		b.regularOnActive = false
+		regularAgainBy = by
 		b.setPolicy(nsApplicationActivationPolicyRegular)
 	}
 }
+
+// regularAgainBy is what last turned the app regular again (regularAgain):
+// "activation" or "space change", "" for nothing yet; for the tests'
+// messages (TestRegularAgainBy).
+var regularAgainBy string
 
 // regularOffSpace turns the app regular again (regularAgain) as the active
 // Space changes: a tray item that does not activate the app would
@@ -460,7 +466,7 @@ func (b *Backend) regularAgain() {
 // show another app's.
 func (b *Backend) regularOffSpace() {
 	if regularAfterMenu(b.regularOnActive, openTrayMenu != 0) {
-		b.regularAgain()
+		b.regularAgain("space change")
 	}
 }
 
