@@ -1924,9 +1924,15 @@ func (t *tray) popUpPressed(ev id, typ uint) {
 	t.popUp(t.menu)
 	withPool(func() {
 		down, queued := uint(send(class("NSEvent"), "pressedMouseButtons")), releaseQueued(t.b.app)
-		up, post := trayRelease(typ, onButton, down, queued)
+		outside := false
+		if closing := send(t.b.app, "currentEvent"); closing != 0 {
+			n := sendInt(closing, "windowNumber")
+			ours := n == number || send(t.b.app, "windowWithWindowNumber:", uintptr(n)) != 0
+			outside = pressOutside(uint(sendInt(closing, "type")), ours)
+		}
+		up, post := trayRelease(typ, onButton, down, queued, outside)
 		if trayDebug != "" {
-			tdlog("trayRelease typ=%d onButton=%v down=%d queued=%v -> up=%d post=%v", typ, onButton, down, queued, up, post)
+			tdlog("trayRelease typ=%d onButton=%v down=%d queued=%v outside=%v -> up=%d post=%v", typ, onButton, down, queued, outside, up, post)
 		}
 		if !post {
 			return
@@ -1969,14 +1975,18 @@ func releaseEvent(up uint, at NSPoint, number int) id {
 // of the press of type typ that sent the icon's action, on the button's
 // window or not (onButton), as the menu that the action popped up closes,
 // with the mouse buttons down then (pressedMouseButtons) and a release in
-// the app's queue or not: posted (post) only for a press on the button,
-// once no button is down and no release is queued, as the menu took the
+// the app's queue or not, and closed by a press outside the app's windows
+// or not (pressOutside): posted (post) only for a press on the button,
+// with no release queued, once no button is down, as the menu took the
 // press's release: closed by a click on an item, or on the icon where the
-// menu took that click's release too. A button down or a release queued
-// ends the tracking itself; an action that no press sent (Accessibility's
-// AXPress, PopUpMenu) has no tracking to end.
-func trayRelease(typ uint, onButton bool, down uint, queued bool) (up uint, post bool) {
-	if !onButton || down != 0 || queued {
+// menu took that click's release too. A button still down ends the
+// tracking itself with its release, which comes to the app, unless it
+// went down outside the app's windows: over another app's full screen, the
+// release of the press that closed the menu goes to that app, and the
+// button tracked until the next click on the icon. An action that no press
+// sent (Accessibility's AXPress, PopUpMenu) has no tracking to end.
+func trayRelease(typ uint, onButton bool, down uint, queued, outside bool) (up uint, post bool) {
+	if !onButton || queued || down != 0 && !outside {
 		return 0, false
 	}
 	switch typ {
@@ -1986,6 +1996,17 @@ func trayRelease(typ uint, onButton bool, down uint, queued bool) (up uint, post
 		return 4, true // RightMouseUp
 	}
 	return 0, false
+}
+
+// pressOutside reports whether the event current as the icon's menu
+// closed, of type typ, in a window of the app or not (ours), is a press
+// outside the app's windows: another app's, or none.
+func pressOutside(typ uint, ours bool) bool {
+	switch typ {
+	case 1, 3, 25: // NSEventTypeLeftMouseDown, RightMouseDown, OtherMouseDown
+		return !ours
+	}
+	return false
 }
 
 // openTrayMenu is the tray icon's menu being shown (popUp), 0 for none.

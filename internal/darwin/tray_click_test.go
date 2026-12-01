@@ -122,7 +122,9 @@ func TestTrayActionFor(t *testing.T) {
 // TestTrayRelease ends the button's tracking of the press that popped the
 // menu up only when the menu took the press's release: closed by an item,
 // or by a click on the icon whose release it took (no button down, none
-// queued), never while a release is to come, which would make two.
+// queued), or by a press, still held, outside the app's windows, whose
+// release goes to another app; never while a release is to come, which
+// would make two.
 func TestTrayRelease(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -130,22 +132,54 @@ func TestTrayRelease(t *testing.T) {
 		onButton bool
 		down     uint
 		queued   bool
+		outside  bool
 		up       uint
 		post     bool
 	}{
-		{"left press, menu took its release", evLeftDown, true, 0, false, evLeftUp, true},
-		{"right press, menu took its release", evRightDown, true, 0, false, evRightUp, true},
-		{"closed on a press still held", evLeftDown, true, 1, false, 0, false},
-		{"right press, a button held", evRightDown, true, 2, false, 0, false},
-		{"a release queued", evLeftDown, true, 0, true, 0, false},
-		{"press on another window", evLeftDown, false, 0, false, 0, false},
-		{"no event (PopUpMenu, AXPress)", evNone, false, 0, false, 0, false},
-		{"a key's event (VoiceOver)", evKeyDown, true, 0, false, 0, false},
-		{"a release current", evLeftUp, true, 0, false, 0, false},
+		{"left press, menu took its release", evLeftDown, true, 0, false, false, evLeftUp, true},
+		{"right press, menu took its release", evRightDown, true, 0, false, false, evRightUp, true},
+		{"closed on a press still held", evLeftDown, true, 1, false, false, 0, false},
+		{"right press, a button held", evRightDown, true, 2, false, false, 0, false},
+		{"a release queued", evLeftDown, true, 0, true, false, 0, false},
+		{"press on another window", evLeftDown, false, 0, false, false, 0, false},
+		{"no event (PopUpMenu, AXPress)", evNone, false, 0, false, false, 0, false},
+		{"a key's event (VoiceOver)", evKeyDown, true, 0, false, false, 0, false},
+		{"a release current", evLeftUp, true, 0, false, false, 0, false},
+		// Over full screen, a slow press on the full screen window closed the
+		// menu: its release went to that app (macOS 27.2.1, 10 of 10).
+		{"closed on a press held outside the app", evLeftDown, true, 1, false, true, evLeftUp, true},
+		{"right press, closed on a press held outside", evRightDown, true, 1, false, true, evRightUp, true},
+		{"closed outside, a release queued", evLeftDown, true, 1, true, true, 0, false},
+		{"closed outside, no press on the button", evNone, false, 1, false, true, 0, false},
 	} {
-		up, post := trayRelease(c.typ, c.onButton, c.down, c.queued)
+		up, post := trayRelease(c.typ, c.onButton, c.down, c.queued, c.outside)
 		if up != c.up || post != c.post {
 			t.Errorf("%s: %d, %v, want %d, %v", c.name, up, post, c.up, c.post)
+		}
+	}
+}
+
+// TestPressOutside tells a press outside the app's windows, whose release
+// goes to another app, from the events that close a menu otherwise.
+func TestPressOutside(t *testing.T) {
+	const otherDown = 25 // NSEventTypeOtherMouseDown
+	for _, c := range []struct {
+		name string
+		typ  uint
+		ours bool
+		want bool
+	}{
+		{"left press in another app's window", evLeftDown, false, true},
+		{"right press in another app's window", evRightDown, false, true},
+		{"other button's press in another app's window", otherDown, false, true},
+		{"press in the app's window, or on the icon", evLeftDown, true, false},
+		{"right press in the app's window", evRightDown, true, false},
+		{"release elsewhere", evLeftUp, false, false},
+		{"a key (Esc)", evKeyDown, false, false},
+		{"no event", evNone, false, false},
+	} {
+		if got := pressOutside(c.typ, c.ours); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
 }
