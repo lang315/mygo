@@ -1928,8 +1928,10 @@ func (t *tray) popUpPressed(ev id, typ uint) {
 		if closing := send(t.b.app, "currentEvent"); closing != 0 {
 			n := sendInt(closing, "windowNumber")
 			ours := n == number || send(t.b.app, "windowWithWindowNumber:", uintptr(n)) != 0
-			// The button is down there, the pointer where it went down.
-			onIcon := inRect(msgPoint(class("NSEvent"), sel("mouseLocation")), t.frame())
+			// The press's place on screen: an event in a window that is not
+			// the app's has it in screen coordinates. In the app's windows
+			// (ours) the press is not outside wherever it went down.
+			onIcon := !ours && inRect(msgPoint(closing, sel("locationInWindow")), t.frame())
 			outside = pressOutside(uint(sendInt(closing, "type")), ours, onIcon)
 		}
 		up, post := trayRelease(typ, onButton, down, queued, outside)
