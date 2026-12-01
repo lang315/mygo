@@ -164,21 +164,28 @@ func TestTrayRelease(t *testing.T) {
 func TestPressOutside(t *testing.T) {
 	const otherDown = 25 // NSEventTypeOtherMouseDown
 	for _, c := range []struct {
-		name string
-		typ  uint
-		ours bool
-		want bool
+		name   string
+		typ    uint
+		ours   bool
+		onIcon bool
+		want   bool
 	}{
-		{"left press in another app's window", evLeftDown, false, true},
-		{"right press in another app's window", evRightDown, false, true},
-		{"other button's press in another app's window", otherDown, false, true},
-		{"press in the app's window, or on the icon", evLeftDown, true, false},
-		{"right press in the app's window", evRightDown, true, false},
-		{"release elsewhere", evLeftUp, false, false},
-		{"a key (Esc)", evKeyDown, false, false},
-		{"no event", evNone, false, false},
+		{"left press in another app's window", evLeftDown, false, false, true},
+		{"right press in another app's window", evRightDown, false, false, true},
+		{"other button's press in another app's window", otherDown, false, false, true},
+		{"press in the app's window, or on the icon", evLeftDown, true, false, false},
+		{"right press in the app's window", evRightDown, true, false, false},
+		// macOS 27 on the desktop: a press on the icon comes in the menu bar's
+		// window, the Window Server's, and the menu bar hands it to the
+		// button after; posted, the release made the menu open again.
+		{"press in the menu bar's window at the icon", evLeftDown, false, true, false},
+		{"right press in the menu bar's window at the icon", evRightDown, false, true, false},
+		{"press on the icon in the button's window", evLeftDown, true, true, false},
+		{"release elsewhere", evLeftUp, false, false, false},
+		{"a key (Esc)", evKeyDown, false, false, false},
+		{"no event", evNone, false, false, false},
 	} {
-		if got := pressOutside(c.typ, c.ours); got != c.want {
+		if got := pressOutside(c.typ, c.ours, c.onIcon); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}

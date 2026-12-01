@@ -1928,7 +1928,9 @@ func (t *tray) popUpPressed(ev id, typ uint) {
 		if closing := send(t.b.app, "currentEvent"); closing != 0 {
 			n := sendInt(closing, "windowNumber")
 			ours := n == number || send(t.b.app, "windowWithWindowNumber:", uintptr(n)) != 0
-			outside = pressOutside(uint(sendInt(closing, "type")), ours)
+			// The button is down there, the pointer where it went down.
+			onIcon := inRect(msgPoint(class("NSEvent"), sel("mouseLocation")), t.frame())
+			outside = pressOutside(uint(sendInt(closing, "type")), ours, onIcon)
 		}
 		up, post := trayRelease(typ, onButton, down, queued, outside)
 		if trayDebug != "" {
@@ -1999,12 +2001,18 @@ func trayRelease(typ uint, onButton bool, down uint, queued, outside bool) (up u
 }
 
 // pressOutside reports whether the event current as the icon's menu
-// closed, of type typ, in a window of the app or not (ours), is a press
-// outside the app's windows: another app's, or none.
-func pressOutside(typ uint, ours bool) bool {
+// closed, of type typ, in a window of the app or not (ours), on the icon
+// on screen or not (onIcon, the copy clicked: itemFrame), is a press
+// outside the app's windows: another app's, or none. A press on the icon
+// is not, though macOS 27 has it in the menu bar's window, the Window
+// Server's: the menu bar hands it to the button as a press of its own
+// after the menu closed, which the button's tracking of the press that
+// opened the menu must take, or the menu opens again; its release ends
+// that tracking.
+func pressOutside(typ uint, ours, onIcon bool) bool {
 	switch typ {
 	case 1, 3, 25: // NSEventTypeLeftMouseDown, RightMouseDown, OtherMouseDown
-		return !ours
+		return !ours && !onIcon
 	}
 	return false
 }
