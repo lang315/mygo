@@ -413,6 +413,9 @@ func registerAppDelegate() {
 			theBackend.h.LocaleChanged()
 		}),
 		method("activeSpaceChanged:", func(self id, _ objc.SEL, n id) {
+			if trayDebug != "" {
+				tdlog("activeSpaceChanged %s", tdState(theBackend))
+			}
 			theBackend.regularOffSpace()
 		}),
 	})
@@ -430,6 +433,9 @@ func (a appController) SetActivationPolicy(p string) {
 
 // setPolicy gives the app the activation policy p.
 func (b *Backend) setPolicy(p uintptr) {
+	if trayDebug != "" {
+		tdlog("setPolicy %d %s", p, tdState(b))
+	}
 	send(b.app, "setActivationPolicy:", p)
 	if p == nsApplicationActivationPolicyRegular && b.dockIcon != 0 {
 		// The Dock tile a process gets as it turns regular shows its
@@ -445,6 +451,9 @@ func (b *Backend) setPolicy(p uintptr) {
 // it takes the Space of no other app, as it would turning regular while
 // another app is full screen. by names the caller, kept in regularAgainBy.
 func (b *Backend) regularAgain(by string) {
+	if trayDebug != "" {
+		tdlog("regularAgain by=%s pending=%v", by, b.regularOnActive)
+	}
 	if b.regularOnActive {
 		b.regularOnActive = false
 		regularAgainBy = by
