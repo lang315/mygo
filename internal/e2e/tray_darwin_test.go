@@ -88,7 +88,7 @@ func TestTrayPopoverToggle(t *testing.T) {
 		if !ok {
 			t.Skip("this process may not post events (Accessibility)")
 		}
-		eventually(t, fmt.Sprintf("the app took the button's event (down %v at %v,%v)", down, x, y), func() bool {
+		eventually(t, "the app took the button's event", func() bool {
 			downs, ups := buttons()
 			return down && downs > d || !down && (ups > u || clicks.Load() > k)
 		})

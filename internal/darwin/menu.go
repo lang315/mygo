@@ -99,9 +99,6 @@ func registerMenuTarget() {
 	}
 	classDef("MyGoMenuTarget", "NSObject", nil, []objc.MethodDef{
 		method("mygoMenuItemClicked:", func(self id, _ objc.SEL, item id) {
-			if trayDebug != "" {
-				tdlog("menu item clicked title=%q tag=%d ev{%s} %s", goString(send(item, "title")), sendInt(item, "tag"), tdEvent(send(theBackend.app, "currentEvent")), tdState(theBackend))
-			}
 			theBackend.h.MenuItemClicked(sendInt(item, "tag"))
 		}),
 		method("mygoContextItemClicked:", contextItemClicked),
@@ -1602,10 +1599,6 @@ type tray struct {
 	// reopens is how many times popUp opened the menu being shown again
 	// (closeOffSpace).
 	reopens int
-	// DEBUG: tdOnly has checkSpace only sample (tdSample); tdTicks is how
-	// many samples after the action returned are left (tdAfter).
-	tdOnly  bool
-	tdTicks int
 }
 
 // secondaryClick reports whether a click on a status item, whose action
@@ -1652,9 +1645,6 @@ func registerTrayTarget() {
 	classDef("MyGoTrayTarget", "NSObject", nil, []objc.MethodDef{
 		method("mygoTraySpace:", func(self id, _ objc.SEL, button id) {
 			if t := theBackend.trays[button]; t != nil {
-				if openTrayMenu == 0 {
-					tdAfter(t)
-				}
 				t.checkSpace()
 			}
 		}),
@@ -1670,9 +1660,6 @@ func registerTrayTarget() {
 			if ev != 0 {
 				typ, flags = uint(sendInt(ev, "type")), uint(send(ev, "modifierFlags"))
 				stamp = msgFloat(ev, sel("timestamp"))
-			}
-			if trayDebug != "" {
-				tdlog("clicked ev{%s} menu=%v geo{%s} %s", tdEvent(ev), t.menu != 0, tdGeometry(t), tdState(t.b))
 			}
 			switch trayActionFor(t.menu != 0, typ, flags) {
 			case trayPopUp:
@@ -1878,18 +1865,11 @@ func (t *tray) popUp(menu id) {
 	watch := sendInt(t.b.app, "activationPolicy") == nsApplicationActivationPolicyRegular
 	for {
 		t.offSpace = false
-		t.tdOnly = !watch
-		if watch || trayDebug != "" {
+		if watch {
 			t.watchSpace(0)
-		}
-		if trayDebug != "" {
-			tdlog("popUp open at=%v reopens=%d watch=%v ev{%s} %s", at, t.reopens, watch, tdEvent(send(t.b.app, "currentEvent")), tdState(t.b))
 		}
 		msgPopUpMenu(menu, sel("popUpMenuPositioningItem:atLocation:inView:"), 0, at, 0)
 		send(class("NSObject"), "cancelPreviousPerformRequestsWithTarget:selector:object:", uintptr(trayTarget), uintptr(sel("mygoTraySpace:")), uintptr(t.button))
-		if trayDebug != "" {
-			tdlog("popUp returned offSpace=%v queuedRelease=%v ev{%s} %s", t.offSpace, releaseQueued(t.b.app), tdEvent(send(t.b.app, "currentEvent")), tdState(t.b))
-		}
 		if !t.offSpace || t.item == 0 {
 			break
 		}
@@ -1935,22 +1915,14 @@ func (t *tray) popUpPressed(ev id, typ uint) {
 			outside = pressOutside(uint(sendInt(closing, "type")), ours, onIcon)
 		}
 		up, post := trayRelease(typ, onButton, down, queued, outside)
-		if trayDebug != "" {
-			tdlog("trayRelease typ=%d onButton=%v down=%d queued=%v outside=%v -> up=%d post=%v", typ, onButton, down, queued, outside, up, post)
-		}
 		if !post {
 			return
 		}
 		if rel := releaseEvent(up, at, number); rel != 0 {
 			send(t.b.app, "postEvent:atStart:", uintptr(rel), 1)
 			trayReleasesPosted++
-			tdlog("release posted ev{%s}", tdEvent(rel))
 		}
 	})
-	if trayDebug != "" {
-		t.tdTicks = 40
-		tdArmAfter(t, 0.05)
-	}
 }
 
 // trayReleasesPosted counts the releases popUpPressed posted, for
@@ -2040,24 +2012,14 @@ func (t *tray) checkSpace() {
 	if openTrayMenu == 0 {
 		return
 	}
-	if tdSample(t) {
-		return
-	}
 	f := t.frame()
 	shown, _, seen := menuWindows(t.b, NSPoint{X: f.Origin.X + f.Size.Width/2, Y: f.Origin.Y + f.Size.Height/2})
-	if trayDebug != "" {
-		tdlog("checkSpace shown=%v seen=%v reopens=%d close=%v", shown, seen, t.reopens, shown && closeOffSpace(seen, t.reopens))
-	}
 	switch {
 	case !shown:
 		t.watchSpace(0.02)
 	case closeOffSpace(seen, t.reopens):
 		t.offSpace = true
 		send(openTrayMenu, "cancelTrackingWithoutAnimation")
-	}
-	if trayDebug != "" && shown {
-		t.tdOnly = true
-		t.watchSpace(0.05)
 	}
 }
 

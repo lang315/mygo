@@ -325,12 +325,6 @@ func postMouse(x, y float64, typ uint32) bool {
 	if !cgPreflightPostEventAccess() {
 		return false
 	}
-	if trayDebug != "" {
-		tdlog("post type=%d at=(%v,%v) %s %s", typ, x, y, tdWindowAt(x, y), tdState(theBackend))
-	}
-	if trayDebug == "2" {
-		return tdPostMouse(x, y, typ)
-	}
 	ev := cgEventCreateMouseEvent(0, typ, NSPoint{x, y}, 0) // kCGMouseButtonLeft
 	if ev == 0 {
 		return false
