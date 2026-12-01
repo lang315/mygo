@@ -2173,6 +2173,22 @@ func TestTrayMenuReopened() bool { return lastReopens > 0 }
 // press's release (popUpPressed).
 func TestTrayReleasesPosted() int { return trayReleasesPosted }
 
+// TestTrayIconVisible reports whether the tray icon at x, y, width by
+// height on screen (Tray.Bounds) shows: its window is visible in the
+// occlusion sense. On macOS 27, a menu bar with no room for the icon keeps
+// its window at a place on screen, but under the bar's overflow, where
+// clicks miss it; a menu bar hidden by another app's full screen hides it
+// too.
+func TestTrayIconVisible(x, y, width, height int) bool {
+	r := platform.Rect{X: x, Y: y, Width: width, Height: height}
+	for _, t := range theBackend.trays {
+		if win := send(t.button, "window"); t.item != 0 && win != 0 && rectFromMac(t.frame()) == r {
+			return occlusionVisible(win)
+		}
+	}
+	return false
+}
+
 // TestRegularAgainBy returns what last turned the app regular again after
 // a tray icon's menu turned it accessory: "activation", "space change", or
 // "" for nothing yet.

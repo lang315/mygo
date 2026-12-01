@@ -31,6 +31,7 @@ func TestTrayPopoverToggle(t *testing.T) {
 	}
 	defer tray.Destroy()
 	waitTrayLaidOut(t, tray)
+	skipIconHidden(t, tray)
 	elsewhere := newWindow(t, mygo.WindowOptions{Width: 300, Height: 200})
 	waitOnScreen(elsewhere)
 
@@ -151,6 +152,29 @@ func TestTrayPopoverToggle(t *testing.T) {
 		closes("a click elsewhere after the icon's", clickElsewhere)
 	}
 
+}
+
+// skipIconHidden skips a test that clicks the tray icon when the menu bar
+// does not show it: laid out (waitTrayLaidOut) at a place on screen, the
+// icon may still be under the bar's overflow on macOS 27, which hides the
+// newest items of a full bar, or under another app's full screen, and
+// clicks there go to the menu bar. On CI, whose bar has room, the test
+// runs anyway: a skip there would hide the clicks' failures.
+func skipIconHidden(t *testing.T, tray *mygo.Tray) {
+	t.Helper()
+	b := tray.Bounds()
+	visible := func() (v bool) {
+		mygo.RunOnMain(func() { v = darwin.TestTrayIconVisible(b.X, b.Y, b.Width, b.Height) })
+		return v
+	}
+	if wait.Poll(visible) {
+		return
+	}
+	if os.Getenv("GITHUB_ACTIONS") != "" {
+		t.Logf("the tray icon at %+v does not show (the menu bar's overflow, or a full screen); clicking it anyway on CI", b)
+		return
+	}
+	t.Skipf("the tray icon at %+v does not show: the menu bar has no room for it (its overflow) or another app's full screen hides the bar", b)
 }
 
 // TestTrayMonospacedTitle keeps a tray item's width as the letters of its
@@ -329,6 +353,7 @@ func TestTrayMenuOnDesktop(t *testing.T) {
 	}
 	defer tray.Destroy()
 	waitTrayLaidOut(t, tray)
+	skipIconHidden(t, tray)
 	policy := func() (p int) {
 		mygo.RunOnMain(func() { p = darwin.TestActivationPolicy() })
 		return p
