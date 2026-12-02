@@ -738,8 +738,8 @@ type node struct {
 	// each element of a chunk then begins on one, and a walk of a
 	// container's children reads a child's box and style in the same lines
 	// whichever child it is on, rather than in one more line of most of
-	// them. (The fork's fields make the element 2144 bytes before the pad,
-	// 32 short of 34 lines; TestNodeSizeIsKept keeps it a multiple of 64.)
+	// them. (The fork's fields make the element 2208 bytes before the pad,
+	// 32 short of 35 lines; TestNodeSizeIsKept keeps it a multiple of 64.)
 	_ [8]uint32
 }
 
