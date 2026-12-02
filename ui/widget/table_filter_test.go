@@ -820,9 +820,11 @@ func dropDownOf(tb TB, n int) *Tester {
 
 // dropDownAllocs is how many allocations more than a plain grid's a frame at
 // rest makes with a drop-down open, whatever its number of values: the
-// popover and its controls (measured 2026-11-27: 52 and 53 against 29 for 10
-// and 1000 values).
-const dropDownAllocs = 24
+// popover and its controls (measured 2026-12-02: 53 and 54 against 29 for 10
+// and 1000 values). One of them is upstream's key of the popover's panel
+// (671b8c97c, #1955: overlays keyed by their opener), Key(mix(anchor.id,
+// popoverPanelKey)), whose uint64 is boxed into an any in every frame.
+const dropDownAllocs = 25
 
 // A frame at rest with a drop-down open allocates as much for 1000 values as
 // for 10, and no more than dropDownAllocs over a plain grid.
