@@ -82,6 +82,7 @@ var hoverReaders = map[string]string{
 	"retain.go listFrame.okList":     "the rule itself (a row that asked DragHover is not kept during a drag)",
 	"retain.go engine.touchChanged":  "the rule itself: the change of the hover chain marks the rows dirty",
 	"runtime.go engine.close":        "the end of the window",
+	"runtime.go engine.dropFrame":    "the end of the window (engine.close): it lets go of the drag's copies",
 	"runtime.go engine.prune":        "after the frame",
 	// Events, the cursor, the frame's own work and paint.
 	"handler.go engine.deliver":        "an event",
@@ -260,6 +261,7 @@ var elementQueriesNotNoted = map[string]string{
 	"input.go node.focused":             "the answer of Focused, which notes the element; focusWithin asks it, as FocusWithin and ListRow.ListFocused do",
 	"element.go node.disabled":          "reads e.st.flags of the frame before, but every query that calls it notes the read first",
 	"element.go node.hasState":          "only whether the element has a state: the engine cannot have given it another",
+	"context.go node.resolve":           "only which node of this pass a reference (focusTo) names; reached through focused, whose queries (Focused, FocusWithin) note the read first",
 	"motion.go node.channel":            "finds the element's own animation for AnimateTo, Spring, Animate...: the row is built again because AnimateTo asks for frames (AnimationFrame bumps rt.bound), not because of the state; animating an outside element is not a read",
 	"motion.go node.AnimateTo":          "drives the element's own value and asks for frames while it moves (AnimationFrame bumps rt.bound, which a list does not keep); animating an outside element from a row is not a read",
 	"motion.go node.AnimateColor":       "as AnimateTo",

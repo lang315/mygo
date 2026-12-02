@@ -56,6 +56,8 @@ var statePlaced = map[string][]string{
 		"krec",   // the record of the kept row: layout and commit memory, with its own checks
 		"row",    // the record of the kept row the state is in, which touch marks dirty
 		"view",   // what InView read, set at commit; a kept row marks it read again (listFrame.keep)
+		"node",   // the node the row was built with, which references resolve to: a kept row is a copy of the row's nodes and leaves it as it is
+		"index",  // the place among its siblings at the build, which a kept row's copy has too
 	},
 	// neither: read only with a field that is pending, or set again by it.
 	"neither": {
