@@ -42,8 +42,8 @@ type CallInfo struct {
 //
 // Middleware wraps plugins' calls too, and MyGo's own calls of a page to
 // its window ("mygo:window.<Method>": the controls of a title bar the page
-// draws, and those of BindWindowControls); filter on CallInfo.Method to
-// leave them alone.
+// draws, and those of BindWindowControls), whose Args are nil, as they
+// decode their own; filter on CallInfo.Method to leave them alone.
 type Middleware func(ctx context.Context, call CallInfo, next func(context.Context) (any, error)) (any, error)
 
 var middlewares struct {
@@ -56,6 +56,8 @@ var middlewares struct {
 // runners, which only Intercept sets.
 type chainRunner struct {
 	run func(ctx context.Context, m *method, in []reflect.Value) (any, error)
+	// direct runs it around a window's own method (method.direct).
+	direct func(ctx context.Context, m *method, args []rawValue) (any, error)
 }
 
 var runners atomic.Pointer[chainRunner]
@@ -70,7 +72,7 @@ func Intercept(ms ...Middleware) {
 	middlewares.chain = append(slices.Clone(middlewares.chain), ms...)
 	middlewares.Unlock()
 	if runners.Load() == nil {
-		runners.CompareAndSwap(nil, &chainRunner{run: runMiddleware})
+		runners.CompareAndSwap(nil, &chainRunner{run: runMiddleware, direct: runMiddlewareDirect})
 	}
 }
 
@@ -93,12 +95,27 @@ func runMiddleware(ctx context.Context, m *method, in []reflect.Value) (any, err
 	for i, v := range in[off:] {
 		call.Args[i] = v.Interface()
 	}
-	run := func(ctx context.Context) (any, error) {
+	return wrap(ctx, chain, call, func(ctx context.Context) (any, error) {
 		if m.ctx {
 			in[0] = reflect.ValueOf(ctx)
 		}
 		return m.invoke(in)
-	}
+	})
+}
+
+// runMiddlewareDirect runs the chain around a window's own method, which
+// decodes its arguments itself: the chain sees none.
+func runMiddlewareDirect(ctx context.Context, m *method, args []rawValue) (any, error) {
+	middlewares.RLock()
+	chain := middlewares.chain
+	middlewares.RUnlock()
+	return wrap(ctx, chain, CallInfo{Method: m.service + "." + m.name}, func(ctx context.Context) (any, error) {
+		return m.direct(ctx, args)
+	})
+}
+
+// wrap runs chain around run, outermost first.
+func wrap(ctx context.Context, chain []Middleware, call CallInfo, run func(context.Context) (any, error)) (any, error) {
 	for i := len(chain) - 1; i >= 0; i-- {
 		mw, next := chain[i], run
 		run = func(ctx context.Context) (any, error) {

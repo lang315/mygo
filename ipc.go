@@ -305,6 +305,9 @@ func (m *method) call(w *Window, page, parent context.Context, token string, arg
 		}
 	}()
 	if m.direct != nil {
+		if r := runners.Load(); r != nil {
+			return r.direct(ctx, m, args)
+		}
 		return m.direct(ctx, args)
 	}
 	in := make([]reflect.Value, 0, len(m.params)+2)

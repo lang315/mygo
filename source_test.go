@@ -82,10 +82,15 @@ func (s *sourceService) CloseEarly(ctx context.Context, src *Source[string]) err
 // from flushing, so a test reads what the call queued.
 func sourceWindowSetup(w *Window) {
 	w.resetPage()
+	w.secret = sourceTestSecret
 	w.outMu.Lock()
 	w.flushing = true
 	w.outMu.Unlock()
 }
+
+// sourceTestSecret is the secret of the tests' documents, which starts
+// every message the bridge posts (handleMessage).
+const sourceTestSecret = "00112233445566778899aabbccddeeff"
 
 // sourceOutbox reads the messages the window queued.
 func sourceOutbox(w *Window) string {
@@ -116,17 +121,17 @@ func TestSourceEndToEnd(t *testing.T) {
 	sourceWindowSetup(w)
 	done := startSourceCall(w, `{"id":1,"k":"tok","m":"srcTest.Collect","a":[7]}`)
 	wait.For(t, "the call to start", svc.started)
-	w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"a"}`)
-	w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"b"}`)
-	w.handleMessage(`{"t":"src-push","c":7,"k":"stale","p":"wrong"}`)
-	w.handleMessage(`{"t":"src-end","c":7,"k":"tok"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"a"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"b"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"stale","p":"wrong"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-end","c":7,"k":"tok"}`)
 	wait.For(t, "the call to end", done)
 	out := sourceOutbox(w)
 	if !strings.Contains(out, `"ok":true`) || !strings.Contains(out, `"v":"a,b"`) {
 		t.Errorf("outbox = %q, want the reply a,b", out)
 	}
 	// The source closed with the method: a later value reaches nothing.
-	w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"late"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"late"}`)
 	w.mu.Lock()
 	n := 0
 	if st, _ := w.sourceStates.(*sourceStore); st != nil {
@@ -147,9 +152,9 @@ func TestSourceCleanUploadResolves(t *testing.T) {
 	sourceWindowSetup(w)
 	done := startSourceCall(w, `{"id":1,"k":"tok","m":"srcTest.Save","a":[7]}`)
 	wait.For(t, "the call to start", svc.started)
-	w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"aGVsbG8="}`) // "hello"
-	w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"IQ=="}`)     // "!"
-	w.handleMessage(`{"t":"src-end","c":7,"k":"tok"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"aGVsbG8="}`) // "hello"
+	w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"IQ=="}`)     // "!"
+	w.handleMessage(sourceTestSecret + `{"t":"src-end","c":7,"k":"tok"}`)
 	wait.For(t, "the call to end", done)
 	out := sourceOutbox(w)
 	if !strings.Contains(out, `"ok":true`) || !strings.Contains(out, `"v":6`) {
@@ -239,9 +244,9 @@ func TestSourceAcknowledgments(t *testing.T) {
 	big := strings.Repeat("x", 600<<10)
 	raw, _ := json.Marshal(big)
 	for range 2 {
-		w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":` + string(raw) + `}`)
+		w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":` + string(raw) + `}`)
 	}
-	w.handleMessage(`{"t":"src-end","c":7,"k":"tok"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-end","c":7,"k":"tok"}`)
 	wait.For(t, "the call to end", done)
 	// The method took over half a MiB: an acknowledgment went to the page.
 	if out := sourceOutbox(w); !strings.Contains(out, `"t":"src-ack"`) {
@@ -255,12 +260,12 @@ func TestSourceValuesAfterGoClosed(t *testing.T) {
 	sourceWindowSetup(w)
 	done := startSourceCall(w, `{"id":1,"k":"tok","m":"srcTest.TakeOne","a":[7]}`)
 	wait.For(t, "the call to start", svc.started)
-	w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"only"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"only"}`)
 	wait.For(t, "the call to end", done)
 	// The page still had values in flight: they are dropped, not kept for
 	// a source that is over until the page navigates.
 	for range 10 {
-		w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"late"}`)
+		w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"late"}`)
 	}
 	w.mu.Lock()
 	st, _ := w.sourceStates.(*sourceStore)
@@ -300,9 +305,9 @@ func TestSourceManySmallEarlyValues(t *testing.T) {
 	sourceWindowSetup(w)
 	done := startSourceCall(w, `{"id":1,"k":"tok","m":"srcTest.Collect","a":[7]}`)
 	for range 3000 {
-		w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"x"}`)
+		w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"x"}`)
 	}
-	w.handleMessage(`{"t":"src-end","c":7,"k":"tok"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-end","c":7,"k":"tok"}`)
 	wait.For(t, "the call to end", done)
 	out := sourceOutbox(w)
 	if !strings.Contains(out, `"ok":true`) || strings.Contains(out, "source closed") {
@@ -342,8 +347,8 @@ func TestSourceIdReusedAfterNavigation(t *testing.T) {
 	svc.started = make(chan struct{})
 	done = startSourceCall(w, `{"id":2,"k":"tok","m":"srcTest.Collect","a":[7]}`)
 	wait.For(t, "the new call to start", svc.started)
-	w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"a"}`)
-	w.handleMessage(`{"t":"src-end","c":7,"k":"tok"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"a"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-end","c":7,"k":"tok"}`)
 	wait.For(t, "the new call to end", done)
 	if out := sourceOutbox(w); !strings.Contains(out, `"v":"a"`) {
 		t.Errorf("outbox = %q, want the new page's call to get its value", out)
@@ -397,9 +402,9 @@ func TestSourceTinyValuesAcknowledged(t *testing.T) {
 	// As runtime.ts counts "x": its text, 3, and the envelope.
 	half := (sourceWindow/2 + 3 + sourceEnvelope - 1) / (3 + sourceEnvelope)
 	for range half {
-		w.handleMessage(`{"t":"src-push","c":7,"k":"tok","p":"x"}`)
+		w.handleMessage(sourceTestSecret + `{"t":"src-push","c":7,"k":"tok","p":"x"}`)
 	}
-	w.handleMessage(`{"t":"src-end","c":7,"k":"tok"}`)
+	w.handleMessage(sourceTestSecret + `{"t":"src-end","c":7,"k":"tok"}`)
 	wait.For(t, "the call to end", done)
 	want := fmt.Sprintf(`{"t":"src-ack","c":7,"k":"tok","n":%d}`, half)
 	if out := sourceOutbox(w); !strings.Contains(out, want) {

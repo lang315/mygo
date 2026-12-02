@@ -407,13 +407,8 @@ func (w *Window) handleMessage(msg string) {
 	// page's own bridge could do, and it never does.
 	if len(msg) > 16 && msg[:16] == `{"t":"src-push",` {
 		if hooks := sourceHooksPtr.Load(); hooks != nil {
-			var m struct {
-				C int64    `json:"c"`
-				K string   `json:"k"`
-				P rawValue `json:"p"`
-			}
-			if err := json.Unmarshal(stringBytes(msg), &m, decodeOptions); err == nil {
-				hooks.message(w, m.C, m.K, m.P, false)
+			if c, k, p, err := parseSourcePush(stringBytes(msg)); err == nil {
+				hooks.message(w, c, k, p, false)
 			}
 		}
 		return
@@ -583,6 +578,32 @@ func parsePageMessage(raw []byte) (m pageMessage, err error) {
 		err = r.End()
 	}
 	return m, err
+}
+
+// parseSourcePush reads a src-push message: the source, its token and the
+// value, left for the call to decode, whose bytes are raw's.
+func parseSourcePush(raw []byte) (c int64, k string, p rawValue, err error) {
+	r := jsonlite.NewReader(raw)
+	r.Strict = true
+	r.AllowInvalidUTF8 = true
+	err = r.Object(func(key string) error {
+		var err error
+		switch key {
+		case "c":
+			c, err = r.Int64()
+		case "k":
+			k, err = r.String()
+		case "p":
+			p, err = r.Value()
+		default:
+			err = r.Skip()
+		}
+		return err
+	})
+	if err == nil {
+		err = r.End()
+	}
+	return c, k, p, err
 }
 
 // findScript returns the script with which FindInPage asks the bridge.
