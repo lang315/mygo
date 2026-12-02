@@ -36,10 +36,9 @@ import (
 // released on the main thread, and the prewarm's goroutine puts its device in
 // the pool, so the pool is guarded by devices' mutex.
 
-// Replaced by tests: how a device is made, which adapter is the default, and
-// whether the default adapter is a software one.
+// Replaced by tests: which adapter is the default, and whether the default
+// adapter is a software one (how a device is made is newDevice, shared.go).
 var (
-	newDevice   = device.New
 	defaultLUID = defaultAdapterLUID
 	// softwareDefault reports whether the default adapter is a software one.
 	softwareDefault = defaultAdapterIsSoftware
@@ -78,13 +77,8 @@ func takeParked() *sharedDevice {
 		return nil
 	case d.warp:
 		// Only the GPU's device is kept for its adapter, and WARP for no GPU.
-		if dev, ctx, err := newDeviceOnGPU(); err == nil {
-			devicesMade.Add(1)
-			n, err := newSharedDevice(dev, ctx, false)
+		if n, err := newWindowDevice(newDeviceOnGPU()); err == nil {
 			d.free()
-			if err != nil {
-				return nil
-			}
 			return n
 		}
 		return d
@@ -172,12 +166,7 @@ func Prewarm() {
 		if device.Debug() || softwareDefault() {
 			return
 		}
-		dev, ctx, warp, err := newDevice()
-		if err != nil {
-			return
-		}
-		devicesMade.Add(1)
-		d, err := newSharedDevice(dev, ctx, warp)
+		d, err := newWindowDevice(newDevice())
 		if err != nil {
 			return
 		}

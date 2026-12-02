@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/egoist/mygo/internal/gpu/d3d11/device"
 	"github.com/egoist/mygo/internal/gpu/gputest"
 	"github.com/egoist/mygo/internal/wait"
 )
@@ -168,10 +169,9 @@ func TestDevicePoolPrefersTheGPU(t *testing.T) {
 	k := pooledKit(t)
 	setKit(k, true, 0)
 	hardwareTried := 0
-	newDeviceOnGPU = func() (uintptr, uintptr, error) {
+	newDeviceOnGPU = func() (*device.Lease, error) {
 		hardwareTried++
-		dev, ctx, _, err := newDevice() // stands for the GPU's device
-		return dev, ctx, err
+		return newDevice() // stands for the GPU's device
 	}
 	made0 := devicesMade.Load()
 	r := newRendererOrSkip(t)
@@ -198,7 +198,7 @@ func TestDevicePoolTakesWARPWhenThereIsNoGPU(t *testing.T) {
 	emptyPool(t)
 	k := pooledKit(t)
 	setKit(k, true, 0)
-	newDeviceOnGPU = func() (uintptr, uintptr, error) { return 0, 0, errors.New("no GPU") }
+	newDeviceOnGPU = func() (*device.Lease, error) { return nil, errors.New("no GPU") }
 	made0 := devicesMade.Load()
 	r := newRendererOrSkip(t)
 	if n := devicesMade.Load() - made0; n != 0 {
@@ -319,7 +319,7 @@ func TestPrewarmMakesTheFirstRenderersDevice(t *testing.T) {
 	var calls atomic.Int32
 	entered, release := make(chan struct{}, 1), make(chan struct{})
 	made := newDevice
-	newDevice = func() (uintptr, uintptr, bool, error) {
+	newDevice = func() (*device.Lease, error) {
 		if calls.Add(1) == 1 {
 			entered <- struct{}{}
 			<-release

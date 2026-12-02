@@ -11,7 +11,7 @@ import (
 // TestScript checks the bridge configured for one window: the source
 // wrapped around the window's config as JSON.
 func TestScript(t *testing.T) {
-	script := Script(Config{Platform: "darwin", WindowID: 7, Version: "v0.8.0", Secret: "s3cret", Locale: "zh-Hans", Dir: "ltr"})
+	script := Script(Config{Platform: "darwin", WindowID: 7, Version: "v0.8.0", Locale: "zh-Hans", Dir: "ltr"})
 	if !strings.HasPrefix(script, "(function(__MYGO_CONFIG__){\n") || !strings.HasSuffix(script, ");") {
 		t.Fatalf("the script does not wrap the config: %.40s…", script)
 	}
@@ -23,7 +23,7 @@ func TestScript(t *testing.T) {
 	if err := json.Unmarshal([]byte(config), &cfg); err != nil {
 		t.Fatalf("the config is %q: %v", config, err)
 	}
-	if cfg.Platform != "darwin" || cfg.WindowID != 7 || cfg.Version != "v0.8.0" || cfg.Secret != "s3cret" || cfg.Locale != "zh-Hans" || cfg.Dir != "ltr" {
+	if cfg.Platform != "darwin" || cfg.WindowID != 7 || cfg.Version != "v0.8.0" || cfg.Locale != "zh-Hans" || cfg.Dir != "ltr" {
 		t.Errorf("the config is %+v", cfg)
 	}
 	if cfg.Fit != nil {
@@ -32,7 +32,7 @@ func TestScript(t *testing.T) {
 
 	// The limits of a window that takes its page's size go along.
 	fit := FitContent{MinWidth: 100, MinHeight: 50, MaxWidth: 800, MaxHeight: 400}
-	script = Script(Config{Platform: "web", WindowID: 1, Version: "v0.8.0", Secret: "s", Fit: &fit})
+	script = Script(Config{Platform: "web", WindowID: 1, Version: "v0.8.0", Fit: &fit})
 	config = script[strings.LastIndex(script, "})(")+3 : len(script)-2]
 	if err := json.Unmarshal([]byte(config), &cfg); err != nil {
 		t.Fatal(err)
