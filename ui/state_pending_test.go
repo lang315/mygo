@@ -42,9 +42,9 @@ var statePlaced = map[string][]string{
 		"traits", // what a text input tells on-screen keyboards, set by its build, as takesText and noIME are
 		"caret", "takesText", "noIME", "copyData", "scope", "anchor", "page", "activated", "typed",
 		"placed", "asked", // where AttachTo put the element, from its layout (AttachedAnchors)
-		"handleDoubleClick", // set at commit from the element, as accessHidden is
-		"truncated",         // set at commit from the layout of the frame before; a replayed row passes it to its parent (commitRow)
-		"laidX", "laidY",    // the offset the last frame laid the content out at: set at commit, like the offsets
+		"handleDoubleClick", "passClick", // set at commit from the element, as accessHidden is
+		"truncated",      // set at commit from the layout of the frame before; a replayed row passes it to its parent (commitRow)
+		"laidX", "laidY", // the offset the last frame laid the content out at: set at commit, like the offsets
 		"popped",                                                // the last frame a popup attached to the element showed: a row with an open popup is built (acting)
 		"hitFn",                                                 // HitTest's, set at commit from the element, as input is
 		"accessDisabled", "activeDescendant", "focusHighlights", // set at commit from the element, as accessHidden is
