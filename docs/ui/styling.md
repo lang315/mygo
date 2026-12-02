@@ -333,7 +333,9 @@ the pointer (zero: `SurfaceHover`), and `RowSelected`, with
 `RowSelectedText` on it (zero: `Text`), fills chosen rows, tree and
 sidebar items, a table's block of cells, and the popup item or option the
 keys are on: a tint in place of the accent, which stays in an inactive
-window. Left zero, they are the accent and `AccentText`, as before.
+window. Left zero, they are the accent and `AccentText`, as before. A
+list without the focus shows its chosen rows and cells in `SurfacePressed`
+instead, unless its `ListState.KeepAccent`.
 
 Tooltips and toasts are the theme turned over, so that they stand out from
 what they are over: filled with `Inverse`, with `InverseText` on it, which
