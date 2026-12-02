@@ -914,20 +914,20 @@ func (w *Window) Navigations() []string {
 	defer w.mu.Unlock()
 	return append([]string(nil), w.Navs...)
 }
-func (w *Window) URL() string                        { w.mu.Lock(); defer w.mu.Unlock(); return w.url }
-func (w *Window) IsLoading() bool                    { return false }
-func (w *Window) SetZoom(f float64)                  { w.mu.Lock(); w.zoom = f; w.mu.Unlock() }
-func (w *Window) Zoom() float64                      { w.mu.Lock(); defer w.mu.Unlock(); return w.zoom }
-func (w *Window) SetUserAgent(string)                {}
-func (w *Window) UserAgent() string                  { return "fake" }
-func (w *Window) ProcessID() int                     { w.mu.Lock(); defer w.mu.Unlock(); return w.pid }
-func (w *Window) GPUProcessID() int                  { w.mu.Lock(); defer w.mu.Unlock(); return w.gpuPID }
-func (w *Window) IsAudible() bool                    { w.mu.Lock(); defer w.mu.Unlock(); return w.audible }
-func (w *Window) SetAudioMuted(v bool)               { w.mu.Lock(); w.muted = v; w.mu.Unlock() }
-func (w *Window) IsAudioMuted() bool                 { w.mu.Lock(); defer w.mu.Unlock(); return w.muted }
-func (w *Window) OpenDevTools()                      { w.mu.Lock(); w.devtools = true; w.mu.Unlock() }
-func (w *Window) CloseDevTools()                     { w.mu.Lock(); w.devtools = false; w.mu.Unlock() }
-func (w *Window) IsDevToolsOpened() bool             { w.mu.Lock(); defer w.mu.Unlock(); return w.devtools }
+func (w *Window) URL() string            { w.mu.Lock(); defer w.mu.Unlock(); return w.url }
+func (w *Window) IsLoading() bool        { return false }
+func (w *Window) SetZoom(f float64)      { w.mu.Lock(); w.zoom = f; w.mu.Unlock() }
+func (w *Window) Zoom() float64          { w.mu.Lock(); defer w.mu.Unlock(); return w.zoom }
+func (w *Window) SetUserAgent(string)    {}
+func (w *Window) UserAgent() string      { return "fake" }
+func (w *Window) ProcessID() int         { w.mu.Lock(); defer w.mu.Unlock(); return w.pid }
+func (w *Window) GPUProcessID() int      { w.mu.Lock(); defer w.mu.Unlock(); return w.gpuPID }
+func (w *Window) IsAudible() bool        { w.mu.Lock(); defer w.mu.Unlock(); return w.audible }
+func (w *Window) SetAudioMuted(v bool)   { w.mu.Lock(); w.muted = v; w.mu.Unlock() }
+func (w *Window) IsAudioMuted() bool     { w.mu.Lock(); defer w.mu.Unlock(); return w.muted }
+func (w *Window) OpenDevTools()          { w.mu.Lock(); w.devtools = true; w.mu.Unlock() }
+func (w *Window) CloseDevTools()         { w.mu.Lock(); w.devtools = false; w.mu.Unlock() }
+func (w *Window) IsDevToolsOpened() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.devtools }
 func (w *Window) CapturePage(cb func([]byte, error)) {
 	if w.CaptureCallback != nil {
 		w.CaptureCallback(cb)
@@ -935,7 +935,7 @@ func (w *Window) CapturePage(cb func([]byte, error)) {
 	}
 	cb([]byte("png"), nil)
 }
-func (w *Window) Print()                             {}
+func (w *Window) Print() {}
 
 // TogglePictureInPicture moves the page's video into picture in picture
 // or back, as a page with a video it can move.
