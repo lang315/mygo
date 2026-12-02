@@ -134,7 +134,7 @@ func (a *Application) Run() error {
 	a.running = true
 	a.mu.Unlock()
 	logCrashes()
-	go cleanUpdateLeftovers()
+	startCleaningUpdateLeftovers()
 
 	b := backend()
 	if err := b.Init(appHandler{}, platform.AppOptions{
