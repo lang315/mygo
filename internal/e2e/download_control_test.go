@@ -21,26 +21,39 @@ import (
 
 const downloadSize = 2 << 20
 
-// bigDownloadMore is the gate of the case running: serveBigDownload holds
-// the rest of the file after its first chunk until it closes, which the
-// case does on its first progress (or at its end), so a download of it is
-// still running when its first progress arrives, however slowly the
-// engine reports it (WebView2 coalesces progress to about twice a second).
-var bigDownloadMore atomic.Pointer[chan struct{}]
+// downloadGate is the gate of the case running (bigDownload): once armed,
+// serveBigDownload holds the rest of the file after the next chunk until
+// more closes, which the case does on its first progress (or at its end),
+// so a download of it is still running when its first progress arrives,
+// however slowly the engine reports it (WebView2 coalesces progress to
+// about twice a second).
+type downloadGate struct {
+	armed atomic.Bool
+	more  chan struct{}
+}
 
-// holdBigDownload gives the case a new gate and returns its release.
-func holdBigDownload(t *testing.T) (release func()) {
-	more := make(chan struct{})
-	bigDownloadMore.Store(&more)
-	release = sync.OnceFunc(func() { close(more) })
+var bigDownload atomic.Pointer[downloadGate]
+
+// holdBigDownload gives the case a new gate, armed at once when armed is
+// true, and returns its arm and its release. A case of a custom scheme
+// arms it as its download starts: on Windows the page's request is served
+// whole before the core knows it is a download and serves it again into
+// one (internal/windows, schemeResponse.Finish), which a held page request
+// would never reach.
+func holdBigDownload(t *testing.T, armed bool) (arm, release func()) {
+	g := &downloadGate{more: make(chan struct{})}
+	g.armed.Store(armed)
+	bigDownload.Store(g)
+	release = sync.OnceFunc(func() { close(g.more) })
 	t.Cleanup(release)
-	return release
+	return func() { g.armed.Store(true) }, release
 }
 
 // serveBigDownload writes a 2 MiB attachment in chunks of 64 KiB, held
-// after the first by the case's gate (bigDownloadMore).
+// once by the case's gate (bigDownload) after a chunk written armed.
 func serveBigDownload(w http.ResponseWriter) {
-	more := bigDownloadMore.Load()
+	g := bigDownload.Load()
+	held := false
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="big.bin"`)
 	w.Header().Set("Content-Length", strconv.Itoa(downloadSize))
@@ -53,8 +66,9 @@ func serveBigDownload(w http.ResponseWriter) {
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
-		if sent == 0 && more != nil {
-			<-*more
+		if g != nil && !held && g.armed.Load() {
+			held = true
+			<-g.more
 		}
 	}
 }
@@ -84,7 +98,7 @@ func downloadPauseCase(t *testing.T, url, name string, engine bool) {
 	}
 	waitFor(t, w, `window.run`)
 	dir := t.TempDir()
-	release := holdBigDownload(t)
+	arm, release := holdBigDownload(t, engine)
 	var events, badTotal, outOfOrder atomic.Int32
 	var last atomic.Int64
 	var handle atomic.Pointer[mygo.DownloadControl]
@@ -92,6 +106,7 @@ func downloadPauseCase(t *testing.T, url, name string, engine bool) {
 	done := make(chan *mygo.Download, 1)
 	w.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
 		e.Path = filepath.Join(dir, name)
+		arm()
 		c := mygo.ControlDownload(e)
 		handle.Store(c)
 		c.OnProgress(func(received, total int64) {
@@ -131,18 +146,19 @@ func downloadPauseCase(t *testing.T, url, name string, engine bool) {
 	}
 }
 
-func downloadCancelCase(t *testing.T, url, name string) {
+func downloadCancelCase(t *testing.T, url, name string, engine bool) {
 	w := newWindow(t, mygo.WindowOptions{Title: "Download cancel", Width: 300, Height: 200})
 	if err := w.Page().LoadURL("app://localhost/"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, w, `window.run`)
 	dir := t.TempDir()
-	release := holdBigDownload(t)
+	arm, release := holdBigDownload(t, engine)
 	var canceled atomic.Bool
 	done := make(chan *mygo.Download, 1)
 	w.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
 		e.Path = filepath.Join(dir, name)
+		arm()
 		c := mygo.ControlDownload(e)
 		c.OnProgress(func(received, total int64) {
 			if !canceled.Swap(true) {
@@ -175,7 +191,7 @@ func TestDownloadProgressAndControl(t *testing.T) {
 	defer srv.Close()
 	engine := srv.URL + "/big.bin"
 	t.Run("engine pause", func(t *testing.T) { downloadPauseCase(t, engine, "engine-paused.bin", true) })
-	t.Run("engine cancel", func(t *testing.T) { downloadCancelCase(t, engine, "engine-canceled.bin") })
+	t.Run("engine cancel", func(t *testing.T) { downloadCancelCase(t, engine, "engine-canceled.bin", true) })
 	t.Run("scheme pause", func(t *testing.T) { downloadPauseCase(t, "big.bin", "scheme-paused.bin", false) })
-	t.Run("scheme cancel", func(t *testing.T) { downloadCancelCase(t, "big.bin", "scheme-canceled.bin") })
+	t.Run("scheme cancel", func(t *testing.T) { downloadCancelCase(t, "big.bin", "scheme-canceled.bin", false) })
 }
