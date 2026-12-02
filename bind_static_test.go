@@ -42,8 +42,8 @@ func init() {
 		BoundMethod{Name: "Sum", Func: staticStream.Sum})
 }
 
-// invoke calls the method with its arguments, as call does: after the receiver.
-func (m *method) invoke(in []reflect.Value) []reflect.Value {
+// callWithRecv calls the method with its arguments, as call does: after the receiver.
+func (m *method) callWithRecv(in []reflect.Value) []reflect.Value {
 	return m.fn.Call(append([]reflect.Value{m.recv}, in...))
 }
 
@@ -107,7 +107,7 @@ func TestStaticBindCallsTheBoundValue(t *testing.T) {
 		if m.name != "Value" {
 			continue
 		}
-		out := m.invoke([]reflect.Value{reflect.ValueOf(2)})
+		out := m.callWithRecv([]reflect.Value{reflect.ValueOf(2)})
 		if got := out[0].Int(); got != 42 {
 			t.Errorf("Value(2) on n=40 = %d, want 42", got)
 		}
@@ -234,7 +234,7 @@ func TestStaticBindAsTwiceOnOneType(t *testing.T) {
 	// Each service calls its own value.
 	one, two := lookupMethod("StaticOne.Value"), lookupMethod("StaticTwo.Value")
 	zero := []reflect.Value{reflect.ValueOf(0)}
-	if a, b := one.invoke(zero)[0].Int(), two.invoke(zero)[0].Int(); a != 1 || b != 2 {
+	if a, b := one.callWithRecv(zero)[0].Int(), two.callWithRecv(zero)[0].Int(); a != 1 || b != 2 {
 		t.Errorf("values = %d, %d, want 1, 2", a, b)
 	}
 }
