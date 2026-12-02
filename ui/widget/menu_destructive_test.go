@@ -45,15 +45,16 @@ func TestMenuStripItemDestructiveReachesTheWindowMenu(t *testing.T) {
 func TestMenuItemDestructiveReachesAContextMenu(t *testing.T) {
 	l := Label("row").ContextMenu(MenuItem{Text: "Rename"}, MenuItem{Text: "Delete 3", Destructive: true})
 	showFrame(t, l)
-	s := lastFake(t).FakeSurface()
-	before := len(fb.Popups())
+	fw := lastFake(t)
+	s := fw.FakeSurface()
+	before := len(fb.WindowPopups(fw))
 	mygo.RunOnMain(func() {
 		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 20, Y: 10, Button: 1})
 		s.Send(platform.SurfaceEvent{Kind: platform.PointerUp, X: 20, Y: 10, Button: 1})
 		s.Frame()
 	})
 	mygo.RunOnMain(func() {}) // the menu, posted
-	popups := fb.Popups()
+	popups := fb.WindowPopups(fw)
 	if len(popups) != before+1 {
 		t.Fatalf("%d context menus shown, want one more than %d", len(popups), before)
 	}

@@ -445,7 +445,7 @@ func TestOutlineRowAllocs(t *testing.T) {
 		}, 300, 800)
 		defer tt.rt.close()
 		tt.Frame()
-		return allocsPerRun(t, 50, limit, tt.Frame)
+		return allocsWithin(t, 50, limit, tt.Frame)
 	}
 	for _, tc := range []struct {
 		name   string

@@ -10,16 +10,16 @@ import (
 	"testing"
 )
 
-// allocsPerRun is testing.AllocsPerRun for tests that fail above limit.
+// allocsWithin is testing.AllocsPerRun for tests that fail above limit.
 // AllocsPerRun counts the mallocs of every goroutine and of the runtime, so
 // an earlier test's timer, finalizer or goroutine, or the runtime starting a
 // thread (a loaded runner does), allocating meanwhile fails a test whose own
 // code is steady. Such mallocs only add to a count: what f allocates in
-// every run is in each count. So allocsPerRun returns the least of up to
+// every run is in each count. So allocsWithin returns the least of up to
 // allocTries counts, and is over limit only if each one is. When it is, the
 // test log says where mallocs come from in one more run of f, with every
 // goroutine alive.
-func allocsPerRun(t *testing.T, runs int, limit float64, f func()) float64 {
+func allocsWithin(t *testing.T, runs int, limit float64, f func()) float64 {
 	t.Helper()
 	n := testing.AllocsPerRun(runs, f)
 	for try := 1; n > limit && try < allocTries; try++ {
@@ -31,7 +31,7 @@ func allocsPerRun(t *testing.T, runs int, limit float64, f func()) float64 {
 	return n
 }
 
-// allocTries is how many counts allocsPerRun takes at most.
+// allocTries is how many counts allocsWithin takes at most.
 const allocTries = 5
 
 // allocSite is where mallocs came from.
@@ -117,9 +117,9 @@ func TestAllocReportNamesTheSites(t *testing.T) {
 }
 
 // Mallocs of other goroutines that stop (a runtime table growing, a timer, a
-// test's leftover) add to a count and never take from it: allocsPerRun is
+// test's leftover) add to a count and never take from it: allocsWithin is
 // the least of its tries, so it is not failed by them.
-func TestAllocsPerRunIgnoresMallocsThatStop(t *testing.T) {
+func TestAllocsWithinIgnoresMallocsThatStop(t *testing.T) {
 	calls := 0
 	noisy := func() {
 		calls++
@@ -129,14 +129,14 @@ func TestAllocsPerRunIgnoresMallocsThatStop(t *testing.T) {
 			}
 		}
 	}
-	if n := allocsPerRun(t, 20, 2, noisy); n > 2 {
+	if n := allocsWithin(t, 20, 2, noisy); n > 2 {
 		t.Fatalf("%.0f mallocs per run for a function that allocated in its first try only", n)
 	}
 }
 
 // A function that allocates in every try is still over the limit.
-func TestAllocsPerRunKeepsSteadyMallocs(t *testing.T) {
-	if n := allocsPerRun(t, 20, 2, func() {
+func TestAllocsWithinKeepsSteadyMallocs(t *testing.T) {
+	if n := allocsWithin(t, 20, 2, func() {
 		allocSink = make([]byte, 64)
 		allocSink = make([]byte, 64)
 		allocSink = make([]byte, 64)

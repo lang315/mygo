@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/platform"
 )
 

@@ -5,8 +5,6 @@ import (
 	"math"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 // BenchmarkFrame builds, lays out, paints and renders on the CPU a whole

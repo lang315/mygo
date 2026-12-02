@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/wait"
 )
 
@@ -18,6 +19,8 @@ import (
 // collection may come while it counts. So none comes while it counts, and
 // the cleanups and finalizers of what the last one found run before.
 // Parallel tests count one at a time, as each turns collections back on.
+// It takes the least of a few counts (allocrun.Least), as mallocs of other
+// goroutines still only add to one.
 func allocsPerRun(t testing.TB, runs int, f func()) float64 {
 	t.Helper()
 	counting.Lock()
@@ -27,7 +30,7 @@ func allocsPerRun(t testing.TB, runs int, f func()) float64 {
 	// finalizers of what it found.
 	runtime.GC()
 	wait.Until(t, "the cleanups and finalizers queued to run", cleanupsDone)
-	return testing.AllocsPerRun(runs, f)
+	return allocrun.Least(runs, f)
 }
 
 var counting sync.Mutex

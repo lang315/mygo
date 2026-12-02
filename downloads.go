@@ -93,7 +93,7 @@ func (h *windowHandler) DownloadStarted(url, suggested string) string {
 // every app runs names none of the controls' types. Main thread.
 var (
 	servingScheme bool
-	schemeControl func(w *downloadWriter, n int) error
+	schemeControl func(length int64, n int) error
 )
 
 func (h *windowHandler) DownloadFinished(url, path string, err error) {
@@ -313,6 +313,37 @@ func linkDownloadControlFuncs() {
 		},
 	}
 	downloadControls.Store(c)
+}
+
+// write runs before each write of n bytes of a scheme download, on its
+// writer's goroutine (schemehook.Download.Wrote), with the Content-Length
+// its handler set: it holds the writer while the download is paused,
+// returns ErrDownloadCanceled once it was canceled, and reports the
+// progress every 64 KiB; the end reports the rest (ended).
+func (c *DownloadControl) write(length int64, n int) error {
+	c.mu.Lock()
+	for c.paused && !c.stopped {
+		wake := c.wake
+		c.mu.Unlock()
+		<-wake
+		c.mu.Lock()
+	}
+	stopped := c.stopped
+	c.mu.Unlock()
+	if stopped {
+		return ErrDownloadCanceled
+	}
+	if c.written == 0 {
+		c.length = length
+	}
+	c.written += int64(n)
+	if c.written-c.reported >= 64<<10 {
+		c.reported = c.written
+		received, total := c.written, c.length
+		w, url, path := c.w, c.url, c.path
+		postMain(func() { downloadProgressed(&windowHandler{w}, url, path, received, total) })
+	}
+	return nil
 }
 
 // downloadProgressed tells the progress listeners of the download of url

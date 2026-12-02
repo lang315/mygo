@@ -209,7 +209,7 @@ func TestRibbonQATShowBelowIsChecked(t *testing.T) {
 				at = ui.Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)}
 			}
 		}
-		before := len(fb.Popups())
+		before := len(fb.WindowPopups(fw))
 		x, y := centre(at)
 		mygo.RunOnMain(func() {
 			s := fw.FakeSurface()
@@ -218,7 +218,7 @@ func TestRibbonQATShowBelowIsChecked(t *testing.T) {
 			s.Frame()
 		})
 		mygo.RunOnMain(func() {}) // the menu, posted
-		popups := fb.Popups()
+		popups := fb.WindowPopups(fw)
 		if len(popups) != before+1 {
 			t.Fatalf("below %v: %d menus shown, want one more than %d", below, len(popups), before)
 		}

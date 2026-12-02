@@ -435,7 +435,7 @@ func TestMiddlewareDecodeErrorSkipsChain(t *testing.T) {
 // chain too, as Middleware's doc says.
 func TestMiddlewareWrapsWindowControls(t *testing.T) {
 	resetMiddleware(t)
-	bindTitleBarControls()
+	// windowMethods holds the title bar's controls from init.
 	var got string
 	Intercept(func(ctx context.Context, call CallInfo, next func(context.Context) (any, error)) (any, error) {
 		got = call.Method

@@ -3,8 +3,6 @@ package ui
 import (
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 func TestSpacingScalesWidgets(t *testing.T) {

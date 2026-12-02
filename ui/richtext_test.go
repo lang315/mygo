@@ -6,8 +6,6 @@ import (
 	"image/color"
 	"math"
 	"testing"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 func TestRichText(t *testing.T) {
@@ -285,7 +283,7 @@ func TestPainterRichTextKeepsSpans(t *testing.T) {
 	check("first frame")
 	tt.Frame()
 	check("steady frame")
-	if n := allocsPerRun(t, 20, 2, tt.Frame); n > 2 {
+	if n := allocsWithin(t, 20, 2, tt.Frame); n > 2 {
 		t.Errorf("a steady frame of %d rich texts allocates %.0f times", lines, n)
 	}
 	rl.swap = true

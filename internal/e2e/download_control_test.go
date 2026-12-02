@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
@@ -21,11 +21,26 @@ import (
 
 const downloadSize = 2 << 20
 
-// serveBigDownload writes a 2 MiB attachment in paced chunks, slower than
-// the engine's progress updates (WebView2 coalesces them to about twice a
-// second), so a download of it is still running when its first progress
-// arrives.
+// bigDownloadMore is the gate of the case running: serveBigDownload holds
+// the rest of the file after its first chunk until it closes, which the
+// case does on its first progress (or at its end), so a download of it is
+// still running when its first progress arrives, however slowly the
+// engine reports it (WebView2 coalesces progress to about twice a second).
+var bigDownloadMore atomic.Pointer[chan struct{}]
+
+// holdBigDownload gives the case a new gate and returns its release.
+func holdBigDownload(t *testing.T) (release func()) {
+	more := make(chan struct{})
+	bigDownloadMore.Store(&more)
+	release = sync.OnceFunc(func() { close(more) })
+	t.Cleanup(release)
+	return release
+}
+
+// serveBigDownload writes a 2 MiB attachment in chunks of 64 KiB, held
+// after the first by the case's gate (bigDownloadMore).
 func serveBigDownload(w http.ResponseWriter) {
+	more := bigDownloadMore.Load()
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="big.bin"`)
 	w.Header().Set("Content-Length", strconv.Itoa(downloadSize))
@@ -38,7 +53,9 @@ func serveBigDownload(w http.ResponseWriter) {
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
-		time.Sleep(50 * time.Millisecond)
+		if sent == 0 && more != nil {
+			<-*more
+		}
 	}
 }
 
@@ -67,6 +84,7 @@ func downloadPauseCase(t *testing.T, url, name string, engine bool) {
 	}
 	waitFor(t, w, `window.run`)
 	dir := t.TempDir()
+	release := holdBigDownload(t)
 	var events, badTotal, outOfOrder atomic.Int32
 	var last atomic.Int64
 	var handle atomic.Pointer[mygo.DownloadControl]
@@ -79,6 +97,7 @@ func downloadPauseCase(t *testing.T, url, name string, engine bool) {
 		c.OnProgress(func(received, total int64) {
 			if events.Add(1) == 1 {
 				paused <- c.Pause()
+				release()
 			}
 			if total != downloadSize {
 				badTotal.Add(1)
@@ -119,6 +138,7 @@ func downloadCancelCase(t *testing.T, url, name string) {
 	}
 	waitFor(t, w, `window.run`)
 	dir := t.TempDir()
+	release := holdBigDownload(t)
 	var canceled atomic.Bool
 	done := make(chan *mygo.Download, 1)
 	w.Page().OnWillDownload(func(e *mygo.DownloadEvent) {
@@ -127,6 +147,7 @@ func downloadCancelCase(t *testing.T, url, name string) {
 		c.OnProgress(func(received, total int64) {
 			if !canceled.Swap(true) {
 				c.Cancel()
+				release()
 			}
 		})
 	})
@@ -143,7 +164,7 @@ func downloadCancelCase(t *testing.T, url, name string) {
 	}
 }
 
-// TestDownloadProgressAndControl downloads a paced 2 MiB attachment both
+// TestDownloadProgressAndControl downloads a held 2 MiB attachment both
 // through the webview's engine (a loopback server, trusted in development)
 // and through a custom scheme the core serves itself, checking progress
 // events, pause and resume, and cancel on each path.

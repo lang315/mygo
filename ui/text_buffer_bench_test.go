@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 // Compare edit allocation for two document sizes; allocation should follow

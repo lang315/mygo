@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/platform"
 )
 

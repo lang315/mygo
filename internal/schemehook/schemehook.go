@@ -45,6 +45,11 @@ type Download struct {
 	Started func(name string) string
 	// Finished reports the end of the download to the window.
 	Finished func(path string, err error)
+	// Wrote runs before each write of n bytes to the file, on the
+	// download's goroutine, with the Content-Length the handler set (0 if
+	// none): it holds the write while the app paused the download, and an
+	// error ends it (DownloadControl).
+	Wrote func(length int64, n int) error
 }
 
 // Serving serves what the webview asks of custom schemes.

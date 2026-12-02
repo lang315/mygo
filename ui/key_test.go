@@ -3,8 +3,6 @@ package ui
 import (
 	"math"
 	"testing"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 type keyItem struct{ title string }

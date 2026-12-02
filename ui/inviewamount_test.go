@@ -2,8 +2,6 @@ package ui
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 // TestInViewAmount scrolls a card 100 DIPs tall into a container 200 tall:

@@ -161,12 +161,18 @@ func webViewDelegateMethods() []objc.MethodDef {
 			}
 			os.Remove(path) // WebKit refuses to replace a file
 			w.downloads[download] = [2]string{url, path}
+			if k := keptDownloads; k != nil {
+				k.keep(w, download)
+			}
 			withPool(func() { callBlock(handler, uintptr(send(class("NSURL"), "fileURLWithPath:", uintptr(nsString(path))))) })
 		}),
 		method("downloadDidFinish:", func(self id, _ objc.SEL, download id) {
 			if w := b().windowFor(self); w != nil {
 				if d, ok := w.downloads[download]; ok {
 					delete(w.downloads, download)
+					if k := keptDownloads; k != nil {
+						k.forget(w, download)
+					}
 					w.h.DownloadFinished(d[0], d[1], nil)
 				}
 			}
@@ -175,6 +181,9 @@ func webViewDelegateMethods() []objc.MethodDef {
 			if w := b().windowFor(self); w != nil {
 				if d, ok := w.downloads[download]; ok {
 					delete(w.downloads, download)
+					if k := keptDownloads; k != nil {
+						k.forget(w, download)
+					}
 					w.h.DownloadFinished(d[0], d[1], errors.New(goString(send(nserr, "localizedDescription"))))
 				}
 			}

@@ -336,7 +336,7 @@ func (m *method) call(w *Window, page, parent context.Context, token string, arg
 			// The page passes the id of its source.
 			var id int64
 			if i < len(args) {
-				_ = json.Unmarshal(args[i], &id)
+				id, _ = readInt64(args[i])
 			}
 			if id <= 0 {
 				return nil, fmt.Errorf("invalid argument %d: not a Source", i+1)

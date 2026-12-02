@@ -32,7 +32,7 @@ func linkFrameAllocs(t *testing.T, n int, build func(c *context)) float64 {
 	}, 400, 800)
 	tt.Frame()
 	tt.Frame()
-	return allocsPerRun(t, 20, 0, tt.Frame)
+	return allocsWithin(t, 20, 0, tt.Frame)
 }
 
 func TestLinkFrameAllocatesAsMuchAsText(t *testing.T) {

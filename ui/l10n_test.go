@@ -3,7 +3,6 @@ package ui
 import (
 	"testing"
 
-	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/internal/platform"
 

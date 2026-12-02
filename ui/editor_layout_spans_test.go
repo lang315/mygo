@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 // The ranges in reach of a paragraph, found by their starts, style it as

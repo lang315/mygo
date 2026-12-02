@@ -2,8 +2,6 @@ package ui
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 func TestPlainCallbackNil(t *testing.T) {
