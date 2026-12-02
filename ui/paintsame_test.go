@@ -33,23 +33,34 @@ func TestRowsThatPaintAsBefore(t *testing.T) {
 	}
 }
 
-// Two elements with one key keep nothing (sameLayout): neither paints as
-// before.
-func TestTwoElementsOfOneKeyDoNotPaintAsBefore(t *testing.T) {
+// Of two elements with one key under a parent, the second keeps the
+// identity of its place (newElement, rekey): each has a state of its own,
+// keeps its layout, and paints as before while it is as it was; a change to
+// one makes that one alone paint anew.
+func TestTwoElementsOfOneKeyPaintAsBefore(t *testing.T) {
 	linkPaintCompare() // single elements are compared without a list
 	var a, b *node
+	color := RGB(10, 10, 10)
 	tt := coreNewTester(func(c *context) {
 		c.rt.strict = false // duplicate keys panic otherwise
 		coreBox(c).Children(func() {
 			a = coreBox(c).Key("same")
-			b = coreBox(c).Key("same")
+			b = coreBox(c).Key("same").Background(color)
 		})
 	}, 100, 100)
 	tt.rt.paintAll = true
 	tt.Frame()
 	tt.Frame()
-	if a.lay&layPaint != 0 || b.lay&layPaint != 0 {
-		t.Fatal("an element sharing its key with another paints as before")
+	if a.st == b.st {
+		t.Fatal("two elements with one key share one state")
+	}
+	if a.lay&layPaint == 0 || b.lay&layPaint == 0 {
+		t.Fatal("an element sharing its key with another does not paint as before, though it is as it was")
+	}
+	color = RGB(200, 0, 0)
+	tt.Frame()
+	if a.lay&layPaint == 0 || b.lay&layPaint != 0 {
+		t.Fatalf("after the second one's background changed, they paint as before: %v and %v, want true and false", a.lay&layPaint != 0, b.lay&layPaint != 0)
 	}
 }
 

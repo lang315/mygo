@@ -115,8 +115,8 @@ func coreField(c *context, label string, fn func()) *node {
 	}
 	if namesItself(ctrl) {
 		f.Role(RoleGroup).Label(label)
-	} else if ctrl.nameFrom == nil || ctrl.nameFrom.nameOf() == "" {
-		ctrl.nameFrom = l
+	} else if named := ctrl.resolve(ctrl.nameFrom); named == nil || named.nameOf() == "" {
+		ctrl.nameFrom = refTo(l)
 	}
 	l.labels(ctrl)
 	l.styleFn = func(l *node) {
@@ -148,17 +148,17 @@ func (e *node) NamedBy(label *node) *node {
 	if namesItself(ctrl) || ctrl != e && editables(e) > 1 {
 		// Several controls that name themselves (a group of check boxes, a
 		// range of two numbers) are a group the label names, as Field does.
-		if ctrl != e && e.role == RoleAuto && e.label == "" && e.nameFrom == nil {
+		if ctrl != e && e.role == RoleAuto && e.label == "" && e.nameFrom.id == 0 {
 			e.Role(RoleGroup)
-			e.nameFrom, e.keepLinks = label, true
+			e.nameFrom, e.keepLinks = refTo(label), true
 		}
 		return e
 	}
-	if ctrl.nameFrom == nil || ctrl.nameFrom.nameOf() == "" {
-		ctrl.nameFrom, ctrl.keepLinks = label, true
+	if named := ctrl.resolve(ctrl.nameFrom); named == nil || named.nameOf() == "" {
+		ctrl.nameFrom, ctrl.keepLinks = refTo(label), true
 	}
-	if ctrl != e && e.label == "" && e.nameFrom == nil {
-		e.nameFrom, e.keepLinks = label, true // what is named after e, as a number's buttons, is named after label
+	if ctrl != e && e.label == "" && e.nameFrom.id == 0 {
+		e.nameFrom, e.keepLinks = refTo(label), true // what is named after e, as a number's buttons, is named after label
 	}
 	return e
 }
@@ -229,10 +229,10 @@ func (e *node) LabelledBy(label *node) *node {
 		return e
 	}
 	ctrl := e
-	if e.focusTo != nil {
-		ctrl = e.focusTo // the input of the box around it, as a SearchField's
+	if in := e.resolve(e.focusTo); in != nil {
+		ctrl = in // the input of the box around it, as a SearchField's
 	}
-	ctrl.nameFrom, ctrl.labelledBy = label, true
+	ctrl.nameFrom, ctrl.labelledBy = refTo(label), true
 	label.labels(ctrl)
 	return e
 }
@@ -325,10 +325,12 @@ func (e *node) nameOf() string {
 			return e.label
 		case e.kind == kindText:
 			return e.accessText()
-		case e.nameFrom == nil || e.nameFrom == e:
+		}
+		from := e.resolve(e.nameFrom)
+		if from == nil || from == e {
 			return ""
 		}
-		e = e.nameFrom
+		e = from
 	}
 	return ""
 }
@@ -416,8 +418,8 @@ func (e *node) Invalid(on bool) *node {
 //	hint := ui.Text(c, "16 digits, no spaces").TextColor(t.TextMuted)
 //	ui.TextInput(c, &app.card).Label("Card number").DescribedBy(hint)
 func (e *node) DescribedBy(desc *node) *node {
-	if target := e.describedNode(); desc != nil && desc != target && !slices.Contains(target.describedBy, desc) {
-		target.describedBy = append(target.describedBy, desc)
+	if target := e.describedNode(); desc != nil && desc != target && !slices.Contains(target.describedBy, refTo(desc)) {
+		target.describedBy = append(target.describedBy, refTo(desc))
 	}
 	return e
 }
@@ -436,8 +438,8 @@ func (e *node) DescribedBy(desc *node) *node {
 //		in.ErrorMessage(ui.Text(c, app.emailError).TextColor(t.Danger))
 //	}
 func (e *node) ErrorMessage(msg *node) *node {
-	if target := e.describedNode(); msg != nil && msg != target && !slices.Contains(target.errorMessage, msg) {
-		target.errorMessage = append(target.errorMessage, msg)
+	if target := e.describedNode(); msg != nil && msg != target && !slices.Contains(target.errorMessage, refTo(msg)) {
+		target.errorMessage = append(target.errorMessage, refTo(msg))
 	}
 	return e
 }
@@ -449,8 +451,8 @@ func (e *node) describedNode() *node {
 	if f := e.field; f != nil && f.control != nil {
 		return f.control
 	}
-	if e.focusTo != nil {
-		return e.focusTo
+	if in := e.resolve(e.focusTo); in != nil {
+		return in
 	}
 	return e
 }

@@ -26,7 +26,7 @@ func tokenFieldFrameAllocs(t *testing.T, n int) float64 {
 	}, 800, 4000)
 	tt.Frame()
 	tt.Frame()
-	return allocsPerRun(t, 20, 0, tt.Frame)
+	return allocsWithin(t, 20, 0, tt.Frame)
 }
 
 func TestTokenFieldChipFrameAllocs(t *testing.T) {

@@ -56,6 +56,9 @@ type rowKeep struct {
 	layouts []layoutRead
 	// listFocus: the focus-within of the list the row read (listRow rowReads).
 	listFocus uint8
+	// emph: whether the list showed its chosen rows emphasized, as the row read
+	// it (listFrame.emphasized, rowReads).
+	emph int8
 	// values: the *bool of its controls and what they held (retain_values.go).
 	values []valueRead
 	// readsDrag: the row's callback asked for DragHover (listRow.readsDrag).
@@ -285,7 +288,7 @@ func (f *listFrame) keep(i int, key any) *node {
 		return nil
 	}
 	c, rt := f.c, f.c.rt
-	if rec.i != i || rec.version != v(i) || rec.themeGen != rt.themeGen || rec.theme != f.theme || rec.parent != c.parent.id || rec.sig != f.sig || rec.dir != c.parent.dir&^dirSet || rec.lastFrame+1 < rt.frame || rec.readsMods && rec.mods != rt.mods || rec.ctx != 0 && !c.sameCtx(rec.ctx, &rec.view) || len(rec.layouts) != 0 && !rt.sameLayouts(rec.layouts) || rec.listFocus != 0 && rec.listFocus != listFocusOf(f.e) || !sameValues(rec.values) {
+	if rec.i != i || rec.version != v(i) || rec.themeGen != rt.themeGen || rec.theme != f.theme || rec.parent != c.parent.id || rec.sig != f.sig || rec.dir != c.parent.dir&^dirSet || rec.lastFrame+1 < rt.frame || rec.readsMods && rec.mods != rt.mods || rec.ctx != 0 && !c.sameCtx(rec.ctx, &rec.view) || len(rec.layouts) != 0 && !rt.sameLayouts(rec.layouts) || rec.listFocus != 0 && rec.listFocus != listFocusOf(f.e) || rec.emph != 0 && rec.emph != f.emphasis() || !sameValues(rec.values) {
 		// A row out of view for a frame had its states pruned and recycled.
 		return nil
 	}
@@ -348,8 +351,8 @@ func setDepth(e *node) {
 // boxes saved would not hold. TestRetainTransitionRowsAreNeverHeld fails if that
 // changes.
 func retainable(e *node) bool {
-	if e.popover != nil || e.placeOn != nil || (e.nameFrom != nil || e.focusTo != nil) && !e.keepLinks || e.activeDescendant != nil ||
-		e.field != nil || e.form != nil || e.followX != nil || e.colFit != nil || e.gridFit != nil || e.overflow != nil ||
+	if e.popover.id != 0 || e.placeOn.id != 0 || (e.nameFrom.id != 0 || e.focusTo.id != 0) && !e.keepLinks || e.activeDescendant.id != 0 ||
+		e.field != nil || e.form != nil || e.followX.id != 0 || e.colFit != nil || e.gridFit != nil || e.overflow != nil ||
 		e.list != nil || e.rowsOf != nil || e.track != nil || e.webView != nil || e.inputFn != nil || e.observeFn != nil || e.objectFn != nil ||
 		e.paintAfterFn != nil || (e.paintFn != nil && !e.paintPure) || e.accFill != nil || e.copyData != nil || e.tip ||
 		e.effect != nil || nativeGlassOf(e.material) || e.hidden || e.leaving != 0 || e.ghosts ||
@@ -387,9 +390,12 @@ func count(e *node) int {
 // copyIn writes e and the elements under it into k's storage, depth first,
 // linking the copies to each other, and notes their states.
 //
-// The links of elements with keepLinks (focusTo, nameFrom) are made to the
-// copies; it reports false when one points outside the row, which is then not
-// kept: a copy would hold an element of the pass.
+// The links of elements with keepLinks (focusTo, nameFrom) are references
+// (elementRef) that resolve through the state to the node the row was built
+// in, not to its copy; it reports false when one names an element outside
+// the row, which is then not kept. What resolves them reads the element's
+// own fields (its state, input, name), equal in the copy, never its box or
+// parent, which a moved copy changes.
 func (k *rowKeep) copyIn(e *node) bool {
 	n := count(e)
 	if cap(k.nodes) < n {
@@ -406,28 +412,26 @@ func (k *rowKeep) copyIn(e *node) bool {
 	}
 	k.origs = k.origs[:0]
 	walkRow(e, func(o *node) { k.origs = append(k.origs, o) })
-	find := func(o *node) *node {
-		for i, c := range k.origs {
-			if c == o {
-				return &k.nodes[i]
+	// A link names an element by its identity (elementRef), which the
+	// row's states keep: it holds while it names an element of the row.
+	inRow := func(r elementRef) bool {
+		for _, c := range k.origs {
+			if c.id == r.id && c.st.born == r.born {
+				return true
 			}
 		}
-		return nil
+		return false
 	}
 	for i := range k.nodes {
 		d := &k.nodes[i]
 		if !d.keepLinks {
 			continue
 		}
-		if d.focusTo != nil {
-			if d.focusTo = find(d.focusTo); d.focusTo == nil {
-				return false
-			}
+		if d.focusTo.id != 0 && !inRow(d.focusTo) {
+			return false
 		}
-		if d.nameFrom != nil {
-			if d.nameFrom = find(d.nameFrom); d.nameFrom == nil {
-				return false
-			}
+		if d.nameFrom.id != 0 && !inRow(d.nameFrom) {
+			return false
 		}
 	}
 	return true
@@ -542,14 +546,14 @@ func (f *listFrame) capture() {
 		rec.readsDrag = r.readsDrag
 		rec.readsMods, rec.mods, rec.ctx, rec.view = false, 0, 0, ctxView{}
 		rec.layouts = rec.layouts[:0]
-		rec.listFocus = 0
+		rec.listFocus, rec.emph = 0, 0
 		rec.values = rec.values[:0]
 		if r.reads != 0 {
 			rd := &f.reads[r.reads-1]
 			// As the row read them, not as the frame ends.
 			rec.readsMods, rec.mods, rec.ctx, rec.view = rd.readsMods, rd.mods, rd.ctx, rd.view
 			rec.layouts = append(rec.layouts, rd.layouts...)
-			rec.listFocus = rd.listFocus
+			rec.listFocus, rec.emph = rd.listFocus, rd.emph
 			rec.values = append(rec.values, rd.values...)
 		}
 		rec.lay = rowLay{hits: rec.lay.hits[:0], labels: rec.lay.labels[:0], scrolled: rec.lay.scrolled[:0]}

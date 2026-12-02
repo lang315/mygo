@@ -2,8 +2,6 @@ package ui
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/internal/allocrun"
 )
 
 func TestPlainCallbackNil(t *testing.T) {
@@ -37,7 +35,7 @@ func TestPlainCallbackRegistrationAllocs(t *testing.T) {
 	input := func(InputEvent) bool { return false }
 	tt := NewTester(func(c *Context) {
 		element := Box(c).Size(10, 10)
-		allocs := allocrun.Least(100, func() { element.Draw(draw).DrawOver(draw).HandleInput(input) })
+		allocs := allocsPerRun(t, 100, func() { element.Draw(draw).DrawOver(draw).HandleInput(input) })
 		if allocs != 0 {
 			t.Errorf("registering retained callbacks allocated %g times", allocs)
 		}

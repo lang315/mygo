@@ -278,7 +278,7 @@ func TestToastFadeAllocs(t *testing.T) {
 		r := newFadeRig(look)
 		start := r.show(Toast{Title: "Saved"})
 		r.at(start, d)
-		return allocsPerRun(t, 20, limit, func() { r.tt.Frame() })
+		return allocsWithin(t, 20, limit, func() { r.tt.Frame() })
 	}
 	// A stray malloc only raises without, which cannot fail the test: one
 	// count. with is over its limit only if every count is.

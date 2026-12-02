@@ -34,11 +34,14 @@ import (
 // (158f8dccd: a container's walk of its children reads four lines of each,
 // TestChildWalkFitsCacheLines, which holds only when every element of a
 // chunk begins on a line): the pad at its end takes it from 2144 to 34
-// lines; insetSet and stateRead went into padding.
+// lines; insetSet and stateRead went into padding. It is 2240 since
+// upstream's references by incarnation (#1955: seven *node references
+// became sixteen-byte elementRefs), as upstream's own element is: 2208
+// before the pad, which takes it to 35 lines.
 func TestNodeSizeIsKept(t *testing.T) {
 	n := unsafe.Sizeof(node{})
-	if n != 2176 {
-		t.Errorf("unsafe.Sizeof(node{}) = %d, want 2176", n)
+	if n != 2240 {
+		t.Errorf("unsafe.Sizeof(node{}) = %d, want 2240", n)
 	}
 	if n%64 != 0 {
 		t.Errorf("unsafe.Sizeof(node{}) = %d, not a whole number of cache lines", n)

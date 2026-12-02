@@ -109,12 +109,27 @@ func validRequest(req *platform.SchemeRequest) bool {
 
 func (h *windowHandler) SchemeDownload(rawURL string) {
 	if l := schemehook.Linked.Load(); l != nil {
+		// ctl is the download's controls' write, nil unless the app
+		// controls it (schemeControl): set by Started, read by the writes
+		// after it, on the download's goroutine.
+		var ctl func(length int64, n int) error
 		go l.Download(schemehook.Download{
 			URL: rawURL,
 			// As schemeCall: handlers tell the page with CallerPage(r.Context()).
 			Context: context.WithValue(context.WithValue(context.Background(), callerKey{}, h.w.top()), pageKey{}, h.w.pg),
-			Started: func(name string) string {
-				return onMainValue(func() string { return h.DownloadStarted(rawURL, name) })
+			Started: func(name string) (path string) {
+				onMain(func() {
+					servingScheme = true // DownloadStarted resets it
+					path = h.DownloadStarted(rawURL, name)
+					ctl, schemeControl = schemeControl, nil
+				})
+				return path
+			},
+			Wrote: func(length int64, n int) error {
+				if ctl == nil {
+					return nil
+				}
+				return ctl(length, n)
 			},
 			Finished: func(path string, err error) {
 				postMain(func() { h.DownloadFinished(rawURL, path, err) })

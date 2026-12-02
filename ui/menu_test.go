@@ -856,7 +856,7 @@ func TestMenuAllocs(t *testing.T) {
 			if chosen != -1 {
 				t.Fatalf("row %d chosen from a menu not shown", chosen)
 			}
-			return allocsPerRun(t, 50, limit, tt.Frame)
+			return allocsWithin(t, 50, limit, tt.Frame)
 		}
 		// A stray malloc only raises without, which cannot fail the test: one
 		// count. with is over its limit only if every count is.

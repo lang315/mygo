@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -209,6 +210,16 @@ func TestNotificationImage(t *testing.T) {
 	if got := fb.Notification(plain.ID()); got.Image != nil {
 		t.Errorf("a notification without an image gave the backend %v", got.Image)
 	}
+}
+
+func TestNotificationImageConcurrent(t *testing.T) {
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_ = NewNotification(NotificationOptions{Title: "img", Image: []byte{0x89, 'P', 'N', 'G'}})
+		})
+	}
+	wg.Wait()
 }
 
 // TestNotificationIDs: a notification has the ID the app gives it, or one

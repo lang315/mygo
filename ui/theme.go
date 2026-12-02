@@ -18,6 +18,8 @@ type Theme struct {
 	Background Color
 	// Surface is the face of buttons, inputs and other controls;
 	// SurfaceHover and SurfacePressed while hovered or pressed.
+	// SurfacePressed also fills the chosen rows of a list without the
+	// focus.
 	Surface        Color
 	SurfaceHover   Color
 	SurfacePressed Color
@@ -93,7 +95,9 @@ type Theme struct {
 	// option of a select or combo box the keys or pointer are on, with
 	// RowSelectedText on it (Text when zero); it stays in a window not drawn
 	// as active. Left zero, they take the accent and AccentText, faded in
-	// such a window (InactiveAccent).
+	// such a window (InactiveAccent). The chosen rows and cells of a list
+	// without the focus show in SurfacePressed instead
+	// (ListState.KeepAccent).
 	RowHover        Color
 	RowSelected     Color
 	RowSelectedText Color

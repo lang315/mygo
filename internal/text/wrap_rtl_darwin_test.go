@@ -92,7 +92,7 @@ func laidSame(t *testing.T, e *coreText, text []rune, width float32, rtl bool) (
 	if kept == nil {
 		t.Fatalf("%d runes at %v: no typesetter kept", len(text), width)
 	}
-	want := e.typesetLines(kept.typesetter, len(text), width, nil, false, false, runeIndex(nil, len(text)), style.Italic)
+	want := e.typesetLines(kept.typesetter, 0, len(text), width, nil, false, false, runeIndex(nil, len(text)), style.Italic)
 	if d := sameGlyphs(text, got, want); d != "" {
 		t.Fatalf("%d runes at %v: %s", len(text), width, d)
 	}
@@ -344,7 +344,7 @@ func TestCoreTextLaidWidths(t *testing.T) {
 	defer ct.release(ts)
 	whole := e.measureWhole(ts, text)
 	ties := 0
-	for _, l := range e.typesetLines(ts, len(text), rw*120, nil, false, false, index, false)[:20] {
+	for _, l := range e.typesetLines(ts, 0, len(text), rw*120, nil, false, false, index, false)[:20] {
 		sum := whole.pens[l.end-1] - whole.pens[l.start]
 		tie := float32(sum - 1.0/1024)
 		if float64(tie)+1.0/1024 != sum {

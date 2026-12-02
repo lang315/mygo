@@ -451,8 +451,14 @@ func table(c *context, s *ListState, columns []TableColumn, n int, cell func(row
 				}
 				style := s.CellsStyle
 				bg, fg := c.rowSelected(t)
-				if style.Cell != Transparent {
+				switch {
+				case style.Cell != Transparent:
 					bg = style.Cell
+				case (on || at && c.row.chosen) && !c.row.f.emphasized():
+					// In gray with the text's own color without the
+					// focus, as a chosen row. Asked only where it shows,
+					// for the row to note it (rowKeep.emph).
+					bg, fg = t.SurfacePressed, Transparent
 				}
 				if style.CellText != Transparent {
 					fg = style.CellText
@@ -460,10 +466,17 @@ func table(c *context, s *ListState, columns []TableColumn, n int, cell func(row
 				switch {
 				case !on && !at, box.FocusWithin():
 				case on && at:
-					// The border in the text's color, on the cell's own.
-					box.Background(bg).TextColor(fg).DrawOver(cursorBorder(table, fg))
+					// The border in the text's color, on the cell's own;
+					// it shows only while the table has the focus.
+					box.Background(bg).DrawOver(cursorBorder(table, fg))
+					if fg != Transparent {
+						box.TextColor(fg)
+					}
 				case on:
-					box.Background(bg).TextColor(fg)
+					box.Background(bg)
+					if fg != Transparent {
+						box.TextColor(fg)
+					}
 				case at && c.row.chosen: // the row's own tint is the accent
 					box.DrawOver(cursorBorder(table, fg))
 				case at:
@@ -560,8 +573,8 @@ func table(c *context, s *ListState, columns []TableColumn, n int, cell func(row
 		list.flags |= flagScrollX
 		list.rowMinW = least
 		// The table's Scrollbars and KeepScrollbars are its rows'.
-		list.barsFrom = table
-		head.followX = list
+		list.barsFrom = refTo(table)
+		head.followX = refTo(list)
 		// Only a block of cells (CellSelect) is part of what the rows were built
 		// with: a current cell is drawn by the row that has the cursor, which
 		// the list never keeps.

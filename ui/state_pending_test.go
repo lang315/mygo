@@ -42,9 +42,9 @@ var statePlaced = map[string][]string{
 		"traits", // what a text input tells on-screen keyboards, set by its build, as takesText and noIME are
 		"caret", "takesText", "noIME", "copyData", "scope", "anchor", "page", "activated", "typed",
 		"placed", "asked", // where AttachTo put the element, from its layout (AttachedAnchors)
-		"handleDoubleClick", // set at commit from the element, as accessHidden is
-		"truncated",         // set at commit from the layout of the frame before; a replayed row passes it to its parent (commitRow)
-		"laidX", "laidY",    // the offset the last frame laid the content out at: set at commit, like the offsets
+		"handleDoubleClick", "passClick", // set at commit from the element, as accessHidden is
+		"truncated",      // set at commit from the layout of the frame before; a replayed row passes it to its parent (commitRow)
+		"laidX", "laidY", // the offset the last frame laid the content out at: set at commit, like the offsets
 		"popped",                                                // the last frame a popup attached to the element showed: a row with an open popup is built (acting)
 		"hitFn",                                                 // HitTest's, set at commit from the element, as input is
 		"accessDisabled", "activeDescendant", "focusHighlights", // set at commit from the element, as accessHidden is
@@ -56,6 +56,8 @@ var statePlaced = map[string][]string{
 		"krec",   // the record of the kept row: layout and commit memory, with its own checks
 		"row",    // the record of the kept row the state is in, which touch marks dirty
 		"view",   // what InView read, set at commit; a kept row marks it read again (listFrame.keep)
+		"node",   // the node the row was built with, which references resolve to: a kept row is a copy of the row's nodes and leaves it as it is
+		"index",  // the place among its siblings at the build, which a kept row's copy has too
 	},
 	// neither: read only with a field that is pending, or set again by it.
 	"neither": {

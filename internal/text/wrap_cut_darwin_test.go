@@ -46,7 +46,7 @@ func cutWrap(t *testing.T, e *coreText, text []rune, width float32) (got, want [
 	if got == nil || f.disagreed {
 		t.Fatalf("%d runes at %v: left to Core Text", len(text), width)
 	}
-	want = e.typesetLines(typesetter, len(u16), width, nil, false, false, index, style.Italic)
+	want = e.typesetLines(typesetter, 0, len(u16), width, nil, false, false, index, style.Italic)
 	return got, want, suggests, lines
 }
 

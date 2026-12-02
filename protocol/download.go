@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/internal/schemehook"
@@ -53,7 +54,7 @@ func download(d schemehook.Download) {
 	rw.WriteHeader(http.StatusOK) // nothing written
 	if rw.file == nil {
 		if rw.err != nil {
-			finish("", rw.err)
+			finish(rw.path, rw.err) // "" unless the file could not be made
 		}
 		return // canceled
 	}
@@ -123,6 +124,12 @@ func (d *downloadWriter) Write(b []byte) (int, error) {
 	d.WriteHeader(http.StatusOK)
 	if d.file == nil || d.err != nil {
 		return len(b), nil // canceled: drain
+	}
+	if d.d.Wrote != nil {
+		length, _ := strconv.ParseInt(d.header.Get("Content-Length"), 10, 64)
+		if d.err = d.d.Wrote(length, len(b)); d.err != nil {
+			return len(b), nil
+		}
 	}
 	n, err := d.file.Write(b)
 	if err != nil {

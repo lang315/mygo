@@ -74,7 +74,7 @@ func TestCleanUpdateLeftoversKeepsLookAlikesOfABuildWithoutUpdates(t *testing.T)
 	defer func() { updatehook.Updates.Store(updates); startExe = exe }()
 	updatehook.Updates.Store(false)
 	startExe = filepath.Join(dir, "app")
-	cleanUpdateLeftovers()
+	cleanUpdateLeftovers(startExe)
 	if _, err := os.Stat(foreign); err != nil {
 		t.Fatalf("the unrelated file beside the executable was removed: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestCleanUpdateLeftoversRemovesTheLeftoversOfABuildWithUpdates(t *testing.T
 	defer func() { updatehook.Updates.Store(updates); startExe = exe }()
 	updatehook.Updates.Store(true)
 	startExe = filepath.Join(dir, "app")
-	cleanUpdateLeftovers()
+	cleanUpdateLeftovers(startExe)
 	for _, p := range gone {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("the update leftover %s stayed: %v", filepath.Base(p), err)

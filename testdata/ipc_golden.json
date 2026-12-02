@@ -697,7 +697,7 @@
 	},
 	"window/unknown": {
 		"replies": [
-			"{\"t\":\"reply\",\"id\":1,\"k\":\"tok\",\"ok\":false,\"e\":\"method mygo:window.Fly is not bound\"}"
+			"{\"t\":\"reply\",\"id\":1,\"k\":\"tok\",\"ok\":false,\"e\":\"mygo:window.Fly is not bound: call mygo.BindWindowControls in Go to let pages place their windows\"}"
 		],
 		"note": "title \"two\" maximized false fullscreen false"
 	},

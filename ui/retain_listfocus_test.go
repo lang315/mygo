@@ -55,3 +55,51 @@ func TestRetainRowsShowingTheFocusOfTheirList(t *testing.T) {
 	p.compare("shift tab")
 	p.frame("shift tab 2")
 }
+
+// The chosen rows of a list and of a table, gray while their list has no focus
+// and in the accent while it has (ListState.KeepAccent), never asking it
+// themselves: kept while idle, and as the focus goes in, across and out only
+// the chosen rows are built again (rowKeep.emph), each showing what a fresh
+// build shows.
+func TestRetainChosenRowsFollowTheFocusOfTheirList(t *testing.T) {
+	p := newPair(t, 600, 400, func() func(c *Context) {
+		mk := func() *ListState {
+			sel := 0
+			return &ListState{Key: func(i int) any { return i }, RowVersion: func(int) uint64 { return 0 }, Selected: &sel}
+		}
+		a, b := mk(), mk()
+		return func(c *Context) {
+			Row(c).Fill().Children(func() {
+				// Filling the window's height, for the pictures to show the rows.
+				List(c, a, 30).Rows(func(r ListRow) { Textf(c, "list row %d", r.Index) }).Grow(1).Fill()
+				Table(c, b, []TableColumn{{Title: "A"}, {Title: "B"}}, 30, func(row, col int) { Textf(c, "table %d %d", row, col) }).Grow(1).Fill()
+			})
+		}
+	})
+	p.idle(4)
+	built := func(what string, want int, act func()) {
+		t.Helper()
+		b, k := p.kept.rt.rowsBuilt, p.kept.rt.rowsKept
+		act()
+		if got := p.kept.rt.rowsBuilt - b; got != want || p.kept.rt.rowsKept == k {
+			t.Errorf("%s: %d rows built, %d kept; want %d built", what, got, p.kept.rt.rowsKept-k, want)
+		}
+	}
+	built("idle", 0, func() { p.frame("idle") })
+	built("tab into the list", 1, func() {
+		p.both(func(tt *Tester) { tt.Key(0, KeyTab) })
+		p.compare("tab into the list")
+		p.frame("list focused")
+	})
+	built("idle with the focus", 0, func() { p.frame("idle with the focus") })
+	built("tab into the table", 2, func() {
+		p.both(func(tt *Tester) { tt.Key(0, KeyTab) })
+		p.compare("tab into the table")
+		p.frame("table focused")
+	})
+	built("shift tab back into the list", 2, func() {
+		p.both(func(tt *Tester) { tt.Key(Shift, KeyTab) })
+		p.compare("shift tab")
+		p.frame("list focused again")
+	})
+}

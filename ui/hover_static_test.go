@@ -122,14 +122,17 @@ func TestHoverLooksFollowTheTheme(t *testing.T) {
 		cur = th
 		tt.Frame()
 		tt.Frame()
+		// The nodes of the last frame: an element keyed after it was made
+		// (Key, as a sidebar item is) takes the node it was built in, and
+		// gives the one of the frame before back to the pool (rekey).
 		for _, e := range []struct {
 			name string
-			n    *node
-		}{{"tree item", item}, {"sidebar item", side}, {"collapsible trigger", trigger.first}} {
-			r := e.n.Bounds()
+			n    func() *node
+		}{{"tree item", func() *node { return item }}, {"sidebar item", func() *node { return side }}, {"collapsible trigger", func() *node { return trigger.first }}} {
+			r := e.n().Bounds()
 			tt.Move(r.X+r.W/2, r.Y+r.H/2)
 			tt.Frame()
-			if got := painted(e.n).bg; got != th.SurfaceHover {
+			if got := painted(e.n()).bg; got != th.SurfaceHover {
 				t.Errorf("%s hovered: background %v, want %v", e.name, got, th.SurfaceHover)
 			}
 			tt.Move(399, 499)

@@ -104,7 +104,9 @@ func (rt *engine) event(ev platform.SurfaceEvent) (taken bool) {
 	case platform.SurfaceFrame:
 		rt.surfaceFrame()
 	case platform.SurfaceResize:
-		rt.requestFrame()
+		// A native layout can resize the surface while a frame is building.
+		// The replacement frame must survive requestFrame's inFrame guard.
+		rt.changed()
 	case platform.SurfaceShown:
 		// A video goes on from where it stood out of sight.
 		rt.shown = rt.now()
@@ -686,6 +688,15 @@ func (rt *engine) pointerDown(x, y float32, button int, mods Modifiers, clicks i
 		h.drag.reset(rt.now(), x, y)
 		return
 	}
+	if button == 0 && clicks == 1 && target != nil && target.passClick {
+		// The first click on an EditableText outside a list goes where it
+		// would on a Text, to a card around it that takes clicks; counted
+		// as the text's, the next press makes the text's double click.
+		// With nothing around that takes it, the text keeps its click.
+		if o := rt.interactiveAround(chain, target); o != nil {
+			target = o
+		}
+	}
 	if button == 1 && rt.menuPress(chain, x, y) {
 		return
 	}
@@ -796,6 +807,20 @@ func (rt *engine) pointerCancel(button int) {
 		return
 	}
 	rt.pointerUp(button, 0, true)
+}
+
+// interactiveAround returns the first interactive element of chain, from
+// the innermost out, around s, or nil.
+func (rt *engine) interactiveAround(chain []uint64, s *state) *state {
+	around := false
+	for _, id := range chain {
+		if id == s.id {
+			around = true
+		} else if o := rt.states[id]; around && o != nil && o.flags&interactive != 0 {
+			return o
+		}
+	}
+	return nil
 }
 
 // countPress counts the backend's n-th quick press from the first on the
@@ -1264,7 +1289,11 @@ func (rt *engine) keyDownPhysical(mods Modifiers, key, physical Key, code KeyCod
 	}
 	if h := rt.focusHandler(); h != nil && !rt.claimed(k) && rt.deliver(h, InputEvent{Kind: InputKeyDown, Key: key, PhysicalKey: physical, Code: code, Mods: mods, Repeat: repeat}) {
 		rt.blinkStart = rt.now()
-		rt.keyHandled = true
+		// An element taking text itself (TextCaret), as a terminal, takes
+		// the keys that type to wait for their text, which the input
+		// method brings after them as InputText: kept to type, as a text
+		// input keeps them. It drops the text of one it acted on itself.
+		rt.keyHandled = !(typesText(k) && h.editor == nil && h.takesText)
 		return true
 	}
 	if s := rt.states[rt.focused]; s != nil && s.editor != nil && s.editor.onTextKey != nil && s.flags&flagEditable != 0 &&
@@ -1785,7 +1814,7 @@ func (rt *engine) updateTextInput() {
 			r := transformRect(s.world, Rect{X: s.x, Y: s.y, W: 1, H: s.h})
 			t.Caret = rt.toWindow(platform.RectF{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)})
 		}
-	} else if s != nil && s.editor == nil && s.input != nil && s.takesText && rt.windowFocus() {
+	} else if s != nil && s.editor == nil && s.input != nil && s.takesText && s.flags&flagDisabled == 0 && rt.windowFocus() {
 		// An element taking text itself: no text around the caret.
 		t.Active, t.NoInputMethod = true, s.noIME
 		r := transformRect(s.world, Rect{s.x + s.caret.X, s.y + s.caret.Y, s.caret.W, s.caret.H})
@@ -2061,11 +2090,18 @@ func (s *state) pressedPrimary() bool { return s.pressed && s.pressButton == 0 }
 // around an input, as SearchField's, whether its input has it.
 func (e *node) Focused() bool {
 	e.asksOutside()
+	return e.focused()
+}
+
+// focused is the answer of Focused, without noting the read (focusWithin).
+func (e *node) focused() bool {
 	if e.hasState() && e.c.rt.insp.isForced(e.id, forceFocus|forceFocusVisible) {
 		return true
 	}
-	if e != nil && e.focusTo != nil {
-		return e.focusTo.Focused()
+	if e != nil {
+		if f := e.resolve(e.focusTo); f != nil {
+			return f.focused()
+		}
 	}
 	return e.hasState() && e.c.rt.focused == e.id && e.c.rt.windowFocus()
 }
@@ -2095,7 +2131,7 @@ func (e *node) focusWithin() bool {
 	}
 	rt := e.c.rt
 	rt.withinRead = true
-	if rt.insp.isForced(e.id, forceFocusWithin) {
+	if rt.insp.isForced(e.id, forceFocusWithin) || e.focused() {
 		return true
 	}
 	for s := rt.states[rt.focused]; s != nil; s = rt.states[s.parent] {
@@ -2112,10 +2148,11 @@ func (e *node) focusWithin() bool {
 // Focus gives the element the keyboard focus. Called in every frame, it
 // keeps it there; AutoFocus gives it once. A field around an input, as
 // SearchField's, gives it to its input, where typing goes. When the focus
-// moves to it, it scrolls the containers around it as little as shows it,
-// as Tab does and the web's focus() does; ScrollIntoView lines it up
-// otherwise. While a pointer button is held it scrolls nothing: what a
-// press focuses, as the line a grip moves, is under the pointer.
+// moves to it, it scrolls the containers around it as little as shows it
+// with room for its focus ring, as Tab does and the web's focus() does;
+// ScrollIntoView lines it up otherwise. While a pointer button is held it
+// scrolls nothing: what a press focuses, as the line a grip moves, is
+// under the pointer.
 //
 // Its options, as the web's focus() options, keep the scroll where the
 // user left it: the focus returned to a cell of a grid when a dialog
@@ -2149,9 +2186,11 @@ type FocusOptions struct {
 // the focus a page or a transition gives back.
 func (e *node) focus(reveal bool) {
 	e.neverKept() // an action of the build: a row linked would not run it
-	if e != nil && e.focusTo != nil {
-		e.focusTo.focus(reveal)
-		return
+	if e != nil {
+		if f := e.resolve(e.focusTo); f != nil {
+			f.focus(reveal)
+			return
+		}
 	}
 	if !e.hasState() {
 		return

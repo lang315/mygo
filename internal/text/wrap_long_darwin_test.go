@@ -37,7 +37,7 @@ func TestCoreTextWrapUnbrokenLinear(t *testing.T) {
 					t.Fatalf("%q×%d: left to Core Text", blob, n/4)
 				}
 				e.u16, e.index = appendUTF16(e.u16[:0], e.index[:0], text)
-				want := e.typesetLines(typesetter, len(e.u16), width, nil, false, false, e.index, style.Italic)
+				want := e.typesetLines(typesetter, 0, len(e.u16), width, nil, false, false, e.index, style.Italic)
 				if !sameLines(got, want) {
 					report(t, text, style, width, got, want)
 				}

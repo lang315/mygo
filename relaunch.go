@@ -96,6 +96,11 @@ func openBundle(args []string) bool {
 	return exec.Command("/usr/bin/open", open...).Run() == nil
 }
 
+// startCleaningUpdateLeftovers cleans them in the background, for Run. It
+// reads startExe before starting the goroutine: tests that replace
+// startExe would race with it.
+func startCleaningUpdateLeftovers() { go cleanUpdateLeftovers(startExe) }
+
 // cleanUpdateLeftovers removes what an update could not remove while the
 // previous version ran (Windows keeps running executables). A version that
 // an update relaunched starts while the one that installed it still quits, and
@@ -103,11 +108,11 @@ func openBundle(args []string) bool {
 // seconds, and what is left is removed the next time the app starts. An
 // app built without updates installed none: what looks like a leftover
 // beside it is someone else's.
-func cleanUpdateLeftovers() {
-	if runtime.GOOS == "darwin" || startExe == "" || !updatehook.Updates.Load() {
+func cleanUpdateLeftovers(exe string) {
+	if runtime.GOOS == "darwin" || exe == "" || !updatehook.Updates.Load() {
 		return
 	}
-	olds, _ := filepath.Glob(filepath.Join(filepath.Dir(startExe), ".*.old-*"))
+	olds, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), ".*.old-*"))
 	for _, p := range olds {
 		if isUpdateLeftover(filepath.Base(p), os.Getpid()) {
 			_ = fsretry.RetryInUse(func() error { return os.RemoveAll(p) })

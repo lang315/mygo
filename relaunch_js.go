@@ -7,4 +7,4 @@ package mygo
 
 func relaunchNow() {}
 
-func cleanUpdateLeftovers() {}
+func startCleaningUpdateLeftovers() {}

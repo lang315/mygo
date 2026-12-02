@@ -30,7 +30,7 @@ func TestPaintInputs(t *testing.T) {
 			"activeDescendant nameFrom nameJoin outOfName keepLinks focusTo setPos setSize choosesItems search description " +
 			"field form rowMinW followX sort colFit level expandable chooseMany gridFit attach serial fillViewport " +
 			"accessDisabled autoComplete orient focusHighlights accGrid accSet labelledBy describedBy errorMessage roleDescription controls hasPopup popupSet edgeMargin edgeMarginSet " +
-			"stateRead _", // stateRead is Key's report (aa1d3a106); _ pads the element to whole cache lines
+			"passClick stateRead zIndexSet slot _", // stateRead is Key's report (aa1d3a106); zIndexSet is zIndex != 0, which paintLook compares, and add reads it to set the parent's zOrder; slot is the node's place in the pool; _ pads the element to whole cache lines
 	}
 	where := map[string]string{}
 	for place, list := range fields {

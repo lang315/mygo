@@ -251,8 +251,8 @@ func unretainable(e *node) string {
 		name string
 		is   bool
 	}{
-		{"popover", e.popover != nil}, {"placeOn", e.placeOn != nil}, {"nameFrom", e.nameFrom != nil},
-		{"focusTo", e.focusTo != nil}, {"activeDescendant", e.activeDescendant != nil}, {"field", e.field != nil},
+		{"popover", e.popover.id != 0}, {"placeOn", e.placeOn.id != 0}, {"nameFrom", e.nameFrom.id != 0},
+		{"focusTo", e.focusTo.id != 0}, {"activeDescendant", e.activeDescendant.id != 0}, {"field", e.field != nil},
 		{"form", e.form != nil}, {"overflow", e.overflow != nil}, {"inputFn", e.inputFn != nil},
 		{"paintAfterFn", e.paintAfterFn != nil}, {"paintFn", e.paintFn != nil && !e.paintPure}, {"tip", e.tip},
 		{"effect", e.effect != nil}, {"hidden", e.hidden}, {"copyData", e.copyData != nil},

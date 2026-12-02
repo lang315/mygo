@@ -99,7 +99,7 @@ func (rt *engine) paint(root *node, w, h, scale float32) {
 		// size shows (platform.BackgroundSurface).
 		s.Background = root.bg.scene()
 	}
-	// A window whose system does not round its corners (Windows 10) cuts
+	// A window whose system does not round its corners (Windows 10, Linux) cuts
 	// its frames to the radius here, through the clip that both the raster
 	// and the GPU renderers antialias (scene.OpPushClip's radii), so that
 	// what it draws outside the corners is not shown either way. The
@@ -261,12 +261,19 @@ func (e *node) shadowMargin() float32 {
 // element may reach, and a DIP more, for its edge's antialiasing: 4 for
 // the theme's ring by default.
 func (e *node) ringMargin() float32 {
+	return max(4, e.ringReach()+1)
+}
+
+// ringReach returns how far beyond its box the focus ring of the element
+// reaches, with the offset it sets or the theme's: 3 for the theme's ring
+// by default, 0 for a ring inside its edge.
+func (e *node) ringReach() float32 {
 	t := e.c.window
 	off := t.FocusRingOffset
 	if e.ringSet&ringOffsetSet != 0 {
 		off = e.ringOffset
 	}
-	return max(4, off+t.focusRingWidth()+1)
+	return max(0, off+t.focusRingWidth())
 }
 
 // setInk sets e's ink from vis, its box in the window, once commit set

@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,9 +42,13 @@ type method struct {
 	// is (streams).
 	chans   []bool
 	streams bool
-	result  reflect.Type
-	hasErr  bool
-	pc      uintptr
+	// sources marks the parameters that are sources (*Source[T]), which
+	// the page fills, and hasSources tells that any is.
+	sources    []bool
+	hasSources bool
+	result     reflect.Type
+	hasErr     bool
+	pc         uintptr
 	// direct, if set, is the whole method: a window's own, which needs no
 	// reflection and no codec (windowMethods).
 	direct func(ctx context.Context, args []rawValue) (any, error)
@@ -153,17 +158,30 @@ func register(s *service) error {
 	linkCodec() // the values of its methods are coded with it
 	ipc.Lock()
 	defer ipc.Unlock()
-	for _, x := range ipc.services {
-		if x.name == s.name {
-			return fmt.Errorf("mygo: a service named %s is already bound", s.name)
-		}
-	}
 	if ipc.methods == nil {
 		ipc.methods = map[string]*method{}
 	}
-	ipc.services = append(ipc.services, s)
+	if x := serviceNamed(s.name); x == nil {
+		ipc.services = append(ipc.services, s)
+	} else if x.internal && s.internal {
+		// MyGo's own services may be bound in parts, as mygo:window is.
+		x.methods = append(x.methods, s.methods...)
+	} else {
+		return fmt.Errorf("mygo: a service named %s is already bound", s.name)
+	}
 	for _, m := range s.methods {
 		ipc.methods[s.name+"."+m.name] = m
+	}
+	return nil
+}
+
+// serviceNamed returns the bound service of that name, or nil. ipc must be
+// locked.
+func serviceNamed(name string) *service {
+	for _, x := range ipc.services {
+		if x.name == name {
+			return x
+		}
 	}
 	return nil
 }
@@ -191,15 +209,21 @@ func newMethodRecv(service, name string, fn, recv reflect.Value) (*method, error
 	for i := start; i < ft.NumIn(); i++ {
 		p := ft.In(i)
 		isChan := p.Implements(channelParamType)
+		isSource := p.Implements(sourceParamType)
 		t := p
 		if isChan {
 			t = reflect.Zero(p).Interface().(channelParam).valueType()
+		}
+		if isSource {
+			t = reflect.Zero(p).Interface().(sourceParam).valueType()
 		}
 		if err := validateType(t); err != nil {
 			return nil, fmt.Errorf("mygo: %s: parameter %d: %w", where, i-start+1, err)
 		}
 		mi.params = append(mi.params, p)
 		mi.chans = append(mi.chans, isChan)
+		mi.sources = append(mi.sources, isSource)
+		mi.hasSources = mi.hasSources || isSource
 		mi.streams = mi.streams || isChan
 	}
 	switch ft.NumOut() {
@@ -232,6 +256,9 @@ func validateType(t reflect.Type) error {
 	if hasChannel(t, map[reflect.Type]bool{}) {
 		return fmt.Errorf("type %s holds a Channel, which can only be a parameter", t)
 	}
+	if hasSource(t, map[reflect.Type]bool{}) {
+		return fmt.Errorf("type %s holds a Source, which can only be a parameter", t)
+	}
 	return tsgen.Validate(t)
 }
 
@@ -260,6 +287,17 @@ func (m *method) call(w *Window, page, parent context.Context, token string, arg
 			cancel()
 		}()
 	}
+	var srcs []*source
+	if m.hasSources {
+		// The sources close when the method returns, before its result is
+		// sent; the page's send rejects from then on. The hooks have been
+		// set since Bind named the type.
+		defer func() {
+			if hooks := sourceHooksPtr.Load(); hooks != nil {
+				hooks.close(srcs)
+			}
+		}()
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("panic: %v", r)
@@ -267,6 +305,9 @@ func (m *method) call(w *Window, page, parent context.Context, token string, arg
 		}
 	}()
 	if m.direct != nil {
+		if r := runners.Load(); r != nil {
+			return r.direct(ctx, m, args)
+		}
 		return m.direct(ctx, args)
 	}
 	in := make([]reflect.Value, 0, len(m.params)+2)
@@ -294,6 +335,26 @@ func (m *method) call(w *Window, page, parent context.Context, token string, arg
 			in = append(in, v)
 			continue
 		}
+		if m.sources[i] {
+			// The page passes the id of its source.
+			var id int64
+			if i < len(args) {
+				id, _ = readInt64(args[i])
+			}
+			if id <= 0 {
+				return nil, fmt.Errorf("invalid argument %d: not a Source", i+1)
+			}
+			hooks := sourceHooksPtr.Load()
+			if hooks == nil {
+				return nil, fmt.Errorf("invalid argument %d: not a Source", i+1)
+			}
+			s := hooks.newSource(w, page, ctx, id, token)
+			srcs = append(srcs, s)
+			v := reflect.New(t.Elem())
+			v.Interface().(sourceParam).init(s)
+			in = append(in, v)
+			continue
+		}
 		if m.variadic && i == last {
 			for j := i; j < len(args); j++ {
 				v, err := decodeArg(args[j], t.Elem(), j)
@@ -314,6 +375,19 @@ func (m *method) call(w *Window, page, parent context.Context, token string, arg
 		}
 		in = append(in, v)
 	}
+	// Middleware wraps only the invocation: the arguments decode once,
+	// here, whatever their kind, and channels and sources close in the
+	// defers above.
+	// It gets a copy of in, which keeps in from escaping to the heap on
+	// the path of apps without middleware.
+	if r := runners.Load(); r != nil {
+		return r.run(ctx, m, slices.Clone(in))
+	}
+	return m.invoke(in)
+}
+
+// invoke calls the method with its decoded arguments.
+func (m *method) invoke(in []reflect.Value) (any, error) {
 	out := m.fn.Call(in)
 	if m.hasErr {
 		if e := out[len(out)-1]; !e.IsNil() {
@@ -714,4 +788,114 @@ func init() {
 			CallerWindow(ctx).SetTitle(title)
 			return nil, nil
 		}}
+}
+
+var windowControls sync.Once
+
+// BindWindowControls lets pages place their own windows: it binds the
+// controls of currentWindow (mygo-runtime) beyond a title bar's, which are
+// setSize, setPosition, getBounds, center, focus, isFocused, isMinimized,
+// setFullScreen, isFullScreen, setAlwaysOnTop and isAlwaysOnTop. Each does
+// what the Window method of its name does to the calling page's window, in
+// DIPs; without BindWindowControls they reject. A title bar's controls
+// (minimize, maximize, unmaximize, toggleMaximize, isMaximized,
+// toggleFullScreen, close and setTitle) need no call, and an untrusted page
+// reaches none of them (handleCall refuses it first).
+//
+// Only apps that call it link these controls. It is safe from any
+// goroutine, and calls after the first do nothing.
+func BindWindowControls() {
+	windowControls.Do(func() {
+		window := func(name string, fn func(ctx context.Context, args []rawValue) (any, error)) {
+			windowMethods["mygo:window."+name] = &method{service: "mygo:window", name: name, direct: fn}
+		}
+		do := func(name string, f func(*Window)) {
+			window(name, func(ctx context.Context, _ []rawValue) (any, error) {
+				f(CallerWindow(ctx))
+				return nil, nil
+			})
+		}
+		is := func(name string, f func(*Window) bool) {
+			window(name, func(ctx context.Context, _ []rawValue) (any, error) { return f(CallerWindow(ctx)), nil })
+		}
+		set := func(name string, f func(*Window, bool)) {
+			window(name, func(ctx context.Context, args []rawValue) (any, error) {
+				on, err := readBoolArg(args, 0)
+				if err != nil {
+					return nil, err
+				}
+				f(CallerWindow(ctx), on)
+				return nil, nil
+			})
+		}
+		xy := func(name string, f func(*Window, int, int)) {
+			window(name, func(ctx context.Context, args []rawValue) (any, error) {
+				a, err := readIntArg(args, 0)
+				if err != nil {
+					return nil, err
+				}
+				b, err := readIntArg(args, 1)
+				if err != nil {
+					return nil, err
+				}
+				f(CallerWindow(ctx), a, b)
+				return nil, nil
+			})
+		}
+		ipc.Lock()
+		defer ipc.Unlock()
+		is("IsMinimized", (*Window).IsMinimized)
+		set("SetFullScreen", (*Window).SetFullScreen)
+		is("IsFullScreen", (*Window).IsFullScreen)
+		do("Focus", (*Window).Focus)
+		is("IsFocused", (*Window).IsFocused)
+		xy("SetSize", (*Window).SetSize)
+		xy("SetPosition", (*Window).SetPosition)
+		do("Center", (*Window).Center)
+		set("SetAlwaysOnTop", (*Window).SetAlwaysOnTop)
+		is("IsAlwaysOnTop", (*Window).IsAlwaysOnTop)
+		window("GetBounds", func(ctx context.Context, _ []rawValue) (any, error) {
+			r := CallerWindow(ctx).Bounds()
+			return pageBounds{X: r.X, Y: r.Y, Width: r.Width, Height: r.Height}, nil
+		})
+	})
+}
+
+// readIntArg and readBoolArg read the argument i of a window's method as
+// encoding/json/v2 reads an int and a bool; a missing argument is an error.
+func readIntArg(args []rawValue, i int) (int, error) {
+	if i >= len(args) {
+		return 0, fmt.Errorf("invalid argument %d: missing", i+1)
+	}
+	n, err := readInt64(args[i])
+	if err != nil {
+		return 0, fmt.Errorf("invalid argument %d: %w", i+1, err)
+	}
+	return int(n), nil
+}
+
+func readBoolArg(args []rawValue, i int) (bool, error) {
+	if i >= len(args) {
+		return false, fmt.Errorf("invalid argument %d: missing", i+1)
+	}
+	r := jsonlite.NewReader(args[i])
+	r.Strict = true
+	b, err := r.Bool()
+	if err == nil {
+		err = r.End()
+	}
+	if err != nil {
+		return false, fmt.Errorf("invalid argument %d: %w", i+1, err)
+	}
+	return b, nil
+}
+
+// pageBounds is a window's frame as a page reads it, in DIPs: the rectangle
+// of Window.Bounds with the names a page reads, which Rectangle's own fields
+// keep as Go has them, for the values that outlive the call.
+type pageBounds struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }

@@ -25,7 +25,10 @@ import (
 // on it (ClearState and Flush ran, its textures, buffers, views and swap
 // chain are released), it has not been removed, and it is not a debug device
 // (MYGO_D3D_DEBUG=1, whose layer should report what a renderer leaked, as it
-// does without the pool). The GPU always comes first, as device.New makes it:
+// does without the pool). Only a device of the windows' lease (device.Lease)
+// goes back, never one a renderer drawing on a thread of its own made
+// (ownDevice), nor one a compositor retired (Lease.Replaced): a renderer
+// would then share the compositor's device no more. The GPU always comes first, as device.New makes it:
 // a pooled device of the GPU is taken only while its adapter is still the
 // default one (the one device.New would take), and one of WARP only when the
 // GPU cannot make a device, so a window that first got WARP (a remote
@@ -36,10 +39,9 @@ import (
 // released on the main thread, and the prewarm's goroutine puts its device in
 // the pool, so the pool is guarded by devices' mutex.
 
-// Replaced by tests: how a device is made, which adapter is the default, and
-// whether the default adapter is a software one.
+// Replaced by tests: which adapter is the default, and whether the default
+// adapter is a software one (how a device is made is newDevice, shared.go).
 var (
-	newDevice   = device.New
 	defaultLUID = defaultAdapterLUID
 	// softwareDefault reports whether the default adapter is a software one.
 	softwareDefault = defaultAdapterIsSoftware
@@ -57,7 +59,7 @@ func (d *sharedDevice) complete() bool {
 // park puts a device nobody holds in the pool, or releases it when it cannot
 // go there. devices is locked.
 func park(d *sharedDevice) {
-	if device.Debug() || !d.complete() || deviceRemoved(d) || devices.parked != nil {
+	if device.Debug() || d.lease == nil || d.lease.Replaced() || !d.complete() || deviceRemoved(d) || devices.parked != nil {
 		d.free()
 		return
 	}
@@ -73,18 +75,13 @@ func takeParked() *sharedDevice {
 	switch {
 	case d == nil:
 		return nil
-	case deviceRemoved(d):
+	case deviceRemoved(d) || d.lease.Replaced():
 		d.free()
 		return nil
 	case d.warp:
 		// Only the GPU's device is kept for its adapter, and WARP for no GPU.
-		if dev, ctx, err := newDeviceOnGPU(); err == nil {
-			devicesMade.Add(1)
-			n, err := newSharedDevice(dev, ctx, false)
+		if n, err := newWindowDevice(newDeviceOnGPU()); err == nil {
 			d.free()
-			if err != nil {
-				return nil
-			}
 			return n
 		}
 		return d
@@ -172,12 +169,7 @@ func Prewarm() {
 		if device.Debug() || softwareDefault() {
 			return
 		}
-		dev, ctx, warp, err := newDevice()
-		if err != nil {
-			return
-		}
-		devicesMade.Add(1)
-		d, err := newSharedDevice(dev, ctx, warp)
+		d, err := newWindowDevice(newDevice())
 		if err != nil {
 			return
 		}

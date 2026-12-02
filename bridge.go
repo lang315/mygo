@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/jsonlite"
@@ -180,8 +181,9 @@ const (
 )
 
 // evalCanceled, a hook of tests, runs after eval delivered the
-// cancellation of its context.
-var evalCanceled func()
+// cancellation of its context. Cancellations run on goroutines of their
+// own, which may outlive the test that set it, so it is atomic.
+var evalCanceled atomic.Pointer[func()]
 
 // eval returns the JSON result of code, which shares the memory of the
 // page's answer.
@@ -196,11 +198,10 @@ func (w *Window) eval(ctx context.Context, code string) (jsontext.Value, error) 
 	// The cancellation, the page and the window closing may all answer; the
 	// first one counts and the others must not block.
 	ch := make(chan result, 3)
-	canceled := evalCanceled // read here: the func below may outlive the test that set the hook
 	stop := context.AfterFunc(ctx, func() {
 		deliver(ch, result{err: ctx.Err()})
-		if canceled != nil {
-			canceled()
+		if f := evalCanceled.Load(); f != nil {
+			(*f)()
 		}
 	})
 	defer stop()
@@ -399,6 +400,19 @@ func (w *Window) handleMessage(msg string) {
 		go handleCall(w, w.pageContext(), msg, w.trusted)
 		return
 	}
+	// A source's value is the largest message a page sends: decode only
+	// what routes it, and let the call's goroutine decode the value. The
+	// bridge writes "t" first, so the prefix catches every value it sends;
+	// one written otherwise falls through and is dropped, which only the
+	// page's own bridge could do, and it never does.
+	if len(msg) > 16 && msg[:16] == `{"t":"src-push",` {
+		if hooks := sourceHooksPtr.Load(); hooks != nil {
+			if c, k, p, err := parseSourcePush(stringBytes(msg)); err == nil {
+				hooks.message(w, c, k, p, false)
+			}
+		}
+		return
+	}
 	m, err := parsePageMessage(stringBytes(msg))
 	if err != nil {
 		return
@@ -461,6 +475,10 @@ func (w *Window) handleMessage(msg string) {
 		}
 	case "chan-close":
 		w.pageClosedChannel(m.C, m.K)
+	case "src-end":
+		if hooks := sourceHooksPtr.Load(); hooks != nil {
+			hooks.message(w, m.C, m.K, nil, true)
+		}
 	}
 }
 
@@ -469,7 +487,7 @@ func (w *Window) handleMessage(msg string) {
 type pageMessage struct {
 	T    string
 	X, Y float64 // drop, context-menu
-	C    int64   // channels
+	C    int64   // channels and sources
 	K    string
 	ID   int64 // the call of a cancel
 	N    int64
@@ -560,6 +578,32 @@ func parsePageMessage(raw []byte) (m pageMessage, err error) {
 		err = r.End()
 	}
 	return m, err
+}
+
+// parseSourcePush reads a src-push message: the source, its token and the
+// value, left for the call to decode, whose bytes are raw's.
+func parseSourcePush(raw []byte) (c int64, k string, p rawValue, err error) {
+	r := jsonlite.NewReader(raw)
+	r.Strict = true
+	r.AllowInvalidUTF8 = true
+	err = r.Object(func(key string) error {
+		var err error
+		switch key {
+		case "c":
+			c, err = r.Int64()
+		case "k":
+			k, err = r.String()
+		case "p":
+			p, err = r.Value()
+		default:
+			err = r.Skip()
+		}
+		return err
+	})
+	if err == nil {
+		err = r.End()
+	}
+	return c, k, p, err
 }
 
 // findScript returns the script with which FindInPage asks the bridge.

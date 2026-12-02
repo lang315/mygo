@@ -12,7 +12,9 @@ type ListRow struct {
 	selected bool
 }
 
-// Selected reports whether the row is chosen. It finds the list through lookup,
+// Selected reports whether the row is chosen. A chosen row shows in the
+// accent while the list has the focus, and in gray otherwise
+// (ListState.KeepAccent): Emphasized tells which. It finds the list through lookup,
 // not Valid: the list is outside the row, and Valid notes that for the row being
 // built, which would then be built in every frame (the choice is a key of a kept
 // row already, rowKeep.chosen).
@@ -40,6 +42,26 @@ func (r ListRow) ListFocused() bool {
 		}
 	}
 	return v
+}
+
+// Emphasized reports whether the row is chosen and shows it in the
+// accent, with the accent's text color: while the list has the focus, or
+// a menu or popover opened from it does, and always with
+// ListState.KeepAccent or a SelectionColor (which it shows in, with
+// SelectionTextColor). A chosen row that is not shows in gray with the
+// text's own color. Text of a color of its own follows it to show on the
+// accent:
+//
+//	dir := ui.Text(row.Context, file.Dir).TextColor(t.TextMuted)
+//	if row.Emphasized() {
+//		dir.TextColor(t.AccentText)
+//	}
+func (r ListRow) Emphasized() bool {
+	if !r.Selected() {
+		return false
+	}
+	f := r.owner.node().rowsOf
+	return f != nil && f.emphasized()
 }
 
 // Hovered reports whether the pointer is over the row, as Element.Hovered

@@ -786,7 +786,7 @@ func TestLayoutInputs(t *testing.T) {
 		"paintLook expanded busy current vertical tip keepOpen accValue accRange hasRange accFill accChildren accStep barInset barStyle scrollBase keepScrollbars hiddenScrollbars barsFrom ignoreInput themed " +
 		"listRow rowIndex rowsOf focusGroup groupSelects segment activeDescendant nameFrom nameJoin outOfName keepLinks middle focusTo snap snapAlign keyShortcuts " +
 		"setPos setSize choosesItems search description invalid readOnly multiline followX sort level expandable handleDoubleClick " +
-		"chooseMany serial ignoreInput accessHidden themed lift ringOffset ringColor ringSet clipping zIndex zOrder hitFn focusHighlights labelledBy describedBy errorMessage roleDescription controls hasPopup accessDisabled autoComplete orient accGrid accSet popupSet"
+		"chooseMany serial ignoreInput accessHidden themed lift ringOffset ringColor ringSet clipping zIndex zOrder hitFn focusHighlights labelledBy describedBy errorMessage roleDescription controls hasPopup accessDisabled autoComplete orient accGrid accSet popupSet passClick slot zIndexSet"
 	known := map[string]bool{}
 	for _, f := range strings.Fields(read + " " + other) {
 		known[f] = true

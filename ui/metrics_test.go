@@ -26,6 +26,9 @@ func newMetricsParts() *metricsParts {
 	p := &metricsParts{sel: "Apple", label: "OK", place: "mail",
 		date: time.Date(2026, 1, 15, 9, 30, 0, 0, time.UTC)}
 	p.rows.Selected = new(int)
+	// Row A shows the colors of a chosen row in the accent (or RowSelected), which the
+	// tests read, with the focus elsewhere or in a window not drawn as active.
+	p.rows.KeepAccent = true
 	p.cells.CellSelect, p.cells.Selection = true, &Selection[int]{}
 	p.outline.List.Selected = new(int)
 	return p

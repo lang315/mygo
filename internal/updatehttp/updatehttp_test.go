@@ -104,12 +104,11 @@ func TestGetRetries(t *testing.T) {
 // A server that accepts the connection and never answers is given up on,
 // rather than holding a check open until the socket times out.
 func TestGetHeaderTimeout(t *testing.T) {
-	transport := httpClient().Transport.(*http.Transport)
 	defer func(r []time.Duration, d time.Duration) {
-		httpRetries, transport.ResponseHeaderTimeout = r, d
-	}(httpRetries, transport.ResponseHeaderTimeout)
+		httpRetries, httpHeaderTimeout = r, d
+	}(httpRetries, httpHeaderTimeout)
 	httpRetries = []time.Duration{time.Millisecond}
-	transport.ResponseHeaderTimeout = 50 * time.Millisecond
+	httpHeaderTimeout = 50 * time.Millisecond
 
 	block := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -119,14 +118,22 @@ func TestGetHeaderTimeout(t *testing.T) {
 	defer close(block)
 
 	// Get returns by itself: its own timeout, not a canceled context, gives up.
-	errs := make(chan error, 1)
-	go func() {
-		_, err := Get(t.Context(), srv.URL+"/file")
-		errs <- err
-	}()
-	if err := wait.For(t, "Get to give up on a server that never answers", errs); err == nil {
-		t.Fatal("a server that never answers returned no error")
+	giveUp := func(what string) {
+		t.Helper()
+		errs := make(chan error, 1)
+		go func() {
+			_, err := Get(t.Context(), srv.URL+"/file")
+			errs <- err
+		}()
+		if err := wait.For(t, what, errs); err == nil || !strings.Contains(err.Error(), "no response within") {
+			t.Fatalf("%s: a server that never answers: %v", what, err)
+		}
 	}
+	giveUp("Get to give up on a server that never answers")
+	// The deadline holds for the app's transport too, which has none.
+	SetHTTPClient(&http.Client{Transport: &http.Transport{}})
+	defer SetHTTPClient(nil)
+	giveUp("Get to give up through the app's client")
 }
 
 // A body that stops arriving is given up on, rather than blocking the read
@@ -197,5 +204,105 @@ func TestGetKeepsASlowBody(t *testing.T) {
 	b, err := io.ReadAll(io.LimitReader(body, 10))
 	if err != nil || len(b) != 10 {
 		t.Fatalf("read %d bytes of a slow body: %v", len(b), err)
+	}
+}
+
+type testTransport struct{ base http.RoundTripper }
+
+func (t testTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("X-Update-Test", "custom")
+	return t.base.RoundTrip(r)
+}
+
+func readBody(t *testing.T, body io.ReadCloser, err error) string {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	b, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// The app's client reaches a server that only it trusts, through its own
+// transport, and the updater's rules for redirects hold over its own.
+func TestSetHTTPClient(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/unsafe":
+			http.Redirect(w, r, "http://example.invalid/file", http.StatusFound)
+		case "/redirect":
+			http.Redirect(w, r, "/ok", http.StatusFound)
+		default:
+			_, _ = io.WriteString(w, "ok "+r.Header.Get("X-Update-Test"))
+		}
+	}))
+	defer srv.Close()
+	t.Cleanup(func() { SetHTTPClient(nil) })
+	defer func(r []time.Duration) { httpRetries = r }(httpRetries)
+	httpRetries = nil
+
+	// The default client does not trust the test's certificate.
+	if _, err := Get(t.Context(), srv.URL+"/ok"); err == nil {
+		t.Fatal("the default client trusted the test server's certificate")
+	}
+
+	redirects := 0
+	client := &http.Client{
+		Transport: testTransport{srv.Client().Transport},
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			redirects++
+			return nil
+		},
+		// Ignored: it would end the download of a large archive.
+		Timeout: time.Nanosecond,
+	}
+	SetHTTPClient(client)
+	// Changing the client afterwards does not change the updater's copy.
+	client.Transport = http.DefaultTransport
+	body, err := Get(t.Context(), srv.URL+"/redirect")
+	if got := readBody(t, body, err); got != "ok custom" || redirects != 1 {
+		t.Fatalf("response %q, redirects %d", got, redirects)
+	}
+
+	// A redirect to plain HTTP is refused, though the app's CheckRedirect
+	// allows everything, before the app's is asked.
+	if _, err := Get(t.Context(), srv.URL+"/unsafe"); !errors.Is(err, errRedirect) {
+		t.Fatalf("unsafe redirect: %v", err)
+	}
+	if redirects != 1 {
+		t.Errorf("the app's CheckRedirect saw the unsafe redirect: %d", redirects)
+	}
+
+	// Nor may the app's CheckRedirect turn an allowed redirect into one.
+	SetHTTPClient(&http.Client{
+		Transport: srv.Client().Transport,
+		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			req.URL.Scheme, req.URL.Host = "http", "example.invalid"
+			return nil
+		},
+	})
+	if _, err := Get(t.Context(), srv.URL+"/redirect"); !errors.Is(err, errRedirect) {
+		t.Fatalf("redirect changed by the app's CheckRedirect: %v", err)
+	}
+
+	// The app's refusal is the updater's too, and not tried again.
+	refused := errors.New("refused by the app")
+	SetHTTPClient(&http.Client{
+		Transport:     srv.Client().Transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return refused },
+	})
+	if _, err := Get(t.Context(), srv.URL+"/redirect"); !errors.Is(err, refused) || !errors.Is(err, errRedirect) {
+		t.Fatalf("redirect the app refused: %v", err)
+	}
+
+	// nil restores the default client, which does not trust the server.
+	SetHTTPClient(nil)
+	if _, err := Get(t.Context(), srv.URL+"/ok"); err == nil {
+		t.Fatal("nil did not restore the default client")
 	}
 }

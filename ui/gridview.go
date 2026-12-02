@@ -283,7 +283,7 @@ func coreGridView(c *context, s *GridState, n int, minWidth, height float32, ite
 	e.gridFit = &gridFit{cols: cols, minW: minWidth, gap: gap}
 	e.special = true // it fits its columns as it lays out
 	e.afterInput(func() { s.keys(e, n) })
-	e.activeDescendant = cursor
+	e.activeDescendant = refTo(cursor)
 	s.reorder(e, n, gap)
 	if s.ItemMenu != nil {
 		// The menu key and Shift+F10 act on the items chosen.
