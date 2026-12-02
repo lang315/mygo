@@ -873,6 +873,9 @@ type rowReads struct {
 	// listFocus: whether the list had the focus within it, as ListFocused said:
 	// 1 false, 2 true, 0 when it did not ask (retain_reads.go).
 	listFocus uint8
+	// emph: whether the list showed its chosen rows emphasized, as emphasized
+	// said: 1 false, 2 true, 0 when the row did not ask.
+	emph int8
 	// values: the values of the *bool of the controls it built (retain_values.go).
 	values []valueRead
 }
@@ -910,6 +913,7 @@ type rowBuild struct {
 	// layouts: the answers of the layout queries the callback got (retain_reads.go).
 	layouts             []layoutRead
 	listFocus           uint8 // see rowReads
+	emph                int8  // see rowReads
 	values              []valueRead
 	root                *node
 	outer               *rowBuild // the row this one was built inside, if any
@@ -1218,15 +1222,30 @@ func (s *ListState) plan(e *node, n int) (a, first, last int) {
 // emphasized reports whether the list shows its chosen rows in the
 // accent, or its ChosenColor, rather than in gray: with KeepAccent or a
 // ChosenColor, or while the focus is in it or in an overlay opened from it
-// (focusOwned). It asks once a pass.
+// (focusOwned). It asks once a pass. The row of the list being built records
+// the answer, and is kept only while it is the same (rowKeep.emph); a row of
+// another list asking, inside a row of this one, is built while it asks, as
+// with ListFocused.
 func (f *listFrame) emphasized() bool {
+	v := f.emphasis()
+	if f.rb.f == f {
+		f.rb.emph = v
+	}
+	if rb := f.c.row; rb != nil && rb.f != f {
+		f.owner.asksOutside()
+	}
+	return v == 2
+}
+
+// emphasis is the answer of emphasized without noting it: 1 false, 2 true.
+func (f *listFrame) emphasis() int8 {
 	if f.emph == 0 {
 		f.emph = 1
 		if f.s.KeepAccent || f.s.ChosenColor != Transparent || f.owner.focusOwned() {
 			f.emph = 2
 		}
 	}
-	return f.emph == 2
+	return f.emph
 }
 
 // focusOwned reports whether the element or one of its descendants has
@@ -1235,7 +1254,7 @@ func (f *listFrame) emphasized() bool {
 // as AppKit's tables do, which a menu takes no first responder from. A
 // dialog, which takes the keys as AppKit's sheets do, does not count.
 func (e *node) focusOwned() bool {
-	if e.FocusWithin() {
+	if e.focusWithin() { // the rows asking note emphasized instead
 		return true
 	}
 	rt := e.c.rt
@@ -1369,7 +1388,7 @@ func (f *listFrame) build(i int) *node {
 	w.Children(func() { f.row(i) })
 	f.epoch++ // the row's callback may have changed the data
 	reads, readMods, mods, drag, outside, ctx, view := rb.readsHover, rb.readsMods, rb.mods, rb.readsDrag, rb.outside, rb.ctx, rb.view
-	layouts, listFocus, values := rb.layouts, rb.listFocus, rb.values
+	layouts, listFocus, emph, values := rb.layouts, rb.listFocus, rb.emph, rb.values
 	if len(values) != 0 {
 		// Out of the scratch the next row writes into.
 		start := len(f.valueArena)
@@ -1402,8 +1421,8 @@ func (f *listFrame) build(i int) *node {
 			saved.note(b)
 		}
 	}
-	if readMods || ctx != 0 || len(layouts) != 0 || listFocus != 0 || len(values) != 0 {
-		if readsAt = f.addReads(rowReads{readMods, mods, ctx, view, layouts, listFocus, values}); readsAt == 0 {
+	if readMods || ctx != 0 || len(layouts) != 0 || listFocus != 0 || emph != 0 || len(values) != 0 {
+		if readsAt = f.addReads(rowReads{readMods, mods, ctx, view, layouts, listFocus, emph, values}); readsAt == 0 {
 			outside = true // too many to number: not kept
 		}
 	}

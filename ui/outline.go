@@ -305,7 +305,8 @@ func (s *OutlineState[K]) prefix(c *context, i int, children func(K) []K, conten
 	}
 	a := s.arrow(c, i, item).Size(t.Space(4), t.Space(4))
 	if r.branch {
-		emphasized := c.row != nil && c.row.f.emphasized()
+		// Asked of a chosen row only, where it shows, for the row to note it.
+		emphasized := c.row != nil && c.row.chosen && c.row.f.emphasized()
 		turn := a.Animate("open", 90*b2f(open), 150*time.Millisecond)
 		rtl := a.rtl()
 		a.Draw(func(p *Painter, rect Rect) {

@@ -454,9 +454,10 @@ func table(c *context, s *ListState, columns []TableColumn, n int, cell func(row
 				switch {
 				case style.Cell != Transparent:
 					bg = style.Cell
-				case !c.row.f.emphasized():
+				case (on || at && c.row.chosen) && !c.row.f.emphasized():
 					// In gray with the text's own color without the
-					// focus, as a chosen row.
+					// focus, as a chosen row. Asked only where it shows,
+					// for the row to note it (rowKeep.emph).
 					bg, fg = t.SurfacePressed, Transparent
 				}
 				if style.CellText != Transparent {
