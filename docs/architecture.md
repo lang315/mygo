@@ -752,7 +752,15 @@ features GTK 4 lacks become X11-only code beside it.
   extended for the shadow, which its invisible borders cast: extended, it
   shows as a white line along the top. Other windows without a caption
   extend it by a pixel, without which a window with no borders has no
-  shadow. The build comes from `RtlGetVersion`, which no manifest changes.
+  shadow. A frameless window without a shadow, borders or a
+  `CornerRadius` is a popup (`WS_POPUP`, `drawsAll`): Windows gives every
+  overlapped window a caption, whatever its style, and keeps a window
+  with one at least as large as the caption and its buttons (136 by 39
+  pixels at 100%), which `WM_GETMINMAXINFO` does not lower; DWM does not
+  round such a panel either, whose rounded corners come with a border and
+  a shadow. A shadow or borders given later (`SetHasShadow`,
+  `SetResizable`) bring the caption back (`fitStyle`). The build comes
+  from `RtlGetVersion`, which no manifest changes.
 - The top edge of a window without a caption (`topedge.go`), which
   `WM_NCCALCSIZE` gives to the client area, where the webview's or the
   surface's window answers `HTCLIENT`, is a child window above them: a
@@ -863,8 +871,9 @@ features GTK 4 lacks become X11-only code beside it.
   nothing GDI draws: it has no menu bar, like a window without a caption,
   and the buttons of its hidden title bar, layered without a bitmap too,
   show their pixels through DirectComposition (`compositor.go`), on a
-  Direct3D 11 device the windows share (`internal/gpu/d3d11/device`,
-  which links none of the renderer). A device found invalid after a
+  Direct3D 11 device shared with the native window renderers
+  (`internal/gpu/d3d11/device`, which links none of the renderer).
+  With WARP the compositor has its own device. A device found invalid after a
   failed draw, or whose GPU device signals its removed event
   (`ID3D11Device4::RegisterDeviceRemovedEvent`, waited for by a
   goroutine), is made again, and every window's buttons draw again;
@@ -2514,6 +2523,8 @@ as in Tauri:
   binary; like deep links, files of those extensions among the launch
   arguments and those a second instance forwards reach `OnOpenFile`
   (paths relative to the working directory, and file URLs from `%U`).
+  `App.SetFileExtensions` adds a process-local list to these argument
+  matches. Each batch uses one snapshot of the running app's list.
 - Downloads (`downloads.go`): links with `download`, and responses a page
   cannot show or that are attachments, become downloads. `OnWillDownload`
   gets the URL, the suggested name and a default path in Downloads (a
@@ -2699,14 +2710,20 @@ as in Tauri:
   it by its size request, not its default size. It asks for the keyboard
   exclusively while it shows: compositors give none to an on-demand
   surface as it maps, and Sway takes it back from one that goes from
-  exclusive to on demand. Neither Linux nor Windows shows the application
-  menu in a panel. A frameless window that is `AlwaysOnTop` and
+  exclusive to on demand. One that `ShowInactive` shows takes it on
+  demand, which Sway gives at a press on a surface already on demand,
+  but on KWin, which activates such a surface as it maps, none until the
+  first press on it (`layerPressed`, KWin then activating it), as an
+  exclusive one would take the keyboard from the app the user types in
+  (`layerMode`). Neither Linux nor Windows shows the application menu in
+  a panel. A frameless window that is `AlwaysOnTop` and
   `SkipTaskbar`, nobody's child (`overlayWindow`), is a surface of the
   overlay layer too where it can be (`initOverlay`), since Wayland ignores
   keep-above: its exclusive zone is -1, so that its margins count from the
   output's edges whatever the desktop's panels reserve, and it asks for
-  the keyboard only on demand (not at all before gtk-layer-shell 0.6), as
-  it floats over the app the user types in. The compositor moves and
+  the keyboard only on demand, on KWin after a first press when it shows
+  inactive (not at all before gtk-layer-shell 0.6), as it floats over the
+  app the user types in. The compositor moves and
   resizes toplevels only, so a layer surface follows the pointer itself
   (`moveLayer`), through its margins and size, as `StartDrag` or a press
   on the page's edges starts, and reports each move (`Moved`), which
@@ -2960,6 +2977,14 @@ file, from each `moof`'s `trun` as playing reaches it, with the length
 from the `sidx`; AAC's packets it places 1024 frames apart whatever their
 durations say, since that is what each decodes to, and a seek decodes one
 packet before the one it lands in, whose sound overlaps it.
+
+WAV is written as well as read (`WriteWAV`): 16-bit PCM in the sound's own
+rate and channels, a canonical 44-byte header of RIFF, `fmt ` and `data`
+chunks, and the samples clipped to -1 and 1 rather than wrapped, which a sound
+mixed past full scale would otherwise do, and which clicks. Nothing of the
+mixer or the output is needed for it, so a tool that generates effects has no
+app to run: an hour at 48 kHz in stereo is 691 MB, which is why `WriteWAV`
+takes an `io.Writer` and converts 8 KB at a time.
 
 ## Watching files (`watch.go`)
 
@@ -4920,11 +4945,18 @@ either.
   outermost block open after the last complete line (`restart`), which
   CommonMark makes sound: no rule looks ahead, and those rewriting an
   earlier block touch only open ones; the partial last line never decides
-  what is closed. Definitions made or unmade parse anew the inlines of the
-  blocks that looked their labels up, and the inlines of blocks parsed
-  again are reused when their text is the same. An edit parses from the
-  top-level block before it until a top-level block starts with nothing
-  open (`quiet`) where one did, and splices the old ones after, shifted.
+  what is closed. Front matter (`ExtFrontmatter`, opt-in) is the one
+  exception, since its closing fence, which may come later, decides whether
+  the first lines are front matter: `parse` looks for it before the block
+  parser runs when it starts at the top, and `parseTail` and `edit` ask
+  `frontmatterArrived`, which searches only the text not searched before
+  (`fmScanned`), and parse from the top when it has come; a closing fence
+  whose line may still grow does so too. Definitions made or unmade parse
+  anew the inlines of the blocks that looked their labels up, and the
+  inlines of blocks parsed again are reused when their text is the same. An
+  edit parses from the top-level block before it until a top-level block
+  starts with nothing open (`quiet`) where one did, and splices the old ones
+  after, shifted.
   Streaming completes the tail's inlines from the openers the parser left
   (`heal.go`) and holds back lines that may still change. The view keeps
   the document in its root's local state and the spans of each paragraph
@@ -4941,8 +4973,13 @@ either.
   (`ParseMarkdown`). `HTML` escapes the raw tags a browser reads to their
   end, which is cmark-gfm's tagfilter (`ExtTagFilter`, in `GFM` and so in
   `Default`), so that what an app copies as HTML carries no `<script>`
-  into what pastes it. Links open in the system only when `ui.SafeToOpen`
-  allows them, in both. Tasks' check boxes are boxes of `RoleCheckBox`,
+  into what pastes it. Front matter's collapsible view is reached through
+  a callback set by `Options.EnableFrontmatter`, never directly from
+  the default block renderer: setting `parser.ExtFrontmatter` alone reads
+  metadata without linking that UI. Copying metadata alone resolves its
+  owning view through nested `ShareSelection` views and escapes it as
+  code in the clipboard's HTML. Links open in the system only when
+  `ui.SafeToOpen` allows them, in both. Tasks' check boxes are boxes of `RoleCheckBox`,
   read-only, or, with `Options.OnTask`, focusable and named by the plain
   text of their item's first paragraph, kept by block while its start,
   end and revision stay, so that a steady frame makes no name. The line
@@ -5020,6 +5057,9 @@ either.
   only grew at its end keeps the selection, as a reply streaming in. A
   container's `CopyData` makes what Copy writes from the parts
   `SelectedTexts` returns: each paragraph's ID, text and runes selected.
+  `Selecting` reads the drag (`textSelection.dragging`, or a lone
+  paragraph's editor's) without a flag, as `Pressed` would set one that
+  takes the text out of the selection.
 - **Tables** (`ui/table.go`, `ui/editable.go`). A table's rows are a
   `List`'s that scrolls both ways: the list lays its rows out at least as
   wide as the columns ask (`rowMinW`), and the header, outside the list,
@@ -5765,8 +5805,9 @@ either.
     corners and as smooth as the glyph; color glyphs stroke their alpha.
     Cached with the glyphs, under a key with the width, and drawn by
     every renderer as any mask glyph, all of a text's before its glyphs
-    (`paint-order: stroke fill`). `TextStroke` links it, so that apps that
-    stroke no text do not.
+    (`paint-order: stroke fill`). `TextStroke` and `NewTextStroke`, which
+    a `Span`'s `Stroke` takes, link it, so that apps that stroke no text
+    do not.
   - *Shadows.* `TextShadow` and `Span.Shadow` draw each glyph's shadow
     as a mask of its own (`System.ShadowGlyph`), the glyph's coverage
     (the alpha of a color glyph) blurred in Go by a separable Gaussian
@@ -6127,14 +6168,16 @@ either.
     (`MYGO_D3D_DEBUG=1`) nor a removed one; a device of the GPU is taken only
     while its adapter is the default one, a device of WARP only when the GPU
     cannot make one; `Prewarm` makes the first window's device and shaders in
-    the background and puts them in the pool. They draw
+    the background and puts them in the pool. On hardware the Windows
+    compositor borrows the same device (`device.Lease`), which goes with its
+    last borrower. They draw
     on the main thread, each frame binding all it draws with; the device is
     multithread protected (`ID3D10Multithread`) all the same, so that DXGI's
     calls on a swap chain from another thread are serialized with the
-    context's. A renderer made after the device was removed makes a new
-    one; those holding the old one fail their next frame (`Render`), and
-    their windows make them again on the new one, as after any failed
-    frame. A device made with WARP gives way the same way to one on the GPU
+    context's. The compositor or a renderer can first detect device
+    removal. Renderers holding the old device fail their next frame
+    (`Render`), and their windows make them again on the new one, as
+    after any failed frame. A device made with WARP gives way the same way to one on the GPU
     once a renderer made can make one, as a window drawing in software
     tries from time to time. It draws
     into a flip-model swap
@@ -7807,7 +7850,7 @@ which npm allows only for packages that exist: the first release uses an
 | file icons | `NSWorkspace iconForFile:` drawn into an sRGB `NSBitmapImageRep` at the size | GIO's `standard::icon`, or a desktop entry's `GAppInfo` icon, through `gtk_icon_theme_lookup_by_gicon` | `IShellItemImageFactory::GetImage` (`SIIGBF_ICONONLY`), a DIB with straight alpha |
 | icons of file types (`TypeIcon`) | `UTType typeWithFilenameExtension:` → `NSWorkspace iconForContentType:` (`iconForFileType:` before macOS 11), drawn as file icons | `g_content_type_guess` of a name with the extension → `g_content_type_get_icon`, through the icon theme | the image factory of a simple ID list (`SHSimpleIDListFromPath`), which needs no file, as file icons |
 | installed apps | `.app` bundles of the Applications folders, `NSFileManager displayNameAtPath:` and `NSBundle`, off the main thread; launched with `openURL:` | `g_app_info_get_all` filtered by `g_app_info_should_show`; launched with `g_app_info_launch` and GDK's launch context | `FOLDERID_AppsFolder` enumerated in an STA of its own; launched with `ShellExecute` of `shell:AppsFolder\<ID>` |
-| badge count | Dock tile label | Unity launcher API count | not shown |
+| badge count | Dock tile label | Unity launcher API count | each window's button's overlay icon (`ITaskbarList3::SetOverlayIcon`, again on `TaskbarButtonCreated` and `WM_DPICHANGED`): the text, a count past 99 as 99+, in white semibold Segoe UI on a red disc drawn with GDI, a small icon at the window's DPI; the whole text is its description |
 | skip taskbar | ignored | skip-taskbar hint | `ITaskbarList::DeleteTab` (the window style is untouched) |
 | FlashFrame | informational Dock bounce | urgency hint | `FlashWindowEx` until focused |
 | visible on all workspaces | `NSWindowCollectionBehaviorCanJoinAllSpaces` | `gtk_window_stick` | ignored |

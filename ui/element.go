@@ -494,6 +494,9 @@ type node struct {
 	// fillViewport (FillViewport): a scroll container lays its content out at
 	// least as high as itself.
 	fillViewport bool
+	// passClick marks an EditableText outside a list, which leaves the
+	// first click of a series to what is around it, as a Text does.
+	passClick bool
 	// accessHidden leaves it and the elements inside it out of what
 	// assistive technology reads, while they still show and take input
 	// (AccessHidden).
@@ -1030,6 +1033,26 @@ func (e *node) PaddingX(v float32) *node { e.pad[1], e.pad[3] = v, v; e.logical 
 // PaddingY sets the top and bottom padding.
 func (e *node) PaddingY(v float32) *node { e.pad[0], e.pad[2] = v, v; return e }
 
+// PaddingTop sets only the top padding.
+func (e *node) PaddingTop(v float32) *node { e.pad[0] = v; return e }
+
+// PaddingRight sets only the padding on the physical right edge.
+func (e *node) PaddingRight(v float32) *node {
+	e.pad[1] = v
+	e.unlog(1, logPad)
+	return e
+}
+
+// PaddingBottom sets only the bottom padding.
+func (e *node) PaddingBottom(v float32) *node { e.pad[2] = v; return e }
+
+// PaddingLeft sets only the padding on the physical left edge.
+func (e *node) PaddingLeft(v float32) *node {
+	e.pad[3] = v
+	e.unlog(3, logPad)
+	return e
+}
+
 // Margin sets the space around the element, as Padding does. Auto
 // margins take the free space on their side.
 func (e *node) Margin(v ...float32) *node { e.margin = edges(v); e.logical &^= logMargin; return e }
@@ -1043,6 +1066,26 @@ func (e *node) MarginX(v float32) *node {
 
 // MarginY sets the top and bottom margins.
 func (e *node) MarginY(v float32) *node { e.margin[0], e.margin[2] = v, v; return e }
+
+// MarginTop sets only the top margin.
+func (e *node) MarginTop(v float32) *node { e.margin[0] = v; return e }
+
+// MarginRight sets only the margin on the physical right edge.
+func (e *node) MarginRight(v float32) *node {
+	e.margin[1] = v
+	e.unlog(1, logMargin)
+	return e
+}
+
+// MarginBottom sets only the bottom margin.
+func (e *node) MarginBottom(v float32) *node { e.margin[2] = v; return e }
+
+// MarginLeft sets only the margin on the physical left edge.
+func (e *node) MarginLeft(v float32) *node {
+	e.margin[3] = v
+	e.unlog(3, logMargin)
+	return e
+}
 
 // ScrollbarInsets moves a scroll container's scroll bars in from its
 // edges, CSS style as Padding: the vertical bar runs from top DIPs below
@@ -2165,7 +2208,15 @@ func (e *node) markStateRead() {
 }
 
 // Focusable lets the element take the keyboard focus, by a click or Tab.
-func (e *node) Focusable() *node { e.flags |= flagFocusable; return e }
+func (e *node) Focusable() *node { e.focusTarget().flags |= flagFocusable; return e }
+
+// focusTarget follows compound fields (such as SearchField) to their inner input.
+func (e *node) focusTarget() *node {
+	if e != nil && e.focusTo != nil && e.focusTo != e {
+		return e.focusTo.focusTarget()
+	}
+	return e
+}
 
 // Unfocusable takes the element out of the keyboard focus: a click on it and Tab
 // pass it by, as they do the check boxes of a table's rows, which leave the

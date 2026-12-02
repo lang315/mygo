@@ -163,8 +163,10 @@ mygo.Use(fetch.New(fetch.Options{
   same proxies.
 - `Allow` sees each request before Go makes it, with its URL, method and
   headers, and decides whether pages may make it: a request it refuses
-  rejects with an error. It sees every request, the
-  redirects that follow included.
+  rejects with an error. It sees each redirect followed too, after the
+  client's `CheckRedirect`, so an allowed server can't redirect a page to
+  one it may not reach. A `"manual"` redirect returns its response
+  without requesting where it points.
 
 Only the app's own pages may call the plugin, as with every bound method
 (see [who may call](../bindings.md#who-may-call)); `Allow` keeps a page
