@@ -692,6 +692,7 @@ func (e *node) SelectedTexts() []SelectedText {
 //		// a button beside the selection
 //	}
 func (e *node) Selecting() bool {
+	e.asksOutside()
 	if !e.hasState() {
 		return false
 	}
