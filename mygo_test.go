@@ -132,7 +132,7 @@ func testWindow(t *testing.T, opts WindowOptions) (*Window, *fake.Window) {
 // window: what a test before left running, as a document it had opened,
 // can create one at any time.
 func fakeWindow(w *Window) *fake.Window {
-	return onMainValue(func() *fake.Window { return w.native.(*fake.Window) })
+	return onMainValue(func() *fake.Window { return w.native.(interface{ Fake() *fake.Window }).Fake() })
 }
 
 // readyWindow is testWindow for a window whose page is loaded.

@@ -320,6 +320,10 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 // messages (platform.MessagePoster), recorded in Window.Posts.
 type postingWindow struct{ *Window }
 
+// Fake returns w: the fake window of a platform.Window the backend made,
+// a postingWindow's too.
+func (w *Window) Fake() *Window { return w }
+
 func (p *postingWindow) PostMessages(json string) {
 	p.mu.Lock()
 	p.posts = append(p.posts, json)
