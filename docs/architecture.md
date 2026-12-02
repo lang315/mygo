@@ -1252,7 +1252,8 @@ document start into the main frame. It installs:
 
 - `window.mygo`: `call(method, ...args)`, `callWith(method, args, options)`,
   `on(event, fn)`, `once`, the
-  `window` controls (`minimize`, `toggleMaximize`, `close`, …), `platform`,
+  `window` controls (`minimize`, `toggleMaximize`, `isFullScreen`,
+  `setSize`, `center`, …), `platform`,
   `windowId`, `version`. Frozen, so pages cannot tamper with it.
 - `window.__mygo.receive(messages)`, used by Go to deliver messages.
 - dom-ready notification and `--app-region: drag` handling for frameless
@@ -1360,8 +1361,8 @@ WebKit platforms and `window.chrome.webview.postMessage` on WebView2.
 Apps reach the injected runtime through the `mygo-runtime` npm package:
 `call`, `on`/`once`, typed `event<T>(name)`, `currentWindow` controls,
 `isMyGo`, `isCallError`, `runtime()` (which throws a helpful error outside a
-MyGo window) and the public types (`Runtime`, `WindowControls`, `Platform`),
-which the bridge shares. It holds no transport of its own: it delegates to
+MyGo window) and the public types (`Runtime`, `WindowControls`,
+`WindowBounds`, `Platform`), which the bridge shares. It holds no transport of its own: it delegates to
 `window.mygo`, so the injected script stays the single implementation of the
 protocol. The template depends on `^<version>` from npm, released in step
 with the Go module.
@@ -1413,6 +1414,8 @@ no prefix and says the secret:
 | `{"t":"cancel","id":N,"k":token}` | the page gave the call up: its context is canceled |
 | `{"t":"chan-ack","c":N,"k":token,"n":S}` | the page took the values of channel N up to the S-th |
 | `{"t":"chan-close","c":N,"k":token}` | the page closed channel N |
+| `{"t":"src-push","c":N,"k":token,"p":value}` | a value the page sends to source N of a call |
+| `{"t":"src-end","c":N,"k":token}` | the page ended source N: no more values |
 | `{"t":"dom-ready"}` | DOMContentLoaded fired, or the page shows again from the web view's cache of pages |
 | `{"t":"theme-color","v":"#rrggbbaa"}` | the page's theme color changed; `""` for none |
 | `{"t":"content-size","w":W,"h":H,"sw":SW,"sh":SH}` | the size of the content of a window that fits it, and the room of its scrollbars, in CSS pixels |
@@ -1430,6 +1433,8 @@ faster, unless the inspector is enabled (development builds):
 | `{"t":"reply","id":N,"k":token,"ok":false,"e":"message"}` | error or panic |
 | `{"t":"chan","c":N,"k":token,"p":value}` | a value of channel N; `"a":1` asks for an acknowledgment |
 | `{"t":"chan","c":N,"k":token,"end":true}` | Go closed channel N |
+| `{"t":"src-ack","c":N,"k":token,"n":S}` | the method took the values of source N up to the S-th |
+| `{"t":"src-close","c":N,"k":token}` | the method closed source N: the page's send rejects |
 | `{"t":"event","n":"name","p":payload}` | typed event |
 
 `k` is a random per-page token: a reply meant for a page that has since
@@ -1475,8 +1480,11 @@ type in an interface, since the linker cannot tell which it calls: about 1.3 to
 call `Bind` (or `Use` a plugin with a service) link it. With the tag
 (`bind_static.go`) it reads a table of method expressions, `BindMethods`, and
 uses neither; `go build -ldflags=-dumpdep` prints `<ReflectMethod>` on what does.
-MyGo's own service, `mygo:window` behind `window.mygo.window`, is bound by
-`bindFuncs`, from funcs, without it.
+MyGo's own service, `mygo:window` behind `window.mygo.window`, is a table of
+funcs (`windowMethods`), which neither lists nor calls by reflection. Its title
+bar's controls are in it in every app; those that place the window (`setSize`,
+`getBounds`, ...) reach more of `Window` and of the backend, so
+`BindWindowControls`, which an app calls, adds them to the same table.
 
 `mygo build` gives a release build the table and the tag
 (`cmd/mygo/bindgen.go`, `bindtarget.go`). The services come from the build, not
@@ -1587,6 +1595,29 @@ messages: every half MiB of messages, a value asks for an acknowledgment,
 which the page sends once it took that value (handled it, or yielded it to
 an iterator), and `Send` waits while more than a MiB is unacknowledged. It
 never waits on the main thread, which receives the acknowledgments.
+
+### Sources
+
+A `*Source[T]` parameter (`source.go`) receives values the page sends, the
+other direction of a channel. The page's `Source` goes into the call's
+arguments as an id it chose, from the same counter as channels;
+`method.call` creates the Go side, registered in `Window.sources`, and
+closes it when the method returns, before the reply is queued. The page
+fills it with `src-push` and ends it with `src-end`, which ends the
+sending, not the call: `Recv` returns `io.EOF` once the values are taken,
+and the method still returns its result. Values and ends that arrive
+before the call's goroutine made its source wait in the window's `sourceStore`
+(bounded, reset with the page) and are queued, in order, when it does;
+`handleMessage` routes them under the window lock so none slips past the
+creation. The page going away cancels the call, which `Recv` reports.
+
+Flow control mirrors the channel's, reversed: the method acknowledges
+every half MiB it took (`src-ack`), and the page's `send` waits while more
+than a MiB is unacknowledged. Both sides count a value as its JSON text
+(the page in UTF-16 units, Go in UTF-8 bytes, never fewer) plus 64 for its
+envelope (`sourceEnvelope`), so a window of tiny values holds about 16,000
+of them, not half a million. Values are decoded on the call's goroutine,
+not the main thread, which only queues their raw bytes.
 
 ### Eval
 
@@ -2526,7 +2557,7 @@ as in Tauri:
   binary; like deep links, files of those extensions among the launch
   arguments and those a second instance forwards reach `OnOpenFile`
   (paths relative to the working directory, and file URLs from `%U`).
-  `App.SetFileExtensions` adds a process-local list to these argument
+  `App.SetOpenFileExtensions` adds a process-local list to these argument
   matches. Each batch uses one snapshot of the running app's list.
 - Downloads (`downloads.go`): links with `download`, and responses a page
   cannot show or that are attachments, become downloads. `OnWillDownload`
@@ -2645,6 +2676,13 @@ as in Tauri:
   (`popoverDidShow:`) and as it forgets the window
   (`tellPopoverOcclusion`), so that the frames held while it was hidden
   draw as it shows again (#2053).
+  A popover flyout with a `BackgroundColor` fills it with that color, the
+  arrow too: the content view reaches the popover's bounds
+  (`hasFullSizeContent`, macOS 14), a layer-backed view under the content,
+  and the content keeps to the safe area, which the arrow's region is out
+  of. The popover's content grows by that region, measured once the popover
+  shows (`fitPopoverContent`), so that the content keeps the size asked
+  for.
   `Flyout.Tray` anchors one to a tray icon's `Bounds` instead, without a
   parent: the panel at `NSPopUpMenuWindowLevel` or an `NSPopover` shown
   from the status item's button (macOS), a topmost unowned popup
@@ -4772,14 +4810,24 @@ either.
   absolute offsets. Paragraph layout and height caches remain with the
   widget; newline-count changes update those indexes. Full text is produced
   for explicit export/value queries, never as a binding update per edit.
+- **Command palette** (`ui/command`) uses public ui controls: a modal
+  dialog, text input and a scroll container of fixed-height option rows.
+  `ScrollState` drives visible-row construction directly, preserving one
+  accessible option per result. Search caches comparable command snapshots
+  and stable fuzzy rankings; choices return IDs once, leaving actions and
+  shortcuts with the app. Unicode simple folding, localization and focus
+  scopes reuse the existing engine contracts.
 - **Charts** (`ui/chart`) use ui's public API alone: scales return
   fractions, the plot places marks in percentages, and paths turn those
   into DIPs while drawing. Log and SymLog (`nonlinear.go`) add only
   standard-library math: log domains stay on one side of zero, symlog's
   `log1p`/`expm1` keep a linear region around it. Reversed domains and
   clamping share the same normalized-coordinate contract. A separately
-  generated D3 fixture checks mappings, inverses, ticks and nice domains;
-  constant log domains intentionally keep one tick even where D3 omits it.
+  generated D3 fixture checks mappings, inverses, ticks and nice domains,
+  a time scale's too: a day of a step is a day of the month, and a step of a
+  year or of a millisecond is searched over the times themselves, as d3's
+  is. Constant log domains intentionally keep one tick even where D3 omits
+  it.
 - **Code editor and diff viewer** (`ui/editor`, `internal/diff`). Package
   `editor` is built on ui's public API, as `ui/chart` is, with four hooks
   for it: `Painter.TextLine` paints a shaped line with a color per
@@ -7873,6 +7921,7 @@ which npm allows only for packages that exist: the first release uses an
 | window icon | ignored | `gtk_window_set_icon` (X11; Wayland takes it from the app's `.desktop` file) | `WM_SETICON` at the window's DPI |
 | URL schemes | Info.plist (`urlSchemes`); `RegisterURLScheme` makes the app the default handler | desktop entry + `mimeapps.list` | `HKCU\Software\Classes` |
 | downloads | `shouldPerformDownload`, non-displayable or attachment responses → `WKDownload` delegate | `download-started` / `decide-destination` on the web context; response policy for attachments | `DownloadStarting` (`ICoreWebView2_4`), replacing WebView2's download UI |
+| download controls (`ControlDownload`, linked by the first call: `LinkDownloadControls`) | progress by KVO of the `WKDownload`'s `progress`, held (retained) from then on; `cancel:`, whose end the backend reports; no pause (`ErrUnsupported`) | progress from `notify::estimated-progress`, received bytes of the response's content length; `webkit_download_cancel`; no pause | the `ICoreWebView2DownloadOperation` kept from then on: `BytesReceivedChanged`, `Pause` (interrupted as user-paused), `Resume`, `Cancel` |
 | Cookies | the session's `WKWebsiteDataStore`'s `WKHTTPCookieStore`, URLs matched in Go (`platform.CookieMatchesURL`), `Set` through `NSHTTPCookie`'s parser with a stand-in name and value; `Clear` with `removeDataOfTypes:` | the session's web context's `WebKitCookieManager` (2.42+; `get_cookies` for a URL), kept in `cookies.sqlite` of the user data directory, or of a persistent session's directory (`set_persistent_storage`, as WebKitGTK keeps them in memory otherwise); libsoup 3 or 2.4 to match WebKitGTK 4.1 or 4.0; `Clear` with `webkit_website_data_manager_clear` | `ICoreWebView2CookieManager` (`ICoreWebView2_2`) of a web view of the session's profile showing a page, a window's or one in native UI, or while there is none of a hidden web view of the profile in the app window, closed once one shows a page, once an ephemeral session's store closes, or once no call needed it for 5 s and closing it loses no cookie (a `GetCookies` finds no session cookie, nor any of an InPrivate profile, which go with WebView2's processes); a window's first navigation waits for the calls under way; `ClearBrowsingData` goes the same way; changes are polled with `GetCookies` until they show, failing after 2 s; `GetCookies(uri)`, `DeleteAllCookies`; `put_Expires` called with `comCallFloat` |
 | content rules | the default `WKContentRuleListStore`, which keeps compiled lists under an identifier of the id and a hash of the rules (looked up first, the id's others removed), on each window's `WKUserContentController`; the store's reason for a failure is in `NSHelpAnchorErrorKey` | a `WebKitUserContentFilterStore` in `content-rules` of the user data directory (2.24+), on each window's `WebKitUserContentManager` | matched in Go (`internal/contentrules`, indexed by the domains of `url-filter`s and four bytes of their literals) from `WebResourceRequested` with a `*` filter, blocked pages answered with an empty 403 and other blocked requests with a redirect to `data:`, which Chromium fails as a network error; WebSocket handshakes never reach it; `css-display-none` rules as a style sheet a document-creation script adopts, kept when the page sets `adoptedStyleSheets`; parsed on a goroutine, nothing kept |
 | `FitContent` | the bridge, as elsewhere; WebKit's private `_setSizeToContentAutoSizeMaximumSize:` is not used; native UI measures itself (`ui/fit.go`) | the bridge; native UI measures itself | the bridge; native UI measures itself |

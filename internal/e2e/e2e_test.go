@@ -168,6 +168,9 @@ func TestMain(m *testing.M) {
 	})
 	// A source that never commits a document, for a frame in the initial empty document.
 	mux.HandleFunc("/204", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("/big.bin", func(w http.ResponseWriter, r *http.Request) {
+		serveBigDownload(w)
+	})
 	mux.HandleFunc("/capture", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		io.WriteString(w, capturePage)

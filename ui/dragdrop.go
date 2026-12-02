@@ -2,6 +2,8 @@ package ui
 
 import (
 	"slices"
+	"sync"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
@@ -465,8 +467,8 @@ func (rt *engine) paintDrag(p *Painter, w, h float32) {
 	if e == nil || e.c == nil {
 		return
 	}
-	if d.label != "" {
-		rt.paintDragLabel(p, e, d, w, h)
+	if l := dragLabelFuncs.Load(); d.label != "" && l != nil {
+		l.paint(rt, p, e, d, w, h)
 		return
 	}
 	px, py := e.world.Point(e.x+d.offX, e.y+d.offY)
@@ -585,6 +587,26 @@ func (rt *engine) paintDragCount(p *Painter, d *valueDrag, at *Rect) {
 	}
 	p.Fill(Rect{x, y, bw, bh}, t.Accent, bh/2)
 	p.RichText(x+(bw-tw)/2, y+2, 0, label)
+}
+
+// dragLabelLinks publishes the painter of the label of rows a list drags
+// out (ListState.DragLabel).
+type dragLabelLinks struct {
+	paint func(rt *engine, p *Painter, e *node, d *valueDrag, w, h float32)
+}
+
+var (
+	dragLabelOnce  sync.Once
+	dragLabelFuncs atomic.Pointer[dragLabelLinks]
+)
+
+// linkDragLabel publishes the drag label's painter once. A list with a
+// DragLabel calls it as it builds, before its rows can drag, so apps
+// without one do not link the painter.
+func linkDragLabel() {
+	dragLabelOnce.Do(func() {
+		dragLabelFuncs.Store(&dragLabelLinks{paint: (*engine).paintDragLabel})
+	})
 }
 
 // paintDragLabel paints the label of rows a list drags out

@@ -40,7 +40,7 @@ func TestControlsSayTheLanguage(t *testing.T) {
 	var c context
 	c.rt = &engine{lang: "zh-Hans"}
 	c.texts().Search()
-	if allocs := allocrun.Least(100, func() { _ = c.texts().Search() }); allocs != 0 {
+	if allocs := allocsPerRun(t, 100, func() { _ = c.texts().Search() }); allocs != 0 {
 		t.Errorf("a control's string allocates %v times a frame", allocs)
 	}
 }

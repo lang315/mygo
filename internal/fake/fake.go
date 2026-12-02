@@ -294,7 +294,7 @@ func (b *Backend) Windows() []*Window {
 }
 
 func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler) (platform.Window, error) {
-	w := &Window{b: b, H: h, Opts: o, title: o.Title, zoom: o.Zoom, bounds: platform.Rect{X: o.X, Y: o.Y, Width: o.Width, Height: o.Height}, maximized: o.Maximized, full: o.FullScreen, opacity: o.Opacity}
+	w := &Window{b: b, H: h, Opts: o, title: o.Title, zoom: o.Zoom, bounds: platform.Rect{X: o.X, Y: o.Y, Width: o.Width, Height: o.Height}, maximized: o.Maximized, full: o.FullScreen, opacity: o.Opacity, alwaysOnTop: o.AlwaysOnTop}
 	if o.Surface {
 		w.surface = &Surface{w: w, Scale: 1}
 	}
@@ -381,24 +381,32 @@ func (b *Backend) SetApplicationMenu(m *platform.Menu) {
 	b.mu.Unlock()
 }
 
-// PopupMenu notes the context menu shown, which Popups returns.
-func (b *Backend) PopupMenu(m *platform.Menu, _ platform.Window, pos *platform.Point) {
+// PopupMenu notes the context menu shown, which WindowPopups returns.
+func (b *Backend) PopupMenu(m *platform.Menu, w platform.Window, pos *platform.Point) {
 	b.mu.Lock()
-	b.popups = append(b.popups, Popup{Menu: m, Pos: pos})
+	b.popups = append(b.popups, Popup{Menu: m, Window: w, Pos: pos})
 	b.mu.Unlock()
 }
 
-// Popup is a context menu shown at Pos.
+// Popup is a context menu shown over Window (nil for none) at Pos.
 type Popup struct {
-	Menu *platform.Menu
-	Pos  *platform.Point
+	Menu   *platform.Menu
+	Window platform.Window
+	Pos    *platform.Point
 }
 
-// Popups returns the context menus shown, in order.
-func (b *Backend) Popups() []Popup {
+// WindowPopups returns the context menus shown over w, in order. The
+// backend outlives tests, so each reads the menus of its own windows.
+func (b *Backend) WindowPopups(w platform.Window) []Popup {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return slices.Clone(b.popups)
+	var out []Popup
+	for _, p := range b.popups {
+		if p.Window == w {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (b *Backend) UpdateMenuItem(it *platform.MenuItem) {
@@ -611,13 +619,17 @@ type Window struct {
 	minimized bool
 	maximized bool
 	full      bool
-	zoom      float64
-	closed    bool
-	devtools  bool
-	pid       int  // SetProcessID
-	gpuPID    int  // SetGPUProcessID
-	audible   bool // SetAudible
-	muted     bool // SetAudioMuted
+	// alwaysOnTop is what SetAlwaysOnTop set last, and centers counts the
+	// calls of Center.
+	alwaysOnTop bool
+	centers     int
+	zoom        float64
+	closed      bool
+	devtools    bool
+	pid         int  // SetProcessID
+	gpuPID      int  // SetGPUProcessID
+	audible     bool // SetAudible
+	muted       bool // SetAudioMuted
 	// capture is the page's capture of each kind (SetCapture).
 	capture [platform.CaptureDisplay + 1]platform.CaptureState
 	pip     bool // TogglePictureInPicture
@@ -667,6 +679,9 @@ type Window struct {
 	InputRegion []platform.Rect
 	// ThumbBar is what SetThumbBar set last.
 	ThumbBar []platform.ThumbButton
+	// DownloadControls records the ControlDownload calls, as
+	// "pause <url> <path>", "resume …", "cancel …" and "watch …".
+	DownloadControls []string
 	// AsyncFunction answers CallAsyncFunction.
 	AsyncFunction func(body string) (string, error)
 	// AsyncCallback, when set, receives CallAsyncFunction calls to answer
@@ -808,8 +823,8 @@ func (w *Window) SetMaximizable(bool)          {}
 func (w *Window) IsMaximizable() bool          { return w.Opts.Maximizable }
 func (w *Window) SetClosable(bool)             {}
 func (w *Window) IsClosable() bool             { return w.Opts.Closable }
-func (w *Window) SetAlwaysOnTop(bool)          {}
-func (w *Window) IsAlwaysOnTop() bool          { return w.Opts.AlwaysOnTop }
+func (w *Window) SetAlwaysOnTop(v bool)        { w.mu.Lock(); w.alwaysOnTop = v; w.mu.Unlock() }
+func (w *Window) IsAlwaysOnTop() bool          { w.mu.Lock(); defer w.mu.Unlock(); return w.alwaysOnTop }
 func (w *Window) Show() {
 	w.mu.Lock()
 	w.visible = true
@@ -828,8 +843,18 @@ func (w *Window) framesOnShow() {
 
 func (w *Window) Hide()           { w.mu.Lock(); w.visible = false; w.mu.Unlock() }
 func (w *Window) IsVisible() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.visible }
-func (w *Window) Focus()          { w.H.Focused() }
-func (w *Window) Blur()           { w.H.Blurred() }
+func (w *Window) Focus() {
+	w.mu.Lock()
+	w.focused = true
+	w.mu.Unlock()
+	w.H.Focused()
+}
+func (w *Window) Blur() {
+	w.mu.Lock()
+	w.focused = false
+	w.mu.Unlock()
+	w.H.Blurred()
+}
 func (w *Window) IsFocused() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.focused }
 
 // CornerRadius is the frameless window's WindowOptions.CornerRadius, as
@@ -849,15 +874,18 @@ func (w *Window) CornerRadius() float64 {
 // SetCornerRadius makes CornerRadius r, as a system that rounds the window.
 func (w *Window) SetCornerRadius(r float64) { w.mu.Lock(); w.radius = r; w.mu.Unlock() }
 
-func (w *Window) Minimize()                       { w.mu.Lock(); w.minimized = true; w.mu.Unlock(); w.H.Minimized() }
-func (w *Window) IsMinimized() bool               { w.mu.Lock(); defer w.mu.Unlock(); return w.minimized }
-func (w *Window) Maximize()                       { w.mu.Lock(); w.maximized = true; w.mu.Unlock(); w.H.Maximized() }
-func (w *Window) Unmaximize()                     { w.mu.Lock(); w.maximized = false; w.mu.Unlock(); w.H.Unmaximized() }
-func (w *Window) IsMaximized() bool               { w.mu.Lock(); defer w.mu.Unlock(); return w.maximized }
-func (w *Window) Restore()                        { w.mu.Lock(); w.minimized = false; w.mu.Unlock(); w.H.Restored() }
-func (w *Window) SetFullScreen(v bool)            { w.mu.Lock(); w.full = v; w.mu.Unlock() }
-func (w *Window) IsFullScreen() bool              { w.mu.Lock(); defer w.mu.Unlock(); return w.full }
-func (w *Window) Center()                         {}
+func (w *Window) Minimize()            { w.mu.Lock(); w.minimized = true; w.mu.Unlock(); w.H.Minimized() }
+func (w *Window) IsMinimized() bool    { w.mu.Lock(); defer w.mu.Unlock(); return w.minimized }
+func (w *Window) Maximize()            { w.mu.Lock(); w.maximized = true; w.mu.Unlock(); w.H.Maximized() }
+func (w *Window) Unmaximize()          { w.mu.Lock(); w.maximized = false; w.mu.Unlock(); w.H.Unmaximized() }
+func (w *Window) IsMaximized() bool    { w.mu.Lock(); defer w.mu.Unlock(); return w.maximized }
+func (w *Window) Restore()             { w.mu.Lock(); w.minimized = false; w.mu.Unlock(); w.H.Restored() }
+func (w *Window) SetFullScreen(v bool) { w.mu.Lock(); w.full = v; w.mu.Unlock() }
+func (w *Window) IsFullScreen() bool   { w.mu.Lock(); defer w.mu.Unlock(); return w.full }
+func (w *Window) Center()              { w.mu.Lock(); w.centers++; w.mu.Unlock() }
+
+// Centers returns how many times Center was called.
+func (w *Window) Centers() int                    { w.mu.Lock(); defer w.mu.Unlock(); return w.centers }
 func (w *Window) SetOpacity(v float64)            { w.mu.Lock(); w.opacity = v; w.mu.Unlock() }
 func (w *Window) Opacity() float64                { w.mu.Lock(); defer w.mu.Unlock(); return w.opacity }
 func (w *Window) SetHasShadow(bool)               {}
@@ -940,6 +968,16 @@ func (w *Window) CapturePage(cb func([]byte, error)) {
 	cb([]byte("png"), nil)
 }
 func (w *Window) Print() {}
+
+// ControlDownload records a control of a download, as the backends'
+// download controls (platform.DownloadAction) do it; tests link it in
+// their place.
+func (w *Window) ControlDownload(url, path string, action platform.DownloadAction) error {
+	w.mu.Lock()
+	w.DownloadControls = append(w.DownloadControls, [...]string{"pause", "resume", "cancel", "watch"}[action]+" "+url+" "+path)
+	w.mu.Unlock()
+	return nil
+}
 
 // TogglePictureInPicture moves the page's video into picture in picture
 // or back, as a page with a video it can move.

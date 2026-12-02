@@ -211,7 +211,12 @@ type WindowOptions struct {
 	// Transparent: its BackgroundColor fills its content, inside the
 	// corners. On a titled window, macOS draws its corners at this radius
 	// in place of the system's, and still widens them near the rounded
-	// corners of a display, as it does its own. Windows 11 rounds a
+	// corners of a display, as it does its own. For that MyGo overrides
+	// private methods of AppKit's window frame, in classes it defines
+	// only when it creates the app's first titled window with a radius:
+	// App Review may reject an app for the Mac App Store that uses private
+	// API, so such an app should give its titled windows none. A
+	// frameless window's corners use public API alone. Windows 11 rounds a
 	// frameless window given one with the corners of its own windows,
 	// whatever the radius. On Windows 10 and Linux, whose windows keep
 	// square corners, a Transparent frameless window's native UI cuts its
@@ -504,6 +509,10 @@ type Window struct {
 	// closedEarly holds the channels the current page closed before
 	// their calls made them, with the page's token.
 	closedEarly map[int64]string
+	// sourceStates holds the page-to-Go streams of the current page: its
+	// state, which the sources' hook registers. It is opaque so a window
+	// without sources names none of their types.
+	sourceStates any
 	// cancels are the calls of the current page that it may cancel, by
 	// the page's id for them, with the page's token.
 	cancels map[int64]pageCancel
@@ -2125,6 +2134,7 @@ func (w *Window) resetPage() {
 	w.pageCtx, w.pageCancel = ctx, cancel
 	w.channels = nil // they close with the previous page's context
 	w.closedEarly = nil
+	w.sourceStates = nil // they close with the previous page's context
 	w.cancels = nil
 	w.ran = nil
 	w.canceledEarly = nil
@@ -2510,6 +2520,7 @@ func (h *windowHandler) Closed() {
 	if w.native == nil {
 		return
 	}
+	stopDownloads(w)
 	w.cancelDataDrag()
 	w.destroyWebViews()
 	w.detachContent()
