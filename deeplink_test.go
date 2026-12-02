@@ -129,8 +129,11 @@ func TestFileArgs(t *testing.T) {
 }
 
 func TestSetFileExtensions(t *testing.T) {
+	// Extensions no kind of documents opens (not .txt): the documents of
+	// earlier tests stay registered and would open a file delivered here,
+	// after this test, and keep it open (see TestSingleInstanceBeforeReady).
 	dir := t.TempDir()
-	for _, name := range []string{"build.txt", "runtime.NOTE", "later.log", "README", "ignored.bin"} {
+	for _, name := range []string{"build.pkg", "runtime.NOTE", "later.log", "README", "ignored.bin"} {
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +148,7 @@ func TestSetFileExtensions(t *testing.T) {
 		packageFileExtensions = ""
 		var opened []string
 		defer App.OnOpenFile(func(path string) { opened = append(opened, path) })()
-		args := []string{"runtime.NOTE", "build.txt", "later.log", "README", "ignored.bin", "missing.note", "directory.note"}
+		args := []string{"runtime.NOTE", "build.pkg", "later.log", "README", "ignored.bin", "missing.note", "directory.note"}
 		check := func(want ...string) {
 			t.Helper()
 			opened = nil
@@ -163,12 +166,12 @@ func TestSetFileExtensions(t *testing.T) {
 		extensions[0], extensions[1] = "bin", "log"
 		check("runtime.NOTE")
 
-		packageFileExtensions = "txt"
-		check("runtime.NOTE", "build.txt")
-		App.SetOpenFileExtensions("log", ".TXT")
-		check("build.txt", "later.log")
+		packageFileExtensions = "pkg"
+		check("runtime.NOTE", "build.pkg")
+		App.SetOpenFileExtensions("log", ".PKG")
+		check("build.pkg", "later.log")
 		App.SetOpenFileExtensions()
-		check("build.txt")
+		check("build.pkg")
 	})
 }
 

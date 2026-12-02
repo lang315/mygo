@@ -390,9 +390,12 @@ func count(e *node) int {
 // copyIn writes e and the elements under it into k's storage, depth first,
 // linking the copies to each other, and notes their states.
 //
-// The links of elements with keepLinks (focusTo, nameFrom) are made to the
-// copies; it reports false when one points outside the row, which is then not
-// kept: a copy would hold an element of the pass.
+// The links of elements with keepLinks (focusTo, nameFrom) are references
+// (elementRef) that resolve through the state to the node the row was built
+// in, not to its copy; it reports false when one names an element outside
+// the row, which is then not kept. What resolves them reads the element's
+// own fields (its state, input, name), equal in the copy, never its box or
+// parent, which a moved copy changes.
 func (k *rowKeep) copyIn(e *node) bool {
 	n := count(e)
 	if cap(k.nodes) < n {
