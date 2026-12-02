@@ -3,7 +3,6 @@
 package mygo
 
 import (
-	"context"
 	"net/url"
 	"os"
 	"os/exec"
@@ -205,9 +204,7 @@ func TestSetFileExtensionsAtLaunch(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), wait.Guard)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^$", "launch.NOTE", "missing.NOTE")
+	cmd := exec.CommandContext(wait.Context(t), os.Args[0], "-test.run=^$", "launch.NOTE", "missing.NOTE")
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), "MYGO_TEST_FILE_EXTENSION=.note")
 	out, err := cmd.CombinedOutput()
