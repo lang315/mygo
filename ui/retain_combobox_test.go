@@ -187,9 +187,9 @@ func TestRetainRowsLinkInsideAndOutside(t *testing.T) {
 								in := Box(c).Size(20, 20)
 								f := Row(c).Size(40, 20)
 								f.node().keepLinks, in.node().keepLinks = true, true
-								f.node().focusTo, in.node().nameFrom = in.node(), f.node()
+								f.node().focusTo, in.node().nameFrom = refTo(in.node()), refTo(f.node())
 								if tc.outside {
-									in.node().nameFrom = header
+									in.node().nameFrom = refTo(header)
 								}
 							})
 						}).Grow(1)
@@ -207,15 +207,32 @@ func TestRetainRowsLinkInsideAndOutside(t *testing.T) {
 				if got == 0 {
 					t.Fatalf("no row kept")
 				}
+				// A link names an element by its identity: the kept row's
+				// copy holds an element of that identity.
+				var holds func(row *node, r elementRef) bool
+				holds = func(row *node, r elementRef) bool {
+					if row == nil {
+						return false
+					}
+					if row.id == r.id {
+						return true
+					}
+					for c := row.first; c != nil; c = c.next {
+						if holds(c, r) {
+							return true
+						}
+					}
+					return false
+				}
 				var check func(n *node, root *node)
 				check = func(n, row *node) {
 					if n.listRow {
 						row = n
 					}
-					if n.focusTo != nil && !within(row, n.focusTo) {
+					if n.focusTo.id != 0 && !holds(row, n.focusTo) {
 						t.Errorf("a link of a kept row points outside its copy")
 					}
-					if n.nameFrom != nil && !within(row, n.nameFrom) {
+					if n.nameFrom.id != 0 && !holds(row, n.nameFrom) {
 						t.Errorf("a link of a kept row points outside its copy")
 					}
 					for c := n.first; c != nil; c = c.next {
@@ -226,22 +243,6 @@ func TestRetainRowsLinkInsideAndOutside(t *testing.T) {
 			}
 		})
 	}
-}
-
-// within reports whether o is e or inside it.
-func within(e, o *node) bool {
-	if e == nil {
-		return false
-	}
-	if e == o {
-		return true
-	}
-	for c := e.first; c != nil; c = c.next {
-		if within(c, o) {
-			return true
-		}
-	}
-	return false
 }
 
 // The other users of field (SearchField, TokenField) and the number input link

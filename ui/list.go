@@ -2333,8 +2333,8 @@ func (e *node) layoutList(w, h float32) {
 	// barTrack is how much of the bottom the horizontal bar's track covers.
 	barTrack := 0.0
 	bars := e
-	if e.barsFrom != nil {
-		bars = e.barsFrom
+	if b := e.resolve(e.barsFrom); b != nil {
+		bars = b
 	}
 	if e.flags&flagScrollX != 0 && bars.hiddenScrollbars&(hideAllScrollbars|flagScrollX) == 0 && cw+e.padX() > w+0.5 {
 		// The last row ends above the horizontal bar's track (scrollBars),

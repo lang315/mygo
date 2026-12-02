@@ -786,7 +786,7 @@ func (rt *engine) accessTree() *platform.AccessTree {
 		// as that row, below the focused element or the popup's panel: never
 		// to them or past them.
 		if focused != nil {
-			for d := focused.resolve(focused.activeDescendant); d != nil && d != focused && d.popover == nil; d = d.parent {
+			for d := focused.resolve(focused.activeDescendant); d != nil && d != focused && d.popover.id == 0; d = d.parent {
 				if slices.ContainsFunc(t.Nodes, func(n platform.AccessNode) bool { return n.ID == d.id }) {
 					focus = d.id
 					break

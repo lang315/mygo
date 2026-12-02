@@ -105,8 +105,8 @@ func (e *node) Placeholder(s string) *node {
 // a field around an input, it colors the input's, as Placeholder.
 func (e *node) PlaceholderColor(color Color) *node {
 	in := e
-	if in.st.editor == nil && in.focusTo != nil {
-		in = in.focusTo
+	if f := in.resolve(in.focusTo); in.st.editor == nil && f != nil {
+		in = f
 	}
 	if ed := in.st.editor; ed != nil && in.flags&flagEditable != 0 {
 		ed.placeholderColor, ed.placeholderColorSet = color, true
@@ -223,8 +223,8 @@ func (e *node) TextInsetEnd(v float32) *node {
 // pastes into the input, as Placeholder.
 func (e *node) OnPaste(fn func(text string) bool) *node {
 	in := e
-	if in.st.editor == nil && in.focusTo != nil {
-		in = in.focusTo
+	if f := in.resolve(in.focusTo); in.st.editor == nil && f != nil {
+		in = f
 	}
 	if ed := in.st.editor; ed != nil && in.flags&flagEditable != 0 {
 		ed.onPaste = fn

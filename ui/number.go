@@ -183,7 +183,7 @@ func numberInput(c *context, value *float64, lo, hi, step float64, joined bool) 
 					btn = b
 				}
 				btn.Label(map[bool]string{true: "Increase", false: "Decrease"}[delta > 0])
-				btn.nameFrom, btn.nameJoin = box, true // "Copies Increase"
+				btn.nameFrom, btn.nameJoin = refTo(box), true // "Copies Increase"
 				btn.Disabled(disabled)
 			}
 		}
@@ -205,8 +205,8 @@ func numberInput(c *context, value *float64, lo, hi, step float64, joined bool) 
 	row.widget = "NumberInput"
 	var in *node
 	row.Children(func() { in = content() })
-	row.focusTo = in
-	in.nameFrom = row // named by the Label of the number, which is set after this build
+	row.focusTo = refTo(in)
+	in.nameFrom = refTo(row) // named by the Label of the number, which is set after this build
 	return row
 }
 

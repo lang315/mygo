@@ -351,8 +351,8 @@ func setDepth(e *node) {
 // boxes saved would not hold. TestRetainTransitionRowsAreNeverHeld fails if that
 // changes.
 func retainable(e *node) bool {
-	if e.popover != nil || e.placeOn != nil || (e.nameFrom != nil || e.focusTo != nil) && !e.keepLinks || e.activeDescendant != nil ||
-		e.field != nil || e.form != nil || e.followX != nil || e.colFit != nil || e.gridFit != nil || e.overflow != nil ||
+	if e.popover.id != 0 || e.placeOn.id != 0 || (e.nameFrom.id != 0 || e.focusTo.id != 0) && !e.keepLinks || e.activeDescendant.id != 0 ||
+		e.field != nil || e.form != nil || e.followX.id != 0 || e.colFit != nil || e.gridFit != nil || e.overflow != nil ||
 		e.list != nil || e.rowsOf != nil || e.track != nil || e.webView != nil || e.inputFn != nil || e.observeFn != nil || e.objectFn != nil ||
 		e.paintAfterFn != nil || (e.paintFn != nil && !e.paintPure) || e.accFill != nil || e.copyData != nil || e.tip ||
 		e.effect != nil || nativeGlassOf(e.material) || e.hidden || e.leaving != 0 || e.ghosts ||
@@ -409,28 +409,26 @@ func (k *rowKeep) copyIn(e *node) bool {
 	}
 	k.origs = k.origs[:0]
 	walkRow(e, func(o *node) { k.origs = append(k.origs, o) })
-	find := func(o *node) *node {
-		for i, c := range k.origs {
-			if c == o {
-				return &k.nodes[i]
+	// A link names an element by its identity (elementRef), which the
+	// row's states keep: it holds while it names an element of the row.
+	inRow := func(r elementRef) bool {
+		for _, c := range k.origs {
+			if c.id == r.id && c.st.born == r.born {
+				return true
 			}
 		}
-		return nil
+		return false
 	}
 	for i := range k.nodes {
 		d := &k.nodes[i]
 		if !d.keepLinks {
 			continue
 		}
-		if d.focusTo != nil {
-			if d.focusTo = find(d.focusTo); d.focusTo == nil {
-				return false
-			}
+		if d.focusTo.id != 0 && !inRow(d.focusTo) {
+			return false
 		}
-		if d.nameFrom != nil {
-			if d.nameFrom = find(d.nameFrom); d.nameFrom == nil {
-				return false
-			}
+		if d.nameFrom.id != 0 && !inRow(d.nameFrom) {
+			return false
 		}
 	}
 	return true
