@@ -18,6 +18,9 @@ concurrency:
 
 jobs:
   publish:
+    # The fork deploys no website (its pages read upstream's data), so it
+    # publishes no contributors branch.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
