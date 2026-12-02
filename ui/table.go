@@ -573,8 +573,8 @@ func table(c *context, s *ListState, columns []TableColumn, n int, cell func(row
 		list.flags |= flagScrollX
 		list.rowMinW = least
 		// The table's Scrollbars and KeepScrollbars are its rows'.
-		list.barsFrom = table
-		head.followX = list
+		list.barsFrom = refTo(table)
+		head.followX = refTo(list)
 		// Only a block of cells (CellSelect) is part of what the rows were built
 		// with: a current cell is drawn by the row that has the cursor, which
 		// the list never keeps.

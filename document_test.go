@@ -80,11 +80,6 @@ func testDocsSettled(t *testing.T, opts DocumentsOptions[string]) *Documents[str
 	return ds
 }
 
-// fakeWindow returns the fake native window of w.
-func fakeWindow(w *Window) *fake.Window {
-	return onMainValue(func() *fake.Window { return w.native.(*fake.Window) })
-}
-
 // waitFor waits until cond holds.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()

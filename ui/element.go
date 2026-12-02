@@ -431,6 +431,13 @@ type node struct {
 	// than the bottom of the box before it. It fills the padding after
 	// themeAt, before layoutStyle.
 	baseline bool
+	// zIndexSet says the element has a zIndex, which orders its painting
+	// and its hits among its siblings (ZIndex): add reads it of every
+	// element added, in the line after the child's links and box, and not
+	// in the node's last line, where the zIndex is and only the children
+	// of a parent painting by it are read. A byte of the padding after
+	// baseline, so node keeps its size.
+	zIndexSet bool
 
 	// layoutStyle holds what lays the element out. What the layout reads of
 	// every child a container walks comes first in it — the text, the kind
@@ -611,9 +618,9 @@ type node struct {
 	// popover is the anchor of the panel of a popover. barsFrom supplies
 	// the scroll bar settings (hiddenScrollbars, keepScrollbars, barStyle),
 	// as a table does for the list of its rows.
-	popover  *node
+	popover  elementRef
 	rowsOf   *listFrame
-	barsFrom *node
+	barsFrom elementRef
 	// hiddenScrollbars holds the axes hidden by ScrollbarAxes and the
 	// independent Scrollbars(false) override.
 	hiddenScrollbars uint32
@@ -630,7 +637,7 @@ type node struct {
 	// placeOn is a sibling, laid out in the parent's flow, whose box an
 	// absolute element's insets are measured from instead of the parent's.
 	// A split uses it to keep its handle on the divider.
-	placeOn *node
+	placeOn elementRef
 	// overflow is set on a toolbar, whose layout notes there the controls
 	// it had no room for, and takes them out of the flow, collapsed.
 	overflow *[]toolbarItem
@@ -643,8 +650,8 @@ type node struct {
 	// field around an input; setPos and setSize say which option of how
 	// many it is; choosesItems marks a popup whose options are chosen, and
 	// search a search field.
-	activeDescendant *node
-	nameFrom         *node
+	activeDescendant elementRef
+	nameFrom         elementRef
 	// nameJoin makes the element's name nameFrom's followed by its Label,
 	// as a range slider's knobs; labelledBy makes it nameFrom's in place
 	// of its Label (LabelledBy).
@@ -658,7 +665,7 @@ type node struct {
 	// focusTo is the element taking the focus that Focus and AutoFocus
 	// give this one, and whose focus Focused reports: the input of the box
 	// around it (field), a number input's text field for its row.
-	focusTo         *node
+	focusTo         elementRef
 	setPos, setSize int
 	choosesItems    bool
 	search          bool
@@ -668,8 +675,8 @@ type node struct {
 	// (DescribedBy), and errorMessage those holding its error, read while
 	// it is invalid (ErrorMessage).
 	description  string
-	describedBy  []*node
-	errorMessage []*node
+	describedBy  []elementRef
+	errorMessage []elementRef
 	// field is set on a Field, form on a Form, whose layout makes its
 	// labels as wide as the widest.
 	field *fieldParts
@@ -680,7 +687,7 @@ type node struct {
 	// its rows; sort is the order a table's column header shows: 1
 	// ascending, 2 descending, 3 another (SortDirection).
 	rowMinW float32
-	followX *node
+	followX elementRef
 	sort    int8
 	// colFit fits a column of a table to its cells as it lays out.
 	colFit *tableFit
@@ -699,7 +706,7 @@ type node struct {
 	// which popupSet marks the app as having said, over a menu button's
 	// PopupMenu.
 	roleDescription string
-	controls        []*node
+	controls        []elementRef
 	hasPopup        Popup
 	popupSet        bool
 	tl              *text.Layout
@@ -723,6 +730,9 @@ type node struct {
 	// serial is the order the pass made the element in: of overlays, the
 	// one made last shows on top.
 	serial int32
+	// slot is the node's place in the pool the window keeps, which frees
+	// it by.
+	slot int32
 	// The engine allocates elements from chunks of 32 (context.go), strided
 	// by the element's size, so that size is a whole number of cache lines:
 	// each element of a chunk then begins on one, and a walk of a
@@ -963,8 +973,7 @@ func (e *node) Key(k any) *node {
 	if e.widget != "" {
 		panic("ui: Key on a " + e.widget + ", whose state was initialized: use Context.Key before construction")
 	}
-	e.c.rekey(e, k)
-	return e
+	return e.c.rekey(e, k)
 }
 
 // Row lays the children out from left to right.
@@ -1426,7 +1435,7 @@ func (e *node) AttachTo(target *node, at, self Anchor) *node {
 	}
 	e.markAbsolute()
 	e.attach = attachment(1 + min(at, AnchorBottomEnd)*15 + min(self, AnchorBottomEnd))
-	e.popover = target
+	e.popover = refTo(target)
 	if e.dir&dirSet == 0 {
 		// Built in an Overlay, it reads as what it is attached to.
 		e.setDir(target.rtl(), false)
@@ -2193,7 +2202,7 @@ func (e *node) disabled() bool {
 }
 
 // hasState lets input queries treat nil and cleared elements as absent.
-// It cannot recognize an old pointer whose arena slot has been reused.
+// It cannot recognize an old pointer whose place in the pool has been reused.
 func (e *node) hasState() bool {
 	return e != nil && e.c != nil && e.c.rt != nil && e.st != nil && !e.c.rt.closed
 }
@@ -2212,8 +2221,11 @@ func (e *node) Focusable() *node { e.focusTarget().flags |= flagFocusable; retur
 
 // focusTarget follows compound fields (such as SearchField) to their inner input.
 func (e *node) focusTarget() *node {
-	if e != nil && e.focusTo != nil && e.focusTo != e {
-		return e.focusTo.focusTarget()
+	if e == nil {
+		return e
+	}
+	if f := e.resolve(e.focusTo); f != nil && f != e {
+		return f.focusTarget()
 	}
 	return e
 }
@@ -2459,7 +2471,7 @@ func (e *node) add(child *node) {
 		journalKeep(e.c.rt, &e.absoluteChild)
 		e.absoluteChild = true
 	}
-	if child.zIndex != 0 {
+	if child.zIndexSet {
 		journalKeep(e.c.rt, &e.zOrder)
 		e.zOrder = true // set before it was added, as on a copy leaving (ghostOf)
 	}
