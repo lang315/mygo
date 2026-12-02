@@ -53,6 +53,9 @@ func lkSetup(mode string, items *[]lkItem, sel *Selection[int], cur *int, keyCal
 		}
 	}
 	s.Selection = sel
+	// The chosen rows show in the accent in the list the clicks focused and in
+	// its twin built fresh, which nothing focuses.
+	s.KeepAccent = true
 	if cur != nil {
 		s.Selected = cur
 	}
