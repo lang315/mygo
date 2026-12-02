@@ -138,13 +138,14 @@ func TestListViewDetailsKeysAndPanelWorkInEveryView(t *testing.T) {
 	}
 }
 
-// The items chosen show in the accent in every view, focused or not.
+// The items chosen show in the accent in every view while it has the focus
+// (without it, a table's chosen rows are gray: ui.ListState.KeepAccent).
 func TestListViewChosenItemsShowInTheAccentInEveryView(t *testing.T) {
 	th := ui.LightTheme()
 	for _, m := range allModes {
 		t.Run(m.name, func(t *testing.T) {
 			lv := newView().SetView(m.mode)
-			lv.SetSelected("b") // chosen, and nothing focused
+			lv.SetSelected("b").Focus() // chosen without a click
 			tt := lightTester(t, lv)
 			r := find(t, tt, "Banana")
 			if first, _ := accentExtent(tt, int(r.Y+r.H/2), th.Accent); first < 0 {
