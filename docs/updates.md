@@ -320,14 +320,14 @@ func checkForUpdates(ctx context.Context) {
 
 An app behind a corporate proxy, with CA roots of its own, or with a
 `RoundTripper` that applies its own policy gives the updater its client
-with `mygo.Updater.SetHTTPClient`. The feed of mygo.config.ts and the
+with `updatefeed.SetHTTPClient`. The feed of mygo.config.ts and the
 files it names are then fetched through it, the update window's and
 `Check` and `Install`'s alike:
 
 ```go
 transport := netproxy.Transport().Clone() // keeps the system's proxy
 transport.TLSClientConfig = &tls.Config{RootCAs: companyRoots}
-mygo.Updater.SetHTTPClient(&http.Client{Transport: transport})
+updatefeed.SetHTTPClient(&http.Client{Transport: transport})
 ```
 
 - It applies to the requests that start after it, from any goroutine,

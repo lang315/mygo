@@ -46,12 +46,47 @@ func (f Feed) Open(ctx context.Context, url string) (io.ReadCloser, error) {
 	return Get(ctx, url)
 }
 
+// customClient is the client of SetHTTPClient, copied with the updater's
+// redirect policy installed; nil selects the default client.
+var customClient atomic.Pointer[http.Client]
+
+// SetHTTPClient makes Get fetch through client instead of its own, as for a
+// corporate proxy, the app's own CA roots, or a RoundTripper of the app's
+// policy; nil restores the default client. It takes a copy of client, with
+// Timeout 0 (it would end the download of a large archive) and the
+// updater's rules around its CheckRedirect: a redirect to anything but
+// HTTPS (from the loopback interface) is refused before and after it, and
+// one it refuses is not tried again.
+func SetHTTPClient(client *http.Client) {
+	if client == nil {
+		customClient.Store(nil)
+		return
+	}
+	c := *client
+	c.Timeout = 0
+	policy := c.CheckRedirect
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := checkRedirect(req, via); err != nil {
+			return err
+		}
+		if policy != nil {
+			if err := policy(req, via); err != nil {
+				// Not tried again, as the updater's refusals are not.
+				return fmt.Errorf("%w: %w", errRedirect, err)
+			}
+		}
+		return checkRedirect(req, via)
+	}
+	customClient.Store(&c)
+}
+
 // Get fetches a URL over HTTPS (or plain HTTP from the loopback
-// interface, for tests), through the system's proxy (package netproxy).
+// interface, for tests), through the system's proxy (package netproxy) or
+// the app's client (SetHTTPClient).
 // A failure that a moment may mend, as a gateway timing out in front of
 // the store of a release's assets, is tried again (httpRetries).
 //
-// The deadlines of the request are these: the headers must arrive within
+// The deadlines of the request are these, whatever the client's transport: the headers must arrive within
 // httpHeaderTimeout, and a body that sends nothing for httpStallTimeout is
 // given up. Without them a connection that the network dropped without a
 // reset holds the caller until the socket times out, which keepalive may
@@ -80,7 +115,17 @@ func Get(ctx context.Context, rawURL string) (io.ReadCloser, error) {
 		// answers 400 to a User-Agent with bytes outside ASCII, as 云音乐, for
 		// every file its CDN has not cached yet.
 		req.Header.Set("User-Agent", "mygo-updater")
+		// The deadline of the headers is here rather than in the transport,
+		// so that it holds for the app's transport too. A response that
+		// arrives as it fires had its request canceled: it is late too.
+		headers := time.AfterFunc(httpHeaderTimeout, cancel)
 		resp, err := client.Do(req)
+		if !headers.Stop() && ctx.Err() == nil {
+			if err == nil {
+				resp.Body.Close()
+			}
+			err = fmt.Errorf("GET %s: no response within %v", rawURL, httpHeaderTimeout)
+		}
 		var wait time.Duration
 		switch {
 		case err != nil:
@@ -108,7 +153,7 @@ func Get(ctx context.Context, rawURL string) (io.ReadCloser, error) {
 }
 
 // httpHeaderTimeout is how long the headers of a response may take to
-// arrive: the client has no deadline above the socket. Five minutes of a
+// arrive (Get): the client has no deadline above the socket. Five minutes of a
 // check in the background would be five minutes without the next check.
 var httpHeaderTimeout = 30 * time.Second
 
@@ -117,24 +162,24 @@ var httpHeaderTimeout = 30 * time.Second
 // stopped is not, and its reads never return.
 var httpStallTimeout = time.Minute
 
-// httpClient is the client of the updater's requests: the transport of
-// package netproxy, so that the system's proxy settings apply, with the
-// deadline for the headers that it leaves to its callers. A test that needs
-// another deadline changes the transport for its run.
+// updateHTTPClient is the default client of the updater's requests: the
+// transport of package netproxy, so that the system's proxy settings apply.
 var updateHTTPClient struct {
 	once   sync.Once
 	client *http.Client
 }
 
+// httpClient is the app's client (SetHTTPClient), else the default.
 func httpClient() *http.Client {
+	if client := customClient.Load(); client != nil {
+		return client
+	}
 	updateHTTPClient.once.Do(func() { updateHTTPClient.client = newHTTPClient() })
 	return updateHTTPClient.client
 }
 
 func newHTTPClient() *http.Client {
-	transport := netproxy.Transport().Clone()
-	transport.ResponseHeaderTimeout = httpHeaderTimeout
-	return &http.Client{Transport: transport, CheckRedirect: checkRedirect}
+	return &http.Client{Transport: netproxy.Transport().Clone(), CheckRedirect: checkRedirect}
 }
 
 // checkRedirect follows a redirect of an update's request only to HTTPS,
