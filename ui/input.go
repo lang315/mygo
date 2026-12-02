@@ -2090,11 +2090,16 @@ func (s *state) pressedPrimary() bool { return s.pressed && s.pressButton == 0 }
 // around an input, as SearchField's, whether its input has it.
 func (e *node) Focused() bool {
 	e.asksOutside()
+	return e.focused()
+}
+
+// focused is the answer of Focused, without noting the read (focusWithin).
+func (e *node) focused() bool {
 	if e.hasState() && e.c.rt.insp.isForced(e.id, forceFocus|forceFocusVisible) {
 		return true
 	}
 	if e != nil && e.focusTo != nil {
-		return e.focusTo.Focused()
+		return e.focusTo.focused()
 	}
 	return e.hasState() && e.c.rt.focused == e.id && e.c.rt.windowFocus()
 }
@@ -2124,7 +2129,7 @@ func (e *node) focusWithin() bool {
 	}
 	rt := e.c.rt
 	rt.withinRead = true
-	if rt.insp.isForced(e.id, forceFocusWithin) || e.Focused() {
+	if rt.insp.isForced(e.id, forceFocusWithin) || e.focused() {
 		return true
 	}
 	for s := rt.states[rt.focused]; s != nil; s = rt.states[s.parent] {
