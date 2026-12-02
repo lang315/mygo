@@ -25,7 +25,10 @@ import (
 // on it (ClearState and Flush ran, its textures, buffers, views and swap
 // chain are released), it has not been removed, and it is not a debug device
 // (MYGO_D3D_DEBUG=1, whose layer should report what a renderer leaked, as it
-// does without the pool). The GPU always comes first, as device.New makes it:
+// does without the pool). Only a device of the windows' lease (device.Lease)
+// goes back, never one a renderer drawing on a thread of its own made
+// (ownDevice), nor one a compositor retired (Lease.Replaced): a renderer
+// would then share the compositor's device no more. The GPU always comes first, as device.New makes it:
 // a pooled device of the GPU is taken only while its adapter is still the
 // default one (the one device.New would take), and one of WARP only when the
 // GPU cannot make a device, so a window that first got WARP (a remote
@@ -56,7 +59,7 @@ func (d *sharedDevice) complete() bool {
 // park puts a device nobody holds in the pool, or releases it when it cannot
 // go there. devices is locked.
 func park(d *sharedDevice) {
-	if device.Debug() || !d.complete() || deviceRemoved(d) || devices.parked != nil {
+	if device.Debug() || d.lease == nil || d.lease.Replaced() || !d.complete() || deviceRemoved(d) || devices.parked != nil {
 		d.free()
 		return
 	}
@@ -72,7 +75,7 @@ func takeParked() *sharedDevice {
 	switch {
 	case d == nil:
 		return nil
-	case deviceRemoved(d):
+	case deviceRemoved(d) || d.lease.Replaced():
 		d.free()
 		return nil
 	case d.warp:

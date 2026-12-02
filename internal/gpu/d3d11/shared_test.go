@@ -162,6 +162,7 @@ func TestRemovedDeviceIsMadeAgain(t *testing.T) {
 func TestDeviceOnWARPGivesWayToTheGPU(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	emptyPool(t) // a pooled device of the GPU would be taken before WARP
 	makeDevice, makeOnGPU := newDevice, newDeviceOnGPU
 	defer func() { newDevice, newDeviceOnGPU = makeDevice, makeOnGPU }()
 	newDevice = device.AcquireWARP
