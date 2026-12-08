@@ -63,7 +63,8 @@ run "vet" "$go" vet ./...
 run "link and start every test binary" "$go" test -count=1 -run '^$' ./...
 
 if [ "$quick" = 0 ]; then
-	run "tests" "$go" test -count=1 ./internal/... ./ui/... .
+	# Package ui takes longer than go test's default limit of 10 minutes.
+	run "tests" "$go" test -count=1 -timeout 30m ./internal/... ./ui/... .
 fi
 
 if [ ${#failed[@]} -gt 0 ]; then
