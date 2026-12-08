@@ -134,6 +134,10 @@ func TestTrayDestroyedWhileHeld(t *testing.T) {
 // while real changes, dark-mode template re-tints, and watcher reconnects
 // still publish.
 func TestTrayDeduplicatesSetters(t *testing.T) {
+	// GdkPixbuf re-tints the template, as the backend has it once loaded.
+	if err := load(); err != nil {
+		t.Skip(err)
+	}
 	calls := indicatorCalls(t)
 	b, tr := testTray(t)
 	b.watcherChanged(true)
