@@ -14,7 +14,7 @@ func TestTouchKeepsTheGlyphsAPaintingUsed(t *testing.T) {
 	}
 	var u Uses
 	s.Record(&u)
-	s.Glyphs(reqs, 1, false, nil)
+	s.Glyphs(reqs, 1, false, true, nil)
 	s.StopRecord()
 	if len(u.entries) != len(reqs) {
 		t.Fatalf("recorded %d entries for %d glyphs", len(u.entries), len(reqs))
@@ -46,7 +46,7 @@ func TestStopRecord(t *testing.T) {
 	var u Uses
 	s.Record(&u)
 	s.StopRecord()
-	s.Glyph(g.Font, g.ID, 1, 0, Flat, false)
+	s.Glyph(g.Font, g.ID, 1, 0, Flat, false, true)
 	if len(u.entries) != 0 {
 		t.Fatalf("%d entries recorded after StopRecord", len(u.entries))
 	}
@@ -89,8 +89,8 @@ func TestRecordSeesGlyphRuns(t *testing.T) {
 	}
 	var u Uses
 	s.Record(&u)
-	g := s.GlyphRun(f, ids, xs, 1, Flat, false)
-	g2 := s.GlyphRun(f, ids, xs, 1, Flat, false)
+	g := s.GlyphRun(f, ids, xs, 1, Flat, false, true)
+	g2 := s.GlyphRun(f, ids, xs, 1, Flat, false, true)
 	s.StopRecord()
 	if !g.OK || !g2.OK {
 		t.Skip("the run is not drawn as one image")
