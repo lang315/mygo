@@ -40,7 +40,7 @@ var statePlaced = map[string][]string{
 		"moveFrame", "startX", "startY", "list", "cx", "cy", "cw", "ch", "role",
 		"textScope", "spans", "valueBinding", "locals", "input", "textClient", "textAdapter",
 		"traits", // what a text input tells on-screen keyboards, set by its build, as takesText and noIME are
-		"caret", "takesText", "noIME", "copyData", "scope", "anchor", "page", "activated", "typed",
+		"caret", "takesText", "noIME", "softKeys", "copyData", "scope", "anchor", "page", "activated", "typed",
 		"placed", "asked", // where AttachTo put the element, from its layout (AttachedAnchors)
 		"handleDoubleClick", "passClick", // set at commit from the element, as accessHidden is
 		"truncated",      // set at commit from the layout of the frame before; a replayed row passes it to its parent (commitRow)

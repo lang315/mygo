@@ -25,7 +25,7 @@ func TestPaintInputs(t *testing.T) {
 		"key": "x y w h contentW contentH world pinWorld poseM ink scrollBase track", // pinWorld is made with world, and only a set world reads it, which recordable refuses
 		// not read by paint
 		"neither": "originAttached observeFn busy current keepOpen keyShortcuts snap snapAlign placed flips epoch key valueInput ignoreInput accessHidden c id parent first last next nchild depth st cursor inputFn textClient caret " +
-			"takesText noIME copyData runes maximizeButton dismissed label widget role expanded tip accValue " +
+			"takesText noIME softKeys copyData runes maximizeButton dismissed label widget role expanded tip accValue " +
 			"accRange hasRange accFill accChildren accStep popover rowsOf focusGroup groupSelects placeOn overflow segment " +
 			"activeDescendant nameFrom nameJoin outOfName keepLinks focusTo setPos setSize choosesItems search description " +
 			"field form rowMinW followX sort colFit level expandable chooseMany gridFit attach serial fillViewport " +
