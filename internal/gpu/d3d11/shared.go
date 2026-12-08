@@ -174,16 +174,18 @@ func Prepare(ready func()) bool {
 // rather than make a second one.
 func prepareDevice() {
 	waitPrewarm()
+	// A renderer that made the device meanwhile holds it: nothing to hold.
+	var d *sharedDevice
 	devices.Lock()
-	if devices.current == nil {
-		devices.current = takeParked()
-	}
-	d := devices.current
-	if d != nil {
-		d.refs++
+	made := devices.current != nil
+	if !made {
+		if d = takeParked(); d != nil {
+			devices.current, made = d, true
+			d.refs++
+		}
 	}
 	devices.Unlock()
-	if d == nil {
+	if !made {
 		if n, err := newWindowDevice(newDevice()); err == nil {
 			devices.Lock()
 			if devices.current == nil {
