@@ -118,17 +118,30 @@ var procCreateDXGIFactory1 = syscall.NewLazyDLL(device.SystemDir() + `\dxgi.dll`
 
 var iidIDXGIFactory1 = guid{0x770aae78, 0xf26f, 0x4dba, [8]byte{0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87}}
 
-const dxgiFactoryEnumAdapters = 7 // IDXGIFactory
-
-// defaultAdapterLUID returns the LUID of the adapter device.New takes, the
-// first one DXGI lists.
-func defaultAdapterLUID() (uint64, bool) {
+// defaultAdapter returns the IDXGIAdapter1 device.New takes for the GPU,
+// which the caller releases, or 0: the primary display's
+// (device.DisplayAdapter), or else the first one DXGI lists, which Windows
+// chooses with the user's GPU preference.
+func defaultAdapter() uintptr {
+	if adapter := device.DisplayAdapter(); adapter != 0 {
+		return adapter
+	}
 	var factory, adapter uintptr
 	if hr, _, _ := procCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidIDXGIFactory1)), uintptr(unsafe.Pointer(&factory))); failed(hr) {
-		return 0, false
+		return 0
 	}
 	defer free(&factory)
-	if failed(call(factory, dxgiFactoryEnumAdapters, 0, uintptr(unsafe.Pointer(&adapter)))) {
+	if failed(call(factory, dxgiFactory1EnumAdapters1, 0, uintptr(unsafe.Pointer(&adapter)))) {
+		return 0
+	}
+	return adapter
+}
+
+// defaultAdapterLUID returns the LUID of the adapter device.New takes
+// (defaultAdapter).
+func defaultAdapterLUID() (uint64, bool) {
+	adapter := defaultAdapter()
+	if adapter == 0 {
 		return 0, false
 	}
 	defer free(&adapter)
@@ -211,15 +224,11 @@ const (
 	vendorMicrosoft           = 0x1414
 )
 
-// defaultAdapterDesc1 describes the adapter device.New takes, the first one
-// DXGI lists.
+// defaultAdapterDesc1 describes the adapter device.New takes
+// (defaultAdapter).
 func defaultAdapterDesc1() (d adapterDesc1, ok bool) {
-	var factory, adapter uintptr
-	if hr, _, _ := procCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidIDXGIFactory1)), uintptr(unsafe.Pointer(&factory))); failed(hr) {
-		return d, false
-	}
-	defer free(&factory)
-	if failed(call(factory, dxgiFactory1EnumAdapters1, 0, uintptr(unsafe.Pointer(&adapter)))) {
+	adapter := defaultAdapter()
+	if adapter == 0 {
 		return d, false
 	}
 	defer free(&adapter)

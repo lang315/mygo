@@ -159,6 +159,11 @@ func displayAdapter() uintptr {
 	}
 }
 
+// DisplayAdapter returns the IDXGIAdapter1 New makes a device of the GPU
+// on, which the caller releases, or 0 where New lets Windows choose (as
+// D3D11CreateDevice does, the first adapter DXGI lists).
+func DisplayAdapter() uintptr { return displayAdapter() }
+
 // userChoseGPU reports that the user chose the app's GPU in Windows'
 // graphics settings: power saving, high performance or a given GPU, any
 // GpuPreference but 0, "let Windows decide".
