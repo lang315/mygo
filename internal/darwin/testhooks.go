@@ -1879,7 +1879,7 @@ func TestPostKey(code uint16) {
 }
 
 // TestTrayMenuImages builds the menu of a tray as its icon's click does
-// (fillMenu) and returns its items by title, true for those showing a
+// (fillMenu), unless it shows, and returns its items by title, true for those showing a
 // 16×16 image.
 func TestTrayMenuImages() map[string]bool {
 	items := map[string]bool{}
@@ -1888,8 +1888,11 @@ func TestTrayMenuImages() map[string]bool {
 			if t.nsMenu == 0 {
 				continue
 			}
-			t.fillMenu()
-			defer t.freeMenu(t.nsMenu)
+			// A menu showing is filled already, and its popUp frees it.
+			if openTrayMenu != t.nsMenu {
+				t.fillMenu()
+				defer t.freeMenu(t.nsMenu)
+			}
 			for _, it := range arrayItems(send(t.nsMenu, "itemArray")) {
 				img := send(it, "image")
 				items[goString(send(it, "title"))] = img != 0 && msgSize(img, sel("size")) == NSSize{16, 16}
