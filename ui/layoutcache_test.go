@@ -782,7 +782,7 @@ func TestLayoutInputs(t *testing.T) {
 	other := "shadows styleFn epoch key valueInput id themeAt depth track originX originY originSet world pinned pinWorld content stateRead " +
 		"pose poseAnim poseM ink noCull backface bg grad stripes borderC borderStyle radius " +
 		" blur opacity opacitySet cursor " +
-		"inputFn observeFn textClient caret takesText noIME copyData maximizeButton fit gray dismissed rotate label widget role " +
+		"inputFn observeFn textClient caret takesText noIME softKeys copyData maximizeButton fit gray dismissed rotate label widget role " +
 		"paintLook expanded busy current vertical tip keepOpen accValue accRange hasRange accFill accChildren accStep barInset barStyle scrollBase keepScrollbars hiddenScrollbars barsFrom ignoreInput themed " +
 		"listRow rowIndex rowsOf focusGroup groupSelects segment activeDescendant nameFrom nameJoin outOfName keepLinks middle focusTo snap snapAlign keyShortcuts " +
 		"setPos setSize choosesItems search description invalid readOnly multiline followX sort level expandable handleDoubleClick " +

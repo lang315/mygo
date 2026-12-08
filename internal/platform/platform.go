@@ -505,6 +505,7 @@ type WindowOptions struct {
 	// disabled, instead of drawing it greyed (macOS, and Windows' hidden
 	// title bar); close always stays.
 	HideDisabledButtons  bool
+	HideTabsWhenPushed   bool
 	TrafficLightPosition *Point
 	Vibrancy             string
 	// VibrancyTint tints the material, where the platform's material takes

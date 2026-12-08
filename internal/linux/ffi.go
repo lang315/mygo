@@ -264,6 +264,7 @@ var (
 	gtkWindowSetDeletable               func(w ptr, v bool)
 	gtkWindowGetDeletable               func(w ptr) bool
 	gtkWindowSetKeepAbove               func(w ptr, v bool)
+	gtkWindowSetAcceptFocus             func(w ptr, v bool)
 	gtkWindowSetSkipTaskbarHint         func(w ptr, v bool)
 	gtkWindowSetTransientFor            func(w, parent ptr)
 	gtkWindowSetModal                   func(w ptr, v bool)
@@ -713,6 +714,7 @@ func load() error {
 	mustBind(t, &gtkWindowSetDeletable, "gtk_window_set_deletable")
 	mustBind(t, &gtkWindowGetDeletable, "gtk_window_get_deletable")
 	mustBind(t, &gtkWindowSetKeepAbove, "gtk_window_set_keep_above")
+	mustBind(t, &gtkWindowSetAcceptFocus, "gtk_window_set_accept_focus")
 	mustBind(t, &gtkWindowSetSkipTaskbarHint, "gtk_window_set_skip_taskbar_hint")
 	mustBind(t, &gtkWindowSetTransientFor, "gtk_window_set_transient_for")
 	mustBind(t, &gtkWindowSetModal, "gtk_window_set_modal")

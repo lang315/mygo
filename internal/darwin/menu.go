@@ -3,6 +3,7 @@
 package darwin
 
 import (
+	"bytes"
 	"runtime"
 	"slices"
 	"strconv"
@@ -339,6 +340,12 @@ type menuMetrics struct {
 // buildMenu creates an autoreleased NSMenu.
 func (b *Backend) buildMenu(m *platform.Menu, title string, owner int) id {
 	menu := autorelease(send(send(class("NSMenu"), "alloc"), "initWithTitle:", uintptr(nsString(title))))
+	b.fillMenu(menu, m, owner)
+	return menu
+}
+
+// fillMenu adds the items of m to the empty menu.
+func (b *Backend) fillMenu(menu id, m *platform.Menu, owner int) {
 	send(menu, "setAutoenablesItems:", boolArg(slices.ContainsFunc(m.Items, validatesItem)))
 	var metrics menuMetrics
 	if menuExtraMetrics != nil {
@@ -365,7 +372,6 @@ func (b *Backend) buildMenu(m *platform.Menu, title string, owner int) id {
 			send(menu, "addItem:", uintptr(alt))
 		}
 	}
-	return menu
 }
 
 // buildMenuMetrics returns the columns of m's badges and KeepOpen views,
@@ -378,10 +384,11 @@ func buildMenuMetrics(menu id, m *platform.Menu) menuMetrics {
 		keepOpenStart: keepOpenStart, keepOpenWidth: keepOpenWidth,
 		keepOpenView: keepOpenView, keepOpenLabelX: keepOpenLabelX,
 	}
+	// NSMenu sizes itself from its titles, which a view replaces: without
+	// this, it cuts the right of the views off. A tray's menu, filled again
+	// at each opening, may have had views before.
+	msgSetFloat(menu, sel("setMinimumWidth:"), keepOpenView)
 	if keepOpenView > 0 {
-		// NSMenu sizes itself from its titles, which a view replaces: without
-		// this, it cuts the right of the views off.
-		msgSetFloat(menu, sel("setMinimumWidth:"), keepOpenView)
 		if menuHighlightDelegate != 0 {
 			send(menu, "setDelegate:", uintptr(menuHighlightDelegate))
 		}
@@ -1429,6 +1436,10 @@ func iconImage(ic *platform.MenuIcon) id {
 }
 
 func (b *Backend) UpdateMenuItem(it *platform.MenuItem) {
+	// A tray's menu is built from the menu kept as it opens.
+	for _, t := range b.trays {
+		t.menu.Apply(it)
+	}
 	withPool(func() {
 		key, mods := keyEquivalent(it.Accelerator)
 		for _, n := range itemsByID[it.ID] {
@@ -1592,6 +1603,16 @@ type tray struct {
 	item   id
 	button id
 	owner  int
+	// menu is the menu the app set (SetMenu), kept up to date
+	// (UpdateMenuItem), and nsMenu the NSMenu, retained, which the icon's
+	// action pops up: the status item never holds it (popUp). nsMenu has
+	// items only while it shows: fillMenu builds them from menu as the
+	// action opens it, and they are freed once it closed, as Windows builds
+	// a tray's menu as it opens. A menu that doesn't show costs nothing to
+	// set or update. fills counts the times it was built.
+	menu   *platform.Menu
+	nsMenu id
+	fills  int
 	// autosave is the item's autosave name (SetID), under which macOS
 	// keeps its place in the menu bar.
 	autosave string
@@ -1599,15 +1620,18 @@ type tray struct {
 	dark bool
 	// mono draws the title in the monospaced font (SetTitleMonospaced).
 	mono bool
+	// image, title and tip are what the button shows, the setters doing
+	// nothing when given them again: apps refresh them on a timer.
+	image             []byte
+	template, imageOK bool
+	title, tip        string
+	titleOK, tipOK    bool
 	// clicked is where on screen the copy of the item that the user last
 	// clicked is, and of the frame the item's window had then. macOS 26
 	// shows a menu bar item on each display from one window, which is on
 	// one of them, or out of sight on a display whose menu bar has no room
 	// for it; the copies share its size. Zero until a click.
 	clicked, of NSRect
-	// menu is the menu SetMenu built, retained, which the icon's action
-	// pops up: the status item never holds it (popUp).
-	menu id
 	// closedBy is the timestamp of the press on the icon that closed the
 	// popover of a flyout shown from it, as AppKit closed it before the
 	// button had the press (pressClosedPopover). Zero for none.
@@ -1680,7 +1704,7 @@ func registerTrayTarget() {
 				typ, flags = uint(sendInt(ev, "type")), uint(send(ev, "modifierFlags"))
 				stamp = msgFloat(ev, sel("timestamp"))
 			}
-			switch trayActionFor(t.menu != 0, typ, flags) {
+			switch trayActionFor(t.menu != nil, typ, flags) {
 			case trayPopUp:
 				t.popUpPressed(ev, typ)
 			case trayRightClicked:
@@ -1760,6 +1784,9 @@ func (t *tray) SetID(name string) {
 }
 
 func (t *tray) SetImage(png []byte, template bool) error {
+	if t.imageOK && t.template == template && bytes.Equal(t.image, png) {
+		return nil
+	}
 	var err error
 	withPool(func() {
 		img := autorelease(send(send(class("NSImage"), "alloc"), "initWithData:", uintptr(nsData(png))))
@@ -1775,6 +1802,7 @@ func (t *tray) SetImage(png []byte, template bool) error {
 		send(img, "setTemplate:", boolArg(template))
 		send(t.button, "setImage:", uintptr(img))
 	})
+	t.image, t.template, t.imageOK = bytes.Clone(png), template, err == nil
 	return err
 }
 
@@ -1784,13 +1812,20 @@ func (t *tray) SetTitle(title string) {
 	if t.mono {
 		title = strings.ReplaceAll(title, "\u2007", " ")
 	}
+	if t.titleOK && t.title == title {
+		return
+	}
+	t.title, t.titleOK = title, true
 	withPool(func() { send(t.button, "setTitle:", uintptr(nsString(title))) })
 }
 
 // SetTitleMonospaced draws the titles set from here on in the system's
 // monospaced font, or in its font again.
 func (t *tray) SetTitleMonospaced(on bool) {
-	t.mono = on
+	if on == t.mono {
+		return
+	}
+	t.mono, t.titleOK = on, false
 	withPool(t.setTitleFont)
 }
 
@@ -1813,23 +1848,57 @@ func (t *tray) setTitleFont() {
 }
 
 func (t *tray) SetToolTip(tip string) {
+	if t.tipOK && t.tip == tip {
+		return
+	}
+	t.tip, t.tipOK = tip, true
 	withPool(func() { send(t.button, "setToolTip:", uintptr(nsString(tip))) })
 }
 
-// SetMenu keeps the menu the icon's action pops up (popUp), and never gives
-// it to the status item (setMenu:), which AppKit would open itself on the
-// release: on macOS 27 it did not, while another app was full screen
-// (NewTray). A menu open as it changes stays open; the next click opens
-// the new one.
+// SetMenu keeps the menu the icon's action builds and pops up as it opens
+// (popUp), and never gives it to the status item (setMenu:), which AppKit
+// would open itself on the release: on macOS 27 it did not, while another
+// app was full screen (NewTray). A menu that shows keeps its items until it
+// closes: an item's handler, which may set the menu, runs while its view
+// handles the click (KeepOpen). The next click opens the new one.
 func (t *tray) SetMenu(m *platform.Menu) {
+	t.menu = m
+	switch {
+	case m == nil && t.nsMenu != 0:
+		// The menu that shows keeps its items: popUpPressed frees them as
+		// it closes.
+		if openTrayMenu != t.nsMenu {
+			withPool(func() { t.freeMenu(t.nsMenu) })
+		}
+		release(t.nsMenu)
+		t.nsMenu = 0
+	case m != nil && t.nsMenu == 0:
+		withPool(func() {
+			t.nsMenu = send(send(class("NSMenu"), "alloc"), "initWithTitle:", uintptr(nsString("")))
+		})
+	}
+}
+
+// fillMenu gives the icon's menu the items of the menu kept, as the icon's
+// action is about to show it.
+func (t *tray) fillMenu() {
+	t.fills++
 	withPool(func() {
-		dropOwner(t.owner)
-		release(t.menu)
-		t.menu = 0
-		if m != nil {
-			t.menu = retain(t.b.buildMenu(m, "", t.owner))
+		t.freeMenu(t.nsMenu)
+		if t.menu != nil {
+			t.b.fillMenu(t.nsMenu, t.menu, t.owner)
 		}
 	})
+}
+
+// freeMenu removes the items of the icon's menu, nsMenu or the one it was
+// as it showed.
+func (t *tray) freeMenu(menu id) {
+	if menu == 0 {
+		return
+	}
+	dropOwner(t.owner)
+	send(menu, "removeAllItems")
 }
 
 // SetActivatable does nothing: AppKit reports its clicks itself.
@@ -1920,7 +1989,11 @@ func (t *tray) popUpPressed(ev id, typ uint) {
 		number = sendInt(ev, "windowNumber")
 		at = msgPoint(ev, sel("locationInWindow"))
 	}
-	t.popUp(t.menu)
+	t.fillMenu()
+	menu := retain(t.nsMenu)
+	t.popUp(menu)
+	withPool(func() { t.freeMenu(menu) })
+	release(menu)
 	withPool(func() {
 		down, queued := uint(send(class("NSEvent"), "pressedMouseButtons")), releaseQueued(t.b.app)
 		outside := false
@@ -2185,9 +2258,8 @@ func (t *tray) Destroy() {
 			pos = retain(send(send(class("NSUserDefaults"), "standardUserDefaults"), "objectForKey:", uintptr(key)))
 		}
 		send(t.button, "removeObserver:forKeyPath:", uintptr(trayTarget), uintptr(nsString("effectiveAppearance")))
+		t.SetMenu(nil)
 		dropOwner(t.owner)
-		release(t.menu)
-		t.menu = 0
 		send(send(class("NSStatusBar"), "systemStatusBar"), "removeStatusItem:", uintptr(t.item))
 		release(t.item)
 	})
