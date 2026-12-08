@@ -102,7 +102,8 @@ func startInstance(t *testing.T, name, mode string, env ...string) *testInstance
 			p.lines <- s.Text()
 		}
 		if err := s.Err(); err != nil {
-			t.Error(err)
+			// Not t: this goroutine can outlive the test.
+			fmt.Fprintln(os.Stderr, "startInstance: reading the instance's output:", err)
 		}
 		outR.Close()
 	}()
