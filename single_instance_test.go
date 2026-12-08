@@ -101,6 +101,9 @@ func startInstance(t *testing.T, name, mode string, env ...string) *testInstance
 		for s.Scan() {
 			p.lines <- s.Text()
 		}
+		if err := s.Err(); err != nil {
+			t.Error(err)
+		}
 		outR.Close()
 	}()
 	t.Cleanup(func() {

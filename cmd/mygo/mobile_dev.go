@@ -358,6 +358,9 @@ func (s *devSession) launchMobile(dc *Config, app string) (*devProcess, error) {
 				io.WriteString(out, l+"\n")
 			}
 		}
+		if err := sc.Err(); err != nil {
+			fmt.Fprintf(out, "mygo: reading the app's output: %v\n", err)
+		}
 		r.Close()
 		out.Close()
 	}()
