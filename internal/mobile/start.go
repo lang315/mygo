@@ -68,6 +68,10 @@ func redirectOutput() {
 					hostLog(isErr, s.Bytes())
 				}
 			}
+			// hostLog, not os.Stderr, which is a pipe read the same way.
+			if err := s.Err(); err != nil {
+				hostLog(true, []byte("mygo: reading the app's output: "+err.Error()))
+			}
 		}()
 	}
 }

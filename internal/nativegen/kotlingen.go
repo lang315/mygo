@@ -113,6 +113,9 @@ func modulePath(dir string) string {
 					return mod + "/" + filepath.ToSlash(rel)
 				}
 			}
+			if err := s.Err(); err != nil {
+				return "" // a go.mod that cannot be read is as one without a module line
+			}
 			return ""
 		}
 		if filepath.Dir(d) == d {
