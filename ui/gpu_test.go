@@ -54,12 +54,21 @@ func (g *testGPU) Render(*scene.Scene) error {
 
 func (g *testGPU) Release() { g.released++ }
 
+// stubGPU has newGPU make the test's renderers, made at once: the
+// platform's prepareGPU (d3d11.Prepare) would draw the first frame in
+// memory while no device is made, as whether one is depends on the tests
+// before. Both are restored.
+func stubGPU(t *testing.T, make func(platform.SurfaceNative) (gpuRenderer, error)) {
+	t.Setenv("MYGO_GPU", "")
+	oldNew, oldPrepare := newGPU, prepareGPU
+	newGPU, prepareGPU = make, nil
+	t.Cleanup(func() { newGPU, prepareGPU = oldNew, oldPrepare })
+}
+
 // gpuHost returns a window host on a test surface whose GPU renderers
 // newGPU makes, and a function drawing a frame.
 func gpuHost(t *testing.T, make func() (gpuRenderer, error)) (*windowHost, *testSurface, func()) {
-	t.Setenv("MYGO_GPU", "")
-	newGPU = func(platform.SurfaceNative) (gpuRenderer, error) { return make() }
-	t.Cleanup(func() { newGPU = newGPURenderer })
+	stubGPU(t, func(platform.SurfaceNative) (gpuRenderer, error) { return make() })
 	s := &testSurface{}
 	h := &windowHost{conn: &surface.Conn{Surface: s}}
 	h.rt = newRuntime(func(c *context) { coreText(c, "Hello") }, h)
@@ -252,14 +261,12 @@ func (g *occludedGPU) SetOccluded(on bool) { g.told = append(g.told, on) }
 // drawables, each as large as the window, for windows out of sight
 // (#2040).
 func TestGPUToldOccluded(t *testing.T) {
-	t.Setenv("MYGO_GPU", "")
 	var made []*occludedGPU
-	newGPU = func(platform.SurfaceNative) (gpuRenderer, error) {
+	stubGPU(t, func(platform.SurfaceNative) (gpuRenderer, error) {
 		g := &occludedGPU{}
 		made = append(made, g)
 		return g, nil
-	}
-	t.Cleanup(func() { newGPU = newGPURenderer })
+	})
 	s := &occludableSurface{}
 	h := &windowHost{conn: &surface.Conn{Surface: s}}
 	h.rt = newRuntime(func(c *context) { coreText(c, "Hello") }, h)
@@ -871,13 +878,12 @@ func TestRendererReleasedOnSurfaceRenew(t *testing.T) {
 func TestFirstFrameShowsBeforeTheDevice(t *testing.T) {
 	made := false
 	var asked []func()
-	prepareGPU = func(ready func()) bool {
+	prepare := func(ready func()) bool {
 		if !made {
 			asked = append(asked, ready)
 		}
 		return made
 	}
-	t.Cleanup(func() { prepareGPU = nil })
 	var renderers []*testGPU
 	host := func() (*windowHost, *testSurface, func(), func()) {
 		h, s, frame := gpuHost(t, func() (gpuRenderer, error) {
@@ -885,6 +891,7 @@ func TestFirstFrameShowsBeforeTheDevice(t *testing.T) {
 			renderers = append(renderers, g)
 			return g, nil
 		})
+		prepareGPU = prepare // after gpuHost, which restores the platform's
 		var posted []func()
 		h.conn.Post = func(fn func()) { posted = append(posted, fn) }
 		h.conn.Invalidate = func() {}
