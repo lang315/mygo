@@ -48,10 +48,11 @@ type area struct {
 	laid        int
 	// wrapped is the height of the whole text wrapped at a width, for a text
 	// area that grows with it (Lines), and the params it is of.
-	wrapped        float32
-	wrappedParams  text.Params
-	wrappedVersion uint64
-	wrappedCompose string
+	wrapped                     float32
+	wrappedParams               text.Params
+	wrappedVersion              uint64
+	wrappedCompose              string
+	wrappedEnd, wrappedMaxLines int
 
 	// noWrap is the layouts': the lines break only at newlines. ext holds
 	// how far left and right of the view's edges at 0 the lines of each
@@ -75,29 +76,38 @@ type area struct {
 func (a *area) wrappedHeight(e *node, ed *editor, cw float32) float32 {
 	params := e.textParams(max(caretRoom(cw), 1))
 	params.KeepSpaces, params.MaxLines = true, 0
-	// The weights of the TextRanges, which change the wrapping, are in the
-	// key: the paragraphs' layouts take theirs.
-	params.Spans = ed.rangeKey(0, ed.buf.n)
-	if params != a.wrappedParams || a.wrappedVersion != ed.buf.version || a.wrappedCompose != ed.compose {
-		empty := params
-		empty.Text = ""
-		limit := float32(ed.lines[1]) * ed.sys.Layout(empty).Lines[0].Height
-		var height float32
-		for p := 0; p < len(ed.buf.paras) && height < limit; p++ {
-			part := params
-			part.Text = ed.buf.text(p)
-			if ed.compose != "" && p == ed.buf.para(ed.caret) {
-				at := runeOffset(part.Text, ed.caret-ed.buf.start(p))
-				part.Text = part.Text[:at] + ed.compose + part.Text[at:]
-			}
-			// Bold runs take more room, so the text may wrap sooner.
-			part.Spans = ed.rangeKey(ed.buf.start(p), ed.buf.end(p))
-			height += ed.sys.Shape(part).Height
+	// The weights and paddings of the TextRanges, which change the
+	// wrapping, are in the key, as far as the paragraphs laid out: their
+	// layouts take theirs.
+	maxLines := ed.lines[1]
+	if a.wrappedVersion == ed.buf.version && a.wrappedCompose == ed.compose && a.wrappedMaxLines == maxLines {
+		key := params
+		key.Spans = ed.rangeKey(0, a.wrappedEnd)
+		if key == a.wrappedParams {
+			return a.wrapped
 		}
-		a.wrapped, a.wrappedParams, a.wrappedVersion = height, params, ed.buf.version
-		a.wrappedCompose = ed.compose
 	}
-	return a.wrapped
+	empty := params
+	empty.Text = ""
+	limit := float32(maxLines) * ed.sys.Layout(empty).Lines[0].Height
+	var height float32
+	end := 0
+	for p := 0; p < len(ed.buf.paras) && height < limit; p++ {
+		part := params
+		part.Text = ed.buf.text(p)
+		if ed.compose != "" && p == ed.buf.para(ed.caret) {
+			at := runeOffset(part.Text, ed.caret-ed.buf.start(p))
+			part.Text = part.Text[:at] + ed.compose + part.Text[at:]
+		}
+		// Weight and padding can make the text wrap sooner.
+		end = ed.buf.end(p)
+		part.Spans = ed.rangeKey(ed.buf.start(p), end)
+		height += ed.sys.Shape(part).Height
+	}
+	params.Spans = ed.rangeKey(0, end)
+	a.wrapped, a.wrappedParams, a.wrappedVersion = height, params, ed.buf.version
+	a.wrappedCompose, a.wrappedEnd, a.wrappedMaxLines = ed.compose, end, maxLines
+	return height
 }
 
 // caretRoom returns the width the paragraphs of a text area are laid out
@@ -216,6 +226,9 @@ func (a *area) paraLayout(ed *editor, p int) *text.Layout {
 	}
 	params.Text, params.Spans = t, spans
 	l := ed.sys.Shape(params)
+	if ed.padCarets != nil && spans != "" {
+		ed.padCarets(l)
+	}
 	if pr.layout == nil {
 		a.laid++
 	}

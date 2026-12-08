@@ -4,10 +4,13 @@ package d3d11
 
 import (
 	"errors"
+	"os"
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
+	"unsafe"
 
 	"github.com/egoist/mygo/internal/gpu/d3d11/device"
 	"github.com/egoist/mygo/internal/gpu/gputest"
@@ -358,6 +361,68 @@ func TestPrewarmMakesTheFirstRenderersDevice(t *testing.T) {
 		t.Errorf("%d sets of shaders made, want 1", n)
 	}
 }
+
+// The pool's default adapter is the one device.New makes a device of the GPU
+// on: the primary display's, or Windows' choice where the user chose a GPU
+// for the binary. Otherwise every pooled device would be freed and made
+// again, the prewarm's too.
+func TestDefaultAdapterIsNewDevices(t *testing.T) {
+	check := func(t *testing.T) {
+		d, err := ownDevice()
+		if err != nil {
+			t.Skip("no Direct3D 11:", err)
+		}
+		defer releaseDevice(d)
+		if d.warp {
+			t.Skip("WARP device: no GPU")
+		}
+		if luid, ok := defaultAdapterLUID(); !ok || luid != d.luid {
+			t.Errorf("default adapter %#x (%v), device.New's %#x", luid, ok, d.luid)
+		}
+		if desc, ok := defaultAdapterDesc1(); !ok || desc.LUID != d.luid {
+			t.Errorf("default adapter's DESC1 %#x (%v), device.New's %#x", desc.LUID, ok, d.luid)
+		}
+	}
+	t.Run("Windows chooses", check)
+	t.Run("the user chose a GPU", func(t *testing.T) {
+		exe, err := os.Executable()
+		if err != nil {
+			t.Skip(err)
+		}
+		path := syscall.StringToUTF16Ptr(`Software\Microsoft\DirectX\UserGpuPreferences`)
+		var key syscall.Handle
+		var disposition uint32
+		if r, _, _ := procRegCreateKeyEx.Call(uintptr(syscall.HKEY_CURRENT_USER), uintptr(unsafe.Pointer(path)), 0, 0, 0, syscall.KEY_SET_VALUE|syscall.KEY_QUERY_VALUE, 0, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&disposition))); r != 0 {
+			t.Skipf("RegCreateKeyEx: %d", r)
+		}
+		defer syscall.RegCloseKey(key)
+		if disposition == 1 { // REG_CREATED_NEW_KEY
+			defer procRegDeleteKey.Call(uintptr(syscall.HKEY_CURRENT_USER), uintptr(unsafe.Pointer(path)))
+		}
+		name := syscall.StringToUTF16Ptr(exe)
+		var n uint32
+		if syscall.RegQueryValueEx(key, name, nil, nil, nil, &n) == nil {
+			t.Skip("the user chose a GPU for this binary")
+		}
+		value, _ := syscall.UTF16FromString("GpuPreference=1;")
+		if r, _, _ := procRegSetValueEx.Call(uintptr(key), uintptr(unsafe.Pointer(name)), 0, syscall.REG_SZ, uintptr(unsafe.Pointer(&value[0])), uintptr(len(value)*2)); r != 0 {
+			t.Fatalf("RegSetValueEx: %d", r)
+		}
+		defer procRegDeleteValue.Call(uintptr(key), uintptr(unsafe.Pointer(name)))
+		if device.DisplayAdapter() != 0 {
+			t.Fatal("device.New takes the display's adapter where the user chose a GPU")
+		}
+		check(t)
+	})
+}
+
+var (
+	advapi32           = syscall.NewLazyDLL(device.SystemDir() + `\advapi32.dll`)
+	procRegCreateKeyEx = advapi32.NewProc("RegCreateKeyExW")
+	procRegSetValueEx  = advapi32.NewProc("RegSetValueExW")
+	procRegDeleteValue = advapi32.NewProc("RegDeleteValueW")
+	procRegDeleteKey   = advapi32.NewProc("RegDeleteKeyW")
+)
 
 // The description of the default adapter is the adapter device.New takes: the
 // LUID of DESC1 (read through its layout) is the one defaultLUID reads.

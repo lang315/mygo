@@ -98,9 +98,7 @@ func TestNestedCanvas(t *testing.T) {
 // canvas from its scene, as a renderer does that has not its texture: one
 // made anew, or one that freed its textures while the window was idle.
 func canvasHost(t *testing.T, draw func(cp *Painter), over func(p *Painter, r Rect)) *occludedHost {
-	t.Setenv("MYGO_GPU", "")
-	newGPU = func(platform.SurfaceNative) (gpuRenderer, error) { return &testGPU{}, nil }
-	t.Cleanup(func() { newGPU = newGPURenderer })
+	stubGPU(t, func(platform.SurfaceNative) (gpuRenderer, error) { return &testGPU{}, nil })
 	cv := NewCanvas(200, 100)
 	drawn := false
 	o := &occludedHost{s: &occludedSurface{}}

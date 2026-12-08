@@ -534,7 +534,11 @@ type node struct {
 	caret      Rect
 	takesText  bool
 	noIME      bool // InputMethod(false)
-	copyData   func(parts []SelectedText) transfer.Data
+	// softKeys has a type-select element (flagTypeSelect) take the text
+	// of an on-screen keyboard while a finger focused it, as TimeInput's
+	// segments do: phones have no keys to type into them otherwise.
+	softKeys bool
+	copyData func(parts []SelectedText) transfer.Data
 
 	// Content.
 	spansKey string // the styles of their spans, for the layout
