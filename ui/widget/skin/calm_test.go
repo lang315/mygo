@@ -111,6 +111,14 @@ func TestThemeOfMapsEveryField(t *testing.T) {
 			t.Errorf("dark=%v: Dark %v, Radius %v, FontSize %v; want %v, 7, 17", dark, th.Dark, th.Radius, th.FontSize, dark)
 		}
 	}
+	// Field, which a theme has no field for, as a control draws it: from a Surface
+	// of its own, as Calm's light one is the Background too.
+	light := Calm.Tokens(false)
+	light.Surface = style.Hex("#fdfcfb")
+	own := widget.Label("field").Apply(widget.NewStyle().Padding(4).Background(widget.RoleField))
+	if f := backgroundOf(t, showSkin(t, own, 200, 100, Calm.Derive("own Surface", light, Calm.Tokens(true)), false, 1), "field"); f != light.Surface {
+		t.Errorf("Field is %v, want the Surface %v", f, light.Surface)
+	}
 	// Calm's own: Field is the control face, which in dark differs from Background.
 	field := func(dark bool) style.Color {
 		w := widget.Label("field").Apply(widget.NewStyle().Padding(4).Background(widget.RoleField))

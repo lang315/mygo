@@ -686,3 +686,26 @@ func TestVariantsInOrder(t *testing.T) {
 		t.Errorf("selected and disabled: fill %v, want gray, dimmed", c)
 	}
 }
+
+// A window whose theme sets BorderStrong outlines its buttons with it, in place
+// of the package's own outline; a border the button sets wins over both.
+func TestButtonBorderOfTheAppsTheme(t *testing.T) {
+	var c *ui.Context
+	plain, own := Button("plain"), Button("own").Border(1, green)
+	tt := tester(t, VBox(0).Add(plain, own, Custom(func(cc *ui.Context) ui.Element { c = cc; return ui.Text("") })))
+	check := func(what, label string, want style.Color) {
+		t.Helper()
+		tt.Frame()
+		b := find(t, tt, label)
+		if got := tt.Image().RGBAAt(int(b.X), int(b.Y+b.H/2)); !near(got, want) {
+			t.Errorf("%s: the border of %q is %v, want %v", what, label, got, want)
+		}
+	}
+	check("ui's theme", "plain", plainOutline)
+	check("ui's theme", "own", green)
+	th := ui.LightTheme()
+	th.BorderStrong = red
+	c.SetTheme(th)
+	check("the app's theme", "plain", red)
+	check("the app's theme", "own", green)
+}

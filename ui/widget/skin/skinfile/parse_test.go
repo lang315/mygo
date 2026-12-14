@@ -108,7 +108,7 @@ func TestParseAlpha(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Tokens(false).Background; got != style.Hex("#11223344") {
+	if got := s.Tokens(false).Background; got.R != 0x11 || got.G != 0x22 || got.B != 0x33 || got.A != 0x44 {
 		t.Errorf("Background = %+v, want #11223344", got)
 	}
 }
