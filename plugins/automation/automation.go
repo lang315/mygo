@@ -82,6 +82,11 @@ type target struct {
 // attached takes a window's content as it attaches (surface.Automate).
 // Main thread only.
 func (a *app) attached(conn *surface.Conn, content surface.Automated) {
+	// The window draws its menus, which the system's would hide from the
+	// automation behind a modal loop.
+	if m, ok := content.(interface{ DrawMenus() }); ok {
+		m.DrawMenus()
+	}
 	for w := range a.targets {
 		if w.IsDestroyed() {
 			delete(a.targets, w)

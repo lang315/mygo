@@ -19,6 +19,12 @@ func (h *windowHost) automate() {
 // automated is a window's content as plugins/automation reads it.
 type automated struct{ h *windowHost }
 
+// DrawMenus has the window draw its menus, which the system's would hide
+// from the automation behind a modal loop; an app that calls
+// SetMenuPresentation itself still wins. Only the plugin calls it, so apps
+// without the plugin do not link the drawn menus for it.
+func (a automated) DrawMenus() { a.h.e.drawnMenus = true }
+
 // AutomationTree returns what assistive technology reads of the last
 // frame, and the keys of the rows of For and the collections, by element.
 func (a automated) AutomationTree() (*platform.AccessTree, map[uint64]any) {

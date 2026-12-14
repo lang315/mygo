@@ -20,6 +20,9 @@ var fb *fake.Backend
 // TestMain runs the app on the fake backend, as package mygo's tests do, so
 // that windows of native UI attach to the plugin.
 func TestMain(m *testing.M) {
+	if os.Getenv("MYGO_AUTOMATION_HELPER") == "1" {
+		os.Exit(m.Run()) // the process that must not run the app (TestAutomationDoesNotListenBeforeRun)
+	}
 	fb = fake.New()
 	platform.TestBackend = fb
 	mygo.App.SetName("AutomationTest")
