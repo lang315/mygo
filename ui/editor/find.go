@@ -399,18 +399,28 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, ba
 	}
 	switch {
 	case f.regex:
-		for _, m := range re.FindAllStringSubmatchIndex(seg, maxMatches) {
-			if m[1] == m[0] || !keep(m[0], m[1]) {
-				continue
-			}
-			for j := range m {
-				if m[j] >= 0 {
-					m[j] += from
+		// Empty matches and those left out don't count toward the limit:
+		// look at twice as many while they fill it.
+		seen := 0
+		for n := maxMatches; ; n *= 2 {
+			ms := re.FindAllStringSubmatchIndex(seg, n)
+			for _, m := range ms[seen:] {
+				if m[1] == m[0] || !keep(m[0], m[1]) {
+					continue
+				}
+				for j := range m {
+					if m[j] >= 0 {
+						m[j] += from
+					}
+				}
+				if !found(diffRange{m[0], m[1]}, m) {
+					return false
 				}
 			}
-			if !found(diffRange{m[0], m[1]}, m) {
-				return false
+			if len(ms) < n {
+				return true
 			}
+			seen = len(ms)
 		}
 	case f.caseSens || isASCII(f.query):
 		q, in := f.query, seg
@@ -449,14 +459,16 @@ func (f *finder) moved(cs []change) {
 	}
 	out := f.matches[:0]
 	for _, m := range f.matches {
-		touched := false
-		for _, c := range cs {
-			if m.start <= c.oldEnd && m.end >= c.oldStart {
-				touched = true
-				break
+		// The first change ending at or after the match, the changes being
+		// in order and apart.
+		i, _ := slices.BinarySearchFunc(cs, m.start, func(c change, off int) int {
+			mapSteps++
+			if c.oldEnd < off {
+				return -1
 			}
-		}
-		if !touched {
+			return 1
+		})
+		if i == len(cs) || cs[i].oldStart > m.end {
 			out = append(out, diffRange{mapOffset(m.start, cs, biasRight), mapOffset(m.end, cs, biasLeft)})
 		}
 	}
