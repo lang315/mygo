@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -30,8 +28,8 @@ func TestEntrySetTextShows(t *testing.T) {
 	go func() { e.SetText("two"); close(done) }()
 	<-done
 	tt.Frame()
-	if e.text.shown != "two" { // what ui shows; the tester lists no input values
-		t.Fatalf("shows %q", e.text.shown)
+	if shownOf(&e.core, &e.text, "text") != "two" { // what ui shows; the tester lists no input values
+		t.Fatalf("shows %q", shownOf(&e.core, &e.text, "text"))
 	}
 }
 
@@ -84,8 +82,8 @@ func TestHiddenEntryKeepsItsText(t *testing.T) {
 	tt.Frame()
 	e.SetVisible(true)
 	tt.Frame()
-	if e.text.shown != "kept" || e.Text() != "kept" {
-		t.Fatalf("shows %q, Text %q", e.text.shown, e.Text())
+	if shownOf(&e.core, &e.text, "text") != "kept" || e.Text() != "kept" {
+		t.Fatalf("shows %q, Text %q", shownOf(&e.core, &e.text, "text"), e.Text())
 	}
 }
 
@@ -239,4 +237,16 @@ func TestTextBoxIconIsAtTheLeadingEdgeRightToLeft(t *testing.T) {
 	if !right || left {
 		t.Fatalf("icon on the right %v, on the left %v: want the leading (right) edge", right, left)
 	}
+}
+
+// shownOf returns what the window showing b edits as m, part naming it: what
+// ui shows.
+func shownOf[T comparable](b *core, m *mirror[T], part string) T {
+	for k, v := range b.kept {
+		if k.part == "value:"+part {
+			return v.v.(*ui.Signal[T]).Peek()
+		}
+	}
+	var zero T
+	return zero
 }

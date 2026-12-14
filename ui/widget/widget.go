@@ -76,6 +76,12 @@ type core struct {
 	errBy              *ErrorProviderWidget
 	validating         func() bool // OnValidating's
 	rules              *ruleList   // Rule's
+	bound              binding     // Bind's
+	group              *radioGroup // the radio buttons added to the widget, a container
+	// after styles e, the element of the widget, once the styles of every widget
+	// are on it, as a text box makes room for its icon beside the padding they
+	// set. Set when made.
+	after func(c *ui.Context, e ui.Element)
 }
 
 func (c *common[W]) init(self *W) {
@@ -259,6 +265,9 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	}))
 	if grows != nil {
 		e.Style(style.Dynamic(func() style.Attr { return growths[grows()] }))
+	}
+	if b.after != nil {
+		b.after(c, e)
 	}
 	// What an element takes whole, and not by a binding, it takes as the
 	// widget first asks for it: an element with a click is a control, and one

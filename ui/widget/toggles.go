@@ -1,10 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
+	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -14,7 +14,6 @@ type LinkLabelWidget struct {
 	common[LinkLabelWidget]
 	text, url string
 	onClick   func()
-	clicked   func() // onClicked, made once
 }
 
 // LinkLabel makes a link showing text that opens url.
@@ -44,19 +43,22 @@ func (l *LinkLabelWidget) onClicked() {
 }
 
 func (l *LinkLabelWidget) build(c *ui.Context) ui.Element {
-	if l.onClick == nil {
-		return ui.Link(c, l.text, l.url)
-	}
-	e := ui.Link(c, l.text, "") // no address: ui opens nothing
-	if l.clicked == nil {
-		l.clicked = l.onClicked // once: a closure made in each build is an allocation each
-	}
+	e := ui.Link(l.text, l.url)
+	// ui's Link opens its address; the widget's click decides, as the
+	// OnClick of the moment does.
+	e.OnClick(func() {
+		mu.Lock()
+		h := l.onClick
+		mu.Unlock()
+		if h != nil {
+			Post(h)
+		} else {
+			c.OpenURL(l.url)
+		}
+	})
 	// ui's Link takes Enter alone (a web page's link); WinForms' LinkLabel
 	// takes Space too.
-	if e.Shortcut(0, ui.KeySpace) {
-		Post(l.onClick) // build holds mu, which onClicked takes
-	}
-	return e.OnClick(l.clicked)
+	return e.OnShortcut(0, ui.KeySpace, l.onClicked)
 }
 
 // ToggleWidget is a button that stays pressed.
@@ -65,12 +67,12 @@ type ToggleWidget struct {
 	text     string
 	on       mirror[bool]
 	onChange func()
-	toggled  func() // onToggled, made once
 }
 
 func Toggle(text string) *ToggleWidget {
 	t := &ToggleWidget{text: text}
 	t.init(t)
+	t.selected = func() bool { return t.on.value }
 	return t
 }
 
@@ -81,26 +83,10 @@ func (t *ToggleWidget) OnChange(fn func()) *ToggleWidget {
 	return t
 }
 
-// onToggled is the callback of ui's OnChange, made once (see TextBoxWidget).
-func (t *ToggleWidget) onToggled() {
-	mu.Lock()
-	fn := onChange(&t.on, t.onChange)
-	mu.Unlock()
-	fn()
-}
-
 func (t *ToggleWidget) build(c *ui.Context) ui.Element {
-	p, changed := t.on.bind()
-	if t.toggled == nil {
-		t.toggled = t.onToggled
-	}
-	e := ui.Toggle(c, p, t.text).OnChange(t.toggled)
-	skinChecked(c, e, *p)
-	t.selected = *p
-	if changed && t.onChange != nil {
-		Post(t.onChange)
-	}
-	return e
+	s := t.on.signal(&t.core, "on")
+	e := ui.Toggle(s, t.text).OnChange(edited(&t.core, &t.on, s, &t.onChange))
+	return e.Style(style.Dynamic(func() style.Attr { return skinChecked(c, s.Get()) }))
 }
 
 // CheckBoxWidget is a check box with a label.
@@ -109,13 +95,13 @@ type CheckBoxWidget struct {
 	text     string
 	on       mirror[bool]
 	onChange func()
-	edit     func() // editedOnce's
 }
 
 func CheckBox(text string) *CheckBoxWidget {
 	b := &CheckBoxWidget{text: text}
 	b.init(b)
 	b.lookAs(skinhook.KindCheckBox)
+	b.selected = func() bool { return b.on.value }
 	return b
 }
 
@@ -130,23 +116,14 @@ func (b *CheckBoxWidget) OnChange(fn func()) *CheckBoxWidget {
 }
 
 func (b *CheckBoxWidget) build(c *ui.Context) ui.Element {
-	p, changed := b.on.bind()
+	s := b.on.signal(&b.core, "on")
 	label, key, _ := parseMnemonic(b.text)
-	e := ui.Checkbox(c, p, label).OnChange(editedOnce(&b.edit, &b.on, &b.bound, &b.onChange))
-	b.selected = *p
-	if changed && b.onChange != nil {
-		Post(b.onChange)
-	}
+	e := ui.Checkbox(s, label).OnChange(edited(&b.core, &b.on, s, &b.onChange))
 	if key != 0 {
-		registerMnemonic(key, e, b, func() {
-			focusLater(b)
-			toggle := edited(&b.on, &b.bound, b.onChange)
-			Post(func() {
-				mu.Lock()
-				b.on.shown = !b.on.shown
-				mu.Unlock()
-				toggle()
-			})
+		registerMnemonic(func() rune { return key }, e, false, func() {
+			e.Focus()
+			s.Set(!s.Peek())
+			e.SetChanged()
 		})
 	}
 	return e
@@ -157,7 +134,6 @@ type SwitchWidget struct {
 	common[SwitchWidget]
 	on       mirror[bool]
 	onChange func()
-	toggled  func() // onToggled, made once
 }
 
 func Switch() *SwitchWidget {
@@ -173,24 +149,9 @@ func (s *SwitchWidget) OnChange(fn func()) *SwitchWidget {
 	return s
 }
 
-// onToggled is the callback of ui's OnChange, made once (see TextBoxWidget).
-func (s *SwitchWidget) onToggled() {
-	mu.Lock()
-	fn := onChange(&s.on, s.onChange)
-	mu.Unlock()
-	fn()
-}
-
 func (s *SwitchWidget) build(c *ui.Context) ui.Element {
-	p, changed := s.on.bind()
-	if s.toggled == nil {
-		s.toggled = s.onToggled
-	}
-	e := ui.Switch(c, p).OnChange(s.toggled)
-	if changed && s.onChange != nil {
-		Post(s.onChange)
-	}
-	return e
+	on := s.on.signal(&s.core, "on")
+	return ui.Switch(on, "").OnChange(edited(&s.core, &s.on, on, &s.onChange))
 }
 
 // CheckBoxGroupWidget is a check box per option.
@@ -246,17 +207,14 @@ func (g *CheckBoxGroupWidget) OnChange(fn func()) *CheckBoxGroupWidget {
 }
 
 func (g *CheckBoxGroupWidget) build(c *ui.Context) ui.Element {
-	e := ui.Column(c)
+	e := ui.Column()
 	if g.dir == horizontal {
-		e = ui.Row(c)
+		e = ui.Row()
 	}
-	return e.Gap(c.Theme().Space(3)).Children(func() {
+	return e.Style(style.Gap(func() float32 { return c.Theme().Space(3) })).Children(func() {
 		for i, o := range g.opts {
-			p, changed := g.on[i].bind()
-			ui.Checkbox(c.Key(i), p, o.Text).OnChange(edited(&g.on[i], &g.bound, g.onChange))
-			if changed && g.onChange != nil {
-				Post(g.onChange)
-			}
+			s := g.on[i].signal(&g.core, "on"+strconv.Itoa(i))
+			ui.Checkbox(s, o.Text).OnChange(edited(&g.core, &g.on[i], s, &g.onChange))
 		}
 	})
 }
@@ -295,18 +253,15 @@ func (g *RadioGroupWidget) OnChange(fn func()) *RadioGroupWidget {
 }
 
 func (g *RadioGroupWidget) build(c *ui.Context) ui.Element {
-	p, changed := g.value.bind()
-	if changed && g.onChange != nil {
-		Post(g.onChange)
-	}
-	cb := onChange(&g.value, g.onChange)
-	e := ui.RadioGroup(c, func() {
+	s := g.value.signal(&g.core, "value")
+	cb := edited(&g.core, &g.value, s, &g.onChange)
+	e := ui.RadioGroup(func() {
 		for _, o := range g.opts {
-			ui.Radio(c, p, o.Value, o.Text).OnChange(cb)
+			ui.Radio(s, o.Value, o.Text).OnChange(cb)
 		}
 	})
 	if g.dir == horizontal {
-		e.Row().Gap(c.Theme().Space(3))
+		e.Style(style.Direction(style.Horizontal), style.Gap(func() float32 { return c.Theme().Space(3) }))
 	}
 	return e
 }
@@ -334,27 +289,26 @@ func RadioButton(text string) *RadioButtonWidget {
 	r := &RadioButtonWidget{text: text}
 	r.init(r)
 	r.lookAs(skinhook.KindRadioButton)
+	r.selected = func() bool { return r.on.value == radioOn }
 	return r
 }
 
-// adopt makes w, if it is a radio button, one of parent's group; orphan
-// takes it out. Under mu.
-func adopt(parent *core, w Control) {
-	if r, ok := w.(*RadioButtonWidget); ok {
-		orphan(w)
-		if parent.group == nil {
-			parent.group = &radioGroup{}
-		}
-		r.group = parent.group
-		r.group.members = append(r.group.members, r)
-		if r.on.value == radioOn {
-			r.uncheckOthers() // the last one added checked wins
-		}
+// joined makes the radio button one of parent's group; left takes it out.
+// Under mu.
+func (r *RadioButtonWidget) joined(parent *core) {
+	r.left()
+	if parent.group == nil {
+		parent.group = &radioGroup{}
+	}
+	r.group = parent.group
+	r.group.members = append(r.group.members, r)
+	if r.on.value == radioOn {
+		r.uncheckOthers() // the last one added checked wins
 	}
 }
 
-func orphan(w Control) {
-	if r, ok := w.(*RadioButtonWidget); ok && r.group != nil {
+func (r *RadioButtonWidget) left() {
+	if r.group != nil {
 		r.group.members = slices.DeleteFunc(r.group.members, func(m *RadioButtonWidget) bool { return m == r })
 		r.group = nil
 	}
@@ -390,6 +344,7 @@ func (r *RadioButtonWidget) uncheckOthers() (was []*RadioButtonWidget) {
 	for _, m := range r.group.members {
 		if m != r && m.on.value == radioOn {
 			m.on.set("")
+			m.changed()
 			was = append(was, m)
 		}
 	}
@@ -404,45 +359,41 @@ func (r *RadioButtonWidget) OnChange(fn func()) *RadioButtonWidget {
 }
 
 func (r *RadioButtonWidget) build(c *ui.Context) ui.Element {
-	p, _ := r.on.bind()
+	s := r.on.signal(&r.core, "on")
 	label, key, _ := parseMnemonic(r.text)
-	e := ui.Radio(c, p, radioOn, label).OnChange(r.edited)
-	r.selected = *p == radioOn
+	e := ui.Radio(s, radioOn, label).OnChange(r.edited(s))
 	if key != 0 {
-		registerMnemonic(key, e, r, func() {
-			focusLater(r)
-			Post(func() {
-				mu.Lock()
-				r.on.shown = radioOn
-				mu.Unlock()
-				r.edited()
-			})
+		registerMnemonic(func() rune { return key }, e, false, func() {
+			e.Focus()
+			s.Set(radioOn)
+			e.SetChanged()
 		})
 	}
 	return e
 }
 
-// edited is ui's OnChange: the user checked the radio button, which
+// edited returns ui's OnChange for s: the user checked the radio button, which
 // unchecks the others, and both sides hear of it.
-func (r *RadioButtonWidget) edited() {
-	mu.Lock()
-	changed := r.on.value != r.on.shown
-	r.on.value, r.on.dirty = r.on.shown, false
-	var hear []func()
-	if changed {
-		if r.onChange != nil {
-			hear = append(hear, r.onChange)
-		}
-		if r.on.value == radioOn {
-			for _, m := range r.uncheckOthers() {
-				if m.onChange != nil {
-					hear = append(hear, m.onChange)
+func (r *RadioButtonWidget) edited(s *ui.Signal[string]) func() {
+	return func() {
+		var hear []func()
+		locked(func() {
+			if !r.on.commit(&r.core, s) {
+				return
+			}
+			if r.onChange != nil {
+				hear = append(hear, r.onChange)
+			}
+			if r.on.value == radioOn {
+				for _, m := range r.uncheckOthers() {
+					if m.onChange != nil {
+						hear = append(hear, m.onChange)
+					}
 				}
 			}
+		})
+		for _, h := range hear {
+			Post(h)
 		}
-	}
-	mu.Unlock()
-	for _, h := range hear {
-		Post(h)
 	}
 }

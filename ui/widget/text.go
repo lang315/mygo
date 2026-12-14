@@ -1,12 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
-	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -22,18 +20,20 @@ type TextBoxWidget struct {
 	icon        *ui.Bitmap
 	onChange    func()
 	onEnter     func()
-	edit        func() // onEdited, made once
-	selectAll   bool   // SelectAll asked, not yet carried out
+	selectAll   bool // SelectAll asked, not yet carried out
 
 	suggestions []string // SetSuggestions's, then what Enter remembered
 	mru         int      // SetMRU's
-	remember    func()   // rememberText, set by SetMRU
-	accept      func()   // formAccept at the last build, for rememberText
 }
 
 // autocomplete is ui.Autocomplete, set by SetSuggestions and SetMRU: an app
 // that calls neither does not link it. Under mu.
-var autocomplete func(c *ui.Context, value *string, suggestions []string) ui.Element
+var autocomplete func(value *ui.Signal[string], suggestions func() []string) *ui.TextInputElement
+
+// suggest makes a text input suggesting what suggestions returns below it.
+func suggest(value *ui.Signal[string], suggestions func() []string) *ui.TextInputElement {
+	return ui.Autocomplete(value, suggestions)
+}
 
 // SetSuggestions suggests items below the box, those containing what was
 // typed, those starting with it first, as ui.Autocomplete does: Up and Down
@@ -41,7 +41,7 @@ var autocomplete func(c *ui.Context, value *string, suggestions []string) ui.Ele
 // none, the box is a plain one. A Password box ignores them.
 func (e *TextBoxWidget) SetSuggestions(items ...string) *TextBoxWidget {
 	items = slices.Clone(items) // ui reads the slice while it draws
-	e.change(func() { e.suggestions, autocomplete = items, ui.Autocomplete })
+	e.change(func() { e.suggestions, autocomplete = items, suggest })
 	return e
 }
 
@@ -52,37 +52,43 @@ func (e *TextBoxWidget) SetSuggestions(items ...string) *TextBoxWidget {
 func (e *TextBoxWidget) SetMRU(n int) *TextBoxWidget {
 	e.change(func() {
 		e.mru = max(n, 0)
-		if e.mru > 0 && e.remember == nil {
-			e.remember, autocomplete = e.rememberText, ui.Autocomplete
+		if e.mru > 0 {
+			autocomplete = suggest
 		}
 	})
 	return e
 }
 
-// rememberText is ui's OnSubmit callback of an MRU box: it puts the text in
-// front of the suggestions, then runs OnEnter, or the form's accept button.
-func (e *TextBoxWidget) rememberText() {
-	s := e.text.shown // ui's, on the drawing thread as this callback
-	mu.Lock()
-	if s != "" && e.mru > 0 && !e.password {
-		next := make([]string, 0, min(len(e.suggestions)+1, e.mru))
-		next = append(next, s)
-		for _, x := range e.suggestions {
-			if len(next) == e.mru {
-				break
+// submitted is ui's OnSubmit callback: an MRU box puts the text, s holds it,
+// in front of the suggestions; then OnEnter runs, or the form's accept button
+// is clicked, as Enter does in a box that takes no Enter.
+func (e *TextBoxWidget) submitted(win *window, s *ui.Signal[string]) {
+	text := s.Peek()
+	var h func()
+	var accept *ButtonWidget
+	e.change(func() {
+		if text != "" && e.mru > 0 && !e.password {
+			next := make([]string, 0, min(len(e.suggestions)+1, e.mru))
+			next = append(next, text)
+			for _, x := range e.suggestions {
+				if len(next) == e.mru {
+					break
+				}
+				if x != text {
+					next = append(next, x)
+				}
 			}
-			if x != s {
-				next = append(next, x)
-			}
+			e.suggestions = next // a new slice: ui may still read the old one
 		}
-		e.suggestions = next // a new slice: ui may still read the old one
-	}
-	h, accept := e.onEnter, e.accept
-	mu.Unlock()
+		h = e.onEnter
+		if f := win.form; f != nil {
+			accept = f.accept
+		}
+	})
 	if h != nil {
 		Post(h)
-	} else if accept != nil {
-		accept()
+	} else if accept.canClick(win) {
+		accept.onClicked()
 	}
 }
 
@@ -91,6 +97,8 @@ func TextBox() *TextBoxWidget {
 	e := &TextBoxWidget{}
 	e.init(e)
 	e.lookAs(skinhook.KindField)
+	e.control = true
+	e.after = e.iconRoom
 	return e
 }
 
@@ -164,86 +172,144 @@ func (e *TextBoxWidget) OnEnter(fn func()) *TextBoxWidget {
 	return e
 }
 
-// onEdited is the callback of ui's OnChange, made once for the life of the
-// widget: building it again every frame allocates a closure for each text
-// box. It takes the control's OnChange and its binding at the moment of the
-// edit.
-func (e *TextBoxWidget) onEdited() {
-	mu.Lock()
-	fn := edited(&e.text, &e.bound, e.onChange)
-	mu.Unlock()
-	fn()
+// suggests reports whether the box suggests items below it, a Password box
+// never. Under mu.
+func (e *TextBoxWidget) suggests() bool {
+	return autocomplete != nil && !e.password && (len(e.suggestions) > 0 || e.mru > 0)
+}
+
+// remake makes the box anew as it starts or stops suggesting, which ui makes
+// another element of.
+func (e *TextBoxWidget) remake(c *ui.Context, place func()) {
+	ui.DynamicOn(read(&e.core, e.suggests), func(bool) { place() })
 }
 
 func (e *TextBoxWidget) build(c *ui.Context) ui.Element {
-	p, changed := e.text.bind()
-	var el ui.Element
-	if len(e.suggestions) > 0 && !e.password {
-		el = autocomplete(c, p, e.suggestions)
+	s := e.text.signal(&e.core, "text")
+	mu.Lock()
+	ac := autocomplete
+	suggests := e.suggests()
+	mu.Unlock()
+	var el *ui.TextInputElement
+	if suggests {
+		el = ac(s, read(&e.core, func() []string {
+			if e.password {
+				return nil
+			}
+			return e.suggestions
+		}))
 	} else {
-		el = ui.TextInput(c, p)
+		el = ui.TextInput(s)
 	}
-	if e.placeholder != "" {
-		el.Placeholder(e.placeholder)
+	el.Placeholder(read(&e.core, func() string { return e.placeholder }))
+	el.Password(read(&e.core, func() bool { return e.password }))
+	el.ReadOnly(read(&e.core, func() bool { return e.readOnly }))
+	ui.Watch(read(&e.core, func() int { return e.maxLen }), func(n, _ int) { el.MaxLength(n) })
+	placeholderColor(c, el.Element)
+	selectAllOnce(&e.core, &e.selectAll, s, el.SetTextSelection)
+	keepCaret(e, el.TextSelection, el.SetTextSelection)
+	win := windowOf(c)
+	el.OnSubmit(func() { e.submitted(win, s) })
+	el.OnChange(edited(&e.core, &e.text, s, &e.onChange))
+	return el.Element
+}
+
+// iconRoom draws the box's icon, while it has one, in the start padding, which
+// it widens; the error mark, while there is one, sits at the end, where the
+// text stops before it. The room is added to the padding a style of the
+// widget's sets, or to the input's own.
+func (e *TextBoxWidget) iconRoom(c *ui.Context, el ui.Element) {
+	type room struct {
+		start, end float32
+		icon       *ui.Bitmap
+		failed     bool
+	}
+	at := read(&e.core, func() room {
+		t, rtl := c.Theme(), c.Direction() == ui.RightToLeft
+		start, end := 3, 1 // the sides of props.pad: left, right
+		if rtl {
+			start, end = end, start
+		}
+		r := room{inputPad, inputPad, e.icon, e.errMsg != ""}
+		for _, s := range [...]*Style{e.lookStyle(), &e.style} { // the widget's own last
+			if s == nil {
+				continue
+			}
+			if s.padSet&(1<<start) != 0 {
+				r.start = t.Space(s.pad[start])
+			}
+			if s.padSet&(1<<end) != 0 {
+				r.end = t.Space(s.pad[end])
+			}
+		}
+		return r
+	})
+	el.Style(style.Dynamic(func() style.Attr {
+		r := at()
+		var a []style.Attr
+		if r.icon != nil {
+			a = append(a, style.PaddingStart(r.start+iconSide(c)+c.Theme().Space(1.5)))
+		}
+		if r.failed {
+			a = append(a, style.PaddingEnd(r.end+errorMarkSize+errorMarkInset+2))
+		}
+		return style.Of(a...)
+	}))
+	el.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+		r := at()
+		if r.icon == nil {
+			return
+		}
+		side := iconSide(c)
+		x := rect.X + r.start
+		if c.Direction() == ui.RightToLeft {
+			x = rect.X + rect.W - r.start - side
+		}
+		p.Image(r.icon, ui.Rect{X: x, Y: rect.Y + (rect.H-side)/2, W: side, H: side}, ui.Contain)
+	})
+}
+
+// inputPad is the padding of the sides of ui's text inputs.
+const inputPad = 10
+
+// placeholderColor gives el the skin's color of placeholders, under a skin.
+func placeholderColor(c *ui.Context, el ui.Element) {
+	el.Style(style.Dynamic(func() style.Attr {
 		if tk, _ := skinOf(c); tk != nil {
-			el.PlaceholderColor(tk.TextPlaceholder)
+			return style.PlaceholderColor(tk.TextPlaceholder)
 		}
+		return style.Attr{}
+	}))
+}
+
+// selectAllOnce selects all of s with sel, in the window being built, when *on
+// says SelectAll asked for it, and takes the request back: once, in the next
+// frame the control shows in.
+func selectAllOnce[E any](b *core, on *bool, s *ui.Signal[string], sel func(start, end int) E) {
+	if windowOf(ui.Current()).measuring {
+		return
 	}
-	if e.password {
-		el.Password()
-	}
-	el.ReadOnly(e.readOnly)
-	el.MaxLength(e.maxLen)
-	if e.selectAll && !c.Measuring() {
-		el.SetTextSelection(0, utf8.RuneCountInString(*p))
-		e.selectAll = false
-	}
-	if icon := e.icon; icon != nil {
-		// The icon's room is added to the start padding once the user's
-		// styles have set it, and the icon drawn in the padding.
-		e.post = func(c *ui.Context, el ui.Element) {
-			t := c.Theme()
-			side, rtl := 3, c.Direction() == ui.RightToLeft
-			if rtl {
-				side = 1
-			}
-			pad, iconSize := el.Paddings()[side], iconSide(c)
-			el.PaddingStart(pad + iconSize + t.Space(1.5))
-			e.over = append(e.over, func(p *ui.Painter, r ui.Rect) {
-				x := r.X + pad
-				if rtl {
-					x = r.X + r.W - pad - iconSize
-				}
-				p.Image(icon, ui.Rect{X: x, Y: r.Y + (r.H-iconSize)/2, W: iconSize, H: iconSize}, ui.Contain)
-			})
+	ui.Watch(read(b, func() bool { return *on }), func(v, _ bool) {
+		if v {
+			sel(0, utf8.RuneCountInString(s.Peek()))
+			mu.Lock()
+			*on = false
+			mu.Unlock()
 		}
-	}
-	if e.errMsg != "" {
-		// The error mark sits at the end: the text stops before it.
-		prev := e.post
-		e.post = func(c *ui.Context, el ui.Element) {
-			if prev != nil {
-				prev(c, el)
-			}
-			el.TextInsetEnd(errorMarkSize + errorMarkInset + 2)
-		}
-	}
-	if e.edit == nil {
-		e.edit = e.onEdited
-	}
-	el.OnChange(e.edit)
-	if changed && e.onChange != nil {
-		Post(e.onChange)
-	}
-	if e.mru > 0 && !e.password {
-		e.accept = formAccept
-		el.OnSubmit(e.remember)
-	} else if h := e.onEnter; h != nil {
-		el.OnSubmit(func() { Post(h) })
-	} else if h := formAccept; h != nil {
-		el.OnSubmit(h) // Enter in the line clicks the form's accept button
-	}
-	return el
+	})
+}
+
+// keepCaret hands the caret and the selection of a text input over to the one
+// made in its place (keep): the core hands them over with the focus, and this
+// for an input without it.
+func keepCaret[E any](w Control, get func() (int, int), set func(start, end int) E) {
+	keep(w, "caret", func() any {
+		a, b := get()
+		return [2]int{a, b}
+	}, func(v any) {
+		s := v.([2]int)
+		set(s[0], s[1])
+	})
 }
 
 // MultilineTextBoxWidget is a text input of several lines.
@@ -253,8 +319,7 @@ type MultilineTextBoxWidget struct {
 	placeholder string
 	readOnly    bool
 	onChange    func()
-	edit        func() // onEdited, made once
-	selectAll   bool   // SelectAll asked, not yet carried out
+	selectAll   bool // SelectAll asked, not yet carried out
 }
 
 // MultilineTextBox makes an empty text input of several lines.
@@ -262,6 +327,9 @@ func MultilineTextBox() *MultilineTextBoxWidget {
 	v := &MultilineTextBoxWidget{}
 	v.init(v)
 	v.lookAs(skinhook.KindField)
+	mu.Lock()
+	v.setFills(true)
+	mu.Unlock()
 	return v
 }
 
@@ -289,39 +357,18 @@ func (v *MultilineTextBoxWidget) OnChange(fn func()) *MultilineTextBoxWidget {
 	return v
 }
 
-// onEdited is the callback of ui's OnChange, made once (see TextBoxWidget).
-func (v *MultilineTextBoxWidget) onEdited() {
-	mu.Lock()
-	fn := edited(&v.text, &v.bound, v.onChange)
-	mu.Unlock()
-	fn()
-}
-
 func (v *MultilineTextBoxWidget) build(c *ui.Context) ui.Element {
-	p, changed := v.text.bind()
-	el := ui.TextArea(c, p).Grow(1) // as a table or a list does: it takes the room a box or a page gives
-	if v.placeholder != "" {
-		el.Placeholder(v.placeholder)
-		if tk, _ := skinOf(c); tk != nil {
-			el.PlaceholderColor(tk.TextPlaceholder)
-		}
-	}
-	el.ReadOnly(v.readOnly)
-	if v.selectAll && !c.Measuring() {
-		el.SetTextSelection(0, utf8.RuneCountInString(*p))
-		v.selectAll = false
-	}
-	if c.Measuring() {
+	s := v.text.signal(&v.core, "text")
+	el := ui.TextArea(s)
+	el.Style(style.Grow(1)) // as a table or a list does: it takes the room a box or a page gives
+	el.Placeholder(read(&v.core, func() string { return v.placeholder }))
+	el.ReadOnly(read(&v.core, func() bool { return v.readOnly }))
+	placeholderColor(c, el.Element)
+	if windowOf(c).measuring {
 		el.Lines(1, 8) // a window fitted to its content counts a few lines
 	}
-	if v.edit == nil {
-		v.edit = v.onEdited
-	}
-	el.OnChange(v.edit)
-	if changed && v.onChange != nil {
-		Post(v.onChange)
-	}
-	return el
+	selectAllOnce(&v.core, &v.selectAll, s, el.SetTextSelection)
+	keepCaret(v, el.TextSelection, el.SetTextSelection)
+	el.OnChange(edited(&v.core, &v.text, s, &v.onChange))
+	return el.Element
 }
-
-func (v *MultilineTextBoxWidget) fillsAcross() bool { return true }
