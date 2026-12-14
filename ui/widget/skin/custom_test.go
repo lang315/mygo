@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget"
+	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // A skin made of Calm's tokens with another Background gives a window that
@@ -226,5 +228,22 @@ func TestSkinCheckFloorPerAppearance(t *testing.T) {
 	d.Info.Text = style.Hex("#7a2569").Mix(style.Hex("#ffffff"), 0.5)
 	if err := New("Plum", Calm.Tokens(false), d).Check(); err != nil && strings.Contains(err.Error(), "want 45") {
 		t.Errorf("a dark skin is held to the light floor: %v", err)
+	}
+}
+
+// The sizes of a skin's tokens are those the controls take: ui 1.0's theme has
+// no sizes, so the controls read the tokens themselves.
+func TestTokensSizes(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("OK")), 300, 200)
+	l := Calm.Tokens(false)
+	l.ControlHeight, l.TabHeight, l.CheckSize = 32, 44, 18
+	Use(New("Brand", l, Calm.Tokens(true)))
+	tt.Frame()
+	if tk := skinhook.Get(false); tk == nil || tk.ControlHeight != 32 || tk.TabHeight != 44 || tk.CheckSize != 18 {
+		t.Errorf("tokens %+v, want ControlHeight 32, TabHeight 44, CheckSize 18", tk)
+	}
+	if h := buttonHeight(tt); !same(h, 32) {
+		t.Errorf("a button is %v, want the ControlHeight 32", h)
 	}
 }

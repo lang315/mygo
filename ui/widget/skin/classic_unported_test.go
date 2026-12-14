@@ -14,7 +14,7 @@ import (
 // border-colored pixel along its bottom edge; a closed tab is filled with
 // Chrome; a grid header cell is filled with Chrome and ends in a
 // BorderStrong line; a Button is outlined with corners of 2.
-func TestClassicShape(t *testing.T) {
+func TestClassicShapeUnported(t *testing.T) {
 	type row struct{ ID, Name, Note string }
 	for _, dark := range []bool{false, true} {
 		t.Run(appearance(dark), func(t *testing.T) {
@@ -24,7 +24,7 @@ func TestClassicShape(t *testing.T) {
 				widget.Column[row]{Title: "Name", Text: func(r *row) string { return r.Name }},
 				widget.Column[row]{Title: "Note", Text: func(r *row) string { return r.Note }},
 			).SetRows([]row{{"1", "Ada", "a"}}).SetSize(0, 100)
-			tt := showSkin(t, widget.VBox(8).Add(tabs, grid, widget.Button("OK")), 600, 400, Classic, dark, 1)
+			tt := showSkin(t, widget.VBox(8).Add(tabs, grid), 600, 400, Classic, dark, 1)
 			img := tt.Image()
 			near := func(c, want style.Color) bool { return dist(c, want) <= 3 }
 
@@ -59,20 +59,6 @@ func TestClassicShape(t *testing.T) {
 			if c := colorAt(img, int(head.X+head.W)-1, int(head.Y+head.H/2)); !near(c, tk.BorderStrong) {
 				t.Errorf("the grid header cell's right edge is %v, want BorderStrong %v", c, tk.BorderStrong)
 			}
-
-			b := tt.Find(widget.ByLabel("OK")).Bounds()
-			by := int(b.Y)
-			if c := colorAt(img, int(b.X+b.W/2), by); !near(c, tk.ButtonBorder) {
-				t.Errorf("the Button's top edge is %v, want ButtonBorder %v", c, tk.ButtonBorder)
-			}
-			// Corners of 2: the top row is the border from x = 2 on (Calm's 6
-			// leaves x = 3 the ground), and the corner pixel itself is rounded off.
-			if c := colorAt(img, int(b.X)+3, by); !near(c, tk.ButtonBorder) {
-				t.Errorf("the Button's top row at x+3 is %v, want ButtonBorder %v: its corner is over 2", c, tk.ButtonBorder)
-			}
-			if c := colorAt(img, int(b.X), by); near(c, tk.ButtonBorder) {
-				t.Errorf("the Button's corner pixel is the border %v: it is square", c)
-			}
 		})
 	}
 }
@@ -80,7 +66,7 @@ func TestClassicShape(t *testing.T) {
 // Classic is Compact by default: after Use(Classic) a Button is its
 // ControlHeight less 6, or its content where that is more, and a grid row
 // its RowHeight less 4.
-func TestClassicDensity(t *testing.T) {
+func TestClassicDensityUnported(t *testing.T) {
 	if Classic.Density() != Compact {
 		t.Fatalf("Classic.Density() is %v, want Compact", Classic.Density())
 	}

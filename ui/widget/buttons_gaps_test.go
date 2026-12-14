@@ -113,3 +113,32 @@ func TestButtonPNGIconDrawsItsColors(t *testing.T) {
 		}
 	}
 }
+
+// SetAccessibleName names the control itself, not a box around it; an
+// icon-only button's name wins over its tooltip.
+func TestSetAccessibleNameOnEveryControl(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		make func() Control
+	}{
+		{"Button", func() Control { return Button("Go").SetAccessibleName("ZZ") }},
+		{"icon-only Button", func() Control {
+			return Button("").SetIcon(chevronDown).SetTooltip("Tip").SetAccessibleName("ZZ")
+		}},
+	} {
+		tt := NewTester(t, VBox(0).Add(c.make()), 0, 0)
+		if named := tt.FindAll(ByLabel("ZZ")); len(named) != 1 || named[0].Role() != ui.RoleButton {
+			t.Errorf("%s: named %v, want one button", c.name, named)
+		}
+		if tt.Has(ByLabel("Tip")) {
+			t.Errorf("%s: the tooltip names it over its accessible name", c.name)
+		}
+	}
+}
+
+// A button with no text is named by its tooltip even when its PNG icon is
+// no image, so it still has a name.
+func TestButtonWithBadPNGNamedByTooltip(t *testing.T) {
+	tt := NewTester(t, VBox(0).Add(Button("").SetIconPNG([]byte("no image")).SetTooltip("Paint")), 0, 0)
+	tt.Find(ByRole(ui.RoleButton).Label("Paint"))
+}

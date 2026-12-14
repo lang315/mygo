@@ -14,7 +14,7 @@ import (
 // height: a button whose text and padding need more on this OS (Segoe UI
 // on Windows, 31.29 at scale 1) keeps that, measured under a skin whose
 // ControlHeight is 1.
-func TestCompactLayout(t *testing.T) {
+func TestCompactLayoutUnported(t *testing.T) {
 	t.Cleanup(func() { Use(nil) })
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
 	l.ControlHeight, d.ControlHeight = 1, 1

@@ -8,12 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func withMac(t *testing.T, on bool) {
-	old := macMenus
-	macMenus = on
-	t.Cleanup(func() { macMenus = old })
-}
-
 func TestButtonMnemonicShowsTheLabelWithoutTheAmpersandAndAltKeyClicks(t *testing.T) {
 	withMac(t, false)
 	clicks := make(chan struct{}, 4)
@@ -379,30 +373,5 @@ func TestLabelAndButtonSharingAMnemonicCycleTargets(t *testing.T) {
 	altN(tt)
 	if !tt.Find(ByLabel("New")).Focused() {
 		t.Error("second Alt+N did not focus the button")
-	}
-}
-
-func TestDoubleAmpersandIsALiteralOne(t *testing.T) {
-	withMac(t, false)
-	tt := NewTester(t, Button("Fish && Chips"), 300, 100)
-	if !tt.Has(ByLabel("Fish & Chips")) {
-		t.Errorf("labels %q", tt.Texts())
-	}
-}
-
-// Without a form building it (widget.View, NewTester) nothing answers, and
-// nothing is underlined.
-func TestMnemonicsAreDeadAndNotUnderlinedWithoutAForm(t *testing.T) {
-	withMac(t, false)
-	n := 0
-	tt := NewTester(t, Button("&Save").OnClick(func() { n++ }), 300, 100)
-	tt.Frame()
-	if !tt.Has(ByLabel("Save")) {
-		t.Fatalf("labels %q", tt.Texts())
-	}
-	tt.Key(ui.Alt, ui.KeyS)
-	tt.Settle()
-	if n != 0 {
-		t.Errorf("clicked %d times", n)
 	}
 }

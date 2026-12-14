@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -123,5 +125,37 @@ func TestTokensStayStandard(t *testing.T) {
 	}
 	if c.Palette() != Blue || c.Name() != "Calm" {
 		t.Errorf("Calm.WithDensity(Compact) is %q with palette %v, want Calm with Blue", c.Name(), c.Palette().Name())
+	}
+}
+
+// Compact makes a button 30 high in place of Calm's 36, at the text scale, or
+// as high as what it holds where that is higher.
+func TestCompactLayout(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	l, d := Calm.Tokens(false), Calm.Tokens(true)
+	l.ControlHeight, d.ControlHeight = 1, 1
+	tiny := New("tiny", l, d)
+	tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("OK")), 600, 700)
+	for _, c := range []struct {
+		when        string
+		s           *Skin
+		scale, want float32
+	}{
+		{"Compact", Calm.WithDensity(Compact), 1, 30},
+		{"Compact at text scale 1.5", Calm.WithDensity(Compact), 1.5, 45},
+		{"Calm after Compact", Calm, 1, 36},
+	} {
+		tt.SetPreferences(ui.Preferences{TextScale: c.scale})
+		Use(tiny)
+		tt.Frame()
+		content := buttonHeight(tt)
+		if content <= 1 {
+			t.Fatalf("%s: a button under ControlHeight 1 is %v high: the test measures no content", c.when, content)
+		}
+		Use(c.s)
+		tt.Frame()
+		if got, want := buttonHeight(tt), max(c.want, content); !same(got, want) {
+			t.Errorf("%s: a button is %v, want %v", c.when, got, want)
+		}
 	}
 }

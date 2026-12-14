@@ -6,24 +6,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
-
-// The tokens' sizes are the theme's Metrics.
-func TestTokensSizes(t *testing.T) {
-	t.Cleanup(func() { Use(nil) })
-	var got ui.Theme
-	tt := themeTester(t, &got)
-	l := Calm.Tokens(false)
-	l.ControlHeight, l.TabHeight, l.CheckSize = 32, 44, 18
-	Use(New("Brand", l, Calm.Tokens(true)))
-	tt.Frame()
-	if m := got.Metrics; m.ControlHeight != 32 || m.TabHeight != 44 || m.CheckSize != 18 {
-		t.Errorf("Metrics %+v, want ControlHeight 32, TabHeight 44, CheckSize 18", m)
-	}
-}
 
 // The rows a grid keeps take the row height of a skin made with New, after
 // Calm's.

@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"runtime"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -93,3 +94,7 @@ func mnemonicSpans(display string, at int) []ui.Span {
 	}
 	return spans
 }
+
+// macMenus is whether a window's main menu is the app's, as on macOS;
+// tests replace it.
+var macMenus = runtime.GOOS == "darwin"

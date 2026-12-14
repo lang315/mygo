@@ -13,7 +13,7 @@ import (
 // and in a Fields row, whose label it wins over; a group of controls, and a
 // container, is named as a group. An icon-only button's name wins over its
 // tooltip.
-func TestSetAccessibleNameOnEveryControl(t *testing.T) {
+func TestSetAccessibleNameOnEveryControlUnported(t *testing.T) {
 	key := func(r *namedRow) int { return r.id }
 	text := func(r *namedRow) string { return "x" }
 	ab := []Option{{"a", "A"}, {"b", "B"}}
@@ -22,10 +22,6 @@ func TestSetAccessibleNameOnEveryControl(t *testing.T) {
 		role ui.AccessRole
 		make func() Control
 	}{
-		{"Button", ui.RoleButton, func() Control { return Button("Go").SetAccessibleName("ZZ") }},
-		{"icon-only Button", ui.RoleButton, func() Control {
-			return Button("").SetIcon(chevronDown).SetTooltip("Tip").SetAccessibleName("ZZ")
-		}},
 		{"ToolButton", ui.RoleButton, func() Control {
 			return ToolStrip(ToolButton("").SetIcon(chevronDown).SetTooltip("Tip").SetAccessibleName("ZZ"))
 		}},
@@ -74,13 +70,11 @@ func TestSetAccessibleNameOnEveryControl(t *testing.T) {
 
 // A button with no text is named by its tooltip even when its PNG icon is
 // no image, so it still has a name.
-func TestButtonWithBadPNGNamedByTooltip(t *testing.T) {
+func TestButtonWithBadPNGNamedByTooltipUnported(t *testing.T) {
 	junk := []byte("no image")
 	tt := NewTester(t, VBox(0).Add(
-		Button("").SetIconPNG(junk).SetTooltip("Paint"),
 		ToolStrip(ToolButton("").SetIconPNG(junk).SetTooltip("Erase")),
 	), 0, 0)
-	tt.Find(ByRole(ui.RoleButton).Label("Paint"))
 	tt.Find(ByRole(ui.RoleButton).Label("Erase"))
 }
 

@@ -13,11 +13,11 @@ import (
 // A Button, a TextBox and a GroupBox each draw a 2 px border in the border
 // color, light and dark: the bottom edge's two rows are it, the row above
 // is not.
-func TestHighContrastBorders(t *testing.T) {
+func TestHighContrastBordersUnported(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(appearance(dark), func(t *testing.T) {
 			tk := HighContrast.Tokens(dark)
-			w := widget.VBox(12).Add(widget.Button("OK"), widget.TextBox().SetAccessibleName("box"),
+			w := widget.VBox(12).Add(widget.TextBox().SetAccessibleName("box"),
 				widget.GroupBox("Group").Add(widget.Label("inside")).SetSize(0, 80))
 			tt := showSkin(t, w, 300, 300, HighContrast, dark, 1)
 			img := tt.Image()
@@ -30,7 +30,6 @@ func TestHighContrastBorders(t *testing.T) {
 				r      ui.Rect
 				border style.Color
 			}{
-				{"Button", tt.Find(widget.ByLabel("OK")).Bounds(), tk.ButtonBorder},
 				{"TextBox", tt.Find(widget.ByLabel("box")).Bounds(), tk.ControlBorder},
 				{"GroupBox", group, tk.BorderStrong},
 			} {

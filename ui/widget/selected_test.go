@@ -51,3 +51,18 @@ func TestEffectiveAllocs(t *testing.T) {
 		t.Fatalf("background %v", p.background)
 	}
 }
+
+// A Button, pressed, and a TextBox, focused, are never selected, so Selected
+// never shows.
+func TestSelectedNeverOnPlainControls(t *testing.T) {
+	b := Button("button").Apply(selectedStyle())
+	tt := tester(t, b)
+	x, y := centerOf(t, tt, "button")
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.Frame()
+	if n := pixelsOf(tt, selGreen); n > 0 {
+		t.Errorf("a pressed Button paints %d pixels of the Selected green", n)
+	}
+	tt.Release(ui.Point{X: x, Y: y})
+}

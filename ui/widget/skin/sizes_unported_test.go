@@ -30,25 +30,9 @@ func sizeForm() widget.Control {
 
 // An app's own size wins over the skin's metrics in either direction, and a
 // MinHeight the app sets still applies.
-func TestWidgetSetSizeWinsOverMetrics(t *testing.T) {
+func TestWidgetSetSizeWinsOverMetricsUnported(t *testing.T) {
 	t.Cleanup(func() { Use(nil) })
 	Use(Calm)
-	for _, c := range []struct {
-		name string
-		b    *widget.ButtonWidget
-		want float32
-	}{
-		{"SetSize(0, 24)", widget.Button("OK").SetSize(0, 24), 24},
-		{"SetSize(0, 50)", widget.Button("OK").SetSize(0, 50), 50},
-		{"SetSize(0, 24) and MinHeight(40)", widget.Button("OK").SetSize(0, 24).Apply(widget.NewStyle().MinHeight(40)), 40},
-		{"none", widget.Button("OK"), 36},
-	} {
-		tt := widget.NewTester(t, widget.VBox(0).Add(c.b), 300, 200)
-		tt.Frame()
-		if h := tt.Find(widget.ByLabel("OK")).Bounds().H; !same(h, c.want) {
-			t.Errorf("%s with Calm: the button is %v, want %v", c.name, h, c.want)
-		}
-	}
 	// Widgets of several parts: SetSize sizes their root; the parts inside,
 	// logged for the review, are within it (an editable combo's input keeps
 	// its padding, as before Metrics). DateTimePicker has its own test.
@@ -116,7 +100,7 @@ func TestSetSizeWithoutSkinKeepsTheLeastHeight(t *testing.T) {
 // After Use(Calm) the widgets take Calm's metrics, and after Use(nil) their
 // plain sizes back. Plain, on macOS at f9ec6f97: 29.31 high for the
 // controls, a check box of 16, rows and header 32.
-func TestCalmSizesWidgets(t *testing.T) {
+func TestCalmSizesWidgetsUnported(t *testing.T) {
 	t.Cleanup(func() { Use(nil) })
 	tt := widget.NewTester(t, sizeForm(), 600, 700)
 	tt.Frame()
@@ -150,7 +134,7 @@ func TestCalmSizesWidgets(t *testing.T) {
 // density: the controls its ControlHeight, or their content where that is
 // more (a least height, measured under the skin's tokens and looks with
 // ControlHeight 1), the check box its CheckSize, header and rows theirs.
-func TestSizesWidgets(t *testing.T) {
+func TestSizesWidgetsUnported(t *testing.T) {
 	// Each skin's sizes, as constants: Classic is Compact.
 	sizes := map[string]struct{ control, row, header, check float32 }{
 		"Calm": {36, 30, 30, 15}, "Classic": {30, 26, 26, 14}, "HighContrast": {36, 30, 30, 15},

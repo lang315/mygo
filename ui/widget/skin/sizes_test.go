@@ -49,3 +49,73 @@ func widgetSizes(t *testing.T, tt *widget.Tester) map[string]float32 {
 
 // same reports whether a and b are the same size, to rounding.
 func same(a, b float32) bool { return a-b < 0.01 && b-a < 0.01 }
+
+// buttonHeight is the height of the button OK.
+func buttonHeight(tt *widget.Tester) float32 { return tt.Find(widget.ByLabel("OK")).Bounds().H }
+
+// Calm's ControlHeight sizes a button, which is at its own height again once
+// the skin goes.
+func TestCalmSizesWidgets(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("OK")), 600, 700)
+	tt.Frame()
+	plain := buttonHeight(tt)
+	Use(Calm)
+	tt.Frame()
+	if got := buttonHeight(tt); !same(got, 36) || same(got, plain) {
+		t.Errorf("with Calm, a button is %v, want 36 and not its plain %v", got, plain)
+	}
+	Use(nil)
+	tt.Frame()
+	if got := buttonHeight(tt); !same(got, plain) {
+		t.Errorf("after Use(nil), a button is %v, want its plain %v", got, plain)
+	}
+}
+
+// Each skin's button is as high as its ControlHeight, or as what it holds
+// where that is higher.
+func TestSizesWidgets(t *testing.T) {
+	// Each skin's height, as a constant: Classic is Compact.
+	heights := map[string]float32{"Calm": 36, "Classic": 30, "HighContrast": 36}
+	forEachBuiltin(t, func(t *testing.T, s *Skin) {
+		t.Cleanup(func() { Use(nil) })
+		height, ok := heights[s.Name()]
+		if !ok {
+			t.Fatalf("no height for %s", s.Name())
+		}
+		l, d := s.Tokens(false), s.Tokens(true)
+		l.ControlHeight, d.ControlHeight = 1, 1
+		tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("OK")), 600, 700)
+		Use(New("tiny", l, d).WithLooks(s.Looks()))
+		tt.Frame()
+		content := buttonHeight(tt)
+		Use(s)
+		tt.Frame()
+		if got, want := buttonHeight(tt), max(height, content); !same(got, want) {
+			t.Errorf("with %s, a button is %v, want %v", s.Name(), got, want)
+		}
+	})
+}
+
+// An app's own size wins over the skin's metrics in either direction, and a
+// MinHeight the app sets still applies.
+func TestWidgetSetSizeWinsOverMetrics(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	Use(Calm)
+	for _, c := range []struct {
+		name string
+		b    *widget.ButtonWidget
+		want float32
+	}{
+		{"SetSize(0, 24)", widget.Button("OK").SetSize(0, 24), 24},
+		{"SetSize(0, 50)", widget.Button("OK").SetSize(0, 50), 50},
+		{"SetSize(0, 24) and MinHeight(40)", widget.Button("OK").SetSize(0, 24).Apply(widget.NewStyle().MinHeight(40)), 40},
+		{"none", widget.Button("OK"), 36},
+	} {
+		tt := widget.NewTester(t, widget.VBox(0).Add(c.b), 300, 200)
+		tt.Frame()
+		if h := tt.Find(widget.ByLabel("OK")).Bounds().H; !same(h, c.want) {
+			t.Errorf("%s with Calm: the button is %v, want %v", c.name, h, c.want)
+		}
+	}
+}

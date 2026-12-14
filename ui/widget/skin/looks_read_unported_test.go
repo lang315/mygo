@@ -31,7 +31,7 @@ func lookGrid(n int, builds *atomic.Int32) *widget.DataGridViewWidget[lookRow, s
 // Each kind's control paints its look's color, light and dark: the seven
 // inputs typed into the Field's, the open tab the TabHeader's selected:
 // color and the others its own, the column header the GridHeader's.
-func TestLooksReachEveryKind(t *testing.T) {
+func TestLooksReachEveryKindUnported(t *testing.T) {
 	whole := ui.Rect{W: 600, H: 400}
 	cases := []struct {
 		name  string
@@ -40,7 +40,6 @@ func TestLooksReachEveryKind(t *testing.T) {
 		// boxes, when set, are where the look must cover half the area.
 		boxes func(*testing.T, *widget.Tester) []ui.Rect
 	}{
-		{"Button", func() widget.Control { return widget.Button("Go") }, red600, roleBox(ui.RoleButton)},
 		{"ToolButton", func() widget.Control { return widget.ToolStrip(widget.ToolButton("Tool")) }, orange600, roleBox(ui.RoleButton)},
 		{"TextBox", func() widget.Control { return widget.TextBox() }, amber600, roleBox(ui.RoleTextField)},
 		{"MultilineTextBox", func() widget.Control { return widget.MultilineTextBox().SetSize(200, 80) }, amber600, roleBox(ui.RoleTextField)},
@@ -138,7 +137,7 @@ func TestLooksReachEveryKind(t *testing.T) {
 // The control's own methods win over its Apply'd styles, which win over its
 // look; StripStyle wins over the TabStrip look, and the ToolStrip look over
 // the skin's own Chrome.
-func TestLooksPrecedence(t *testing.T) {
+func TestLooksPrecedenceUnported(t *testing.T) {
 	s := Calm.WithLooks(Looks{Button: "bg-red-600", TabStrip: "bg-cyan-600", ToolStrip: "bg-indigo-600"})
 	for _, dark := range []bool{false, true} {
 		t.Run(appearance(dark), func(t *testing.T) {
@@ -270,7 +269,7 @@ func TestTabHeaderLookKeepsTabsLook(t *testing.T) {
 // Under Calm, which has no looks, the button, the grid's header and the tab
 // strip paint what they painted before looks: Calm's Surface, Background and
 // Chrome.
-func TestNoLooksNoChange(t *testing.T) {
+func TestNoLooksNoChangeUnported(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(appearance(dark), func(t *testing.T) {
 			face, ground, chrome := style.Hex("#ffffff"), style.Hex("#ffffff"), style.Hex("#f4f5f7")
@@ -298,7 +297,7 @@ func TestNoLooksNoChange(t *testing.T) {
 // A frame of labels, buttons and text boxes allocates nothing with every
 // look on, as without a skin: plain, and with a style of the app's over the
 // looks.
-func TestLooksAllocs(t *testing.T) {
+func TestLooksAllocsUnported(t *testing.T) {
 	t.Cleanup(func() { Use(nil) })
 	look := widget.NewStyle().Padding(1).Radius(1).Background(widget.RoleSurface).
 		Hover(widget.NewStyle().Background(widget.RoleSurfaceHover))

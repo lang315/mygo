@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/tw"
 )
 
@@ -83,5 +84,55 @@ func TestClassicValues(t *testing.T) {
 	}
 	if Classic.Name() != "Classic" {
 		t.Errorf("Classic.Name() is %q", Classic.Name())
+	}
+}
+
+// Classic is Compact: its button is 6 lower than its ControlHeight, or as high
+// as what it holds.
+func TestClassicDensity(t *testing.T) {
+	if Classic.Density() != Compact {
+		t.Fatalf("Classic.Density() is %v, want Compact", Classic.Density())
+	}
+	t.Cleanup(func() { Use(nil) })
+	tk := Classic.Tokens(false)
+	l, d := Classic.Tokens(false), Classic.Tokens(true)
+	l.ControlHeight, d.ControlHeight = 1, 1
+	tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("OK")), 600, 700)
+	Use(New("tiny", l, d).WithLooks(Classic.Looks()))
+	tt.Frame()
+	content := buttonHeight(tt)
+	if content <= 1 {
+		t.Fatalf("a Button under ControlHeight 1 is %v high: no content measured", content)
+	}
+	Use(Classic)
+	tt.Frame()
+	if got, want := buttonHeight(tt), max(tk.ControlHeight-6, content); !same(got, want) {
+		t.Errorf("a Button is %v, want %v (ControlHeight %v less 6, content %v)", got, want, tk.ControlHeight, content)
+	}
+}
+
+// A button of Classic has the border of its ButtonBorder and corners of 2.
+func TestClassicShape(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(appearance(dark), func(t *testing.T) {
+			tk := Classic.Tokens(dark)
+			tt := showSkin(t, widget.VBox(8).Add(widget.Button("OK")), 600, 400, Classic, dark, 1)
+			img := tt.Image()
+			near := func(c, want style.Color) bool { return dist(c, want) <= 3 }
+
+			b := tt.Find(widget.ByLabel("OK")).Bounds()
+			by := int(b.Y)
+			if c := colorAt(img, int(b.X+b.W/2), by); !near(c, tk.ButtonBorder) {
+				t.Errorf("the Button's top edge is %v, want ButtonBorder %v", c, tk.ButtonBorder)
+			}
+			// Corners of 2: the top row is the border from x = 2 on (Calm's 6
+			// leaves x = 3 the ground), and the corner pixel itself is rounded off.
+			if c := colorAt(img, int(b.X)+3, by); !near(c, tk.ButtonBorder) {
+				t.Errorf("the Button's top row at x+3 is %v, want ButtonBorder %v: its corner is over 2", c, tk.ButtonBorder)
+			}
+			if c := colorAt(img, int(b.X), by); near(c, tk.ButtonBorder) {
+				t.Errorf("the Button's corner pixel is the border %v: it is square", c)
+			}
+		})
 	}
 }

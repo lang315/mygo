@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/tw"
 )
 
@@ -132,5 +133,22 @@ func TestHighContrastLooksParse(t *testing.T) {
 		if _, err := tw.Parse(cl); err != nil {
 			t.Errorf("%s %q: %v", name, cl, err)
 		}
+	}
+}
+
+// A button of HighContrast has a border of 2 in its ButtonBorder.
+func TestHighContrastBorders(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(appearance(dark), func(t *testing.T) {
+			border := HighContrast.Tokens(dark).ButtonBorder
+			tt := showSkin(t, widget.VBox(12).Add(widget.Button("OK")), 300, 300, HighContrast, dark, 1)
+			r := tt.Find(widget.ByLabel("OK")).Bounds()
+			x, bottom := int(r.X+r.W/2), int(r.Y+r.H)-1
+			for i, want := range []bool{true, true, false} {
+				if got := colorAt(tt.Image(), x, bottom-i); (dist(got, border) <= 3) != want {
+					t.Errorf("row %d above the button's bottom edge is %v; the border %v there: %v", i, got, border, want)
+				}
+			}
+		})
 	}
 }

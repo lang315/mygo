@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
@@ -115,5 +116,94 @@ func TestLooksDarkAndScale(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A skin's look reaches the control of its kind, in both appearances, and goes
+// with the skin.
+func TestLooksReachEveryKind(t *testing.T) {
+	whole := ui.Rect{W: 600, H: 400}
+	for _, dark := range []bool{false, true} {
+		t.Run("Button-"+appearance(dark), func(t *testing.T) {
+			tt := showSkin(t, widget.VBox(8).Add(widget.Button("Go")), 600, 400, looksSentinel(), dark, 1)
+			r := nodeRect(t, tt, ui.RoleButton, nil)
+			if n, want := countColor(tt, r, red600), max(int(r.W*r.H)/2, leastLook); n < want {
+				t.Errorf("the box %v has %d pixels of the look's %v, want at least %d", r, n, red600, want)
+			}
+			Use(Calm)
+			tt.Frame()
+			if n := countColor(tt, whole, red600); n != 0 {
+				t.Errorf("under Calm, %d pixels of the look's %v: the test sees no change", n, red600)
+			}
+		})
+	}
+}
+
+// The control's own styles win over its look: Apply's, and its methods over
+// those.
+func TestLooksPrecedence(t *testing.T) {
+	s := Calm.WithLooks(Looks{Button: "bg-red-600"})
+	for _, dark := range []bool{false, true} {
+		t.Run(appearance(dark), func(t *testing.T) {
+			accent := Calm.Tokens(dark).Accent.Base
+			applied := widget.Button("Applied").Apply(widget.NewStyle().Background(widget.RoleAccent))
+			own := widget.Button("Own").Apply(widget.NewStyle().Background(widget.RoleAccent)).Background(style.Hex("#123456"))
+			tt := showSkin(t, widget.VBox(8).Add(applied, own), 600, 400, s, dark, 1)
+			at := func(r ui.Rect) style.Color { return colorAt(tt.Image(), int(r.X)+3, int(r.Y+r.H/2)) }
+			if got := at(tt.Find(widget.ByLabel("Applied")).Bounds()); got != accent {
+				t.Errorf("an Apply'd accent under a red look paints %v, want the accent %v", got, accent)
+			}
+			if got := at(tt.Find(widget.ByLabel("Own")).Bounds()); got != style.Hex("#123456") {
+				t.Errorf("the button's own Background paints %v, want #123456", got)
+			}
+		})
+	}
+}
+
+// Without looks a skin paints its tokens alone.
+func TestNoLooksNoChange(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(appearance(dark), func(t *testing.T) {
+			face := style.Hex("#ffffff")
+			if dark {
+				face = style.Hex("#262a30")
+			}
+			tt := showSkin(t, widget.VBox(8).Add(widget.Button("Go")), 600, 500, Calm, dark, 1)
+			b := tt.Find(widget.ByLabel("Go")).Bounds()
+			if got := colorAt(tt.Image(), int(b.X)+4, int(b.Y+b.H/2)); got != face {
+				t.Errorf("the button paints %v, want %v", got, face)
+			}
+		})
+	}
+}
+
+// A frame in which nothing changed allocates nothing with every look on.
+func TestLooksAllocs(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	look := widget.NewStyle().Padding(1).Radius(1).Background(widget.RoleSurface).
+		Hover(widget.NewStyle().Background(widget.RoleSurfaceHover))
+	for _, styled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("styled-%v", styled), func(t *testing.T) {
+			box := widget.VBox(2)
+			for i := range 100 {
+				if i%3 == 0 {
+					box.Add(widget.Label(fmt.Sprintf("Label %d", i)))
+					continue
+				}
+				b := widget.Button(fmt.Sprintf("Button %d", i))
+				if styled {
+					b.Apply(look)
+				}
+				box.Add(b)
+			}
+			tt := widget.NewTester(t, box, 1280, 800)
+			Use(looksSentinel())
+			for range 10 {
+				tt.Frame()
+			}
+			if n := allocrun.Least(30, tt.Frame); n != 0 {
+				t.Errorf("%v allocations in a frame with every look on, want 0", n)
+			}
+		})
 	}
 }
