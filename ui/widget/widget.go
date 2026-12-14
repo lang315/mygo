@@ -67,7 +67,7 @@ type core struct {
 	fills, fillsAsHeld bool
 	fillers            int
 	holders            []weak.Pointer[core]
-	kept               map[string]kept // by part, on the window's thread (keep)
+	kept               map[string]*kept // by part, on the window's thread (keep)
 	onFocusOut         func()
 	click              func()
 }

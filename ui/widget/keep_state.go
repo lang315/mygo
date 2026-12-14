@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"weak"
 
 	"github.com/egoist/mygo/ui"
@@ -26,19 +27,42 @@ import (
 //
 // save runs as the element goes: ui took it out of the tree already, so save
 // reads what outlives it, as an editor's selection or a signal, or what the
-// widget noted as it changed, and returns nil for nothing to keep. restore
-// gets that on the window's thread at the next place the widget shows in the
-// same window, once all the changes the window was told are done and before it
-// draws. Both run without mu and may call ui. Nothing is kept for another
-// window, nor from the first of two places while the second still shows.
+// widget noted as it changed, and returns nil for nothing to keep. restore gets
+// that on the window's thread at the next place the widget shows in the same
+// window, once all the changes the window was told are done and before it
+// draws; a window that closes forgets all of it. Both run without mu and may
+// call ui. Nothing is kept for another window, nor from the first of two places
+// while the second still shows.
 //
 // What is not handed over is lost, as the caret of a text input without the
 // focus.
 
-// kept is what save returned, for the window it was kept in.
+// kept is what save returned, for the window it was kept in, which empties it
+// as it closes: what is kept, as an editor with its text and the place of the
+// focus, holds on to all of the window, and the widget may live on.
 type kept struct {
 	win weak.Pointer[window]
 	v   any
+}
+
+// keeps notes k, for the window to empty as it closes. It holds k weakly: a
+// widget the program dropped takes what it kept with it.
+func (w *window) keeps(k *kept) {
+	if len(w.kept) == cap(w.kept) { // as holders: what went makes room first
+		left := slices.DeleteFunc(w.kept, func(k weak.Pointer[kept]) bool { return k.Value() == nil })
+		w.kept = slices.Grow(left, len(left)+1)
+	}
+	w.kept = append(w.kept, weak.Make(k))
+}
+
+// forget empties what the window's widgets kept, as it closes.
+func (w *window) forget() {
+	for _, k := range w.kept {
+		if k := k.Value(); k != nil {
+			k.v = nil
+		}
+	}
+	w.kept = nil
 }
 
 // arrival is a part of a widget that shows anew, to get what was kept of it.
@@ -63,9 +87,11 @@ func keep(w Control, part string, save func() any, restore func(any)) {
 			return
 		}
 		if b.kept == nil {
-			b.kept = map[string]kept{}
+			b.kept = map[string]*kept{}
 		}
-		b.kept[part] = kept{weak.Make(win), v}
+		k := &kept{weak.Make(win), v}
+		b.kept[part] = k
+		win.keeps(k)
 	})
 }
 

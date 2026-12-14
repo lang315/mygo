@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -943,5 +944,40 @@ func TestAControlForgetsTheBoxesThatWent(t *testing.T) {
 	w.change(func() { w.setFills(true) })
 	if !kept.fills {
 		t.Error("the box that stays does not hear of it")
+	}
+}
+
+// What a control keeps of its focus for the next place it shows in goes with
+// the window: a closed window's memory is freed, and with it the text of the
+// field, though the control lives on.
+func TestAClosedWindowIsFreedWhateverItsControlsKept(t *testing.T) {
+	for _, removed := range []bool{false, true} {
+		w := Custom(func(*ui.Context) ui.Element { return ui.TextInput(ui.NewSignal("secret")).Label("f") })
+		var win weak.Pointer[ui.Context]
+		func() {
+			box := VBox(0).Add(w, Button("other"))
+			tt := tester(t, box)
+			for c := range w.views {
+				win = weak.Make(c)
+			}
+			if err := tt.Focus("f"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if removed {
+				box.Remove(w)
+				tt.Frame()
+				tt.Frame()
+			}
+			tt.Close()
+		}()
+		tester(t, Label("another")).Close() // ui's last Tester is no longer the one above
+		for range 5 {
+			runtime.GC()
+		}
+		if win.Value() != nil {
+			t.Errorf("removed before the window closed %v: the window is still in memory", removed)
+		}
+		runtime.KeepAlive(w)
 	}
 }

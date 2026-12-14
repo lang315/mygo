@@ -3,6 +3,7 @@ package widget
 import (
 	"sync"
 	"sync/atomic"
+	"weak"
 
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/ui"
@@ -43,6 +44,7 @@ type window struct {
 	builds   int
 	focus    focusState
 	arrivals []*arrival // what shows anew since the last take (keep)
+	kept     []weak.Pointer[kept]
 
 	// What changed since the window last took its changes: posted says that it
 	// was asked to. Under mu.
@@ -101,6 +103,7 @@ func enterWindow(c *ui.Context) *window {
 		}
 		mu.Unlock()
 		if last {
+			w.forget()
 			w.owner.Dispose()
 		}
 	})
