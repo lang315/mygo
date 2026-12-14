@@ -58,7 +58,7 @@ func (b *ButtonWidget) SetIconPNG(data []byte) *ButtonWidget {
 var bitmapIcon func(bmp *ui.Bitmap, side func() float32)
 
 func drawBitmapIcon(bmp *ui.Bitmap, side func() float32) {
-	ui.Image(bmp).Style(style.Width(style.Auto), style.Height(side))
+	ui.Image(bmp).Style(style.Height(side)) // with a width of Auto it is laid out with none
 }
 
 // Suggested draws the button as the main action, gota's suggested-action

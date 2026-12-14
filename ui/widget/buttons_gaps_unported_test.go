@@ -85,10 +85,9 @@ func TestButtonWithBadPNGNamedByTooltip(t *testing.T) {
 }
 
 // A PNG icon draws in its own colors, not the text's, at 1× and 2×.
-func TestButtonPNGIconDrawsItsColors(t *testing.T) {
+func TestToolButtonPNGIconDrawsItsColors(t *testing.T) {
 	data := twoColorPNG(t, 32)
 	for _, w := range []Control{
-		Button("").SetIconPNG(data).SetTooltip("Paint"),
 		ToolStrip(ToolButton("").SetIconPNG(data).SetTooltip("Paint")),
 	} {
 		for _, scale := range []float32{1, 2} {

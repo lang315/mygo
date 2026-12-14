@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -88,6 +89,27 @@ func TestButtonPNGIconFollowsTextSize(t *testing.T) {
 		png := tt.Find(ByLabel("PNG")).Bounds()
 		if svg.H != png.H || svg.W != png.W {
 			t.Errorf("size %v: the SVG button is %vx%v, the PNG one %vx%v", size, svg.W, svg.H, png.W, png.H)
+		}
+	}
+}
+
+// A PNG icon draws in its own colors, not the text's, at 1× and 2×.
+func TestButtonPNGIconDrawsItsColors(t *testing.T) {
+	data := twoColorPNG(t, 32)
+	for _, w := range []Control{
+		Button("").SetIconPNG(data).SetTooltip("Paint"),
+	} {
+		for _, scale := range []float32{1, 2} {
+			tt := NewTester(t, VBox(0).Add(w), 0, 0)
+			tt.SetScale(scale)
+			b := tt.Find(ByRole(ui.RoleButton).Label("Paint")).Bounds()
+			cx, cy := b.X+b.W/2, b.Y+b.H/2
+			img := tt.Image()
+			left := img.RGBAAt(int((cx-3)*scale), int(cy*scale))
+			right := img.RGBAAt(int((cx+3)*scale), int(cy*scale))
+			if !near(left, style.RGB(255, 0, 0)) || !near(right, style.RGB(0, 0, 255)) {
+				t.Errorf("scale %v: left of the icon %v, right %v: want red and blue", scale, left, right)
+			}
 		}
 	}
 }
