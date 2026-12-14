@@ -49,6 +49,9 @@ type window struct {
 	// mnemonics are the keys the controls shown answer with Alt, on the window's
 	// thread alone (registerMnemonic).
 	mnemonics []*mnemonic
+	// strips are those of the TabControls shown, the outer before what its
+	// pages hold, on the window's thread alone.
+	strips []tabStrip
 	// form is the form whose view this is, nil for any other view. Under mu.
 	form *Form
 	// measuring says that the view is made to be measured, in no window: it

@@ -102,3 +102,29 @@ func TestTableFollowEndOffStopsFollowing(t *testing.T) {
 		t.Fatal("FollowEnd(false) still follows")
 	}
 }
+
+func TestListBoxFollowEnd(t *testing.T) {
+	lb := newListBox().SetItems(followItems(1, 200)).FollowEnd(true).Expand()
+	tt := tester(t, lb)
+	if !inView(tt, "r0200") {
+		t.Fatalf("a list box that follows its end starts at it: %q", tt.Texts())
+	}
+	lb.AddItems(followItems(201, 50))
+	tt.Frame()
+	if !inView(tt, "r0250") {
+		t.Fatal("rows added at the end are not followed")
+	}
+	tt.Scroll(ui.Point{X: 300, Y: 300}, 0, -400)
+	tt.Frame()
+	lb.AddItems(followItems(251, 50))
+	tt.Frame()
+	if inView(tt, "r0300") {
+		t.Fatal("a list box the user scrolled away from the end follows it")
+	}
+	lb.ScrollToEnd()
+	tt.Frame()
+	tt.Frame()
+	if !inView(tt, "r0300") {
+		t.Fatalf("ScrollToEnd left r0300 out of view: %q", tt.Texts())
+	}
+}

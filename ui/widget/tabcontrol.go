@@ -172,6 +172,10 @@ func (n *TabControlWidget) build(c *ui.Context) ui.Element {
 		// The strip is made anew as its tabs get an x, and goes to the title
 		// bar; what is around it stays, for what follows the focus in it.
 		strip := ui.Column()
+		win.strips = append(win.strips, tabStrip{col, strip})
+		ui.OnCleanup(func() {
+			win.strips = slices.DeleteFunc(win.strips, func(s tabStrip) bool { return s.strip == strip })
+		})
 		n.takesFocusAt(strip, func() ui.Element { // Focus (an access key) goes to the tab chosen
 			if t := titled(); t != nil {
 				return t.at()
@@ -217,6 +221,9 @@ type stripShape struct {
 	tabKeys
 	titled bool
 }
+
+// tabStrip is the strip of tabs of the TabControl whose element is in.
+type tabStrip struct{ in, strip ui.Element }
 
 // titleStrip is the strip of the tabs of n in the title bar of a window
 // (Form.SetTitleTabs), and at the tab chosen.

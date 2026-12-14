@@ -354,3 +354,60 @@ func TestSkinCard(t *testing.T) {
 	tt.Frame()
 	check(false, nil)
 }
+
+// The rows of list boxes and checked list boxes: with a skin, exactly
+// Metrics.RowHeight, 45 at 150 %; without, as before skins.
+func TestSkinListBoxRows(t *testing.T) {
+	box := ListBox(skinRowKey, skinRowName).SetItems(skinRows).SetSize(200, 150)
+	checked := CheckedListBox(skinRowKey, skinRowName).SetItems(skinRows).SetSize(200, 150)
+	tt := tester(t, HBox(8).Add(box, checked))
+	line := lineOf(t, 1)
+	rows := func() (a, b TestNode) {
+		t.Helper()
+		for _, n := range nodesOf(tt) {
+			if n.Role == ui.RoleListItem && n.Label == "Grace" {
+				if a.ID == 0 {
+					a = n
+				} else {
+					b = n
+				}
+			}
+		}
+		if a.ID == 0 || b.ID == 0 {
+			t.Fatalf("no two list items Grace in %v", tt.Texts())
+		}
+		return a, b
+	}
+	check := func(on bool, want float32) {
+		t.Helper()
+		a, b := rows()
+		if !on {
+			want = line + 2*space(1)
+			if !sameSize(a.Bounds.H, want) {
+				t.Errorf("without a skin, the list box's row is %v, want %v", a.Bounds.H, want)
+			}
+			if b.Bounds.H < want-0.01 {
+				t.Errorf("without a skin, the checked list box's row is %v, want at least %v", b.Bounds.H, want)
+			}
+			return
+		}
+		if !sameSize(a.Bounds.H, want) || !sameSize(b.Bounds.H, want) {
+			t.Errorf("with a skin, the rows are %v and %v, want %v", a.Bounds.H, b.Bounds.H, want)
+		}
+	}
+	check(false, 0)
+	_, plainChecked := rows()
+	useSkin(t)
+	tt.Frame()
+	check(true, 30)
+	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
+	tt.Frame()
+	check(true, 45)
+	tt.SetPreferences(ui.Preferences{TextScale: 1})
+	offSkin()
+	tt.Frame()
+	check(false, 0)
+	if _, b := rows(); !sameSize(b.Bounds.H, plainChecked.Bounds.H) {
+		t.Errorf("after the skin, the checked list box's row is %v, want its plain %v", b.Bounds.H, plainChecked.Bounds.H)
+	}
+}
