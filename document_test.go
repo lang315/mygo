@@ -42,8 +42,13 @@ func testDocs(t *testing.T, opts DocumentsOptions[string]) *Documents[string] {
 		opts.Write = func(w io.Writer, s string) error { _, err := io.WriteString(w, s); return err }
 	}
 	opts.Window = func(doc *Document[string]) *Window { return NewWindow(WindowOptions{}) }
+	exts := documentExtensions()
 	ds := NewDocuments(opts)
 	t.Cleanup(func() {
+		// Command lines open no .txt for the tests after this one.
+		docRegistry.Lock()
+		docRegistry.extensions = exts
+		docRegistry.Unlock()
 		// Every open document, not only those of ds: the File menu's Open
 		// takes the first kind that handles the file, an earlier test's
 		// (TestDocumentMenuOpen), and the watch of a document left open
