@@ -85,6 +85,12 @@ func adopt(parent *core, w Control) {
 		m.joined(parent)
 	}
 	in := w.base()
+	if h := in.holders; len(h) == cap(h) {
+		// It would grow: the containers the program dropped make room first. It
+		// doubles the room of those left, so that this is linear in all.
+		h = slices.DeleteFunc(h, func(h weak.Pointer[core]) bool { return h.Value() == nil })
+		in.holders = slices.Grow(h, len(h)+1)
+	}
 	in.holders = append(in.holders, weak.Make(parent))
 	if in.fills {
 		parent.held(1)

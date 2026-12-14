@@ -2,6 +2,7 @@ package widget
 
 import (
 	"image/color"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -922,5 +923,25 @@ func TestABoxHoldsAControlOfATypeWithoutEquality(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("tagged") {
 		t.Errorf("removed: texts %q", tt.Texts())
+	}
+}
+
+// A control put in one box after another keeps nothing of those the program
+// dropped, and still tells those it did not.
+func TestAControlForgetsTheBoxesThatWent(t *testing.T) {
+	w, kept := Custom(nil), VBox(0)
+	kept.Add(w)
+	for i := range 20_000 {
+		VBox(0).Add(w)
+		if i%1000 == 0 {
+			runtime.GC()
+		}
+	}
+	if n := len(w.holders); n > 8000 {
+		t.Errorf("%d holders after 20,000 boxes that went", n)
+	}
+	w.change(func() { w.setFills(true) })
+	if !kept.fills {
+		t.Error("the box that stays does not hear of it")
 	}
 }
