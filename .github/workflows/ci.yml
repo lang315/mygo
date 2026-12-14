@@ -485,11 +485,12 @@ jobs:
       - uses: ./.github/actions/setup-go
         with:
           cache-scope: linux-arm64
-      # GStreamer's plugins play the videos of ui/video's tests.
+      # GStreamer's plugins play the videos of ui/video's tests. Ubuntu 24.04
+      # has no libgtk4-layer-shell0, which the backend does without.
       - name: Install WebKitGTK and a virtual display
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 at-spi2-core libgtk4-layer-shell0 xvfb xauth dbus-x11 libvulkan1 mesa-vulkan-drivers spirv-tools weston gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+          sudo apt-get install -y --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 at-spi2-core xvfb xauth dbus-x11 libvulkan1 mesa-vulkan-drivers spirv-tools weston gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
       # As in the job above.
       - name: Restore the downloads of the tests
         id: downloads
