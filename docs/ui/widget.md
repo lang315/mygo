@@ -329,14 +329,17 @@ runs as the control shows, and again at a change. It has the methods every contr
 
 ```go
 badge := widget.Custom(func(c *ui.Context) ui.Element {
-	return ui.Text(c, "NEW").Bold().Padding(2, 6).Radius(999).
-		Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
+	return ui.Text("NEW").Style(
+		style.FontWeight(style.Bold), style.Padding(2, 6), style.Radius(999),
+		style.Background(func() style.Color { return c.Theme().Accent }),
+		style.TextColor(func() style.Color { return c.Theme().AccentText }),
+	)
 })
 ```
 
 To make a control type of your own, as a WinForms UserControl, embed a
-`*widget.CustomWidget` and change the state its build reads within
-`widget.Change`, which is safe from any goroutine:
+`*widget.CustomWidget` and change the state its build reads within the
+control's `Change`, which is safe from any goroutine:
 
 ```go
 type Gauge struct {
@@ -347,16 +350,21 @@ type Gauge struct {
 func NewGauge() *Gauge {
 	g := &Gauge{}
 	g.CustomWidget = widget.Custom(func(c *ui.Context) ui.Element {
-		return ui.Text(c, fmt.Sprintf("%.0f%%", g.value*100))
+		return ui.Text(fmt.Sprintf("%.0f%%", g.value*100))
 	})
 	return g
 }
 
 func (g *Gauge) SetValue(v float64) *Gauge {
-	widget.Change(func() { g.value = v })
+	g.Change(func() { g.value = v })
 	return g
 }
 ```
+
+A change makes the control's elements anew. The keyboard focus stays in the
+same place of them; a press held down and a scroll offset do not. The package's
+`widget.Change(fn)` is for state that several `Custom` controls read: it makes
+every one on screen anew, so prefer the control's own.
 
 The methods every control has (`SetVisible`, `AssignTo`, ...) return the
 `*widget.CustomWidget`, not your type: chain your own setters apart from

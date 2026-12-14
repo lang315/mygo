@@ -5,15 +5,17 @@ import "github.com/egoist/mygo/ui"
 // CustomWidget is a control that draws itself with ui, made by Custom.
 // Embed a *CustomWidget in a type of your own to make that type a Control,
 // as a WinForms UserControl derives from Control: its setters change the
-// state the build reads within Change.
+// state the build reads within the control's Change.
 type CustomWidget struct {
 	common[CustomWidget]
-	fn func(c *ui.Context) ui.Element
+	fn   func(c *ui.Context) ui.Element
+	made int // the Changes of this control alone, under mu
 }
 
 // Custom makes a control that build draws with ui: once as it shows, and
 // again at each Change and as a signal build read changes, which makes its
-// elements anew. build runs on the thread that draws frames, and never while
+// elements anew: the keyboard focus stays in the same place of them, while a
+// press or a scroll offset is lost. build runs on the thread that draws frames, and never while
 // a Change runs its function: read the control's own state there. It may call
 // the methods of any control, and show one (View), a Custom too, but not call
 // Change, which would wait for the build forever.
@@ -38,22 +40,35 @@ func (w *CustomWidget) build(c *ui.Context) ui.Element {
 
 func (w *CustomWidget) remake(c *ui.Context, place func()) {
 	win := windowOf(c)
+	made := ui.NewMemo(read(&w.core, func() int { return w.made })) // no other setter remakes it
 	ui.Dynamic(func() {
 		win.state.Get()
+		made.Get()
 		place()
 	})
 }
 
-// Change runs fn while no control builds, then has every Custom control on
-// screen build again, as it does not know which one changed. Change the state a
-// Custom control's build reads within it, from any goroutine but never from a
-// build. fn may call the methods of controls, but no Change, and must not wait
-// for the main thread, which may wait for fn.
+// Change runs fn while no control builds, then has the control build again
+// where it shows. Change the state its build reads within it, from any
+// goroutine but never from a build. fn may call the methods of controls, but no
+// Change, and must not wait for the main thread, which may wait for fn.
+func (w *CustomWidget) Change(fn func()) {
+	changeCustom(fn)
+	w.change(func() { w.made++ })
+}
+
+// Change is CustomWidget.Change for state that several Custom controls read:
+// it has every Custom control on screen build again, which loses the press and
+// the scroll offsets in all of them. Prefer the control's own Change where one
+// control reads what changes.
 func Change(fn func()) {
-	func() {
-		customMu.Lock()
-		defer customMu.Unlock()
-		fn()
-	}()
+	changeCustom(fn)
 	locked(stateChanged)
+}
+
+// changeCustom runs fn while no Custom control builds.
+func changeCustom(fn func()) {
+	customMu.Lock()
+	defer customMu.Unlock()
+	fn()
 }

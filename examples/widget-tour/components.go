@@ -27,7 +27,7 @@ func NewGauge() *Gauge {
 
 // SetValue sets the fraction the gauge shows, from any goroutine.
 func (g *Gauge) SetValue(v float64) *Gauge {
-	widget.Change(func() { g.value = v })
+	g.Change(func() { g.value = v })
 	return g
 }
 

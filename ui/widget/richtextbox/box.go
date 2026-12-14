@@ -59,17 +59,16 @@ func (r *Box) Document() *richtext.Document { return r.doc }
 // Edit runs fn on the document, such as a toolbar's
 // d.ToggleBold(), and redraws the windows that show the box, so that the
 // change appears and OnChange runs. What it changes counts as the user's for
-// OnChange. fn runs with the package's lock held: it must not call
-// widget getters or setters.
+// OnChange. fn must not call Change (widget.CustomWidget).
 func (r *Box) Edit(fn func(d *richtext.Document)) *Box {
-	widget.Change(func() { fn(r.doc) })
+	r.Change(func() { fn(r.doc) })
 	return r
 }
 
 // replace puts text in the document as a program does: OnChange does not
 // run for it.
 func (r *Box) replace(t richtext.Text) *Box {
-	widget.Change(func() {
+	r.Change(func() {
 		if r.doc.Version() != r.seen {
 			r.owed = true // an edit nobody reported yet is still the user's
 		}
@@ -122,25 +121,25 @@ func (r *Box) Markup() string { return richToMarkup(r.doc.Text()) }
 // SetReadOnly shows the text without letting the user change it; it can
 // still be selected and copied.
 func (r *Box) SetReadOnly(on bool) *Box {
-	widget.Change(func() { r.readOnly = on })
+	r.Change(func() { r.readOnly = on })
 	return r
 }
 
 // SetPlaceholder sets the text shown while the box is empty.
 func (r *Box) SetPlaceholder(s string) *Box {
-	widget.Change(func() { r.placeholder = s })
+	r.Change(func() { r.placeholder = s })
 	return r
 }
 
 // SetLabel names the box for assistive technology ("Rich text" by default).
 func (r *Box) SetLabel(s string) *Box {
-	widget.Change(func() { r.label = s })
+	r.Change(func() { r.label = s })
 	return r
 }
 
 // OnLink opens the URL of a link the user clicked, instead of the system.
 func (r *Box) OnLink(fn func(url string)) *Box {
-	widget.Change(func() { r.onLink = fn })
+	r.Change(func() { r.onLink = fn })
 	return r
 }
 
@@ -150,14 +149,14 @@ func (r *Box) OnLink(fn func(url string)) *Box {
 // backspace and replacement land in one edit), undo and redo, and what a
 // toolbar does through Edit, such as ToggleBold.
 func (r *Box) OnChange(fn func()) *Box {
-	widget.Change(func() { r.onChange = fn })
+	r.Change(func() { r.onChange = fn })
 	return r
 }
 
 // OnSelectionChange runs fn, on the event goroutine, after the selection
 // moved, by the user or SetSelection.
 func (r *Box) OnSelectionChange(fn func()) *Box {
-	widget.Change(func() { r.onSelection = fn })
+	r.Change(func() { r.onSelection = fn })
 	return r
 }
 
@@ -195,7 +194,7 @@ func (r *Box) SetSelection(start, end int) *Box {
 		start = snapGrapheme(offs, start, false)
 		end = snapGrapheme(offs, end, true)
 	}
-	widget.Change(func() { r.doc.SetSelection(start, end) })
+	r.Change(func() { r.doc.SetSelection(start, end) })
 	return r
 }
 

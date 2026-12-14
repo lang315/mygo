@@ -370,7 +370,7 @@ func accounts(rows []Account) *widget.DataGridViewWidget[Account, uint] {
 
 ## Controls of your own
 
-Use `widget.Custom` only for what no widget does; it draws with raw `ui` (see the `mygo-maintenance` skill for the rules of `ui` views). Its build function runs every frame and under the package's lock. State it reads must change inside `widget.Change(fn)`, from any goroutine but never from a build: otherwise the read races and nothing redraws.
+Use `widget.Custom` only for what no widget does; it draws with raw `ui` (see the `mygo-maintenance` skill for the rules of `ui` views). Its build function runs as the control shows and again at each change, which makes its elements anew. State it reads must change inside the control's `Change(fn)`, from any goroutine but never from a build: otherwise the read races and nothing redraws. `widget.Change(fn)` makes every `Custom` on screen anew, which loses a press or a scroll offset in the others: keep it for state several of them read. A build and the bindings it makes may call the methods of any control.
 
 ## Verify
 

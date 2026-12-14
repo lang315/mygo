@@ -155,6 +155,7 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	// cur is the font being edited; sample reads it, and OK applies it.
 	cur := start
 	curStyle := startStyle
+	var sample *CustomWidget
 
 	family := ListBox(func(f *ui.FontFamily) string { return f.Name }, func(f *ui.FontFamily) string { return f.Name }).SetItems(names)
 	if start.Family != "" {
@@ -169,7 +170,7 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	}
 	family.OnSelect(func(ks []string) {
 		if len(ks) == 1 {
-			Change(func() { cur.Family = ks[0] })
+			sample.Change(func() { cur.Family = ks[0] })
 			famBox.SetText(ks[0])
 		}
 	})
@@ -178,7 +179,7 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 		for _, f := range names {
 			if typed != "" && hasFoldedPrefix(f.Name, typed) {
 				family.SetSelected(f.Name).EnsureVisible(f.Name)
-				Change(func() { cur.Family = f.Name })
+				sample.Change(func() { cur.Family = f.Name })
 				return
 			}
 		}
@@ -189,7 +190,7 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 		if len(ks) == 1 {
 			for _, s := range styles {
 				if s.name == ks[0] {
-					Change(func() { curStyle = s })
+					sample.Change(func() { curStyle = s })
 				}
 			}
 		}
@@ -197,9 +198,9 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	var size *NumericUpDownWidget
 	size = NumericUpDown(float64(lo), float64(hi), 1).SetValue(float64(start.Size)).OnChange(func() {
 		v := float32(size.Value())
-		Change(func() { cur.Size = v })
+		sample.Change(func() { cur.Size = v })
 	})
-	sample := Custom(func(c *ui.Context) ui.Element {
+	sample = Custom(func(c *ui.Context) ui.Element {
 		f := fontChosen(cur, start.Weight, startStyle.bold, curStyle) // what OK returns
 		if f.Weight == 0 {
 			f.Weight = 400 // a font's 0 is the regular weight

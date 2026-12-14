@@ -3,7 +3,9 @@ package widget
 import (
 	"strconv"
 	"testing"
+	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -196,5 +198,64 @@ func TestAddingToAMountedBoxOneByOneIsLinear(t *testing.T) {
 	tt.Frame()
 	if n := len(tt.Texts()); runs != 1 || n != 4001 {
 		t.Fatalf("the box was walked %d times for %d texts, want once for 4001", runs, n)
+	}
+}
+
+// A change of one Custom control leaves the others as they are: their
+// elements keep the press and the scroll offset they have.
+func TestCustomChangeRemakesThatOneOnly(t *testing.T) {
+	other, builds, clicks := newGauge(), 0, 0
+	w := Custom(func(*ui.Context) ui.Element {
+		builds++
+		return ui.Button("Go").OnClick(func() { clicks++ })
+	})
+	scroller := Custom(func(*ui.Context) ui.Element {
+		return ui.ScrollView().Style(style.Height(50), style.Width(100)).Children(func() {
+			for i := range 50 {
+				ui.Text("row" + strconv.Itoa(i))
+			}
+		})
+	})
+	tt := tester(t, VBox(0).Add(other, w, scroller))
+	r := find(t, tt, "row0")
+	tt.Scroll(ui.Point{X: r.X + 3, Y: r.Y + 3}, 0, 200)
+	tt.Advance(time.Second)
+	scrolled := find(t, tt, "row0").Y
+	if scrolled >= r.Y {
+		t.Fatalf("row0 at %v did not scroll from %v", scrolled, r.Y)
+	}
+	x, y := centerOf(t, tt, "Go")
+	tt.Press(point(x, y), 0)
+	other.Change(func() { other.value = 7 })
+	tt.Frame()
+	tt.Release(point(x, y))
+	tt.Frame()
+	if !tt.HasText("value 7") || builds != 1 || clicks != 1 {
+		t.Errorf("texts %q, %d builds and %d clicks of the other; want value 7, 1 and 1", tt.Texts(), builds, clicks)
+	}
+	if y := find(t, tt, "row0").Y; y != scrolled {
+		t.Errorf("row0 at %v, want %v as before the change", y, scrolled)
+	}
+}
+
+// The methods every control has, and one Custom in two windows.
+func TestCustomChangeReachesEachWindowOnce(t *testing.T) {
+	n, builds := 0, 0
+	w := Custom(func(*ui.Context) ui.Element { builds++; return ui.Text(strconv.Itoa(n)) })
+	a, b := tester(t, w), tester(t, VBox(0).Add(w))
+	builds = 0
+	w.SetTooltip("no remake").SetVisible(false).SetVisible(true)
+	a.Frame()
+	b.Frame()
+	if builds != 0 {
+		t.Errorf("%d builds for setters that are no Change", builds)
+	}
+	for range 1000 {
+		w.Change(func() { n++ })
+	}
+	a.Frame()
+	b.Frame()
+	if builds != 2 || !a.HasText("1000") || !b.HasText("1000") {
+		t.Errorf("%d builds, texts %q and %q; want 2 of 1000", builds, a.Texts(), b.Texts())
 	}
 }
