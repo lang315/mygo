@@ -1,7 +1,6 @@
 package widget
 
 import (
-	"bytes"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -18,9 +17,10 @@ func TestTextBoxMaxLengthCutsAComposition(t *testing.T) {
 	tt.Type("abc")
 	tt.Compose("việt", 4) // only two places are free
 	// ui 1.0 tells input methods the text without the composition
-	// (TextInputState), so what shows is read from the pixels.
-	if !bytes.Equal(tt.Image().Pix, composing(t, "abc", "vi", 2)) {
-		t.Errorf("shown while composing is not abc with vi composed, want abcvi")
+	// (TextInputState); its client reads it with it.
+	got, _ := tt.TextInputState().Client.TextForRange(ui.TextInputRange{Start: 0, End: 100})
+	if got != "abcvi" {
+		t.Errorf("shown while composing %q, want abcvi", got)
 	}
 	tt.Type("việt") // the input method commits it
 	tt.Frame()
@@ -64,17 +64,4 @@ func TestTextBoxMaxLengthCountsRunes(t *testing.T) {
 	if got := tb.Text(); got != "😀😀😀" {
 		t.Fatalf("SetText: stored %q, want 😀😀😀", got)
 	}
-}
-
-// composing returns the pixels of a box with no limit showing typed, then
-// composed with its caret at caret.
-func composing(t *testing.T, typed, composed string, caret int) []byte {
-	tb := TextBox().SetAccessibleName("f")
-	tt := tester(t, tb)
-	if err := tt.Focus("f"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Type(typed)
-	tt.Compose(composed, caret)
-	return bytes.Clone(tt.Image().Pix)
 }
