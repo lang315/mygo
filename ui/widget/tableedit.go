@@ -159,11 +159,12 @@ func (t *DataGridViewWidget[T, K]) SetEditMode(m EditMode) *DataGridViewWidget[T
 }
 
 // CurrentCell returns the key of the row and the title of the column of the
-// current cell, as of the last frame: the one the keys act on.
+// current cell, as of the last frame: the one the keys act on. A grid with no
+// editable column (EditColumn) keeps none.
 func (t *DataGridViewWidget[T, K]) CurrentCell() (k K, column string, ok bool) {
 	mu.Lock()
 	defer mu.Unlock()
-	if d := t.ed(); d != nil {
+	if d := t.ed(); d != nil && d.editable {
 		return d.curKey, d.curCol, d.curOK
 	}
 	return k, "", false

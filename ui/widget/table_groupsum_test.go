@@ -709,16 +709,28 @@ func TestGroupSummaryFrozenPinnedSideways(t *testing.T) {
 	wantSettledG(t, tt, g.groupSums, "frozen, pinned, sideways")
 }
 
-// wantSettledG fails unless frames at rest work out no total and move nothing.
+// wantStill fails unless the window, at rest, has nothing to draw: something
+// that asks for a frame in each has it draw for ever.
+func wantStill(t *testing.T, tt *ui.Tester, what string) {
+	t.Helper()
+	before := tt.Stats().Frames
+	for range 5 {
+		tt.Frame()
+	}
+	if n := tt.Stats().Frames - before; n != 0 || tt.FrameRequested() {
+		t.Errorf("%s: %d of 5 frames at rest drew (another asked for: %v)", what, n, tt.FrameRequested())
+	}
+}
+
+// wantSettledG fails unless frames at rest draw nothing, work out no total and
+// move nothing.
 func wantSettledG(t *testing.T, tt *ui.Tester, gs *gridGroupSums, what string) {
 	t.Helper()
 	mu.Lock()
 	gen := gs.gen
 	mu.Unlock()
 	before := nodesOf(tt)
-	for range 5 {
-		tt.Frame()
-	}
+	wantStill(t, tt, what)
 	mu.Lock()
 	after := gs.gen
 	mu.Unlock()

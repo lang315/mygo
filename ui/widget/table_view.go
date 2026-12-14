@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 
@@ -282,6 +283,19 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 
 // checkColumn is the ID of the column of check boxes, which no title is.
 const checkColumn = "\x00check"
+
+// ownColumns returns l without the column of check boxes, which ui places and
+// the app knows nothing of.
+func ownColumns(l ui.TableLayout) ui.TableLayout {
+	if i := slices.Index(l.Order, checkColumn); i >= 0 {
+		l.Order = slices.Delete(slices.Clone(l.Order), i, i+1)
+	}
+	if _, ok := l.Widths[checkColumn]; ok {
+		l.Widths = maps.Clone(l.Widths)
+		delete(l.Widths, checkColumn)
+	}
+	return l
+}
 
 // update takes the changes made to the grid since it last ran: the lines, if
 // they moved, and what the rows in view show of theirs.
@@ -634,7 +648,7 @@ func (f *gridFrame[T, K]) userChanged() {
 			by = f.givenBy // the others stay
 		}
 	}
-	layout := f.layout.Peek()
+	layout := ownColumns(f.layout.Peek())
 	sorted, arranged := !slices.Equal(by, f.givenBy), !layout.Equal(f.givenL)
 	f.givenBy, f.givenL = by, layout
 	lead, _ := f.lead()
