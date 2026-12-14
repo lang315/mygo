@@ -497,13 +497,13 @@ func TestNativeOnlyNeedsNoWebKitGTK(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if control := debMember(t, deb, "control.tar.gz")["control"]; strings.Contains(control, "webkit") || !strings.Contains(control, "\nDepends: libgtk-3-0 | libgtk-3-0t64\n") {
+		if control := debMember(t, deb, "control.tar.gz")["control"]; strings.Contains(control, "webkit") || !strings.Contains(control, "\nDepends: libgtk-4-1 (>= 4.14)\n") {
 			t.Errorf("%s: control:\n%s", config, control)
 		}
 		if strings.Contains(installScript(c), "if ! has_webkit; then") {
 			t.Errorf("%s: install.sh checks for WebKitGTK", config)
 		}
-		if got, _ := c.Linux.archDepends(); slices.Contains(got, "webkit2gtk-4.1") {
+		if got, _ := c.Linux.archDepends(); slices.ContainsFunc(got, func(d string) bool { return strings.Contains(d, "webkit") }) {
 			t.Errorf("%s: the PKGBUILD depends on %q", config, got)
 		}
 	}

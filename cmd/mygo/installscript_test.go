@@ -301,14 +301,14 @@ func TestInstallScript(t *testing.T) {
 	run(alone, filepath.Join(local, "my-app-1.0.0-linux-amd64.tar.gz"))
 	installed("1.0.0")
 	// The GTK it asks for is the one the app checks for when it starts.
-	if ffi, _ := os.ReadFile(filepath.Join("..", "..", "internal", "linux", "ffi.go")); !strings.Contains(string(ffi), "gtkMinor < 14 {") {
-		t.Error("install.sh asks for another GTK than the app needs")
-	}
-	// The libraries it looks for are those the app loads.
-	ffi, err := os.ReadFile(filepath.Join("..", "..", "internal", "linux", "webview_start.go"))
+	ffi, err := os.ReadFile(filepath.Join("..", "..", "internal", "linux", "ffi.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(ffi), "gtkMinor < 14 {") {
+		t.Error("install.sh asks for another GTK than the app needs")
+	}
+	// The libraries it looks for are those the app loads.
 	if !strings.Contains(string(ffi), `open("libwebkitgtk-6.0.so.4")`) {
 		t.Error("install.sh looks for other WebKitGTK libraries than the app loads")
 	}
