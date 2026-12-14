@@ -3,46 +3,95 @@ package ui
 import (
 	"sync"
 	"sync/atomic"
+
+	"github.com/egoist/mygo/internal/mainwait"
 )
 
-// graphTurn is the turn at the signals' graph that Testers and
-// MeasureHeight take: the graph is the process's, used on one goroutine
-// at a time, and a Tester uses it on its test's goroutine while an app's
-// main thread may measure a window's content (MeasureHeight), as a
-// dialog opened from a Tester's handler is measured. Windows, which use
-// the graph on the main thread alone, take no turn. It is reentrant on
-// one goroutine: a Tester's handler that measures, or a Tester made in
-// another's view, takes it again. What a test does to signals outside a
-// Tester's methods is not in a turn.
+// graphTurn is the turn at the signals' graph, once a Tester was made: the
+// graph is the process's, used on one goroutine at a time, and a Tester
+// uses it on its test's goroutine while the main thread may use it too,
+// for the windows of an app running beside the Testers (their events,
+// handlers and frames) and to measure a window's content (MeasureHeight).
+// It is reentrant on one goroutine: a Tester's handler that measures, or a
+// Tester made in another's view, takes it again. While its holder waits
+// for the main thread (mygo's onMain and await, through mainwait.Lend), it
+// is lent: one other goroutine, the main thread, may borrow it until the
+// holder goes on, so that neither waits for the other forever. What a test
+// does to signals outside a Tester's methods is not in a turn.
 var graphTurn struct {
-	mu      sync.Mutex
-	free    *sync.Cond
-	g       uint64
-	depth   int
-	waiting int
+	mu   sync.Mutex
+	free *sync.Cond
+	// g holds the turn, depth times; borrower borrows it, borrowed times,
+	// while lent.
+	g, borrower     uint64
+	depth, borrowed int
+	lent, waiting   int
 	// stack holds the start of a stack trace, which tells the
 	// goroutine (goroutineID).
 	stack [32]byte
 }
 
-// takeGraphTurn waits until no other goroutine has the turn, takes it,
-// and returns the function giving it back.
+// graphTurns is takeGraphTurn once a Tester was made, nil before: a
+// process without Testers takes no turn, and links none of this.
+var graphTurns atomic.Pointer[func() func()]
+
+// useGraphTurns has every engine take the turn from now on, as a Tester is
+// made, and the waits for the main thread lend it.
+func useGraphTurns() {
+	if graphTurns.Load() != nil {
+		return
+	}
+	take, lend := takeGraphTurn, lendGraphTurn
+	mainwait.Lend.Store(&lend)
+	graphTurns.Store(&take)
+	// What the main thread began on the graph without a turn, for the
+	// windows that showed before, ends first.
+	if h := windowsMain.Load(); h != nil && !h.isMain() {
+		done := make(chan struct{})
+		if h.post(func() { close(done) }) {
+			<-done
+		}
+	}
+}
+
+// graphTurnOf takes the turn for the work of e on the graph (an event, a
+// handler, a frame, a mount) once a Tester was made, and returns the
+// function giving it back. A Recorder's takes none: Recorders take turns
+// through onGraph, and a Tester may wait for one (a video decoding ahead).
+func graphTurnOf(e *engine) func() {
+	if take := graphTurns.Load(); take != nil && !e.ofRecorder {
+		return (*take)()
+	}
+	return noTurn
+}
+
+func noTurn() {}
+
+// takeGraphTurn waits until no other goroutine has the turn, or borrows it
+// while it is lent, and returns the function giving it back.
 func takeGraphTurn() func() {
 	t := &graphTurn
 	t.mu.Lock()
+	defer t.mu.Unlock()
 	if t.free == nil {
 		t.free = sync.NewCond(&t.mu)
 	}
 	g := goroutineID(t.stack[:])
-	for t.depth > 0 && t.g != g {
+	for {
+		switch {
+		case t.depth == 0 || t.g == g:
+			t.g = g
+			t.depth++
+			return giveGraphTurn
+		case t.lent > 0 && (t.borrowed == 0 || t.borrower == g):
+			t.borrower = g
+			t.borrowed++
+			return giveBorrowedTurn
+		}
 		t.waiting++
 		t.free.Wait()
 		t.waiting--
 	}
-	t.g = g
-	t.depth++
-	t.mu.Unlock()
-	return giveGraphTurn
 }
 
 func giveGraphTurn() {
@@ -54,28 +103,39 @@ func giveGraphTurn() {
 	t.mu.Unlock()
 }
 
-// graphTurns is takeGraphTurn once a Tester was made, nil before: a
-// process without Testers takes no turn, and links none of this.
-var graphTurns atomic.Pointer[func() func()]
-
-// useGraphTurns has e, a Tester's engine, take the turn for its work on
-// the graph.
-func useGraphTurns(e *engine) {
-	e.turn = takeGraphTurn
-	if graphTurns.Load() == nil {
-		take := takeGraphTurn
-		graphTurns.Store(&take)
+func giveBorrowedTurn() {
+	t := &graphTurn
+	t.mu.Lock()
+	if t.borrowed--; t.borrowed == 0 {
+		t.free.Broadcast()
 	}
+	t.mu.Unlock()
 }
 
-// testerTurn takes the turn for the work of e on the graph (an event, a
-// handler, a frame) when e is a Tester's, and returns the function giving
-// it back; a window's takes none.
-func testerTurn(e *engine) func() {
-	if e.turn == nil {
+// lendGraphTurn lends the turn if the caller holds it, as it starts to
+// wait for the main thread (mainwait.Begin), and returns the function
+// ending the loan: the caller has the turn back once what borrowed it gave
+// it back.
+func lendGraphTurn() func() {
+	t := &graphTurn
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.free == nil || t.depth == 0 || t.g != goroutineID(t.stack[:]) {
 		return noTurn
 	}
-	return e.turn()
+	t.lent++
+	t.free.Broadcast()
+	return endLoan
 }
 
-func noTurn() {}
+func endLoan() {
+	t := &graphTurn
+	t.mu.Lock()
+	t.lent--
+	for t.borrowed > 0 && t.lent == 0 {
+		t.waiting++
+		t.free.Wait()
+		t.waiting--
+	}
+	t.mu.Unlock()
+}

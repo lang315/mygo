@@ -17,13 +17,13 @@ import (
 // engine is a window's retained interface: its nodes, styles and what
 // they last laid out and painted.
 type engine struct {
-	// turn takes a Tester's turn at the signals' graph (graphturn.go),
-	// nil in a window's engine.
-	turn   func() func()
-	nodes  []node
-	texts  []string
-	tcache []textCache
-	ext    []*nodeExt
+	// ofRecorder is set in a Recorder's engine, which takes turns at the
+	// signals' graph through onGraph, not graphTurnOf.
+	ofRecorder bool
+	nodes      []node
+	texts      []string
+	tcache     []textCache
+	ext        []*nodeExt
 	// keys are the keys given to nodes (Element.Key, For, ForStore, List,
 	// Grid), kept aside from nodeExt so a keyed row group needs none of it.
 	keys map[nodeID]any
@@ -984,7 +984,7 @@ func (e *engine) frame(now time.Time) {
 	if e.closed {
 		return
 	}
-	defer testerTurn(e)()
+	defer graphTurnOf(e)()
 	defer e.ctx.enter()()
 	e.fstats.begin(e)
 	e.now = now
@@ -1452,7 +1452,7 @@ func (c *Context) enter() func() {
 // handle runs an event handler of the window: with its context current,
 // untracked, its changes batched.
 func (e *engine) handle(fn func()) {
-	defer testerTurn(e)()
+	defer graphTurnOf(e)()
 	defer e.ctx.enter()()
 	handle(fn)
 }

@@ -979,6 +979,7 @@ func (h *windowHost) tellOccluded() {
 
 // mount makes the view, the first time.
 func (h *windowHost) mount() {
+	defer graphTurnOf(h.e)()
 	if v := h.view; v != nil && !h.detached {
 		h.view = nil
 		h.e.mount(v)

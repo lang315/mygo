@@ -238,6 +238,11 @@ func newTesterWith(setup func(h *testHost), view func(), width, height float32) 
 // newTester makes every Tester: setup changes the window's host first, and
 // o are the window's settings from the first frame (NewTesterWith).
 func newTester(setup func(h *testHost), view func(), width, height float32, o TesterOptions) *Tester {
+	// Another test's Tester at work panics first, rather than waiting for
+	// its turn.
+	defer testerBusy()()
+	useGraphTurns()
+	defer takeGraphTurn()()
 	watchGraph()
 	// The language of the Tester before, which the app's catalogs said.
 	i18nlink.TesterLocale.Store(nil)
@@ -246,7 +251,6 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		setup(h)
 	}
 	e := newEngine(h)
-	useGraphTurns(e)
 	if h.text != nil {
 		e.text = h.text
 	} else {
