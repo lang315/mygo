@@ -194,18 +194,22 @@ func render(w Control, d direction, grows func() grow) {
 	b := w.base()
 	c := ui.Current()
 	p := b.follow(c)
+	mu.Lock()
+	follows := !b.still || b.click != nil
+	mu.Unlock()
 	var e ui.Element
+	var focus *ui.FocusPlace
 	place := func() {
 		if e = w.build(c); e != (ui.Element{}) {
+			if follows {
+				focus = e.FocusPlace()
+			}
 			b.bind(c, p, e, d, grows)
 		}
 	}
-	if mu.Lock(); !b.still || b.click != nil {
-		mu.Unlock()
+	if follows {
 		// Out of what remake makes anew, where ui itself keeps the focus.
-		b.keepFocus(w, p.win, func() ui.Element { return e })
-	} else {
-		mu.Unlock()
+		b.keepFocus(w, p.win, func() (ui.Element, *ui.FocusPlace) { return e, focus })
 	}
 	if r, ok := w.(remaker); ok {
 		r.remake(c, place)

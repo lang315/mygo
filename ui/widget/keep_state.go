@@ -14,8 +14,11 @@ import (
 // to another box, gets a new one. Hiding a widget, and packing it anew, keep the
 // element (see boxRow).
 //
-// A family whose elements hold such state hands it over with keep, called by
-// its build with a name of its own for each part:
+// The core hands over where the focus is in the widget (keepFocus), and with it
+// the caret, the selection and the history of edits of the text input that has
+// it, while its text stays the same. A family whose elements hold other state
+// hands it over with keep, called by its build with a name of its own for each
+// part:
 //
 //	in := ui.TextInput(t.text)
 //	keep(t, "caret", func() any { a, b := in.TextSelection(); return [2]int{a, b} },
@@ -29,7 +32,8 @@ import (
 // draws. Both run without mu and may call ui. Nothing is kept for another
 // window, nor from the first of two places while the second still shows.
 //
-// What is not handed over is lost, as the history of edits of a text input.
+// What is not handed over is lost, as the caret of a text input without the
+// focus.
 
 // kept is what save returned, for the window it was kept in.
 type kept struct {

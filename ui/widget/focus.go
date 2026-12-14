@@ -18,8 +18,7 @@ func (b *core) askFocus() { b.wantFocus = nextFocusTurn() }
 // focusState is where the keyboard focus of a window is among its widgets, on
 // the window's thread.
 type focusState struct {
-	holder ui.Element // the widget's element that has the focus, or had it as it went
-	turn   int        // the focusTurn at which the focus last came to a widget
+	turn int // the focusTurn at which the focus last came to a widget
 	// wanted waits for the focus: the last one asked.
 	wanted *core
 	// back is the element of a widget that went with the focus and shows again,
@@ -40,11 +39,6 @@ func (p *place) followFocus(e ui.Element) {
 	ui.OnCleanup(func() { p.at = slices.DeleteFunc(p.at, func(o ui.Element) bool { return o == e }) })
 	f := &p.win.focus
 	ui.Watch(func() focusIn { return focusIn{e.FocusWithin(), e.Focused()} }, func(now, was focusIn) {
-		if now.self {
-			f.holder = e
-		} else if f.holder == e {
-			f.holder = ui.Element{}
-		}
 		if f.giving || !now.self && (was.within || !now.within) {
 			return
 		}
@@ -81,24 +75,34 @@ func (w *window) leaves() {
 	w.c.Post(func() { f.moved = false })
 }
 
-// keepFocus has the widget that goes with the focus on its element, which
-// element returns, take it back as it shows again, if none took it meanwhile. A
-// widget that has the focus further in, as a Custom of several fields, does not:
-// ui does not tell which element has it.
-func (b *core) keepFocus(w Control, win *window, element func() ui.Element) {
+// hadFocus is what a widget that went with the focus keeps of it.
+type hadFocus struct {
+	place *ui.FocusPlace
+	turn  int
+}
+
+// keepFocus has the widget that goes with the focus, on its element or further
+// in, as a Custom of several fields, take it back in the same place as it shows
+// again, if none took it meanwhile; a text input goes on with its caret, its
+// selection and its history of edits. made returns the widget's element and
+// what follows the focus in it.
+func (b *core) keepFocus(w Control, win *window, made func() (ui.Element, *ui.FocusPlace)) {
 	f := &win.focus
 	keep(w, "focus", func() any {
-		if e := element(); e == (ui.Element{}) || f.holder != e {
-			return nil
+		if _, place := made(); place != nil && place.Take() {
+			return hadFocus{place, f.turn}
 		}
-		f.holder = ui.Element{}
-		return f.turn
-	}, func(turn any) {
-		e := element()
-		if f.turn != turn || f.holder != (ui.Element{}) || e == (ui.Element{}) || win.c.Root().FocusWithin() {
-			return
+		return nil
+	}, func(v any) {
+		el, _ := made()
+		had := v.(hadFocus)
+		e := had.place.In(el)
+		if e == (ui.Element{}) {
+			e = el // what was inside is no more, or is not laid out yet
 		}
-		f.back, f.backTurn = e, f.turn
+		if f.turn == had.turn && e != (ui.Element{}) && !win.c.Root().FocusWithin() {
+			f.back, f.backTurn = e, f.turn
+		}
 	})
 }
 
@@ -171,9 +175,5 @@ func (f *focusState) give(e ui.Element) bool {
 		e.Focus()
 		ui.Flush() // followFocus hears of it
 	}()
-	if !e.Focused() {
-		return false
-	}
-	f.holder = e
-	return true
+	return e.Focused()
 }

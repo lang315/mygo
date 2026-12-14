@@ -848,3 +848,52 @@ func TestFocusTriesEveryPlace(t *testing.T) {
 		}
 	}
 }
+
+// A control that holds fields of ui's own keeps, as it moves, which one has the
+// focus, its caret and its history of edits: with no word of it from the
+// control, whether the field is all of it or inside.
+func TestAFieldInACustomSurvivesMoves(t *testing.T) {
+	for _, inside := range []bool{false, true} {
+		t.Run(map[bool]string{false: "the field alone", true: "a field inside"}[inside], func(t *testing.T) {
+			one, two := ui.NewSignal("one"), ui.NewSignal("hello")
+			w := Custom(func(*ui.Context) ui.Element {
+				if !inside {
+					return ui.TextInput(two).Label("two")
+				}
+				return ui.Column().Children(func() {
+					ui.TextInput(one).Label("one")
+					ui.TextInput(two).Label("two")
+				})
+			})
+			from, to := VBox(0).Add(Label("first"), w), HBox(0).Add(Button("other"))
+			tt := tester(t, VBox(0).Add(from, to))
+			if err := tt.Focus("two"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyHome)
+			tt.Type("X")
+			for _, move := range []func(){
+				func() { from.Remove(w); to.Add(w) },
+				func() { to.Remove(w); tt.Frame(); from.Add(w) },
+				func() { from.Remove(w).Pack(w, true, false) },
+				func() { w.Change(func() {}); tt.Frame(); from.Remove(w); to.Add(w) },
+			} {
+				move()
+				tt.Frame()
+				tt.Frame()
+				if got := focused(tt); got != "two" {
+					t.Fatalf("focus on %q, want two", got)
+				}
+			}
+			tt.Type("Y")
+			if got := two.Peek(); got != "XYhello" {
+				t.Errorf("typing went on as %q, want XYhello", got)
+			}
+			tt.Key(ui.Cmd, ui.KeyZ)
+			tt.Key(ui.Cmd, ui.KeyZ)
+			if got := two.Peek(); got != "hello" {
+				t.Errorf("undone to %q, want hello", got)
+			}
+		})
+	}
+}
