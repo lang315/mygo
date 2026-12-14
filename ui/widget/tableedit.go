@@ -538,16 +538,17 @@ func (t *DataGridViewWidget[T, K]) takeEdit(f *gridFrame[T, K]) func() {
 	return func() {
 		// It may run after a key the user pressed since, which started or
 		// ended an edit, or after the rows moved again.
-		mu.Lock()
-		now := d.edit
-		if line >= 0 {
-			if line = t.lineOf(cur.key); line >= 0 {
-				if r := f.rowAt(line); r == nil || t.key(r) != cur.key {
-					line = -1 // a change the window did not take yet
+		var now *editState[K]
+		locked(func() { // the program's column functions may panic
+			now = d.edit
+			if line >= 0 {
+				if line = t.lineOf(cur.key); line >= 0 {
+					if r := f.rowAt(line); r == nil || t.key(r) != cur.key {
+						line = -1 // a change the window did not take yet
+					}
 				}
 			}
-		}
-		mu.Unlock()
+		})
 		if refocus && now == nil {
 			f.tb.Rows.Focus(ui.FocusOptions{PreventScroll: true})
 		}

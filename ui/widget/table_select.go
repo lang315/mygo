@@ -137,8 +137,10 @@ type at[K comparable] struct {
 	key K
 }
 
-// placeRows brings posOf, each row's place in the view, up to date. Under mu.
+// placeRows brings the view, which holds rows deleted since until then, and
+// posOf, each row's place in it, up to date. Under mu.
 func (t *DataGridViewWidget[T, K]) placeRows() {
+	t.sync()
 	if t.posOf == nil || t.posVersion != t.view.Version() || len(t.posOf) != len(t.src.rows) {
 		t.posOf = slices.Grow(t.posOf[:0], len(t.src.rows))[:len(t.src.rows)]
 		for i := range t.posOf {
@@ -151,7 +153,7 @@ func (t *DataGridViewWidget[T, K]) placeRows() {
 	}
 }
 
-// positionOf returns where the row of key k shows in the view as it is, -1
+// positionOf returns where the row of key k shows in the view, -1
 // if it is hidden or gone. Under mu.
 func (t *DataGridViewWidget[T, K]) positionOf(k K) int {
 	t.placeRows()
@@ -170,7 +172,7 @@ func (t *DataGridViewWidget[T, K]) lineOf(k K) int {
 	return -1
 }
 
-// placed returns the keys of in whose rows show in the view as it is, with
+// placed returns the keys of in whose rows show in the view, with
 // their places, in order. Under mu.
 func (t *DataGridViewWidget[T, K]) placed(in *keySet[K]) []at[K] {
 	t.placeRows()
@@ -201,6 +203,7 @@ func (t *DataGridViewWidget[T, K]) shownByPosition(in *keySet[K]) []K {
 func (t *DataGridViewWidget[T, K]) chosenRows() ([]int, bool) {
 	mu.Lock()
 	defer mu.Unlock()
+	t.sync()
 	in, f := &t.chosen.value, t.frame
 	if f.removed != t.src.removedSeq || f.version != t.view.Version() || in.Len() > t.view.Len()/8 {
 		return nil, false
