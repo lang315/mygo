@@ -137,10 +137,11 @@ func (w *window) layerKeyboard(take bool) {
 	old := gtkLayerSetKeyboardMode == nil
 	var mode int32
 	mode, w.layerWaits = layerMode(w.opts.Focusable, take, w.overlay, old, w.b.onKWin)
-	if old {
-		gtkLayerSetKeyboardInteractivity(w.win, mode == keyboardExclusive)
-	} else {
+	switch {
+	case !old:
 		gtkLayerSetKeyboardMode(w.win, mode)
+	case gtkLayerSetKeyboardInteractivity != nil:
+		gtkLayerSetKeyboardInteractivity(w.win, mode == keyboardExclusive)
 	}
 }
 
@@ -185,7 +186,7 @@ func (w *window) layerPressed() {
 	switch {
 	case gtkLayerSetKeyboardMode != nil:
 		gtkLayerSetKeyboardMode(w.win, keyboardOnDemand)
-	case !w.overlay:
+	case !w.overlay && gtkLayerSetKeyboardInteractivity != nil:
 		gtkLayerSetKeyboardInteractivity(w.win, true)
 	}
 }
