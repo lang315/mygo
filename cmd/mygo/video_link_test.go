@@ -8,7 +8,7 @@ import (
 
 // TestAppWithoutVideoLinksNoVideoPath builds counter-native, an app that shows
 // no video, for each system with a backend, and asks the linker (-dumpdep) what
-// it kept: neither the engine's holding of the videos it shows, nor the
+// it kept: neither the players of the videos an engine shows, nor the
 // renderers' and the CPU rasterizer's drawing of the system decoder's frames
 // (NV12 planes, IOSurfaces, shared textures). examples/video is the same
 // build for an app that plays one, which links all of it: the test would not
@@ -18,8 +18,8 @@ func TestAppWithoutVideoLinksNoVideoPath(t *testing.T) {
 		t.Skip("building six apps")
 	}
 	common := []string{
-		"ui.(*engine).sweepVideos",
-		"ui.(*engine).releaseVideos",
+		"ui.(*VideoPlayer).attach",
+		"ui.(*VideoPlayer).drive",
 		"internal/raster.sampleNV12",
 	}
 	for _, target := range []struct {
@@ -40,8 +40,7 @@ func TestAppWithoutVideoLinksNoVideoPath(t *testing.T) {
 			"internal/gpu/d3d11.(*Renderer).planeTexture",
 		}},
 		{"linux", []string{
-			"internal/gpu/gl.(*Renderer).planesTexture",
-			"internal/gpu/gl.(*Renderer).elementTexture",
+			"internal/gpu/vulkan.(*Renderer).planesTexture",
 		}},
 	} {
 		t.Run(target.goos, func(t *testing.T) {

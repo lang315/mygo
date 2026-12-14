@@ -10,7 +10,7 @@ import (
 
 // TestAppWithoutGlassLinksNoNativeGlassPlacement builds counter-native, an
 // app that puts no glass material in its content, and asks the linker
-// (-dumpdep) what it kept: neither the engine's noting and placing of the
+// (-dumpdep) what it kept: neither the engine's keeping and placing of the
 // system's glass, nor the window's. The same code is in liquid-glass, an app
 // that uses a NativeGlassMaterial: the test would not tell the two apart
 // otherwise.
@@ -24,8 +24,8 @@ func TestAppWithoutGlassLinksNoNativeGlassPlacement(t *testing.T) {
 		t.Skip("no backend")
 	}
 	placement := []string{
-		"ui.(*engine).noteNativeGlass",
-		"ui.(*engine).placeNativeGlass",
+		"ui.(*engine).windowGlass",
+		"ui.(*glasses).place",
 		"ui.(*windowHost).placeGlass",
 	}
 	dumped := func(app, tags string) string {

@@ -25,13 +25,13 @@ func TestNativeOnlyLinksNoWebViewPlacement(t *testing.T) {
 		t.Skip("no backend with web views")
 	}
 	placement := []string{
-		"ui.(*engine).noteWebView",
-		"ui.(*engine).placeWebViews",
+		"ui.(*webViews).show",
+		"ui.(*webViews).place",
 		"mygo.(*Window).placeWebViews",
 		"internal/" + runtime.GOOS + ".(*surface).PlaceWebViews",
 		// What the backend's PlaceWebViews does, which its stand-in for a
 		// build with nativeOnly (webview_none.go) does not.
-		"internal/" + runtime.GOOS + map[string]string{"darwin": ".(*window).roundPane", "linux": ".shapeRegion", "windows": ".(*window).roundCorners"}[runtime.GOOS],
+		"internal/" + runtime.GOOS + map[string]string{"darwin": ".(*window).roundPane", "linux": ".(*surface).placeWebViews", "windows": ".(*window).roundCorners"}[runtime.GOOS],
 	}
 	dumped := func(app, tags string) string {
 		t.Helper()
