@@ -1,23 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
-	"slices"
-	"strings"
-	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
-
-// source is a value a control is bound to, guarded as an app's config is,
-// with the values set recorded in order.
-type source[T comparable] struct {
-	mu   sync.Mutex
-	v    T
-	sets []T
-}
 
 func TestBindNumericUpDown(t *testing.T) {
 	src := newSource(5.0)

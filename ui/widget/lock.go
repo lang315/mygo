@@ -71,6 +71,9 @@ type place struct {
 	uses  int          // the views and bindings that follow it, under mu
 	moved bool         // it is in win.dirty, under mu
 	at    []ui.Element // the widget's own that can have the focus, on the window's thread
+	// field is what takesFocus gave in the build of the widget's element, which
+	// bind takes, on the window's thread.
+	field ui.Element
 }
 
 // building holds customMu until the function it returns runs, for a build of a

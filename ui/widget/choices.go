@@ -698,6 +698,7 @@ func (c *ComboBoxWidget) buildEditable(ctx *ui.Context) ui.Element {
 	}))
 	return frame.Children(func() {
 		cb := ui.ComboboxBase(s)
+		c.takesFocus(cb.Input.Element)
 		cb.Input.Style(style.Dynamic(func() style.Attr {
 			t := ctx.Theme()
 			return style.Of(style.Grow(1), style.Padding(t.Space(1.5), t.Space(3)), style.BorderWidth(0), style.Background(style.Color{}))

@@ -244,6 +244,10 @@ func render(w Control, d direction, grows func() grow) {
 
 // bind binds on e, the element of w, what every widget has.
 func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows func() grow) {
+	field := e // what takes the focus
+	if p.field != (ui.Element{}) {
+		field, p.field = p.field, ui.Element{}
+	}
 	e.Hidden(read(b, func() bool { return b.hidden }))
 	e.Disabled(read(b, func() bool { return b.disabled }))
 	e.Tooltip(read(b, b.tip))
@@ -259,7 +263,7 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 		mu.Lock()
 		focused := b.shows(vFocused)
 		mu.Unlock()
-		focused = focused && e.Focused() // followed only where it shows
+		focused = focused && field.Focused() // followed only where it shows
 		mu.Lock()
 		defer mu.Unlock()
 		return style.Of(append(b.place.attrs(d), b.styleAttrs(t, hc, own, focused))...)
@@ -273,7 +277,7 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	// What an element takes whole, and not by a binding, it takes as the
 	// widget first asks for it: an element with a click is a control, and one
 	// asked for its focus has to take it.
-	has := lateParts{scope: reactive.CurrentOwner()}
+	has := lateParts{scope: reactive.CurrentOwner(), field: field}
 	ui.Watch(p.ver.Get, func(int, int) { b.late(p, e, &has) })
 }
 
@@ -282,6 +286,7 @@ type lateParts struct {
 	name, click, focusOut, follow, menu, mark bool
 	// scope is the view's: what late makes in its own goes as it runs again.
 	scope *reactive.Owner
+	field ui.Element // the element, or what inside it takes the focus for it
 }
 
 // late gives e the name, the click and the focus the widget was asked for.
@@ -321,16 +326,16 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	}
 	if track {
 		has.focusOut = true
-		if e.Focused() { // the handler came after the focus
+		if has.field.Focused() { // the handler came after the focus
 			b.focusMoved(p.win, true)
 		}
-		e.WatchFocus(func(on bool) { // beside the element's own OnFocus
+		has.field.WatchFocus(func(on bool) { // beside the element's own OnFocus
 			if !on {
 				p.win.leaves()
 				mu.Lock()
 				own := b.hidden || b.disabled
 				mu.Unlock()
-				if !own && !e.Available() {
+				if !own && !has.field.Available() {
 					// It went with what holds it, hidden or disabled: the user did
 					// not leave it, and a form that closes tells it still. One
 					// hidden itself left it, as on the fork.
@@ -342,7 +347,7 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	}
 	if follow {
 		has.follow = true
-		has.scope.Run(func() { p.followFocus(e) })
+		has.scope.Run(func() { p.followFocus(has.field) })
 	}
 	if focus {
 		p.win.want(b)

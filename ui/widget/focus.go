@@ -32,6 +32,14 @@ type focusState struct {
 // focusIn is where the focus is to an element: in it, and on itself.
 type focusIn struct{ within, self bool }
 
+// takesFocus says, in the widget's build, that field, inside its element, is
+// what takes the focus for it: the text of a number, in its box.
+func (b *core) takesFocus(field ui.Element) {
+	mu.Lock()
+	defer mu.Unlock()
+	b.views[ui.Current()].field = field
+}
+
 // followFocus has the window know whether the focus is in e, the element of the
 // widget at one of its places, for as long as it is there.
 func (p *place) followFocus(e ui.Element) {
