@@ -92,6 +92,8 @@ type testHost struct {
 	// damage draws the frames presented in part, to compare with them
 	// whole (MYGO_CHECK_DAMAGE).
 	damage *damageCheck
+	// escapes counts the Escapes the view took none of (Tester.Escapes).
+	escapes int
 }
 
 func (h *testHost) requestFrame()     { h.asked = true }
