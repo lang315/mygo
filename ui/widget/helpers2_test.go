@@ -147,3 +147,20 @@ func tcTree(tt *ui.Tester) []string {
 	}
 	return s
 }
+
+// lockHeld reports whether the package lock is held, by the caller.
+func lockHeld() bool {
+	if mu.TryLock() {
+		mu.Unlock()
+		return false
+	}
+	return true
+}
+
+func followItems(from, n int) []litem {
+	items := make([]litem, n)
+	for i := range items {
+		items[i] = litem{fmt.Sprint("k", from+i), fmt.Sprintf("r%04d", from+i)}
+	}
+	return items
+}

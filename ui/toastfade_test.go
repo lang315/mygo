@@ -30,7 +30,7 @@ func TestToastFade(t *testing.T) {
 	tt.MoveTo(Point{X: 190, Y: 90})
 	handle(func() { c.AddToast(Toast{Title: "Saved"}) })
 	tt.Frame()
-	want("16 ms", 0.08) // the frame after it was added
+	want("16 ms", 0.08)                                     // the frame after it was added
 	on := func(d time.Duration) { tt.Advance(d - refresh) } // Advance ends with a frame
 	on(84 * time.Millisecond)
 	want("100 ms", 0.5)

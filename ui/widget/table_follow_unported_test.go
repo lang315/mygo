@@ -3,17 +3,8 @@
 package widget
 
 import (
-	"fmt"
 	"testing"
 )
-
-func followItems(from, n int) []litem {
-	items := make([]litem, n)
-	for i := range items {
-		items[i] = litem{fmt.Sprint("k", from+i), fmt.Sprintf("r%04d", from+i)}
-	}
-	return items
-}
 
 func TestListBoxFollowEnd(t *testing.T) {
 	lb := newListBox().SetItems(followItems(1, 200)).FollowEnd(true).Expand()

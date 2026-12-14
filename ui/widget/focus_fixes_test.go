@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -9,97 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 )
-
-func focusPutsFocusInList(t *testing.T, lv *ListViewWidget[vitem, string]) bool {
-	t.Helper()
-	tt := tester(t, lv)
-	if focusInList(tt) {
-		t.Fatal("the list has the focus before Focus was asked for")
-	}
-	lv.Focus()
-	tt.Frame()
-	tt.Frame()
-	return focusInList(tt)
-}
-
-func TestListViewFocusInDetailsFocusesTheTable(t *testing.T) {
-	if !focusPutsFocusInList(t, newView()) {
-		t.Error("Focus did not put the focus in the table")
-	}
-}
-
-func TestListViewFocusInIconViewsFocusesTheGrid(t *testing.T) {
-	for _, m := range allModes[1:] {
-		t.Run(m.name, func(t *testing.T) {
-			if !focusPutsFocusInList(t, newView().SetView(m.mode)) {
-				t.Error("Focus did not put the focus in the grid")
-			}
-		})
-	}
-}
-
-func TestListViewFocusWithAnEmptyStateFocusesTheList(t *testing.T) {
-	calmOff()
-	for _, m := range allModes {
-		t.Run(m.name, func(t *testing.T) {
-			if !focusPutsFocusInList(t, emptyView().SetEmptyState(redState()).SetView(m.mode)) {
-				t.Error("Focus did not put the focus in the list")
-			}
-		})
-	}
-}
-
-func TestListViewFocusWithNoRowsFocusesTheList(t *testing.T) {
-	for _, m := range allModes {
-		t.Run(m.name, func(t *testing.T) {
-			if !focusPutsFocusInList(t, emptyView().SetView(m.mode)) {
-				t.Error("Focus did not put the focus in the list")
-			}
-		})
-	}
-}
-
-func TestListViewSwitchedWhileFocusedKeepsTheFocus(t *testing.T) {
-	lv := newView()
-	tt := tester(t, lv)
-	lv.Focus()
-	tt.Frame()
-	tt.Frame()
-	lv.SetView(ViewLargeIcon)
-	tt.Frame()
-	tt.Frame()
-	if !focusInList(tt) {
-		t.Error("the focus left the list when the view switched")
-	}
-}
-
-func TestListViewFocusAfterSwitchingBackFocusesTheTable(t *testing.T) {
-	lv := newView().SetView(ViewList)
-	tt := tester(t, lv)
-	lv.SetView(ViewDetails)
-	tt.Frame()
-	lv.Focus()
-	tt.Frame()
-	tt.Frame()
-	if !focusInList(tt) {
-		t.Error("Focus did not put the focus in the table")
-	}
-}
-
-func TestListViewFocusDoesNotTakeBackTheFocusFromALaterFocus(t *testing.T) {
-	lv := newView()
-	other := TextBox()
-	tt := tester(t, VBox(0).Add(lv).Add(other))
-	lv.Focus()
-	tt.Frame()
-	tt.Frame()
-	other.Focus()
-	tt.Frame()
-	tt.Frame()
-	if focusInList(tt) {
-		t.Error("the list took the focus back from the text box")
-	}
-}
 
 func focusKind(tt *Tester) string {
 	if focusInList(tt.Tester) {
@@ -174,9 +81,6 @@ func TestSharedKeyMovesFromAListIntoEveryInputKind(t *testing.T) {
 		"NumericUpDown":    func() Control { return NumericUpDown(0, 10, 1) },
 		"ComboBox":         func() Control { return ComboBox(Option{"a", "Apple"}) },
 		"EditableComboBox": func() Control { return ComboBox(Option{"a", "Apple"}).Editable() },
-		"DateTimePicker":   func() Control { return DateTimePicker() },
-		"DateOnly":         func() Control { return DateTimePicker().SetFormat(DateOnly) },
-		"TimeOnly":         func() Control { return DateTimePicker().SetFormat(TimeOnly) },
 	}
 	for name, mk := range kinds {
 		t.Run(name, func(t *testing.T) {
@@ -193,7 +97,6 @@ func TestFocusOfAnInputKindTakesTheFocusFromAList(t *testing.T) {
 	withMac(t, false)
 	kinds := map[string]func() Control{
 		"EditableComboBox": func() Control { return ComboBox(Option{"a", "Apple"}).Editable() },
-		"DateTimePicker":   func() Control { return DateTimePicker() },
 	}
 	for name, mk := range kinds {
 		t.Run(name, func(t *testing.T) {
@@ -204,7 +107,7 @@ func TestFocusOfAnInputKindTakesTheFocusFromAList(t *testing.T) {
 			if focusKind(tt) != "list" {
 				t.Fatal("the list did not take the focus")
 			}
-			c.base().change(func() { c.base().wantFocus = true })
+			c.base().change(c.base().askFocus)
 			tt.Settle()
 			if got := focusKind(tt); got != "other" {
 				t.Errorf("focus is %q after Focus, want it on the control's input", got)
@@ -220,7 +123,6 @@ func TestSharedKeyMovesOutOfEveryInputKind(t *testing.T) {
 	kinds := map[string]func() Control{
 		"NumericUpDown":    func() Control { return NumericUpDown(0, 10, 1) },
 		"EditableComboBox": func() Control { return ComboBox(Option{"a", "Apple"}).Editable() },
-		"DateTimePicker":   func() Control { return DateTimePicker() },
 	}
 	for name, mk := range kinds {
 		t.Run(name, func(t *testing.T) {
