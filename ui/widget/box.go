@@ -14,6 +14,10 @@ type BoxWidget struct {
 	dir     direction
 	spacing float32
 	items   []boxItem
+	in      map[Control]boxItem // items by their widget
+	// repacks counts the widgets that left, which may be back with other flags:
+	// the rows look theirs up again.
+	repacks int
 	buttons bool // a ButtonBox: items at the end
 }
 
@@ -142,11 +146,13 @@ func (b *core) setFills(on bool) {
 }
 
 func (b *BoxWidget) add(it boxItem) {
-	for _, have := range b.items {
-		if have.w == it.w {
-			return
-		}
+	if _, ok := b.in[it.w]; ok {
+		return
 	}
+	if b.in == nil {
+		b.in = map[Control]boxItem{}
+	}
+	b.in[it.w] = it
 	b.items = append(b.items, it)
 	adopt(&b.core, it.w)
 }
@@ -154,13 +160,13 @@ func (b *BoxWidget) add(it boxItem) {
 // Remove takes w out of the box.
 func (b *BoxWidget) Remove(w Control) *BoxWidget {
 	b.change(func() {
-		for i, it := range b.items {
-			if it.w == w {
-				b.items = append(b.items[:i], b.items[i+1:]...)
-				orphan(&b.core, w)
-				return
-			}
+		if _, ok := b.in[w]; !ok {
+			return
 		}
+		delete(b.in, w)
+		b.items = slices.DeleteFunc(b.items, func(it boxItem) bool { return it.w == w })
+		b.repacks++
+		orphan(&b.core, w)
 	})
 	return b
 }
@@ -171,36 +177,49 @@ func (b *BoxWidget) Clear() *BoxWidget {
 		for _, it := range b.items {
 			orphan(&b.core, it.w)
 		}
-		b.items = nil
+		b.items, b.in = nil, nil
+		b.repacks++
 	})
 	return b
 }
 
-// boxSpacer stands in a box's items for the free room between those at the
-// start and those at the end.
-var boxSpacer = boxItem{}
+// boxRow is a row of a box: a widget, or the free room between those at the
+// start and those at the end, for the zero boxRow.
+//
+// A row is keyed by its widget and says nothing else of how it is packed, which
+// a binding reads (grows): a widget packed anew keeps its element, with all
+// that ui keeps of it. Only coming to sit in a room of its own (expand without
+// fill), or leaving it, makes the row anew, as an element cannot change the one
+// it is in; the widget then keeps what it does across any move (keep).
+type boxRow struct {
+	w    Control
+	room bool
+}
 
-// laidOut returns the items as they stand in the box, from its start, with
-// the room between its ends. Under mu.
-func (b *BoxWidget) laidOut() []boxItem {
-	if b.buttons {
-		return slices.Clone(b.items)
-	}
-	var start, end []boxItem
-	grows := false
+// laidOut returns the rows as they stand in the box, from its start. Under mu.
+func (b *BoxWidget) laidOut() []boxRow {
+	rows := make([]boxRow, 0, len(b.items)+1)
+	ends, grows := 0, false
 	for _, it := range b.items {
-		if it.end {
-			end = append(end, it)
+		if it.end && !b.buttons {
+			ends++
 			continue
 		}
-		start = append(start, it)
+		rows = append(rows, boxRow{it.w, it.expand && !it.fill})
 		grows = grows || it.expand
 	}
-	if len(end) > 0 && !grows {
-		start = append(start, boxSpacer)
+	if ends == 0 {
+		return rows
 	}
-	slices.Reverse(end)
-	return append(start, end...)
+	if !grows {
+		rows = append(rows, boxRow{})
+	}
+	for _, it := range slices.Backward(b.items) {
+		if it.end {
+			rows = append(rows, boxRow{it.w, it.expand && !it.fill})
+		}
+	}
+	return rows
 }
 
 func (b *BoxWidget) build(c *ui.Context) ui.Element {
@@ -208,13 +227,10 @@ func (b *BoxWidget) build(c *ui.Context) ui.Element {
 	if b.dir == vertical {
 		e = ui.Column()
 	}
-	key := func(it boxItem) int {
-		if it == boxSpacer {
-			return 0
-		}
-		return it.w.base().id
+	repacks := ui.NewMemo(read(&b.core, func() int { return b.repacks }))
+	items := func() {
+		ui.For(read(&b.core, b.laidOut), func(r boxRow) Control { return r.w }, func(r boxRow) { b.row(r, repacks) })
 	}
-	items := func() { ui.For(read(&b.core, b.laidOut), key, b.item) }
 	return e.BaseStyle(b.baseStyle(), style.Gap(b.spacing)).Children(func() {
 		if !b.buttons {
 			items()
@@ -235,18 +251,24 @@ func (b *BoxWidget) baseStyle() style.Attr {
 	return style.Of(style.Direction(style.Horizontal), style.Align(style.Center))
 }
 
-func (b *BoxWidget) item(it boxItem) {
+func (b *BoxWidget) row(r boxRow, repacks *ui.Memo[int]) {
 	switch {
-	case it == boxSpacer:
+	case r.w == nil:
 		ui.Spacer()
-	case !it.expand:
-		render(it.w, b.dir)
-	case it.fill:
-		render(it.w, b.dir, style.Grow(1))
+	case !r.room:
+		render(r.w, b.dir, ui.NewMemo(func() grow {
+			repacks.Get()
+			mu.Lock()
+			defer mu.Unlock()
+			if it := b.in[r.w]; it.expand && it.fill {
+				return always
+			}
+			return asStyled
+		}).Get)
 	default:
 		// The room is a box of the box's own direction, so that what it holds
 		// stretches across the box, not along it.
-		in := it.w.base()
+		in := r.w.base()
 		room := ui.Column()
 		if b.dir == horizontal {
 			room = ui.Row()
@@ -256,9 +278,9 @@ func (b *BoxWidget) item(it boxItem) {
 		room.Hidden(read(in, func() bool { return in.hidden })) // a hidden widget takes no room
 		room.Children(func() {
 			if b.dir == horizontal {
-				render(it.w, b.dir, style.Grow(0)) // it keeps its width, centred in the room
+				render(r.w, b.dir, func() grow { return never }) // it keeps its width, centred in the room
 			} else {
-				render(it.w, b.dir)
+				render(r.w, b.dir, nil)
 			}
 		})
 	}

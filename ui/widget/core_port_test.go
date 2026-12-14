@@ -458,3 +458,31 @@ func TestALaterFocusCancelsOneThatWaits(t *testing.T) {
 		})
 	}
 }
+
+// Packing a widget anew, or moving it in its box, does not make its row again,
+// but where it comes to sit in a room of its own (expand without fill).
+func TestPackingAnewKeepsTheRow(t *testing.T) {
+	builds := 0
+	w := Custom(func(*ui.Context) ui.Element { builds++; return ui.Text("w") })
+	for _, box := range []*BoxWidget{VBox(10), HBox(10), ButtonBox()} {
+		box.Add(Label("first"), w, Label("last"))
+		tt := tester(t, box)
+		builds = 0
+		for _, pack := range []func(){
+			func() { box.Pack(w, true, true) },
+			func() { box.PackEnd(w, false, false) },
+			func() { box.PackEnd(w, true, true) },
+			func() { box.Add(w) },
+		} {
+			box.Remove(w)
+			pack()
+			tt.Frame()
+			if !tt.HasText("w") {
+				t.Fatalf("texts %q", tt.Texts())
+			}
+		}
+		if builds != 0 {
+			t.Errorf("packing four times built the widget %d times", builds)
+		}
+	}
+}

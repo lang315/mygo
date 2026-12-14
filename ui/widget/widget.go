@@ -161,6 +161,18 @@ const (
 	horizontal
 )
 
+// grow says whether a widget grows along the box that holds it.
+type grow uint8
+
+const (
+	asStyled grow = iota // as its HExpand or VExpand says
+	always
+	never
+)
+
+// growths are the attributes of each grow.
+var growths = [...]style.Attr{always: style.Grow(1), never: style.Grow(0)}
+
 // remaker is a control that makes its element anew as it changes, in place
 // of binding what changed: place makes it, and what render binds on it, in
 // the Dynamic remake runs it in.
@@ -170,16 +182,15 @@ type remaker interface {
 
 // render makes w's element in the current view, in a box laid out along d,
 // and binds what every widget has: shown, enabled, named, described and
-// styled, over is what the box sets on the element over all of it. The place
-// counts in its window, so that changes reach it, until the view goes.
-func render(w Control, d direction, over ...style.Attr) {
+// styled. grows, which may be nil, is what the box makes of its growing. The
+// place counts in its window, so that changes reach it, until the view goes.
+func render(w Control, d direction, grows func() grow) {
 	b := w.base()
 	c := ui.Current()
 	p := b.follow(c)
 	place := func() {
 		if e := w.build(c); e != (ui.Element{}) {
-			b.bind(c, p, e, d)
-			e.Style(over...)
+			b.bind(c, p, e, d, grows)
 		}
 	}
 	if r, ok := w.(remaker); ok {
@@ -190,7 +201,7 @@ func render(w Control, d direction, over ...style.Attr) {
 }
 
 // bind binds on e, the element of w, what every widget has.
-func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction) {
+func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows func() grow) {
 	e.Hidden(read(b, func() bool { return b.hidden }))
 	e.Disabled(read(b, func() bool { return b.disabled }))
 	e.Tooltip(read(b, func() string { return b.tooltip }))
@@ -207,6 +218,9 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction) {
 		defer mu.Unlock()
 		return style.Of(append(b.place.attrs(d), b.styleAttrs(t, hc, own))...)
 	}))
+	if grows != nil {
+		e.Style(style.Dynamic(func() style.Attr { return growths[grows()] }))
+	}
 	// What an element takes whole, and not by a binding, it takes as the
 	// widget first asks for it: an element with a click is a control, and one
 	// asked for its focus has to take it.
@@ -266,7 +280,7 @@ func (b *core) postHandler(h *func()) {
 func View(w Control) func() {
 	return func() {
 		enterWindow(ui.Current())
-		ui.Column().Style(style.Size(style.Fill)).Children(func() { render(w, vertical) })
+		ui.Column().Style(style.Size(style.Fill)).Children(func() { render(w, vertical, nil) })
 	}
 }
 
