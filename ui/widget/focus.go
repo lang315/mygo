@@ -3,12 +3,10 @@ package widget
 import "github.com/egoist/mygo/ui"
 
 // focusTurn counts what moves the keyboard focus, in any window: a Focus, and
-// the focus coming to a widget. The later of two has the higher turn, an even
-// one: the odd one after it is of a widget that wants back the focus it had
-// then. Under mu.
+// the focus coming to a widget. The later of two has the higher turn. Under mu.
 var focusTurn int
 
-func nextFocusTurn() int { focusTurn += 2; return focusTurn }
+func nextFocusTurn() int { focusTurn++; return focusTurn }
 
 // askFocus notes that the widget is to take the focus. Under mu.
 func (b *core) askFocus() { b.wantFocus = nextFocusTurn() }
@@ -21,8 +19,12 @@ type focusState struct {
 	// wanted waits for the focus, with its element: the last one asked.
 	wanted  *core
 	element ui.Element
-	giving  bool // giveFocus is moving it
-	moved   bool // it moves, and has its turn (leaves)
+	// back is the element of a widget that went with the focus and shows again,
+	// to have it back unless the focus moved after backTurn.
+	back     ui.Element
+	backTurn int
+	giving   bool // giveFocus is moving it
+	moved    bool // it moves, and has its turn (leaves)
 }
 
 // focusIn is where the focus is to an element: in it, and on itself.
@@ -90,12 +92,7 @@ func (b *core) keepFocus(w Control, win *window, element func() ui.Element) {
 		if f.turn != turn || f.holder != (ui.Element{}) || e == (ui.Element{}) || win.c.Root().FocusWithin() {
 			return
 		}
-		mu.Lock()
-		if b.wantFocus == 0 {
-			b.wantFocus = f.turn + 1
-		}
-		mu.Unlock()
-		win.want(b, e)
+		f.back, f.backTurn = e, f.turn
 	})
 }
 
@@ -126,31 +123,42 @@ func (w *window) want(b *core, e ui.Element) {
 // no widget cancels nothing. Hooks of ui for both would tell.
 func (w *window) giveFocus() {
 	f := &w.focus
-	if f.wanted == nil {
-		return
-	}
-	b := f.wanted
-	mu.Lock()
-	turn := b.wantFocus
-	waits := turn > f.turn
-	if !waits {
-		b.wantFocus = 0
-	}
-	mu.Unlock()
-	if waits {
-		func() {
-			f.giving = true
-			defer func() { f.giving = false }() // also where a handler panics
-			f.element.Focus()
-			ui.Flush() // followFocus hears of it
-		}()
-		if !f.element.Focused() {
-			return
-		}
-		f.holder = f.element
+	if b := f.wanted; b != nil {
 		mu.Lock()
-		f.turn, b.wantFocus = turn&^1, 0
+		turn := b.wantFocus
+		waits := turn > f.turn
+		if !waits {
+			b.wantFocus = 0
+		}
 		mu.Unlock()
+		given := waits && f.give(f.element)
+		if given {
+			mu.Lock()
+			f.turn, b.wantFocus = turn, 0
+			mu.Unlock()
+		}
+		if given || !waits {
+			f.wanted, f.element = nil, ui.Element{}
+		}
 	}
-	f.wanted, f.element = nil, ui.Element{}
+	// A widget that cannot take the focus yet goes on waiting, and keeps no
+	// other from having its own back meanwhile.
+	if f.back != (ui.Element{}) && (f.turn != f.backTurn || w.c.Root().FocusWithin() || f.give(f.back)) {
+		f.back = ui.Element{}
+	}
+}
+
+// give moves the focus to e, and reports whether e took it.
+func (f *focusState) give(e ui.Element) bool {
+	func() {
+		f.giving = true
+		defer func() { f.giving = false }() // also where a handler panics
+		e.Focus()
+		ui.Flush() // followFocus hears of it
+	}()
+	if !e.Focused() {
+		return false
+	}
+	f.holder = e
+	return true
 }

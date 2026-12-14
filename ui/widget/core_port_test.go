@@ -806,3 +806,28 @@ func TestFocusThenHidingTheOneThatHasIt(t *testing.T) {
 		t.Errorf("focus on %q, want B", got)
 	}
 }
+
+// A control that cannot take the focus yet does not keep one that moves from
+// having its own back, and goes on waiting.
+func TestAWaitingFocusDoesNotBlockAMove(t *testing.T) {
+	a, b := Button("A"), Button("B").SetVisible(false)
+	from, to := VBox(0).Add(a), VBox(0).Add(Button("other"))
+	tt := tester(t, VBox(0).Add(from, to, b))
+	a.Focus()
+	tt.Frame()
+	b.Focus()
+	tt.Frame()
+	from.Remove(a)
+	to.Add(a)
+	tt.Frame()
+	tt.Frame()
+	if got := focused(tt); got != "A" {
+		t.Errorf("after the move: focus on %q, want A", got)
+	}
+	b.SetVisible(true)
+	tt.Frame()
+	tt.Frame()
+	if got := focused(tt); got != "B" {
+		t.Errorf("once it shows: focus on %q, want B, which waited", got)
+	}
+}
