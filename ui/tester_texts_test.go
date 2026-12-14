@@ -176,16 +176,18 @@ func TestReusedTextSystemStartsAnew(t *testing.T) {
 		runtime.GC()
 		return testerTextIdle(left.Value())
 	})
-	// The next Tester takes the last left.
+	// The next Tester takes the last left, which is another's when a
+	// Tester before is collected in between: then the one after it does.
 	s := left.Value()
-	testerTexts.mu.Lock()
-	i := slices.Index(testerTexts.idle, s)
-	testerTexts.idle = append(slices.Delete(testerTexts.idle, i, i+1), s)
-	testerTexts.mu.Unlock()
-	tt := NewTester(textHeavyView, 600, 400)
-	if tt.e.text != s {
-		t.Fatal("the Tester did not take the text system left")
-	}
+	var tt *Tester
+	wait.Until(t, "a Tester to take the text system left", func() bool {
+		testerTexts.mu.Lock()
+		i := slices.Index(testerTexts.idle, s)
+		testerTexts.idle = append(slices.Delete(testerTexts.idle, i, i+1), s)
+		testerTexts.mu.Unlock()
+		tt = NewTester(textHeavyView, 600, 400)
+		return tt.e.text == s
+	})
 	if l := s.Language(); l != "" {
 		t.Errorf("the text system left has language %q; want none", l)
 	}
