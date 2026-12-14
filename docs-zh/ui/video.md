@@ -7,7 +7,7 @@
 播放器有两种来源：
 
 - [`ui/video`](#系统视频) 用系统自己的媒体框架打开视频文件和流（所有平台都支持 H.264 和 AAC 的 MP4 和 MOV，系统有相应编解码器时支持更多格式，macOS、Windows 和浏览器还支持 HLS 流），由系统框架进行硬件解码并播放声音。画面留在解码器放置它们的 GPU 上，直接交给窗口的渲染器。
-- Go 编写的解码器：`ui.NewGIFDecoder` 和 `ui.NewAPNGDecoder` 在所有系统上播放动画 GIF 和 PNG，不带声音，适合作为永远不应依赖系统的背景；你自己的 `ui.VideoDecoder` 可以播放其他格式。
+- Go 编写的解码器：`gifvideo.NewDecoder` 和 `ui.NewAPNGDecoder` 在所有系统上播放动画 GIF 和 PNG，不带声音，适合作为永远不应依赖系统的背景；你自己的 `ui.VideoDecoder` 可以播放其他格式。
 
 ```go
 import (
@@ -32,7 +32,7 @@ ui.Video(trailer).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill))
 //go:embed waves.gif
 var wavesGIF []byte
 
-d, err := ui.NewGIFDecoder(wavesGIF)
+d, err := gifvideo.NewDecoder(wavesGIF)
 if err != nil {
 	log.Fatal(err)
 }
@@ -108,7 +108,7 @@ ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 
 ## 解码器
 
-`ui.NewGIFDecoder` 用 Go 解码动画 GIF，显示效果与浏览器相同（遵循处置方法，并把 10 ms 及以下的帧延迟调整为 100 ms），按 `SetLoop` 循环。
+`gifvideo.NewDecoder` 用 Go 解码动画 GIF，显示效果与浏览器相同（遵循处置方法，并把 10 ms 及以下的帧延迟调整为 100 ms），按 `SetLoop` 循环。
 
 `ui.NewAPNGDecoder` 以同样的方式解码动画 PNG，帧在播放之前保持压缩状态。非动画的 PNG 作为单帧视频播放。
 

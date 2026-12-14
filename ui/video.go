@@ -18,7 +18,7 @@ import (
 )
 
 // A VideoDecoder decodes a video's frames one after another, for a
-// VideoPlayer to show. NewGIFDecoder and NewAPNGDecoder return one for
+// VideoPlayer to show. gifvideo.NewDecoder and NewAPNGDecoder return one for
 // animated GIFs and PNGs; implement one for another format. A player calls
 // it from one goroutine at a time. A decoder that also has a method
 // Duration() time.Duration reports the video's length through the

@@ -15,7 +15,7 @@ ui.Image(logo).Fit(ui.Contain).Style(s.Width(64), s.Height(64))
 
 ## 位图
 
-`ui.NewBitmap` 从 `image.Image` 创建位图，`ui.DecodeBitmap` 解码 PNG、JPEG 或 GIF（取第一帧），并按照片的 EXIF 方向把它们摆正。位图只需在视图之外创建一次：转换图像有开销，而且只要你还在使用位图，MyGo 就会把它保留在 GPU 上。`Size` 返回它的像素尺寸。
+`ui.NewBitmap` 从 `image.Image` 创建位图，`ui.DecodeBitmap` 解码 PNG，以及在应用导入相应解码器（`import _ "image/jpeg"`、`import _ "image/gif"`）后解码 JPEG 或 GIF（取第一帧），并按照片的 EXIF 方向把它们摆正。位图只需在视图之外创建一次：转换图像有开销，而且只要你还在使用位图，MyGo 就会把它保留在 GPU 上。`Size` 返回它的像素尺寸。
 
 应用导入 WebP 和 BMP 的解码器后，也能解码这两种格式；不显示它们的应用不会把解码器打包进二进制文件：`DecodeBitmap` 解码在 `image` 包中注册过的格式。
 
@@ -39,7 +39,7 @@ go func() {
 }()
 ```
 
-`ui.Video` 提前播放视频的帧，开箱即支持动画 GIF（`ui.NewGIFDecoder`）和动画 PNG（`ui.NewAPNGDecoder`），视频文件和流则通过 `ui/video` 播放。
+`ui.Video` 提前播放视频的帧，开箱即支持动画 GIF（`gifvideo.NewDecoder`）和动画 PNG（`ui.NewAPNGDecoder`），视频文件和流则通过 `ui/video` 播放。
 
 位图显示得比其像素大时，默认会平滑混合相邻像素；`Pixelated` 则把每个像素绘制为清晰的色块，就像绘制像素画和游戏精灵那样：
 

@@ -4,7 +4,7 @@
 //
 //	go run ./examples/video
 //
-// The GIF decodes in Go (ui.NewGIFDecoder), on every system: its frames
+// The GIF decodes in Go (gifvideo.NewDecoder), on every system: its frames
 // decode on a goroutine a few ahead, and each reaches the screen as it
 // comes due, so the window draws one frame for each of the clip's and none
 // between. It stands still while the window is out of sight, and shows its

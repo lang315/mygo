@@ -21,7 +21,7 @@
 // HLS streams on macOS, Windows and browsers.
 //
 // Apps that do not import the package link none of it. GIFs and animated
-// PNGs play without it, decoded in Go (ui.NewGIFDecoder,
+// PNGs play without it, decoded in Go (gifvideo.NewDecoder,
 // ui.NewAPNGDecoder), on every system.
 package video
 

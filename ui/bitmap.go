@@ -151,7 +151,7 @@ func decodeImage(data []byte) (*scene.Image, error) {
 	if pngTooShort(data) {
 		return nil, png.FormatError("not enough pixel data")
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, err := DecodeBitmapConfig(data)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +160,7 @@ func decodeImage(data []byte) (*scene.Image, error) {
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, err
+		return nil, missingDecoder(data, err)
 	}
 	s := scene.NewImage(img)
 	if o := exifOrientation(data); o > 1 {

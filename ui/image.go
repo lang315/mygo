@@ -5,9 +5,7 @@ import (
 	"hash/maphash"
 	"image"
 	"image/color"
-	_ "image/gif"  // DecodeBitmap
-	_ "image/jpeg" // DecodeBitmap
-	_ "image/png"  // DecodeBitmap
+	_ "image/png" // DecodeBitmap
 	"math"
 	"slices"
 	"sync/atomic"
@@ -68,10 +66,16 @@ func NewBitmap(img image.Image) *Bitmap {
 	return &Bitmap{img: s, w: s.W, h: s.H, source: weakImage(img)}
 }
 
-// DecodeBitmap decodes a PNG, JPEG or GIF image (its first frame). A JPEG
-// photo shows upright, as its camera's EXIF orientation says. An image of
-// more than MaxImagePixels is an error. The bitmap keeps data, without a
-// copy, to decode it again after ReleasePixels.
+// DecodeBitmap decodes a PNG image, and a GIF (its first frame), JPEG, WebP or
+// BMP image once the program imports its decoder, which an app that has none
+// of them does not link: `import _ "image/gif"`, `import _ "image/jpeg"`,
+// `import _ "golang.org/x/image/webp"` or `import _ "golang.org/x/image/bmp"`
+// (package gifvideo imports image/gif as well). An image
+// of such a format with no decoder is an error that names the import
+// (errors.Is(err, image.ErrFormat) holds). A JPEG photo shows upright, as its
+// camera's EXIF orientation says. An image of more than MaxImagePixels is an
+// error. The bitmap keeps data, without a copy, to decode it again after
+// ReleasePixels.
 func DecodeBitmap(data []byte) (*Bitmap, error) {
 	s, err := decodeImage(data)
 	if err != nil {

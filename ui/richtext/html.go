@@ -1,11 +1,9 @@
 package richtext
 
 import (
-	"bytes"
 	"encoding/base64"
 	"fmt"
 	"html"
-	"image"
 	"slices"
 	"strconv"
 	"strings"
@@ -215,7 +213,7 @@ const pastedPixels = 2 * ui.MaxImagePixels
 // imagePixels returns how many pixels the picture of data has, 0 for one
 // that cannot be decoded or is larger than ui.MaxImagePixels.
 func imagePixels(data []byte) int64 {
-	c, _, err := image.DecodeConfig(bytes.NewReader(data))
+	c, err := ui.DecodeBitmapConfig(data) // names the import of a decoder the program lacks
 	n := int64(c.Width) * int64(c.Height)
 	if err != nil || c.Width <= 0 || c.Height <= 0 || n > ui.MaxImagePixels {
 		return 0

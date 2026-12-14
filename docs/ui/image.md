@@ -18,21 +18,29 @@ ui.Image(logo).Fit(ui.Contain).Style(s.Width(64), s.Height(64))
 ## Bitmaps
 
 `ui.NewBitmap` makes a bitmap of an `image.Image`, and `ui.DecodeBitmap`
-decodes PNG, JPEG or GIF (its first frame), turning photos upright as
-their EXIF orientation says. Make bitmaps once, outside the view:
+decodes PNG, and GIF (its first frame), JPEG, WebP or BMP once the app
+imports their decoders, turning photos upright as their EXIF orientation
+says. Make bitmaps once, outside the view:
 converting an image is not free, and MyGo keeps a bitmap on the GPU as
 long as you use it. `Size` returns its pixel dimensions.
 
-WebP and BMP decode too once the app imports their decoders, which apps
-that show neither leave out of their binaries: `DecodeBitmap` decodes
-the formats registered with package `image`.
+An app pays only for the decoders it uses: package `ui` links PNG's alone,
+and an app that shows another format imports its decoder, which registers
+itself with package `image`:
 
-```go
-import (
-	_ "golang.org/x/image/bmp"  // ui.DecodeBitmap decodes BMP
-	_ "golang.org/x/image/webp" // and WebP
-)
-```
+| Format | Import |
+|--------|--------|
+| PNG | none |
+| GIF | `import _ "image/gif"` (`ui/gifvideo`, for animated GIFs, imports it) |
+| JPEG | `import _ "image/jpeg"` |
+| WebP | `import _ "golang.org/x/image/webp"` |
+| BMP | `import _ "golang.org/x/image/bmp"` |
+
+`DecodeBitmap` of an image whose decoder was not imported fails with an
+error that names the import (`errors.Is(err, image.ErrFormat)` holds), and
+logs it once for each format, as the views that show pictures show nothing
+for one that does not decode. `ui.DecodeBitmapConfig` reads an image's size
+first, with the same errors.
 
 A bitmap shown much smaller than its pixels, as a photo in a thumbnail,
 draws from copies of it halved again and again, made as it first shows
@@ -69,7 +77,7 @@ go func() {
 ```
 
 `ui.Video` plays a video's frames ahead of time, with animated GIFs
-(`ui.NewGIFDecoder`) and animated PNGs (`ui.NewAPNGDecoder`) out of the
+(`gifvideo.NewDecoder`) and animated PNGs (`ui.NewAPNGDecoder`) out of the
 box, and video files and streams through `ui/video`.
 
 `Pixelated` draws a bitmap shown larger than its pixels as crisp squares

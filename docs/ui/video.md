@@ -16,7 +16,7 @@ A player comes from one of two places:
   framework, which decodes them in hardware and plays their sound. Its
   pictures reach the window's renderer where the decoder left them, on the
   GPU.
-- A decoder in Go: `ui.NewGIFDecoder` and `ui.NewAPNGDecoder` play animated
+- A decoder in Go: `gifvideo.NewDecoder` and `ui.NewAPNGDecoder` play animated
   GIFs and PNGs on every system, without sound, as backgrounds that should
   never depend on the system; a `ui.VideoDecoder` of your own plays another
   format.
@@ -44,7 +44,7 @@ ui.Video(trailer).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill))
 //go:embed waves.gif
 var wavesGIF []byte
 
-d, err := ui.NewGIFDecoder(wavesGIF)
+d, err := gifvideo.NewDecoder(wavesGIF)
 if err != nil {
 	log.Fatal(err)
 }
@@ -148,9 +148,11 @@ only draws 24 frames per second.
 
 ## Decoders
 
-`ui.NewGIFDecoder` decodes animated GIFs in Go as browsers show them
+`gifvideo.NewDecoder` decodes animated GIFs in Go as browsers show them
 (honoring disposal methods and clamping frame delays of 10 ms or less to
-100 ms), looping according to `SetLoop`.
+100 ms), looping according to `SetLoop`. It is in the package
+`github.com/egoist/mygo/ui/gifvideo`, as `ui` does not link the GIF decoder
+into apps that play none.
 
 `ui.NewAPNGDecoder` decodes animated PNGs the same way, keeping frames
 compressed until played. A non-animated PNG plays as a single-frame

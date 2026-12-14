@@ -1,12 +1,9 @@
 package ui
 
 import (
-	"bytes"
-	"compress/lzw"
-	"encoding/binary"
 	"image"
 	"image/color"
-	"image/gif"
+	"image/draw"
 	"io"
 	"runtime"
 	"testing"
@@ -25,33 +22,34 @@ var (
 	videoWhite = color.RGBA{255, 255, 255, 255}
 )
 
-// solidGIF returns a GIF of 4×4 frames of solid colors, each showing for
-// delay hundredths of a second.
-func solidGIF(t *testing.T, delay int, colors ...color.RGBA) []byte {
-	t.Helper()
-	g := &gif.GIF{Config: image.Config{Width: 4, Height: 4}}
-	for _, c := range colors {
-		f := image.NewPaletted(image.Rect(0, 0, 4, 4), color.Palette{c})
-		g.Image = append(g.Image, f)
-		g.Delay = append(g.Delay, delay)
-		g.Disposal = append(g.Disposal, gif.DisposalNone)
-	}
-	var b bytes.Buffer
-	if err := gif.EncodeAll(&b, g); err != nil {
-		t.Fatal(err)
-	}
-	return b.Bytes()
+// solidDecoder decodes 4×4 frames of solid colors, a tenth of a second each.
+type solidDecoder struct {
+	colors []color.RGBA
+	next   int
 }
 
-// newVideo returns a player of a GIF of solid colors, a tenth of a second
+func (d *solidDecoder) Next() (VideoFrame, error) {
+	if d.next >= len(d.colors) {
+		return VideoFrame{}, io.EOF
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	draw.Draw(img, img.Bounds(), image.NewUniform(d.colors[d.next]), image.Point{}, draw.Src)
+	d.next++
+	return VideoFrame{Image: img, Duration: 100 * time.Millisecond}, nil
+}
+
+func (d *solidDecoder) Rewind() error { d.next = 0; return nil }
+
+// Duration is the length of the video, as a GIF decoder's is.
+func (d *solidDecoder) Duration() time.Duration {
+	return time.Duration(len(d.colors)) * 100 * time.Millisecond
+}
+
+// newVideo returns a player of frames of solid colors, a tenth of a second
 // each, closed as the test ends.
 func newVideo(t *testing.T, colors ...color.RGBA) *VideoPlayer {
 	t.Helper()
-	d, err := NewGIFDecoder(solidGIF(t, 10, colors...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := NewVideoPlayer(d)
+	p, err := NewVideoPlayer(&solidDecoder{colors: colors})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,178 +73,6 @@ func videoTester(p *VideoPlayer, visible *Signal[bool]) (tt *Tester, el *Element
 func decodedAhead(t *testing.T, p *VideoPlayer, n int) {
 	t.Helper()
 	wait.Until(t, "the frames decoded ahead", func() bool { return p.frames != nil && len(p.frames) >= n })
-}
-
-// TestGIFDecoderFrames checks that a GIF's frames draw over what the ones
-// before left as their disposal says, with their transparent pixels
-// showing what is under them, for as long as their delays say, and that
-// the decoder starts over after Rewind.
-func TestGIFDecoderFrames(t *testing.T) {
-	transparent := color.RGBA{}
-	full := image.NewPaletted(image.Rect(0, 0, 4, 4), color.Palette{videoRed})
-	// Green over the top left, but for a transparent pixel at 1,1.
-	corner := image.NewPaletted(image.Rect(0, 0, 2, 2), color.Palette{videoGreen, transparent})
-	corner.SetColorIndex(1, 1, 1)
-	low := image.NewPaletted(image.Rect(2, 2, 4, 4), color.Palette{videoBlue})
-	dot := image.NewPaletted(image.Rect(3, 0, 4, 1), color.Palette{videoWhite})
-	g := &gif.GIF{
-		Config:   image.Config{Width: 4, Height: 4},
-		Image:    []*image.Paletted{full, corner, low, dot},
-		Delay:    []int{0, 5, 20, 1},
-		Disposal: []byte{gif.DisposalNone, gif.DisposalBackground, gif.DisposalPrevious, gif.DisposalNone},
-	}
-	var b bytes.Buffer
-	if err := gif.EncodeAll(&b, g); err != nil {
-		t.Fatal(err)
-	}
-	d, err := NewGIFDecoder(b.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	type px struct {
-		x, y int
-		c    color.RGBA
-	}
-	frames := []struct {
-		d    time.Duration
-		want []px
-	}{
-		{100 * time.Millisecond, []px{{0, 0, videoRed}, {3, 3, videoRed}}},
-		{50 * time.Millisecond, []px{{0, 0, videoGreen}, {1, 1, videoRed}, {3, 3, videoRed}}},
-		// The green corner went, leaving nothing; blue covers the bottom
-		// right.
-		{200 * time.Millisecond, []px{{0, 0, transparent}, {1, 1, transparent}, {3, 3, videoBlue}, {3, 0, videoRed}}},
-		// The blue went back to what was under it.
-		{100 * time.Millisecond, []px{{3, 0, videoWhite}, {3, 3, videoRed}, {0, 0, transparent}}},
-	}
-	check := func(round int) {
-		for i, want := range frames {
-			f, err := d.Next()
-			if err != nil {
-				t.Fatalf("round %d, frame %d: %v", round, i, err)
-			}
-			if f.Duration != want.d {
-				t.Errorf("round %d, frame %d shows for %v, want %v", round, i, f.Duration, want.d)
-			}
-			img := f.Image.(*image.RGBA)
-			for _, p := range want.want {
-				if got := img.RGBAAt(p.x, p.y); got != p.c {
-					t.Errorf("round %d, frame %d at %d,%d: %v, want %v", round, i, p.x, p.y, got, p.c)
-				}
-			}
-		}
-		if _, err := d.Next(); err != io.EOF {
-			t.Errorf("round %d: after the last frame, %v", round, err)
-		}
-	}
-	check(1)
-	if err := d.Rewind(); err != nil {
-		t.Fatal(err)
-	}
-	check(2)
-
-	if _, err := NewGIFDecoder([]byte("GIF89a, not quite")); err == nil {
-		t.Error("data that is no GIF decoded")
-	}
-}
-
-// A logical screen claiming a huge picture holds no canvas: the
-// decoder retains an RGBA of the logical size, so the claim itself
-// is capped before it is allocated.
-func TestGIFHugeScreenRefused(t *testing.T) {
-	data := solidGIF(t, 10, videoRed)
-	binary.LittleEndian.PutUint16(data[6:], 16384)
-	binary.LittleEndian.PutUint16(data[8:], 16384)
-	if _, err := NewGIFDecoder(data); err == nil {
-		t.Fatal("a GIF claiming a 16384x16384 screen decoded")
-	}
-}
-
-// TestGIFDecoderEndsEarly checks that a GIF that ends early, with no
-// trailer or cut off in a frame, plays the frames it has whole, as
-// browsers do, and that one with no whole frame is an error.
-func TestGIFDecoderEndsEarly(t *testing.T) {
-	data := solidGIF(t, 10, videoRed, videoGreen, videoBlue)
-	for _, tc := range []struct {
-		name string
-		data []byte
-		want []color.RGBA
-	}{
-		{"no trailer", data[:len(data)-1], []color.RGBA{videoRed, videoGreen, videoBlue}},
-		// Without the last frame's block terminator and a byte of its
-		// pixels.
-		{"cut off in the last frame", data[:len(data)-3], []color.RGBA{videoRed, videoGreen}},
-	} {
-		d, err := NewGIFDecoder(tc.data)
-		if err != nil {
-			t.Errorf("%s: %v", tc.name, err)
-			continue
-		}
-		for i, want := range tc.want {
-			f, err := d.Next()
-			if err != nil {
-				t.Fatalf("%s, frame %d: %v", tc.name, i, err)
-			}
-			if got := f.Image.(*image.RGBA).RGBAAt(1, 1); got != want {
-				t.Errorf("%s, frame %d: %v, want %v", tc.name, i, got, want)
-			}
-		}
-		if _, err := d.Next(); err != io.EOF {
-			t.Errorf("%s: after %d frames, %v", tc.name, len(tc.want), err)
-		}
-	}
-	if _, err := NewGIFDecoder(data[:40]); err == nil {
-		t.Error("a GIF cut off in its first frame decoded")
-	}
-}
-
-// TestGIFDecoderPixelsPastColors checks that a GIF whose pixels point past
-// its color table plays, those pixels black, as Chrome draws them, where
-// image/gif decodes none of it.
-func TestGIFDecoderPixelsPastColors(t *testing.T) {
-	// A 2×2 frame of pixels 0 to 3, its color table red and green.
-	var px bytes.Buffer
-	w := lzw.NewWriter(&px, lzw.LSB, 2)
-	w.Write([]byte{0, 1, 2, 3})
-	w.Close()
-	frame := func(table []byte) []byte {
-		b := []byte{0x2c, 0, 0, 0, 0, 2, 0, 2, 0, 0}
-		if table != nil {
-			b[9] = 0x80
-			b = append(b, table...)
-		}
-		b = append(b, 2, byte(px.Len()))
-		b = append(b, px.Bytes()...)
-		return append(b, 0)
-	}
-	colors := []byte{255, 0, 0, 0, 255, 0}
-	screen := []byte("GIF89a\x02\x00\x02\x00\x00\x00\x00")
-	global := append(append([]byte{}, screen...), colors...)
-	global[10] = 0x80
-	black := color.RGBA{0, 0, 0, 255}
-	for _, tc := range []struct {
-		name string
-		data []byte
-	}{
-		{"global color table", append(append(global, frame(nil)...), 0x3b)},
-		{"local color table", append(append(append([]byte{}, screen...), frame(colors)...), 0x3b)},
-	} {
-		d, err := NewGIFDecoder(tc.data)
-		if err != nil {
-			t.Errorf("%s: %v", tc.name, err)
-			continue
-		}
-		f, err := d.Next()
-		if err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		pic := f.Image.(*image.RGBA)
-		for i, want := range []color.RGBA{videoRed, videoGreen, black, black} {
-			if got := pic.RGBAAt(i%2, i/2); got != want {
-				t.Errorf("%s: pixel %d is %v, want %v", tc.name, i, got, want)
-			}
-		}
-	}
 }
 
 // TestVideoPlays checks that a video shows each frame as it comes due,

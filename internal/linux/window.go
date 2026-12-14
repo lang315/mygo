@@ -5,7 +5,6 @@ package linux
 import (
 	"bytes"
 	"image"
-	_ "image/jpeg" // icons
 	_ "image/png"
 	"math"
 	"slices"
