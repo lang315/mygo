@@ -43,6 +43,22 @@ func edited[T comparable](b *core, m *mirror[T], s *ui.Signal[T], h *func()) fun
 	}
 }
 
+// toggled is edited for a value the user turns on or off. A click turns the
+// value of now: when a setter ran since the window last took its changes, s
+// went from the value before it to the setter's, and goes to the other.
+func toggled(b *core, m *mirror[bool], s *ui.Signal[bool], h *func()) func() {
+	commit := edited(b, m, s, h)
+	return func() {
+		mu.Lock()
+		v := m.value
+		mu.Unlock()
+		if s.Peek() == v {
+			s.Set(!v)
+		}
+		commit()
+	}
+}
+
 // Bind binds c to a value kept elsewhere, as a config is, and returns c.
 // The control takes get()'s value at once, and after each edit of the
 // user, get's counterpart set runs with the new value on the event

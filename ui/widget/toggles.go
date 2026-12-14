@@ -85,7 +85,7 @@ func (t *ToggleWidget) OnChange(fn func()) *ToggleWidget {
 
 func (t *ToggleWidget) build(c *ui.Context) ui.Element {
 	s := t.on.signal(&t.core, "on")
-	e := ui.Toggle(s, t.text).OnChange(edited(&t.core, &t.on, s, &t.onChange))
+	e := ui.Toggle(s, t.text).OnChange(toggled(&t.core, &t.on, s, &t.onChange))
 	return e.Style(style.Dynamic(func() style.Attr { return skinChecked(c, s.Get()) }))
 }
 
@@ -118,7 +118,7 @@ func (b *CheckBoxWidget) OnChange(fn func()) *CheckBoxWidget {
 func (b *CheckBoxWidget) build(c *ui.Context) ui.Element {
 	s := b.on.signal(&b.core, "on")
 	label, key, _ := parseMnemonic(b.text)
-	e := ui.Checkbox(s, label).OnChange(edited(&b.core, &b.on, s, &b.onChange))
+	e := ui.Checkbox(s, label).OnChange(toggled(&b.core, &b.on, s, &b.onChange))
 	if key != 0 {
 		registerMnemonic(func() rune { return key }, e, false, func() {
 			e.Focus()
@@ -151,7 +151,7 @@ func (s *SwitchWidget) OnChange(fn func()) *SwitchWidget {
 
 func (s *SwitchWidget) build(c *ui.Context) ui.Element {
 	on := s.on.signal(&s.core, "on")
-	return ui.Switch(on, "").OnChange(edited(&s.core, &s.on, on, &s.onChange))
+	return ui.Switch(on, "").OnChange(toggled(&s.core, &s.on, on, &s.onChange))
 }
 
 // CheckBoxGroupWidget is a check box per option.
@@ -214,7 +214,7 @@ func (g *CheckBoxGroupWidget) build(c *ui.Context) ui.Element {
 	return e.Style(style.Gap(func() float32 { return c.Theme().Space(3) })).Children(func() {
 		for i, o := range g.opts {
 			s := g.on[i].signal(&g.core, "on"+strconv.Itoa(i))
-			ui.Checkbox(s, o.Text).OnChange(edited(&g.core, &g.on[i], s, &g.onChange))
+			ui.Checkbox(s, o.Text).OnChange(toggled(&g.core, &g.on[i], s, &g.onChange))
 		}
 	})
 }
