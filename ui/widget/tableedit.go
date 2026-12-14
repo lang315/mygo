@@ -342,7 +342,10 @@ func (t *DataGridViewWidget[T, K]) beginLocked(k K, ci int, at *ui.Point) bool {
 	if at != nil {
 		e.at.has, e.at.x, e.at.y = true, at.X, at.Y
 	}
-	e.end = func() { _ = t.endEdit(e) }
+	e.end = func() {
+		t.change(func() { _ = t.commitEditLocked(e) })
+		t.deliverEdits(func(fn func()) { fn() })
+	}
 	e.cancel = func() { t.cancelEdit(e) }
 	e.tab = func(dir int) { t.tabFrom(e, dir) }
 	e.canTab = func(dir int) bool {
@@ -663,7 +666,12 @@ func (t *DataGridViewWidget[T, K]) commitEditLocked(only *editState[K]) error {
 
 // flushEdit delivers what commits collected under the lock: the edits written
 // to OnCellEndEdit, the panics to OnPanic, both on the event goroutine.
-func (t *DataGridViewWidget[T, K]) flushEdit() {
+func (t *DataGridViewWidget[T, K]) flushEdit() { t.deliverEdits(Post) }
+
+// deliverEdits is flushEdit with OnCellEndEdit run by run. What the editor
+// posts runs it there and then: a click that ended the edit by choosing another
+// row posted OnSelectionChanged already, which comes after it.
+func (t *DataGridViewWidget[T, K]) deliverEdits(run func(func())) {
 	mu.Lock()
 	d := t.ed()
 	if d == nil {
@@ -678,6 +686,6 @@ func (t *DataGridViewWidget[T, K]) flushEdit() {
 		return
 	}
 	for _, e := range ended {
-		Post(func() { fn(e.key, e.column) })
+		run(func() { fn(e.key, e.column) })
 	}
 }

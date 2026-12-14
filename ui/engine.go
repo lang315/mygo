@@ -634,6 +634,8 @@ type engine struct {
 	groupKeys    func(k KeyEvent) bool
 	overlayKeys  func(k KeyEvent) bool
 	beforeInput  func() // Context.BeforeInput's, nil until it is called
+	// commitsComposed is CommitCompositions'.
+	commitsComposed bool
 	// spatial moves the focus with the arrows by where the elements are
 	// (SetSpatialFocus).
 	spatial spatialKeys

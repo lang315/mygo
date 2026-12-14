@@ -292,13 +292,14 @@ var elementFuncs = set(
 // contextMethods are the methods of *ui.Context.
 var contextMethods = set(
 	"AddToast", "After", "Announce", "BeforeInput", "ClearFocus", "Clipboard", "CloseToast",
-	"Direction", "DisableAnimations", "FocusTakesText", "FocusedElement", "Instant",
-	"KeyDown", "KeysDown", "Locale", "Modifiers", "NativeGlassSupported", "Now", "OpenURL",
-	"OpenURLThen", "Post", "Preferences", "Region", "Root", "SafeArea", "Scale",
-	"SetMenuPresentation", "SetMotion", "SetSpatialFocus", "SetTheme", "SetThemes",
-	"SetTooltipStyle", "SetZoom", "ShapeRichText", "ShapeText", "ShortcutRepeated", "Size",
-	"TabOrder", "TextSystem", "Theme", "TitleBar", "Toast", "ToastAction", "Vibrancy",
-	"WindowActive", "WindowHidden", "WriteClipboard", "WriteClipboardThen", "Zoom",
+	"CommitCompositions", "Direction", "DisableAnimations", "FocusTakesText",
+	"FocusedElement", "Instant", "KeyDown", "KeysDown", "Locale", "Modifiers",
+	"NativeGlassSupported", "Now", "OpenURL", "OpenURLThen", "Post", "Preferences", "Region",
+	"Root", "SafeArea", "Scale", "SetMenuPresentation", "SetMotion", "SetSpatialFocus",
+	"SetTheme", "SetThemes", "SetTooltipStyle", "SetZoom", "ShapeRichText", "ShapeText",
+	"ShortcutRepeated", "Size", "TabOrder", "TextSystem", "Theme", "TitleBar", "Toast",
+	"ToastAction", "Vibrancy", "WindowActive", "WindowHidden", "WriteClipboard",
+	"WriteClipboardThen", "Zoom",
 )
 
 // pointerFuncs are the functions of package ui taking a pointer to what is not a signal: &x given them is what they take.

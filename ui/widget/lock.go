@@ -126,6 +126,7 @@ func enterWindow(c *ui.Context) *window {
 	})
 	if first {
 		c.BeforeInput(w.catchUp)
+		c.CommitCompositions()
 		w.owner.Run(func() { followSkin(c, w) })
 	}
 	return w
