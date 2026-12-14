@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -44,7 +42,7 @@ func TestShowWaitBlocksInput(t *testing.T) {
 	if !tt.Has(ByLabel("Loading")) || !tt.Has(ByLabel("Please wait")) {
 		t.Fatalf("ShowWait shows %q", tt.Texts())
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Settle()
 	if clicks != 0 {
 		t.Fatal("a click reached the content's button while waiting")

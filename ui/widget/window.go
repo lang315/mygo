@@ -53,6 +53,7 @@ type Form struct {
 	tester        *Tester       // TestForm's: a refit resizes its viewport
 	announce      string        // a validation message for the view to announce
 	toasts        []toastOp     // ShowToast and CloseToast since the window last took its changes, to hand to ui
+	wait          *waitText     // ShowWait's, nil when not waiting
 	onShown       func()        // SplashScreen.CloseWhenShown's: run once, when the window next shows
 }
 
@@ -533,13 +534,15 @@ func (w *Form) view() {
 	if win.measuring {
 		return // a measure leaves it to the window
 	}
-	ui.Show(func() bool {
-		win.state.Get()
-		p.ver.Get()
-		mu.Lock()
-		defer mu.Unlock()
-		return toastHook != nil
-	}, func() { toastHook(c, w) })
+	for _, hook := range []*func(*ui.Context, *Form){&toastHook, &waitHook} {
+		ui.Show(func() bool {
+			win.state.Get()
+			p.ver.Get()
+			mu.Lock()
+			defer mu.Unlock()
+			return *hook != nil
+		}, func() { (*hook)(c, w) })
+	}
 	ui.Watch(p.ver.Get, func(int, int) {
 		mu.Lock()
 		s := w.announce

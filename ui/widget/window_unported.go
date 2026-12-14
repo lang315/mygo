@@ -8,7 +8,6 @@ package widget
 // The fields of Form:
 //
 //	qatRibbon *RibbonWidget     // the ribbon whose Quick Access Toolbar the header bar draws (ribbon_qat.go)
-//	wait      *waitText         // ShowWait's, nil when not waiting
 //	titleTabs *TabControlWidget // SetTitleTabs's: the header bar draws its tabs (tabform.go)
 //
 // The hooks the view called: in the header bar, headerTabs in place of its
