@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 // TestForm returns a Tester of f's view: its header, tool strip, content
@@ -55,6 +53,3 @@ func (t *Tester) RequestClose() (closed bool) {
 	defer mu.Unlock()
 	return t.form.closing
 }
-
-// newTester's Tester of a form also held it (Tester.form), and its first
-// Frame drew the form's view.

@@ -45,6 +45,14 @@ type window struct {
 	focus    focusState
 	arrivals []*arrival // what shows anew since the last take (keep)
 	kept     []weak.Pointer[kept]
+	// mnemonics are the keys the controls shown answer with Alt, on the window's
+	// thread alone (registerMnemonic).
+	mnemonics []*mnemonic
+	// form is the form whose view this is, nil for any other view. Under mu.
+	form *Form
+	// measuring says that the view is made to be measured, in no window: it
+	// does nothing that a window is to do once.
+	measuring bool
 
 	// What changed since the window last took its changes: posted says that it
 	// was asked to. Under mu.
@@ -148,9 +156,13 @@ func locked(fn func()) {
 		return ws
 	}()
 	for _, w := range ws {
-		w.c.Post(w.take)
+		tell(w)
 	}
 }
+
+// tell asks a window to take its changes; tests replace it to see which ones a
+// change tells.
+var tell = func(w *window) { w.c.Post(w.take) }
 
 // take has what follows the changes made so far run, on w's thread. It
 // forgets them before anything reads: a setter called meanwhile marks w again.

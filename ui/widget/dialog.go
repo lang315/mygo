@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 // Dialog is a window over another, its parent, which it blocks while it
@@ -91,7 +89,6 @@ func (d *Dialog) Run() {
 		d.closing, d.ran = false, false
 		if d.headless != nil { // a DialogTester's
 			d.headless = make(chan struct{})
-			d.keep.shown()
 		}
 	}
 	before := d.onBeforeRun

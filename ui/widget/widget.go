@@ -299,11 +299,14 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	}
 	if track {
 		has.focusOut = true
+		if e.Focused() { // the handler came after the focus
+			b.focusMoved(p.win, true)
+		}
 		e.OnFocus(func(on bool) {
 			if !on {
 				p.win.leaves()
-				b.postHandler(&b.onFocusOut)
 			}
+			b.focusMoved(p.win, on)
 		})
 	}
 	if follow {
@@ -312,6 +315,25 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	}
 	if focus {
 		p.win.want(b)
+	}
+}
+
+// focusMoved notes that the keyboard focus came to the widget in win, or left
+// it, and then posts its OnFocusOut: a form that closes tells the control that
+// has the focus, and waits for its handler (leaveFocus).
+func (b *core) focusMoved(win *window, on bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	f := win.form
+	if f != nil {
+		if on {
+			f.focused = b
+		} else if f.focused == b { // not yet another control, told first
+			f.focused = nil
+		}
+	}
+	if !on && b.onFocusOut != nil {
+		f.postFocusOut(b.onFocusOut)
 	}
 }
 

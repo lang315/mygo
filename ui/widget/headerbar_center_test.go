@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -15,7 +13,7 @@ func barTester(t *testing.T, width int, bar ui.TitleBar, title, subtitle string,
 	t.Helper()
 	f := NewForm(title, width, 300)
 	f.UseHeaderBar(subtitle).PackStart(start...).PackEnd(end...)
-	tt := ui.NewTester(f.view, width, 300)
+	tt := ui.NewTester(f.view, float32(width), 300)
 	tt.SetTitleBar(bar)
 	tt.Frame()
 	return tt
@@ -90,7 +88,7 @@ func TestHeaderBarLongTitleFallsBackWithoutOverlap(t *testing.T) {
 // nodeBox returns the box of the control labelled s.
 func nodeBox(t *testing.T, tt *ui.Tester, s string) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label == s {
 			return n.Bounds
 		}

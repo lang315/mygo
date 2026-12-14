@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -7,7 +5,17 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/ui"
 )
+
+// formTester shows f's view alone in a headless window, as the form docks
+// what it holds.
+func formTester(t *testing.T, f *Form) *ui.Tester {
+	t.Helper()
+	tt := ui.NewTester(f.view, 800, 600)
+	tt.Frame()
+	return tt
+}
 
 // formShown reports whether a shown form is titled title: show records it
 // after it registered the window's handlers.

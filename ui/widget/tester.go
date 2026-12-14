@@ -31,6 +31,7 @@ type Tester struct {
 	*ui.Tester
 	tb   TB
 	w, h int
+	form *Form // TestForm's
 }
 
 // NewTester returns a Tester of c in a window of w by h DIPs (0 for 600

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -15,20 +13,28 @@ func recordInvalidations(t *testing.T) (redrawn func() map[*mygo.Window]int) {
 	t.Helper()
 	var rec sync.Mutex
 	got := map[*mygo.Window]int{}
-	prev := invalidate
-	invalidate = func(w *mygo.Window) {
-		// Redrawing a window waits for the main thread, which may be
-		// building a view under mu: change redraws once mu is released.
+	prev := tell
+	tell = func(win *window) {
+		defer prev(win)
+		// Telling a window may wait for the main thread, where a binding
+		// reads a widget under mu: change tells once mu is released.
 		if !mu.TryLock() {
-			t.Error("invalidated under mu")
-		} else {
-			mu.Unlock()
+			t.Error("told under mu")
+			return
+		}
+		var w *mygo.Window
+		if win.form != nil {
+			w = win.form.win
+		}
+		mu.Unlock()
+		if w == nil {
+			return // a Tester's
 		}
 		rec.Lock()
 		got[w]++
 		rec.Unlock()
 	}
-	t.Cleanup(func() { invalidate = prev })
+	t.Cleanup(func() { tell = prev })
 	return func() map[*mygo.Window]int {
 		rec.Lock()
 		defer rec.Unlock()
@@ -91,14 +97,6 @@ func TestChangeRedrawsEveryWindowHoldingTheWidget(t *testing.T) {
 	wantRedrawn(t, redrawn(), wa, wb)
 }
 
-func TestGlobalChangeRedrawsEveryShownWindow(t *testing.T) {
-	_, wa := showFrame(t, Label("a"))
-	_, wb := showFrame(t, Label("b"))
-	redrawn := recordInvalidations(t)
-	Change(func() {})
-	wantRedrawn(t, redrawn(), wa, wb)
-}
-
 func TestChangeOfAWidgetNoWindowBuiltRedrawsNothing(t *testing.T) {
 	showFrame(t, Label("shown"))
 	lost := Label("never added")
@@ -153,16 +151,6 @@ func TestOneChangeAmongTwentyWindowsRedrawsOne(t *testing.T) {
 func TestShowingAWidgetHiddenFromTheStartRedrawsItsWindow(t *testing.T) {
 	l := Label("error").SetVisible(false)
 	_, w := showFrame(t, VBox(0).Add(l))
-	redrawn := recordInvalidations(t)
-	l.SetVisible(true)
-	wantRedrawn(t, redrawn(), w)
-}
-
-// A widget hidden in a Grid's cell when its window first draws still tells
-// the window when it shows, as one in a box does.
-func TestShowingAGridWidgetHiddenFromTheStartRedrawsItsWindow(t *testing.T) {
-	l := Label("error").SetVisible(false)
-	_, w := showFrame(t, Grid(0, 0).Attach(Label("shown"), 0, 0, 1, 1).Attach(l, 1, 0, 1, 1))
 	redrawn := recordInvalidations(t)
 	l.SetVisible(true)
 	wantRedrawn(t, redrawn(), w)

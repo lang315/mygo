@@ -76,6 +76,9 @@ type arrival struct {
 // next one (see above).
 func keep(w Control, part string, save func() any, restore func(any)) {
 	b, win := w.base(), windowOf(ui.Current())
+	if win.measuring {
+		return
+	}
 	a := &arrival{b, part, restore}
 	if win.arrivals = append(win.arrivals, a); len(win.arrivals) == 1 {
 		locked(win.mark)

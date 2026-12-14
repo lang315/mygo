@@ -148,6 +148,7 @@ func withMerged(s Style, k variant, v Style) Style {
 // face is what a button shows: its text and its icon.
 type face struct {
 	label string
+	at    int // the character to underline (mnemonicFace), -1 for none
 	svg   *ui.SVG
 	png   *ui.Bitmap
 }
@@ -158,11 +159,20 @@ func (b *ButtonWidget) build(c *ui.Context) ui.Element {
 		label, _, _ := parseMnemonic(b.text)
 		return b.nameOf(label)
 	}))
+	registerMnemonic(read(&b.core, func() rune {
+		if b.onClick == nil || b.icon != nil || b.png != nil {
+			return 0
+		}
+		_, key, _ := parseMnemonic(b.text)
+		return key
+	}), e, false, b.onClicked)
 	e.Children(func() {
-		ui.DynamicOn(read(&b.core, func() face {
-			label, _, _ := parseMnemonic(b.text)
-			return face{label, b.icon, b.png}
-		}), func(f face) { b.drawFace(c, f, false, nil) })
+		shown := read(&b.core, func() face { return face{b.text, -1, b.icon, b.png} })
+		ui.DynamicOn(func() face {
+			f := shown()
+			f.label, f.at = mnemonicFace(c, f.label)
+			return f
+		}, func(f face) { b.drawFace(c, f, false, nil) })
 	})
 	e.Style(style.Dynamic(func() style.Attr {
 		tk, _ := skinOf(c)
@@ -194,8 +204,12 @@ func (b *core) nameOf(text string) string {
 // unless nil, is the height of the icon, as a skin's tool strip gives it.
 func (b *core) drawFace(c *ui.Context, f face, center bool, side func() float32) {
 	if f.svg == nil && f.png == nil {
-		if f.label != "" {
-			ui.Text(f.label).BaseStyle(style.NoWrap(true), style.MaxLines(1))
+		look := style.Of(style.NoWrap(true), style.MaxLines(1))
+		switch {
+		case f.at >= 0:
+			ui.Spans(mnemonicSpans(f.label, f.at)).BaseStyle(look)
+		case f.label != "":
+			ui.Text(f.label).BaseStyle(look)
 		}
 		return
 	}

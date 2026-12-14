@@ -48,13 +48,24 @@ func (l *LabelWidget) Text() string { mu.Lock(); defer mu.Unlock(); return l.tex
 
 func (l *LabelWidget) build(c *ui.Context) ui.Element {
 	mu.Lock()
-	rich := len(l.spans) > 0
+	rich, marks := len(l.spans) > 0, l.useMnemonic
 	mu.Unlock()
 	var e ui.Element
-	if rich {
+	switch {
+	case rich:
 		e = ui.Spans(read(&l.core, func() []ui.Span { return l.spans }))
-	} else {
-		e = ui.Text(read(&l.core, l.shown))
+	case marks:
+		text := read(&l.core, func() string { return l.text })
+		e = ui.Spans(func() []ui.Span {
+			label, at := mnemonicFace(c, text())
+			if at < 0 {
+				return []ui.Span{{Text: label}}
+			}
+			return mnemonicSpans(label, at)
+		})
+		registerMnemonic(func() rune { _, key, _ := parseMnemonic(text()); return key }, e, true, nil)
+	default:
+		e = ui.Text(read(&l.core, func() string { return l.text }))
 	}
 	if l.role != nil { // under the label's own style, which render applies
 		e.Style(style.Dynamic(func() style.Attr { return l.role.attr(c) }))
@@ -62,18 +73,10 @@ func (l *LabelWidget) build(c *ui.Context) ui.Element {
 	return e
 }
 
-// remake makes a label of plain text one of spans, and back.
+// remake makes a label of plain text one of spans, as one that underlines its
+// key is too, and back.
 func (l *LabelWidget) remake(c *ui.Context, place func()) {
-	ui.DynamicOn(read(&l.core, func() bool { return len(l.spans) > 0 }), func(bool) { place() })
-}
-
-// shown is the text without the "&" that marks its key. Under mu.
-func (l *LabelWidget) shown() string {
-	if !l.useMnemonic {
-		return l.text
-	}
-	display, _, _ := parseMnemonic(l.text)
-	return display
+	ui.DynamicOn(read(&l.core, func() [2]bool { return [2]bool{len(l.spans) > 0, l.useMnemonic} }), func([2]bool) { place() })
 }
 
 // SetUseMnemonic says whether an "&" in the text marks a key, as WinForms'

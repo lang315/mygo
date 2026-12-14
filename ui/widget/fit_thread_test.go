@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -21,13 +19,13 @@ type measureThreads struct {
 
 func (m *measureThreads) control() *CustomWidget {
 	return Custom(func(c *ui.Context) ui.Element {
-		if c.Measuring() {
+		if windowOf(c).measuring {
 			main := mygo.IsMainThread()
 			m.mu.Lock()
 			m.onMain = append(m.onMain, main)
 			m.mu.Unlock()
 		}
-		return ui.Text(c, "measured")
+		return ui.Text("measured")
 	})
 }
 

@@ -8,15 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// formTester shows f's view alone in a headless window, as the form docks
-// what it holds.
-func formTester(t *testing.T, f *Form) *ui.Tester {
-	t.Helper()
-	tt := ui.NewTester(f.view, 800, 600)
-	tt.Frame()
-	return tt
-}
-
 func TestStatusStripDocksAtTheBottom(t *testing.T) {
 	f := NewForm("Shell", 800, 600).SetContent(Label("content")).StatusStrip(StatusStrip(StatusLabel("Ready")))
 	tt := formTester(t, f)
