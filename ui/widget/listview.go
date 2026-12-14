@@ -717,9 +717,6 @@ func groupHeader(c *ui.Context, text string) {
 	})
 }
 
-// groupText is the text of a header, and its name for assistive technology.
-func groupText(gr ListViewGroup) string { return gr.Title + " (" + strconv.Itoa(gr.Count) + ")" }
-
 // noteGroups keeps the groups of the frame being built, for Groups. Under mu.
 func (lv *ListViewWidget[T, K]) noteGroups() {
 	lv.shown = lv.shown[:0]

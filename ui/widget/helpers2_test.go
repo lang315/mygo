@@ -58,3 +58,10 @@ func absInt(n int) int {
 func nodesOf(tt *ui.Tester) []TestNode { return (&Tester{Tester: tt}).Nodes() }
 
 func point(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
+
+// clickWith clicks the element labeled s with mods held.
+func clickWith(tt *ui.Tester, mods ui.Modifiers, s string) error {
+	tt.HoldModifiers(mods)
+	defer tt.HoldModifiers(0)
+	return tt.Click(s)
+}

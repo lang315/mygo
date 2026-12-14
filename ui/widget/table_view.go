@@ -1,0 +1,542 @@
+package widget
+
+import (
+	"slices"
+	"strconv"
+
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// lineKey tells the lines of a grid apart: a row by its key, and a group's
+// header by the number of its title, from 1.
+type lineKey[K comparable] struct {
+	k    K
+	head int32
+}
+
+// gridFrame is a grid as a window shows it: the lines of the last change the
+// window took, whatever goroutines deleted or reordered since, and what its
+// rows in view show. ui's Table shows it, making the rows in view and
+// choosing among the lines; the source's order is the grid's TableView's.
+//
+// It lives on the window's thread, which alone changes it. What others read
+// (Selected, a test) and what reads a row, which UpdateRow changes in place,
+// is under mu.
+type gridFrame[T any, K comparable] struct {
+	t  *DataGridViewWidget[T, K]
+	c  *ui.Context
+	tb *ui.TableElement[int, lineKey[K]]
+
+	// rows are the source's, and order the lines: the place in rows of a row,
+	// or -1-g for the header of the group g of groups. ui holds order, so the
+	// next ones are made in spare; moved wakes it.
+	rows         []T
+	order, spare []int
+	groups       ui.TableGroups
+	moved        *ui.Signal[int]
+	// version and removed are the view's version and the source's removedSeq
+	// the lines are of.
+	version, removed uint64
+	made             bool
+	filtered         bool // a filter hid rows, or may have
+	// titles numbers the groups' titles, for the keys of their headers.
+	titles map[string]int32
+	near   int // the group of the line asked last: see locate
+
+	// lines are the rows in view and near it, by key, and last the one its
+	// cells are being made for.
+	lines  map[lineKey[K]]*gridLine[T]
+	last   *gridLine[T]
+	lastOf lineKey[K]
+
+	// What the user changes in ui: by and first are the sort, with several
+	// columns and with one, layout the columns'. given are the values the
+	// widget gave them last, which tell a change of the user's.
+	by      *ui.Signal[[]ui.SortOrder]
+	first   *ui.Signal[ui.SortOrder]
+	layout  *ui.Signal[ui.TableLayout]
+	givenBy []ui.SortOrder
+	givenL  ui.TableLayout
+
+	all *ui.Signal[ui.CheckState] // the header's check box
+}
+
+// gridLine is a line ui made the row of.
+type gridLine[T any] struct {
+	r    *T // nil for a header
+	ver  uint64
+	tick *ui.Signal[int] // moves as what its cells show does
+	// pos is the place of the row among those shown, from 0, where the cells
+	// print it, and checked whether it is checked, where they show it.
+	pos     *ui.Signal[int]
+	checked *ui.Signal[bool]
+}
+
+// gridShape is what the elements of a grid are made for: a change of it makes
+// them again, where any other change only moves what they follow.
+type gridShape struct {
+	made    int // remade counts the setters that change it
+	grouped bool
+	skin    int
+}
+
+// remade has the windows make the grid again: its columns, or what its rows
+// are made of. Under mu.
+func (t *DataGridViewWidget[T, K]) remade() { t.made++ }
+
+func (t *DataGridViewWidget[T, K]) shape() gridShape {
+	return gridShape{made: t.made, grouped: t.groupBy != nil}
+}
+
+// table makes the ui table of the grid.
+func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
+	f := &gridFrame[T, K]{t: t, c: c, moved: ui.NewSignal(0), lines: map[lineKey[K]]*gridLine[T]{}, titles: map[string]int32{},
+		by:     ui.NewSignalFunc(nil, slices.Equal[[]ui.SortOrder]),
+		first:  ui.NewSignal(ui.SortOrder{}),
+		layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
+		all:    ui.NewSignal(ui.CheckOff)}
+	p := t.follow(c)
+	f.measure(f.indexKey()) // before the columns are made
+	mu.Lock()
+	t.frame = f
+	cols := t.uiColumns()
+	t.columns = cols
+	vis, checks, numbered, multi, grouped := t.visCols, t.checks, t.numbered, t.multiSort, t.groupBy != nil
+	height := t.rowHeight
+	mu.Unlock()
+	f.update()
+
+	if checks {
+		// The width of 1.0's check boxes and the cells' padding, as ui's
+		// tables had it.
+		cols = append([]ui.TableColumn{{ID: checkColumn, Width: c.Theme().Space(8), Align: style.Center, Fixed: true, Frozen: len(cols) > 0 && cols[0].Frozen}}, cols...)
+	}
+	tb := ui.Table(func() []int { f.moved.Get(); return f.order }, f.keyOf, cols, func(item int, col int) {
+		if checks {
+			if col--; col < 0 {
+				f.checkCell(item)
+				return
+			}
+		}
+		f.cell(vis, numbered, item, col)
+	})
+	f.tb = tb
+	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).Columns(f.layout).
+		KeepOffset(true) // sorted again, the top row would take the view wherever it went
+	if multi {
+		tb.SortBy(f.by)
+	} else {
+		tb.Sort(f.first)
+	}
+	if grouped {
+		tb.Header(func(item int) bool { return item < 0 })
+	}
+	tb.RowHeight(height)
+	if checks {
+		tb.HeaderCell(func(cell ui.Element, col int) {
+			if col == 0 {
+				f.checkAllCell()
+			}
+		})
+	}
+	tb.OnChange(f.userChanged)
+	type change struct {
+		ver    int
+		locale string // the panel's words are in the app's language
+	}
+	ui.Watch(func() change { return change{p.ver.Get(), c.Locale()} }, func(_, _ change) { f.update() })
+	if numbered {
+		ui.Watch(f.indexKey, func(k, _ indexKey) {
+			f.measure(k)
+			mu.Lock()
+			t.columns = t.uiColumns()
+			w := t.columns[0].Width
+			mu.Unlock()
+			j := 0
+			if checks {
+				j = 1
+			}
+			tb.SetColumnWidth(j, w)
+		})
+	}
+	t.events(f)
+	return tb.Element
+}
+
+// checkColumn is the ID of the column of check boxes, which no title is.
+const checkColumn = "\x00check"
+
+// update takes the changes made to the grid since it last ran: the lines, if
+// they moved, and what the rows in view show of theirs.
+func (f *gridFrame[T, K]) update() {
+	t := f.t
+	var (
+		moved   bool
+		end     bool
+		changed []lineKey[K]
+		checks  []*gridLine[T] // whose check is not what they show
+		by      []ui.SortOrder
+		layout  *ui.TableLayout
+		all     ui.CheckState
+	)
+	func() {
+		mu.Lock()
+		defer mu.Unlock() // the program's column functions may panic
+		t.sync()
+		moved = f.take()
+		for k, ln := range f.lines {
+			if k.head != 0 {
+				if v := f.headVersion(k); v != ln.ver {
+					ln.ver, changed = v, append(changed, k)
+				}
+				continue
+			}
+			i, ok := t.src.index[k.k]
+			if !ok {
+				continue // ui drops it as it places the rows
+			}
+			ln.r = &f.rows[i]
+			if v := t.rowVersion(k.k, i); v != ln.ver {
+				ln.ver, changed = v, append(changed, k)
+			}
+			if ln.checked != nil && ln.checked.Peek() != t.checked.value.Has(k.k) {
+				checks = append(checks, ln)
+			}
+		}
+		by = t.sort.value
+		if f.tb != nil && !windows[f.c].measuring {
+			end, t.toEnd = t.toEnd, false
+		}
+		if t.layout != nil {
+			layout, t.layout = t.layout, nil
+		}
+		t.checked.changed, t.checked.dirty, t.gone = t.checked.changed[:0], false, false // the rows read value
+		if t.checks {
+			switch n := t.shownCount(&t.checked.value); {
+			case n == 0:
+			case n >= t.view.Len():
+				all = ui.CheckOn
+			default:
+				all = ui.CheckMixed
+			}
+		}
+	}()
+	t.chosen.bind()
+	if moved {
+		bump(f.moved)
+	}
+	if end {
+		f.tb.Rows.ScrollToEnd()
+	}
+	for _, k := range changed {
+		bump(f.lines[k].tick)
+		f.tb.RowChanged(k)
+	}
+	for _, ln := range checks {
+		ln.checked.Set(!ln.checked.Peek())
+	}
+	f.all.Set(all)
+	f.givenBy = by
+	f.by.Set(by)
+	var first ui.SortOrder
+	if len(by) > 0 {
+		first = by[0]
+	}
+	f.first.Set(first)
+	if layout != nil {
+		f.givenL = *layout
+		f.layout.Set(*layout)
+	}
+	locale := f.c.Locale()
+	locked(func() {
+		if t.panel != nil {
+			t.counts(locale)
+		}
+	})
+}
+
+// take makes the lines those of the view, and reports whether they moved.
+// Under mu, after sync.
+func (f *gridFrame[T, K]) take() bool {
+	v, s := f.t.view, f.t.src
+	f.rows = s.rows
+	if f.made && f.version == v.Version() && f.removed == s.removedSeq {
+		return false
+	}
+	f.made, f.version, f.removed, f.filtered = true, v.Version(), s.removedSeq, f.t.filter != nil
+	next := slices.Grow(f.spare[:0], v.Places())
+	f.groups = append(f.groups[:0], v.Groups()...)
+	if len(f.groups) == 0 {
+		next = v.AppendRows(next, 0, v.Len())
+	}
+	for g, group := range f.groups {
+		if f.titles[group.Title] == 0 {
+			f.titles[group.Title] = int32(len(f.titles) + 1)
+		}
+		next = append(next, -1-g)
+		next = v.AppendRows(next, group.Start, group.Start+group.Len)
+	}
+	f.order, f.spare = next, f.order
+	return true
+}
+
+// keyOf is ui's key of a line.
+func (f *gridFrame[T, K]) keyOf(item int) lineKey[K] {
+	if item < 0 {
+		return lineKey[K]{head: f.titles[f.groups[-1-item].Title]}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return lineKey[K]{k: f.t.key(&f.rows[item])}
+}
+
+// labelOf is ui's RowLabel, the first column's text: it names a row's check
+// box, and typing finds rows by it.
+func (f *gridFrame[T, K]) labelOf(item int) string {
+	mu.Lock()
+	defer mu.Unlock()
+	return f.label(item)
+}
+
+// label is labelOf under mu.
+func (f *gridFrame[T, K]) label(item int) string {
+	if item < 0 {
+		g := f.groups[-1-item]
+		return groupText(g.Title, g.Len)
+	}
+	if vis := f.t.visCols; len(vis) > 0 {
+		return f.t.cols[vis[0]].Text(&f.rows[item])
+	}
+	return ""
+}
+
+// groupText is the text of a group's header, and its name for assistive
+// technology.
+func groupText(title string, n int) string { return title + " (" + strconv.Itoa(n) + ")" }
+
+// line returns what the cells of the line item, being made, follow: the first
+// of them makes it, and it goes with the row.
+func (f *gridFrame[T, K]) line(item int) *gridLine[T] {
+	k := f.keyOf(item)
+	if f.last != nil && f.lastOf == k {
+		return f.last
+	}
+	ln := f.lines[k]
+	if ln == nil {
+		ln = &gridLine[T]{tick: ui.NewSignal(0)}
+		mu.Lock()
+		if item < 0 {
+			ln.ver = f.headVersion(k)
+		} else {
+			ln.r = &f.rows[item]
+			ln.ver = f.t.rowVersion(k.k, item)
+		}
+		mu.Unlock()
+		f.lines[k] = ln
+		ui.OnCleanup(func() {
+			if f.lines[k] == ln {
+				delete(f.lines, k)
+			}
+			if f.last == ln {
+				f.last = nil
+			}
+		})
+	}
+	f.last, f.lastOf = ln, k
+	return ln
+}
+
+// placed is told of each row made and moved: what prints the place of a row
+// follows it.
+func (f *gridFrame[T, K]) placed(item int, i int) {
+	if item < 0 {
+		return
+	}
+	if ln := f.lines[f.keyOf(item)]; ln != nil && ln.pos != nil {
+		if len(f.groups) > 0 {
+			i, _ = f.groups.PosOf(i)
+		}
+		ln.pos.Set(i)
+	}
+}
+
+// headVersion is the version of what the header of key k shows. Under mu.
+func (f *gridFrame[T, K]) headVersion(k lineKey[K]) uint64 {
+	for _, g := range f.groups {
+		if f.titles[g.Title] == k.head {
+			return uint64(g.Len)
+		}
+	}
+	return 0
+}
+
+// follow returns what read returns of the row of ln, under mu, for a binding
+// of one of its cells.
+func follow[T, V any](ln *gridLine[T], read func(r *T) V) func() V {
+	return func() V {
+		ln.tick.Get()
+		mu.Lock()
+		defer mu.Unlock()
+		return read(ln.r)
+	}
+}
+
+// checkCell makes the check box of a row. It takes no focus: Space checks the
+// rows chosen.
+func (f *gridFrame[T, K]) checkCell(item int) {
+	ln, t, k := f.line(item), f.t, f.keyOf(item)
+	mu.Lock()
+	ln.checked = ui.NewSignal(t.checked.value.Has(k.k))
+	mu.Unlock()
+	ui.Checkbox(ln.checked, "").Label(follow(ln, func(r *T) string {
+		if vis := t.visCols; len(vis) > 0 {
+			return "Check " + t.cols[vis[0]].Text(r)
+		}
+		return "Check "
+	})).TabStop(false).KeepFocus().OnChange(func() { t.toggleCheck(k.k) })
+}
+
+// checkAllCell makes the header's check box, which checks the rows shown.
+func (f *gridFrame[T, K]) checkAllCell() {
+	ui.CheckboxState(f.all, "").Label("Check all").TabStop(false).KeepFocus().OnChange(func() {
+		f.t.checkRows(0, len(f.order)-1, f.all.Peek() == ui.CheckOn)
+	})
+}
+
+// cell makes the cell of a line in column col of those shown, vis after the
+// index column if numbered. The header of a group spans the columns, made as
+// column 0.
+func (f *gridFrame[T, K]) cell(vis []int, numbered bool, item int, col int) {
+	ln, t := f.line(item), f.t
+	if numbered {
+		if col == 0 {
+			f.indexCell(ln, f.keyOf(item).k)
+			return
+		}
+		col--
+	}
+	t.cellContent(f, ln, f.keyOf(item), vis[col])
+}
+
+// indexCell makes the text of the index column.
+func (f *gridFrame[T, K]) indexCell(ln *gridLine[T], k K) {
+	mu.Lock()
+	bySource := f.t.bySource
+	mu.Unlock()
+	if bySource {
+		ui.Text(follow(ln, func(*T) string { return strconv.Itoa(f.t.src.index[k] + 1) })).Style(style.SingleLine(true))
+		return
+	}
+	ln.pos = ui.NewSignal(0)
+	ui.Text(func() string { return strconv.Itoa(ln.pos.Get() + 1) }).Style(style.SingleLine(true))
+}
+
+// userChanged takes what the user changed in ui: the sort, the columns or the
+// choice of rows.
+func (f *gridFrame[T, K]) userChanged() {
+	t := f.t
+	by := f.by.Peek()
+	if o := f.first.Peek(); !t.multiSorts() {
+		if by = nil; o.Column != "" {
+			by = []ui.SortOrder{o}
+		}
+		if len(f.givenBy) > 0 && o == f.givenBy[0] {
+			by = f.givenBy // the others stay
+		}
+	}
+	layout := f.layout.Peek()
+	sorted, arranged := !slices.Equal(by, f.givenBy), !layout.Equal(f.givenL)
+	f.givenBy, f.givenL = by, layout
+	lead, _ := f.lead()
+	locked(func() {
+		if sorted {
+			t.sort.value = by
+			t.changed()
+		}
+		if arranged {
+			t.arranged(layout)
+		}
+		t.commitLocked(&t.chosen, lead)
+	})
+}
+
+// lead returns the key of the row the keys move from.
+func (f *gridFrame[T, K]) lead() (k lineKey[K], ok bool) {
+	if i, ok := f.tb.Cursor(); ok {
+		return f.keyOf(f.order[i]), true
+	}
+	return k, false
+}
+
+// locate returns the place among the rows shown, and the group, of the line at
+// row; the place is -1 for a header. A frame asks for its lines in order, so it
+// tries the group of the line asked last before it searches.
+func (f *gridFrame[T, K]) locate(row int) (pos, group int) {
+	gs := f.groups
+	if k := f.near; k < len(gs) && gs[k].Start+k <= row && (k+1 == len(gs) || row < gs[k+1].Start+k+1) {
+		if row == gs[k].Start+k {
+			return -1, k
+		}
+		return row - k - 1, k
+	}
+	pos, group = gs.PosOf(row)
+	f.near = max(group, 0)
+	return pos, group
+}
+
+// rowAt returns the row of the line at row, nil for a header or none. Under mu.
+func (f *gridFrame[T, K]) rowAt(row int) *T {
+	if f == nil || row < 0 || row >= len(f.order) || f.order[row] < 0 {
+		return nil
+	}
+	return &f.rows[f.order[row]]
+}
+
+// shownKeys is the set of the lines ui shows chosen, which ui changes as the
+// user chooses: on the window's thread, as every set of ui's.
+type shownKeys[K comparable] struct {
+	set *ui.Set[lineKey[K]]
+	// rev and n are the revision of set and how many keys it had when the
+	// widget last read or wrote it.
+	rev uint64
+	n   int
+}
+
+// keys returns the set to give ui.
+func (s *shownKeys[K]) keys() *ui.Set[lineKey[K]] {
+	if s.set == nil {
+		s.set = ui.NewSet[lineKey[K]]()
+	}
+	return s.set
+}
+
+func (s *shownKeys[K]) Has(k K) bool { return s.keys().PeekHas(lineKey[K]{k: k}) }
+func (s *shownKeys[K]) Len() int     { return s.keys().PeekLen() }
+func (s *shownKeys[K]) Add(k K)      { s.keys().Add(lineKey[K]{k: k}) }
+func (s *shownKeys[K]) Clear()       { s.keys().Clear() }
+
+// All returns the keys of the set.
+func (s *shownKeys[K]) All() func(yield func(K) bool) {
+	return func(yield func(K) bool) {
+		for _, k := range s.keys().PeekKeys() {
+			if !yield(k.k) {
+				return
+			}
+		}
+	}
+}
+
+// seen notes the set as the widget's own.
+func (s *shownKeys[K]) seen() { s.rev, s.n = reactive.SetRevision(s.keys()), s.Len() }
+
+// toggled reports whether the user only added lead to the set, or took it out,
+// since the widget last saw it.
+func (s *shownKeys[K]) toggled(lead K) bool {
+	d := -1
+	if s.Has(lead) {
+		d = 1
+	}
+	return reactive.SetRevision(s.keys()) == s.rev+1 && s.Len() == s.n+d
+}

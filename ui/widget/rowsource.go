@@ -1,26 +1,22 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 	"weak"
-
-	"github.com/egoist/mygo"
 )
 
 // A RowSource is the rows of tables, each told apart by a key of type K:
 // one store for as many tables as show them (DataGridViewOf), each with its
 // own sort, search, selection and checks. Its methods are safe from any
 // goroutine; a change redraws every window that shows a table over it. The
-// rows a source holds are never moved or removed in place: a table's
-// frame keeps the rows it shows until it builds again.
+// rows a source holds are never moved or removed in place: a window keeps
+// the rows it shows until it takes the change.
 type RowSource[T any, K comparable] struct {
 	key   func(*T) K
 	rows  []T
 	index map[K]int // a key's row in rows
-	// gens versions the rows by key for the tables' RowVersion: a row
-	// changed in place, replaced or added has a generation of its own.
+	// gens versions the rows by key, for the windows to tell which of the
+	// rows they show changed: a row changed in place, replaced or added has a generation of its own.
 	gens rowGens[K]
 
 	// log holds the changes after seq start, oldest first: a table reads
@@ -38,11 +34,11 @@ type RowSource[T any, K comparable] struct {
 type srcChange struct{ row int }
 
 // tableLink is what a source knows of a table over it: where the table has
-// read the log to, and the table's id, to find its windows. The source
+// read the log to, and its core, to tell the windows showing it. The source
 // holds it weakly: a table dropped by the app is collected.
 type tableLink struct {
-	id  int
-	seq uint64
+	core *core
+	seq  uint64
 	// prune has the table drop what it holds of rows that went: it runs
 	// as the rows go, so a key added again later is not the old one.
 	prune func()
@@ -112,48 +108,32 @@ func (s *RowSource[T, K]) since(seq uint64) ([]srcChange, bool) {
 	return s.log[min(int(seq-s.start), len(s.log)):], true
 }
 
-// change runs fn under mu, then redraws the windows that show a table over
+// change runs fn under mu, then tells the windows that show a table over
 // the source.
-func (s *RowSource[T, K]) change(fn func()) {
-	wins := func() []*mygo.Window {
-		mu.Lock()
-		defer mu.Unlock() // fn runs the program's key func and UpdateRow's fn: it may panic
-		fn()
-		return s.windows()
-	}()
-	for _, w := range wins {
-		invalidate(w)
-	}
-}
+func (s *RowSource[T, K]) change(fn func()) { locked(func() { fn(); s.changed() }) }
 
-// windows returns the windows that show a table over the source. Under mu.
-func (s *RowSource[T, K]) windows() (wins []*mygo.Window) {
-	for w, f := range shown {
-		for _, t := range s.tables {
-			if l := t.Value(); l != nil {
-				if _, ok := f.keep.widgets[l.id]; ok {
-					wins = append(wins, w)
-					break
-				}
-			}
+// changed tells the windows that show a table over the source. Under mu.
+func (s *RowSource[T, K]) changed() {
+	for _, w := range s.tables {
+		if l := w.Value(); l != nil {
+			l.core.changed()
 		}
 	}
-	return wins
 }
 
-// updateLocked is UpdateRow for a caller that holds the package's lock: it
-// runs fn on the row of key k, bumps its generation and logs the change, and
-// returns the windows to invalidate once the lock is released (false when the
-// source holds no row of k). Under mu.
-func (s *RowSource[T, K]) updateLocked(k K, fn func(*T)) ([]*mygo.Window, bool) {
+// updateLocked is UpdateRow for a caller in locked: it runs fn on the row of
+// key k, bumps its generation, logs the change and tells the windows that show
+// it; false when the source holds no row of k. Under mu.
+func (s *RowSource[T, K]) updateLocked(k K, fn func(*T)) bool {
 	i, ok := s.index[k]
 	if !ok {
-		return nil, false
+		return false
 	}
 	fn(&s.rows[i])
 	s.gens.bump(k)
 	s.record(i)
-	return s.windows(), true
+	s.changed()
+	return true
 }
 
 // logLen and attached are for tests.
@@ -263,15 +243,7 @@ func (s *RowSource[T, K]) Rows() []T {
 // place. fn runs under the package's lock: it changes the row but not its
 // key, and calls no widget method.
 func (s *RowSource[T, K]) UpdateRow(k K, fn func(*T)) *RowSource[T, K] {
-	var wins []*mygo.Window
-	func() {
-		mu.Lock()
-		defer mu.Unlock() // fn is the program's: it may panic
-		wins, _ = s.updateLocked(k, fn)
-	}()
-	for _, w := range wins {
-		invalidate(w)
-	}
+	locked(func() { s.updateLocked(k, fn) })
 	return s
 }
 

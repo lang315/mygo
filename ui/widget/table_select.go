@@ -1,20 +1,37 @@
-//go:build widget_unported
-
 package widget
 
 import (
+	"iter"
+	"maps"
 	"slices"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/internal/reactive"
 )
 
-// keys mirrors a set of row keys that ui changes, as mirror does a value:
-// value is the table's, under mu; shown is ui's, on the main thread, which
-// commit copies when ui reports a change.
+// keySet is a set of row keys.
+type keySet[K comparable] struct{ m map[K]struct{} }
+
+func (s *keySet[K]) Has(k K) bool     { _, ok := s.m[k]; return ok }
+func (s *keySet[K]) Len() int         { return len(s.m) }
+func (s *keySet[K]) All() iter.Seq[K] { return maps.Keys(s.m) }
+func (s *keySet[K]) Remove(k K)       { delete(s.m, k) }
+func (s *keySet[K]) Clear()           { s.m = nil }
+func (s *keySet[K]) Add(k K) {
+	if s.m == nil {
+		s.m = map[K]struct{}{}
+	}
+	s.m[k] = struct{}{}
+}
+
+// keys is a set of row keys of the grid's: the rows checked, or those chosen,
+// which ui changes too: value is the grid's, under mu, and shown ui's, on the
+// window's thread, which bind gives the setters' changes and commit reads the
+// user's from.
 type keys[K comparable] struct {
-	value, shown ui.Selection[K]
+	value keySet[K]
+	shown shownKeys[K]
 	// changed holds the keys setters changed in value since the last
-	// build, which shown then takes alone; nil with dirty, shown takes
+	// bind, which shown then takes alone; nil with dirty, shown takes
 	// all of value.
 	changed []K
 	dirty   bool
@@ -22,28 +39,36 @@ type keys[K comparable] struct {
 	gen uint64
 }
 
-// bind returns the set to hand ui. Under mu, while building.
-func (s *keys[K]) bind() *ui.Selection[K] {
-	s.bindInto(&s.shown)
-	return &s.shown
-}
-
-// bindInto brings dst, a set ui holds in place of shown, up to date with
-// value. Under mu, while building.
-func (s *keys[K]) bindInto(dst *ui.Selection[K]) {
-	if s.dirty {
-		dst.CopyFrom(&s.value)
+// bind brings shown up to date with value, on the window's thread, without mu:
+// the cells reading shown take it.
+func (s *keys[K]) bind() {
+	mu.Lock()
+	all, ks := s.dirty, make([]lineKey[K], 0, len(s.changed))
+	var on []bool
+	if all {
+		ks = slices.Grow(ks, s.value.Len())
+		for k := range s.value.All() {
+			ks = append(ks, lineKey[K]{k: k})
+		}
 	} else {
 		for _, k := range s.changed {
-			if s.value.Has(k) {
-				dst.Add(k)
-			} else {
-				dst.Remove(k)
-			}
+			ks, on = append(ks, lineKey[K]{k: k}), append(on, s.value.Has(k))
 		}
 	}
-	dst.TakeChanges() // what bind did is the table's, not the user's
 	s.changed, s.dirty = s.changed[:0], false
+	mu.Unlock()
+	set := s.shown.keys()
+	switch {
+	case all:
+		set.Replace(ks...)
+	case len(ks) > 0:
+		reactive.Batch(func() {
+			for i, k := range ks {
+				set.Set(k, on[i])
+			}
+		})
+	}
+	s.shown.seen()
 }
 
 // set adds or removes k. Under mu.
@@ -85,7 +110,7 @@ func (t *DataGridViewWidget[T, K]) CheckboxColumn() *DataGridViewWidget[T, K] {
 
 // shown returns the keys in that the rows shown hold, in the order shown.
 // Under mu.
-func (t *DataGridViewWidget[T, K]) shown(in *ui.Selection[K]) []K {
+func (t *DataGridViewWidget[T, K]) shown(in *keySet[K]) []K {
 	t.catchUp()
 	n := in.Len()
 	if n == 0 {
@@ -147,7 +172,7 @@ func (t *DataGridViewWidget[T, K]) lineOf(k K) int {
 
 // placed returns the keys of in whose rows show in the view as it is, with
 // their places, in order. Under mu.
-func (t *DataGridViewWidget[T, K]) placed(in *ui.Selection[K]) []at[K] {
+func (t *DataGridViewWidget[T, K]) placed(in *keySet[K]) []at[K] {
 	t.placeRows()
 	found := make([]at[K], 0, in.Len())
 	for k := range in.All() {
@@ -161,7 +186,7 @@ func (t *DataGridViewWidget[T, K]) placed(in *ui.Selection[K]) []at[K] {
 
 // shownByPosition is shown for few keys: it looks each key's row up and
 // sorts them by their place in the view, instead of walking the view.
-func (t *DataGridViewWidget[T, K]) shownByPosition(in *ui.Selection[K]) []K {
+func (t *DataGridViewWidget[T, K]) shownByPosition(in *keySet[K]) []K {
 	found := t.placed(in)
 	ks := make([]K, len(found))
 	for i, f := range found {
@@ -170,14 +195,14 @@ func (t *DataGridViewWidget[T, K]) shownByPosition(in *ui.Selection[K]) []K {
 	return ks
 }
 
-// chosenRows is ui's ListState.RowsOf: the rows of the frame ui shows that
-// the user chose, when few and the frame is the view as it is; else false.
+// chosenRows returns the lines the window shows that the user chose, when they
+// are few and the window shows the view as it is; else false. On the window's
+// thread.
 func (t *DataGridViewWidget[T, K]) chosenRows() ([]int, bool) {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	in := &t.chosen.shown
-	if t.kept || t.gone || in.Len() > t.view.Len()/8 {
+	mu.Lock()
+	defer mu.Unlock()
+	in, f := &t.chosen.value, t.frame
+	if f.removed != t.src.removedSeq || f.version != t.view.Version() || in.Len() > t.view.Len()/8 {
 		return nil, false
 	}
 	found := t.placed(in)
@@ -188,53 +213,72 @@ func (t *DataGridViewWidget[T, K]) chosenRows() ([]int, bool) {
 	return rows, true
 }
 
-// checkRows is ui's ListState.CheckRows: it checks or unchecks the rows
-// first to last of the frame ui shows in one pass under the lock, and has
-// the next frame take the checks as they are. Rows gone are left out.
-func (t *DataGridViewWidget[T, K]) checkRows(first, last int, on bool) bool {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	c, before := &t.checked, t.checked.value.Len()
-	// flipped are the keys this call checked or unchecked, for watch.
-	var flipped []K
-	// Clear is right exactly when the frame held every row: rows added
-	// since, or a filter or a view that changed since, are not its. The lines
-	// of a grouped frame are its rows and a header for each group.
-	if !on && !t.gone && first == 0 && last+1-len(t.groupsOf()) == len(t.src.rows) {
-		if t.onCheck != nil {
-			flipped = slices.Collect(c.value.All())
+// toggleCheck checks the row of key k, or unchecks it, as the user did: from
+// what it is now, whatever a setter did since the window showed it.
+func (t *DataGridViewWidget[T, K]) toggleCheck(k K) {
+	locked(func() {
+		t.changed()
+		if _, ok := t.src.index[k]; !ok {
+			return // gone since
 		}
-		c.value.Clear()
-		c.dirty = true
-		c.gen++
-	} else {
-		for i := first; i <= last; i++ {
-			r := t.rowAt(i)
-			if r == nil {
-				continue
+		if on := !t.checked.value.Has(k); on {
+			t.checked.set(k, true)
+			t.fireCheck([]K{k}, nil)
+		} else {
+			t.checked.set(k, false)
+			t.fireCheck(nil, []K{k})
+		}
+	})
+}
+
+// checkRows checks or unchecks the lines first to last of those the window
+// shows in one pass under the lock, as the user did, and reports whether that
+// changed any. Rows gone are left out.
+func (t *DataGridViewWidget[T, K]) checkRows(first, last int, on bool) (changed bool) {
+	locked(func() {
+		c, f, before := &t.checked, t.frame, t.checked.value.Len()
+		gone := f.removed != t.src.removedSeq
+		// flipped are the keys this call checked or unchecked, for OnCheck.
+		var flipped []K
+		// Clear is right exactly when the window shows every row: rows added
+		// since, or a filter or a view that changed since, are not its. The
+		// lines of a grouped grid are its rows and a header for each group.
+		if !on && !gone && first == 0 && last+1-len(f.groups) == len(t.src.rows) {
+			if t.onCheck != nil {
+				flipped = slices.Collect(c.value.All())
 			}
-			k := t.key(r)
-			if _, ok := t.src.index[k]; !ok && t.gone {
-				continue
-			}
-			if c.value.Has(k) != on {
-				c.set(k, on)
-				if t.onCheck != nil {
-					flipped = append(flipped, k)
+			c.value.Clear()
+			c.gen++
+		} else {
+			for i := first; i <= last; i++ {
+				r := f.rowAt(i)
+				if r == nil {
+					continue
+				}
+				k := t.key(r)
+				if _, ok := t.src.index[k]; !ok && gone {
+					continue
+				}
+				if c.value.Has(k) != on {
+					c.set(k, on)
+					if t.onCheck != nil {
+						flipped = append(flipped, k)
+					}
 				}
 			}
 		}
-	}
-	if len(flipped) > 0 {
-		// The header's box is the user's: it reports what it flipped.
-		if on {
-			t.fireCheck(flipped, nil)
-		} else {
-			t.fireCheck(nil, flipped)
+		if len(flipped) > 0 {
+			// The header's box is the user's: it reports what it flipped.
+			if on {
+				t.fireCheck(flipped, nil)
+			} else {
+				t.fireCheck(nil, flipped)
+			}
 		}
-	}
-	return c.value.Len() != before
+		t.changed()
+		changed = c.value.Len() != before
+	})
+	return changed
 }
 
 // Selected returns the keys of the rows selected that show, in the order
@@ -256,7 +300,7 @@ func (t *DataGridViewWidget[T, K]) CountSelected() int {
 
 // shownCount returns how many keys of ks are of rows the search keeps: ks
 // holds keys of rows only, so without a search, all of them. Under mu.
-func (t *DataGridViewWidget[T, K]) shownCount(ks *ui.Selection[K]) (n int) {
+func (t *DataGridViewWidget[T, K]) shownCount(ks *keySet[K]) (n int) {
 	if t.filter == nil {
 		return ks.Len()
 	}
@@ -340,13 +384,6 @@ func (t *DataGridViewWidget[T, K]) AutoCheck() *DataGridViewWidget[T, K] {
 	return t
 }
 
-// checkedCount is ui's ListState.CheckedCount: how many of the rows shown
-// are checked, of how many. Under mu, while building, after bind: the
-// checks hold keys of rows only, so without a search, all of them show.
-func (t *DataGridViewWidget[T, K]) checkedCount() (count, total int) {
-	return t.shownCount(&t.checked.shown), t.view.Len()
-}
-
 // commit takes what the user changed in s: only the keys ui changed,
 // unless they were too many, and no key of a row gone: a goroutine may
 // delete rows between a frame and ui applying input to it. Changes setters
@@ -355,11 +392,9 @@ func (t *DataGridViewWidget[T, K]) checkedCount() (count, total int) {
 // replacement. When a setter and the user changed the same key since the
 // last build, the setter wins if ui replaced the set (the pending keys are
 // replayed over it), and the user wins if ui changed keys one by one.
-// On the main thread, without mu.
+// On the window's thread, without mu.
 func (t *DataGridViewWidget[T, K]) commit(s *keys[K]) {
-	mu.Lock()
-	defer mu.Unlock()
-	t.commitLocked(s)
+	locked(func() { t.commitLocked(s, lineKey[K]{}) })
 }
 
 // fireCheck posts OnCheck for the keys the user checked and unchecked. Under mu.
@@ -374,14 +409,30 @@ func (t *DataGridViewWidget[T, K]) fireCheck(on, off []K) {
 	}
 }
 
-// commitLocked is commit under mu. If watch is set, it gets the keys the user
-// added to and took out of the set.
-func (t *DataGridViewWidget[T, K]) commitLocked(s *keys[K]) {
+// commitLocked is commit under mu, lead being the row the keys move from, the
+// one a click added or took out.
+func (t *DataGridViewWidget[T, K]) commitLocked(s *keys[K], lead lineKey[K]) {
+	if reactive.SetRevision(s.shown.keys()) != s.shown.rev {
+		t.take(s, lead)
+	}
+	if t.gone {
+		s.keep(t.src.index)
+	}
+}
+
+// take makes value what the user made of shown. Under mu.
+func (t *DataGridViewWidget[T, K]) take(s *keys[K], lead lineKey[K]) {
 	s.gen++
-	watching := s == &t.chosen && (t.watch != nil || t.onSelChanged != nil) || s == &t.checked && t.onCheck != nil
+	t.changed()
+	watching := s == &t.chosen && t.onSelChanged != nil
 	var on, off []K
-	ks, all := s.shown.TakeChanges()
-	if all {
+	// Choosing every row changes ui's set at once too, as a click on one does:
+	// where the click made it all the rows shown, the two differ by the rows a
+	// search hides and by what a setter changed meanwhile.
+	f := t.frame
+	one := lead.head == 0 && s.shown.toggled(lead.k) &&
+		(!f.filtered && len(s.changed) == 0 && !s.dirty || s.shown.Len() != len(f.order)-len(f.groups))
+	if !one {
 		var pending []bool
 		if !s.dirty {
 			for _, k := range s.changed {
@@ -400,7 +451,10 @@ func (t *DataGridViewWidget[T, K]) commitLocked(s *keys[K]) {
 				}
 			}
 		}
-		s.value.CopyFrom(&s.shown)
+		s.value.Clear()
+		for k := range s.shown.All() {
+			s.value.Add(k)
+		}
 		for i, k := range s.changed[:len(pending)] {
 			if pending[i] {
 				s.value.Add(k)
@@ -414,32 +468,19 @@ func (t *DataGridViewWidget[T, K]) commitLocked(s *keys[K]) {
 		// What a setter changed meanwhile is the setter's, not the user's.
 		on = slices.DeleteFunc(on, func(k K) bool { return !s.value.Has(k) })
 		off = slices.DeleteFunc(off, func(k K) bool { return s.value.Has(k) })
+	} else if k := lead.k; s.shown.Has(k) {
+		if watching && !s.value.Has(k) {
+			on = append(on, k)
+		}
+		s.value.Add(k)
 	} else {
-		for _, k := range ks {
-			if s.shown.Has(k) {
-				if watching && !s.value.Has(k) {
-					on = append(on, k)
-				}
-				s.value.Add(k)
-			} else {
-				if watching && s.value.Has(k) {
-					off = append(off, k)
-				}
-				s.value.Remove(k)
-			}
+		if watching && s.value.Has(k) {
+			off = append(off, k)
 		}
+		s.value.Remove(k)
 	}
-	if t.gone {
-		s.keep(t.src.index)
-	}
+	s.shown.seen()
 	if len(on)+len(off) > 0 {
-		if s == &t.chosen {
-			t.selectionChanged()
-		}
-		if s == &t.checked {
-			t.fireCheck(on, off)
-		} else if t.watch != nil {
-			t.watch(on, off)
-		}
+		t.selectionChanged()
 	}
 }

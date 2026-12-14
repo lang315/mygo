@@ -134,6 +134,13 @@ func (v *TableView[T]) Len() int { return len(v.perm) }
 // Row returns the index into the slice of the row shown at i.
 func (v *TableView[T]) Row(i int) int { return v.perm[i] }
 
+// AppendRows appends to dst the indexes of the rows at positions from up to
+// to, not included, as Row gives them: for a window's own copy of the order,
+// which a Sync for another reader then leaves alone.
+func (v *TableView[T]) AppendRows(dst []int, from, to int) []int {
+	return append(dst, v.perm[from:to]...)
+}
+
 // Version returns a number that changes whenever the rows shown, or their
 // order, change: give it to ListState.Version.
 func (v *TableView[T]) Version() uint64 { return v.version }

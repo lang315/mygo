@@ -7,14 +7,6 @@ import (
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
-// CellFormat is how a grid cell is styled by its row's data.
-type CellFormat struct {
-	Status Status   // the status family's Subtle fill and Text color; StatusNone for none
-	Fill   ui.Color // overrides Status's fill; zero keeps it
-	Text   ui.Color // overrides Status's text; zero keeps it
-	Bold   bool
-}
-
 // SetRowFormat sets one format for every cell of a row; a column's Format wins
 // over it field by field. nil removes it.
 func (t *DataGridViewWidget[T, K]) SetRowFormat(f func(*T) CellFormat) *DataGridViewWidget[T, K] {
@@ -184,22 +176,6 @@ func badgeCell(c *ui.Context, s Status, text, detail string, disabled bool, key 
 		name = text + ", " + detail // built with the row, which a frame at rest keeps
 	}
 	badgePill(c, s, text, detail, name, disabled, key)
-}
-
-// over returns f with the fields it leaves zero taken from under: a column's
-// format over its row's.
-func (f CellFormat) over(under CellFormat) CellFormat {
-	if f.Status == StatusNone {
-		f.Status = under.Status
-	}
-	if f.Fill == (ui.Color{}) {
-		f.Fill = under.Fill
-	}
-	if f.Text == (ui.Color{}) {
-		f.Text = under.Text
-	}
-	f.Bold = f.Bold || under.Bold
-	return f
 }
 
 // formatBox makes the box of a cell's content, styled by f, which covers the
