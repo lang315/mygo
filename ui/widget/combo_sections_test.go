@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -240,6 +241,27 @@ func TestSubmenuComboMenuClosesOutOfSight(t *testing.T) {
 		if !tt.HasText("Apple") || tt.HasText("More") {
 			t.Fatalf("the menu showed again with the box: %q", tt.Texts())
 		}
+	})
+	t.Run("dialog shown again", func(t *testing.T) {
+		d := NewDialog(nil, "Pick", "", 400, 300, combo())
+		dt := TestDialog(t, d)
+		ran := make(chan struct{}, 2)
+		run := func() { go func() { d.Run(); ran <- struct{}{} }() }
+		run()
+		dt.Find(ByLabel("Apple")).Click()
+		if !dt.Has(ByLabel("More")) {
+			t.Fatalf("menu not open: %q", dt.Texts())
+		}
+		d.Close()
+		wait.For(t, "the first Run", ran)
+		run()
+		wait.Until(t, "the second Run", func() bool { return !dt.Closed() })
+		dt.Settle()
+		if dt.Has(ByLabel("More")) {
+			t.Fatalf("the menu showed again with the dialog: %q", dt.Texts())
+		}
+		d.Close()
+		wait.For(t, "the second Run", ran)
 	})
 }
 

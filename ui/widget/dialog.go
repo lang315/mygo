@@ -84,15 +84,18 @@ func (d *Dialog) SetMinimumSize(width, height int) *Dialog {
 // it; on another goroutine, Run waits for the event goroutine to run it.
 func (d *Dialog) Run() {
 	notMain("Dialog.Run")
-	mu.Lock()
-	if (d.ran || d.done != nil) && !d.showing { // a Run after a Run, or a Show, is a new show
-		d.closing, d.ran = false, false
-		if d.headless != nil { // a DialogTester's
-			d.headless = make(chan struct{})
+	var before func()
+	locked(func() {
+		if (d.ran || d.done != nil) && !d.showing { // a Run after a Run, or a Show, is a new show
+			d.closing, d.ran = false, false
+			if d.headless != nil { // a DialogTester's, whose view is made anew
+				d.headless = make(chan struct{})
+				d.shows++
+				d.changed()
+			}
 		}
-	}
-	before := d.onBeforeRun
-	mu.Unlock()
+		before = d.onBeforeRun
+	})
 	if before != nil {
 		before()
 	}

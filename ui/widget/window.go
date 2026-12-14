@@ -39,6 +39,7 @@ type Form struct {
 	asking        bool          // OnClose is asking the user
 	done          chan struct{} // closed when the shown window closes
 	headless      chan struct{} // a DialogTester's: closed by Close, instead of a window
+	shows         int           // a DialogTester's Runs after a Run: each is a new show, its view made anew
 	focusOut      chan struct{} // closed once the last OnFocusOut its view posted ran
 	bars          []*barView    // the MenuBars shown, where the form answers their keys
 	focused       *core         // the control with an OnFocusOut that has the keyboard focus
@@ -506,21 +507,25 @@ func (w *Form) view() {
 	win.form = w
 	mu.Unlock()
 	p := w.follow(c)
-	ui.Column().Style(style.Size(style.Fill)).Children(func() {
-		ui.For(read(&w.core, w.rows), func(r formRow) formRow { return r }, func(r formRow) {
-			switch r.part {
-			case roomPart:
-				ui.Spacer()
-			case contentPart:
-				render(*r.w, vertical, func() grow { return always })
-			case scrolledPart:
-				// Vertical only: the content keeps the window's width, so its labels
-				// wrap there, as when it fits. (Content wider than the window is cut
-				// at its edge, as it is when it fits.)
-				ui.ScrollView().Style(style.Grow(1)).Children(func() { render(*r.w, vertical, nil) })
-			default:
-				render(*r.w, vertical, nil)
-			}
+	// A DialogTester's Run after a Run is a new show: the view is made anew,
+	// its drop-downs closed, as in a window shown again.
+	ui.DynamicOn(read(&w.core, func() int { return w.shows }), func(int) {
+		ui.Column().Style(style.Size(style.Fill)).Children(func() {
+			ui.For(read(&w.core, w.rows), func(r formRow) formRow { return r }, func(r formRow) {
+				switch r.part {
+				case roomPart:
+					ui.Spacer()
+				case contentPart:
+					render(*r.w, vertical, func() grow { return always })
+				case scrolledPart:
+					// Vertical only: the content keeps the window's width, so its labels
+					// wrap there, as when it fits. (Content wider than the window is cut
+					// at its edge, as it is when it fits.)
+					ui.ScrollView().Style(style.Grow(1)).Children(func() { render(*r.w, vertical, nil) })
+				default:
+					render(*r.w, vertical, nil)
+				}
+			})
 		})
 	})
 	w.formKeys(win)
