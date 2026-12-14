@@ -2,6 +2,7 @@ package widget
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,6 +14,7 @@ type LabelWidget struct {
 	text        string
 	spans       []ui.Span
 	useMnemonic bool      // SetUseMnemonic(true)
+	marked      int       // 1 + the index of the character the key of its row of Fields underlines, 0 for none
 	role        *textRole // a role the widgets give their own labels, as a dialog's title
 }
 
@@ -48,7 +50,7 @@ func (l *LabelWidget) Text() string { mu.Lock(); defer mu.Unlock(); return l.tex
 
 func (l *LabelWidget) build(c *ui.Context) ui.Element {
 	mu.Lock()
-	rich, marks := len(l.spans) > 0, l.useMnemonic
+	rich, marks, marked := len(l.spans) > 0, l.useMnemonic, l.marked
 	mu.Unlock()
 	var e ui.Element
 	switch {
@@ -64,6 +66,15 @@ func (l *LabelWidget) build(c *ui.Context) ui.Element {
 			return mnemonicSpans(label, at)
 		})
 		registerMnemonic(func() rune { _, key, _ := parseMnemonic(text()); return key }, e, true, nil)
+	case marked > 0:
+		text := read(&l.core, func() string { return l.text })
+		e = ui.Spans(func() []ui.Span {
+			s := text()
+			if marked > utf8.RuneCountInString(s) || !windowOf(c).answersMnemonics() || c.Modifiers()&ui.Alt == 0 {
+				return []ui.Span{{Text: s}}
+			}
+			return mnemonicSpans(s, marked-1)
+		})
 	default:
 		e = ui.Text(read(&l.core, func() string { return l.text }))
 	}

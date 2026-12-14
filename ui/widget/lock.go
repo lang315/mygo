@@ -213,6 +213,9 @@ func (b *core) change(fn func()) { locked(func() { fn(); b.changed() }) }
 
 // changed tells the windows showing the widget that it changed. Under mu.
 func (b *core) changed() {
+	if b.row != nil {
+		b.row.follow()
+	}
 	for _, p := range b.views {
 		if !p.moved {
 			p.moved = true

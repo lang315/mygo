@@ -80,7 +80,12 @@ func (s *NumericUpDownWidget) build(c *ui.Context) ui.Element {
 	lo, hi, step, side := s.min, s.max, s.step, s.side
 	mu.Unlock()
 	win := windowOf(c)
-	return s.spinBox(c, v, lo, hi, step, !side, read(&s.core, func() string { return s.name }),
+	return s.spinBox(c, v, lo, hi, step, !side, read(&s.core, func() string {
+		if s.name == "" {
+			return s.rowName()
+		}
+		return s.name
+	}),
 		edited(&s.core, &s.value, v, &s.onChange), func() { s.submitted(win) })
 }
 

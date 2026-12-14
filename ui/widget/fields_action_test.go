@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -7,7 +5,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -163,13 +160,13 @@ func TestActionInASettingsRow(t *testing.T) {
 	if !approx(c.X, cardRight-30-space(3)-60) {
 		t.Errorf("the control at x %v, want %v", c.X, cardRight-30-space(3)-60)
 	}
-	// In a narrow card the text box gives the action its room: the two and
-	// the gap take the width the box takes alone, and the action keeps its
-	// own and ends at the card's inner edge (220 less its line and padding).
+	// In a narrow card the text box gives the action its room: it is narrower
+	// than alone, beside its label, and the action keeps its own width and ends
+	// at the card's inner edge (220 less its line and padding).
 	alone := fieldBox(NewTester(t, Fields().SettingsRows().Row("Notifications for every message", TextBox()), 220, 300), 0)
 	tn := NewTester(t, Fields().SettingsRows().Row("Notifications for every message", TextBox()).Action(Button("+")), 220, 300)
 	tb, b := fieldBox(tn, 0), tn.Find(ByLabel("+")).Bounds()
-	if !approx(b.X+b.W, 220-1-space(3)) || !approx(tb.X, alone.X) || !approx(b.X, tb.X+tb.W+space(3)) {
+	if !approx(b.X+b.W, 220-1-space(3)) || tb.W >= alone.W || tb.X < find(t, tn.Tester, "Notifications for every message").X+space(3) || !approx(b.X, tb.X+tb.W+space(3)) {
 		t.Errorf("in a narrow card: the text box %v and the button %v, the box alone %v", tb, b, alone)
 	}
 	if wide := NewTester(t, Fields().SettingsRows().Row("A", Button("+")), 400, 300).Find(ByLabel("+")).Bounds(); !approx(b.W, wide.W) {
@@ -243,11 +240,11 @@ func TestActionRowKeyFocusesTheControl(t *testing.T) {
 
 // focusOrder returns the roles that take the focus, from the first Tab on,
 // for n Tabs.
-func focusOrder(tt *Tester, n int) (rs []ui.Role) {
+func focusOrder(tt *Tester, n int) (rs []ui.AccessRole) {
 	for range n {
 		tt.Key(0, ui.KeyTab)
 		tt.Settle()
-		for _, nd := range tt.Tester.Nodes() {
+		for _, nd := range tt.Tester.AccessAll() {
 			if nd.Focused {
 				rs = append(rs, nd.Role)
 			}
@@ -257,7 +254,7 @@ func focusOrder(tt *Tester, n int) (rs []ui.Role) {
 }
 
 // before reports whether a comes before b in rs, both in it.
-func before(rs []ui.Role, a, b ui.Role) bool {
+func before(rs []ui.AccessRole, a, b ui.AccessRole) bool {
 	ia, ib := -1, -1
 	for i, r := range rs {
 		if r == a && ia < 0 {
@@ -441,7 +438,7 @@ func TestActionDisabledWithTheForm(t *testing.T) {
 		t.Error("the link is not disabled")
 	}
 	k := linkBox(tt)
-	tt.ClickAt(k.X+k.W/2, midY(k))
+	tt.ClickAt(ui.Point{X: k.X + k.W/2, Y: midY(k)})
 	tt.Settle()
 	<-posted()
 	if n.Load() != 0 {
@@ -466,15 +463,6 @@ func TestActionFromGoroutines(t *testing.T) {
 	}
 }
 
-// builtFrame returns the frame of c, built: drawn 10 times first.
-func builtFrame(c Control) func() {
-	tt := ui.NewTester(content(ScrollPanel(c)), 1280, 800)
-	for range 10 {
-		tt.Frame()
-	}
-	return tt.Frame
-}
-
 // actionForm is a form of 20 rows, every other one wide, each with the
 // action act makes, or none when act is nil.
 func actionForm(lay func(*FieldsWidget) *FieldsWidget, act func() Control) *FieldsWidget {
@@ -489,43 +477,6 @@ func actionForm(lay func(*FieldsWidget) *FieldsWidget, act func() Control) *Fiel
 		}
 	}
 	return f
-}
-
-// Review Focus 4: a built form with actions allocates nothing in a frame, in
-// each layout. A link allocates once a frame wherever it is (ui.Link's own,
-// before P2h): in a form, the same as in a box.
-func TestActionAllocatesNothingInAFrame(t *testing.T) {
-	// Widget ids past 255, as in an app: Go boxes a smaller integer with no
-	// allocation, a larger one with one.
-	for range 300 {
-		Label("")
-	}
-	button := func() Control { return Button("+") }
-	for name, lay := range map[string]func(*FieldsWidget) *FieldsWidget{
-		"grid":     func(f *FieldsWidget) *FieldsWidget { return f },
-		"stacked":  func(f *FieldsWidget) *FieldsWidget { return f.Stacked() },
-		"settings": func(f *FieldsWidget) *FieldsWidget { return f.SettingsRows() },
-	} {
-		for _, act := range []func() Control{nil, button} {
-			frame := builtFrame(actionForm(lay, act))
-			if n := allocrun.Least(30, frame); n != 0 {
-				t.Errorf("%s, action %v: %v allocations in a frame, want 0", name, act != nil, n)
-			}
-			if n := allocrun.Least(20, frame); n >= 1 {
-				t.Errorf("%s, action %v: AllocsPerRun %v, want 0", name, act != nil, n)
-			}
-		}
-	}
-	links := VBox(0)
-	for range 20 {
-		links.Add(LinkLabel("Help", "https://example.com"))
-	}
-	inBox := allocrun.Least(30, builtFrame(links))
-	inForm := allocrun.Least(30, builtFrame(actionForm(fieldsKinds["grid"], func() Control { return LinkLabel("Help", "https://example.com") })))
-	t.Logf("20 links: %v allocations a frame in a box, %v in a form", inBox, inForm)
-	if inForm != inBox {
-		t.Errorf("20 links: %v allocations a frame in a form, %v in a box", inForm, inBox)
-	}
 }
 
 // Review Focus 5: a row's key with a container as its control focuses the

@@ -25,6 +25,7 @@ type accessRel struct {
 	// as the row around a NumberInput's input does.
 	label    Element
 	labelOwn bool
+	row      rowNames // a form of the app's own (FormLabel)
 	// descs describe it, a line each call of Description gives, in the
 	// order of the calls, loose the one line of the calls made outside
 	// any component; describedBy and errorMessage are the elements whose
@@ -100,6 +101,12 @@ func (r *accessRel) describe(an *platform.AccessNode) {
 			an.Label = s
 		}
 	}
+	if s := r.rowName(); s != "" {
+		an.Label = s
+	}
+	if r.row.says != nil && *r.row.says != "" {
+		an.Description = *r.row.says
+	}
 	var parts []string
 	if r.invalid != 0 {
 		an.States |= platform.AccessInvalid
@@ -146,6 +153,9 @@ func (r *accessRel) describe(an *platform.AccessNode) {
 func (e *engine) accessName(id nodeID) string {
 	if x := e.ext[id]; x != nil {
 		if r, _ := x.rel.(*accessRel); r != nil {
+			if s := r.rowName(); s != "" {
+				return s
+			}
 			if l := r.label.node(); l != 0 {
 				if s := e.accessText(l); s != "" && (!r.labelOwn || e.ext[l].label != "") {
 					return s

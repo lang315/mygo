@@ -12,7 +12,7 @@ type mnemonic struct {
 	key  rune
 	el   ui.Element // the control's
 	next bool       // the key goes to the control after it (a label's)
-	act  func()     // on the window's thread
+	act  func()     // on the window's thread; nil gives the focus to its target
 }
 
 // registerMnemonic makes Alt and the key that key returns (also with Shift)
@@ -105,7 +105,7 @@ func (win *window) answerMnemonic(key rune) {
 	case len(hits) > 1:
 		now := slices.IndexFunc(hits, func(h hit) bool { return order[h.at].Focused() })
 		order[hits[(now+1)%len(hits)].at].Focus()
-	case hits[0].m.next:
+	case hits[0].m.next || hits[0].m.act == nil:
 		order[hits[0].at].Focus()
 	default:
 		hits[0].m.act()

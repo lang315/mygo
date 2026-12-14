@@ -58,6 +58,10 @@ type core struct {
 	skinKind  uint8   // 1 + the skinhook.Kind of the skin's look the control takes, 0 for none (lookAs)
 	status    Status  // the status a Badge or an InfoBar shows, which the status roles resolve to (styling)
 	place     layout
+	// hiddenBy and disabledBy say whether the widget is hidden or disabled with
+	// another, as the label of a row of Fields with its control: nil is never.
+	hiddenBy, disabledBy func() bool
+	row                  *fieldRow // the row of a Fields it is in: its label, its control or its action
 	// selected says whether the control shows the Selected variant of its styles,
 	// under mu, as a toggle that is on does: the family of one sets it, from what
 	// it keeps itself, and nil is never.
@@ -214,7 +218,11 @@ type remaker interface {
 // and binds what every widget has: shown, enabled, named, described and
 // styled. grows, which may be nil, is what the box makes of its growing. The
 // place counts in its window, so that changes reach it, until the view goes.
-func render(w Control, d direction, grows func() grow) {
+func render(w Control, d direction, grows func() grow) { renderCell(w, d, grows, nil) }
+
+// renderCell is render, with cell run on the element each time it is made, its
+// style over the widget's.
+func renderCell(w Control, d direction, grows func() grow, cell func(e ui.Element)) {
 	b := w.base()
 	c := ui.Current()
 	p := b.follow(c)
@@ -229,6 +237,9 @@ func render(w Control, d direction, grows func() grow) {
 				focus = e.FocusPlace()
 			}
 			b.bind(c, p, e, d, grows)
+			if cell != nil {
+				cell(e)
+			}
 		}
 	}
 	if follows {
@@ -248,8 +259,8 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	if p.field != (ui.Element{}) {
 		field, p.field = p.field, ui.Element{}
 	}
-	e.Hidden(read(b, func() bool { return b.hidden }))
-	e.Disabled(read(b, func() bool { return b.disabled }))
+	e.Hidden(read(b, b.isHidden))
+	e.Disabled(read(b, func() bool { return b.disabled || b.disabledBy != nil && b.disabledBy() }))
 	e.Tooltip(read(b, b.tip))
 	if b.control {
 		e.Style(style.Dynamic(func() style.Attr { p.ver.Get(); return b.controlHeight(c) }))
@@ -280,6 +291,9 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	has := lateParts{scope: reactive.CurrentOwner(), field: field}
 	ui.Watch(p.ver.Get, func(int, int) { b.late(p, e, &has) })
 }
+
+// isHidden reports whether the widget is hidden, itself or with another. Under mu.
+func (b *core) isHidden() bool { return b.hidden || b.hiddenBy != nil && b.hiddenBy() }
 
 // lateParts says what an element has already of what late gives it.
 type lateParts struct {

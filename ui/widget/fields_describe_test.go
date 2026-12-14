@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -7,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,7 +14,7 @@ const nameDesc = "Dùng khi đăng nhập lần sau."
 // mutedIn reports whether the rectangle r draws a pixel of the plain theme's
 // TextMuted, the token's value, #71717a.
 func mutedIn(tt *ui.Tester, r ui.Rect) bool {
-	muted, img := ui.Hex("#71717a"), tt.Image()
+	muted, img := style.Hex("#71717a"), tt.Image()
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
 			if near(img.RGBAAt(x, y), muted) {
@@ -28,7 +27,7 @@ func mutedIn(tt *ui.Tester, r ui.Rect) bool {
 
 // textIn reports whether r draws a pixel of the plain theme's Text, #18181b.
 func textIn(tt *ui.Tester, r ui.Rect) bool {
-	text, img := ui.Hex("#18181b"), tt.Image()
+	text, img := style.Hex("#18181b"), tt.Image()
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
 			if near(img.RGBAAt(x, y), text) {

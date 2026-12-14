@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,7 +12,7 @@ import (
 // left: tt.Find gives where the control starts, and a pixel where it ends.
 func bar(text string, h float32) *CustomWidget {
 	return Custom(func(c *ui.Context) ui.Element {
-		return ui.Column(c).Height(h).Background(ui.RGB(255, 0, 0)).Children(func() { ui.Text(c, text) })
+		return ui.Column().Style(style.Height(h), style.Background(style.RGB(255, 0, 0))).Children(func() { ui.Text(text) })
 	})
 }
 
@@ -158,7 +157,7 @@ func TestFieldsLabelsStyleAsLabels(t *testing.T) {
 
 // A styled label is as wide as its text, not as its column.
 func TestFieldsLabelsHugTheirText(t *testing.T) {
-	red := ui.RGB(255, 0, 0)
+	red := style.RGB(255, 0, 0)
 	for _, stacked := range []bool{false, true} {
 		f := threeRows()
 		if stacked {
@@ -305,3 +304,5 @@ func TestFieldsRowWithAControlTheFormHasIsNotAdded(t *testing.T) {
 		t.Fatalf("texts %q", tt.Texts())
 	}
 }
+
+const longLine = "The quick brown fox jumps over the lazy dog while the careful reader checks that every word of this sentence stays in view."
