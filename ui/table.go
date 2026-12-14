@@ -227,7 +227,11 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 			if tb.section != nil && tb.section(r.item) {
 				// A section's header spans the columns, cell making it as
 				// column 0.
-				c.add(kindBox).baseStyle(tableSectionStyle.get()).Children(func() { cell(r.item, 0) })
+				head := c.add(kindBox).baseStyle(tableSectionStyle.get())
+				if t.sectionLook != nil {
+					head.Style(t.sectionLook...)
+				}
+				head.Children(func() { cell(r.item, 0) })
 				return
 			}
 			s := t.newStrip(r.node, false)

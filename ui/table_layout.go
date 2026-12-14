@@ -52,6 +52,10 @@ type tableCore struct {
 	// least is the least height of a row, 0 for the theme's (LeastHeights).
 	least float32
 	line  float32 // the height of the line under each row (RowLines)
+	// sectionLook styles the sections' headers (SectionLook), and toEdge leaves
+	// the scroll bar no room after the last column (ColumnsToEdge).
+	sectionLook []style.Attr
+	toEdge      bool
 	// still keeps the columns in their order (ColumnsMovable).
 	still bool
 	// chosenText is the color of the text of the rows chosen (RowLook).
@@ -189,9 +193,9 @@ func (t *tableCore) order() []int {
 // column's text keeps clear of it, and the columns stay where they are
 // as it comes and goes, as AppKit's table views leave room for overlay
 // scrollers. The header leaves as much, lined up. None when the rows
-// hide their scroll bars.
+// hide their scroll bars, or with ColumnsToEdge.
 func (t *tableCore) barRoom() float32 {
-	if t.list == 0 {
+	if t.list == 0 || t.toEdge {
 		return 0
 	}
 	e := t.e

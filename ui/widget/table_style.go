@@ -17,17 +17,39 @@ func (f *gridFrame[T, K]) dress(grid bool) {
 		cell := style.Of(style.BorderWidth(0, 1, 0, 0), style.BorderColor(style.Palette.Border))
 		tb.RowCell(func(el ui.Element, _ int) { el.Style(cell) })
 	}
+	if grid || lookOf(skinhook.KindGridHeader) != nil { // a header's ground and edges end there too
+		tb.ColumnsToEdge()
+	}
 	var hover, chosen, text style.Color
 	if tk, scale := skinOf(c); tk != nil {
 		hover, chosen, text = tk.RowHover, tk.RowSelected, skinhook.RowText(tk)
 		tb.LeastHeights(tk.RowHeight*scale, tk.HeaderHeight*scale)
 	}
+	f.sectionLook(grid)
 	if f.tallHead {
 		tb.HeaderHeight(f.headerHeight() + f.lineHeight())
 	}
 	tb.RowLook(style.Attr{}, hover, chosen, text)
 	tb.KeepScrollbars(true)
 	t.frameList(c, tb.Element)
+}
+
+// sectionLook has the headers of the groups go across the rows, as high as they
+// are.
+func (f *gridFrame[T, K]) sectionLook(grid bool) {
+	look := []style.Attr{style.Grow(1)}
+	tk, _ := skinOf(f.c)
+	if f.high > 0 || tk != nil && tk.RowHeight > 0 {
+		look = append(look, style.Padding(0, 10))
+	}
+	if f.high == 0 {
+		h := f.lineHeight()
+		if grid {
+			h-- // the line under it
+		}
+		look = append(look, style.MinHeight(h))
+	}
+	f.tb.SectionLook(look...)
 }
 
 // headerCell styles the cell of a column's header as the skin has it: its

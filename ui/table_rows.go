@@ -189,3 +189,13 @@ func (tb *TableElement[T, K]) RowCell(fn func(cell Element, col int)) {
 		fn(Element{c: t.c, id: id, gen: t.e.n(id).gen}, j)
 	}
 }
+
+// SectionLook styles the headers of the sections (Header) with attrs over the
+// table's own look: style.Grow(1) has the background go across the row. Set it
+// before the table shows.
+func (tb *TableElement[T, K]) SectionLook(attrs ...style.Attr) { tb.t.sectionLook = attrs }
+
+// ColumnsToEdge has the columns take the room rows leave after the last one for
+// their scroll bar, which then lies over it: for columns parted by lines, which
+// end at the table's edge. Set it before the table shows.
+func (tb *TableElement[T, K]) ColumnsToEdge() { tb.t.toEdge = true }

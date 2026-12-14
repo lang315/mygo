@@ -77,7 +77,8 @@ type gridFrame[T any, K comparable] struct {
 	vis              []int
 	checks, numbered bool
 	drag             rowsDrag
-	tallHead         bool // the header has the auto filter row under its titles
+	tallHead         bool    // the header has the auto filter row under its titles
+	high             float32 // SetRowHeight's, 0 for rows as high as their cells
 
 	// sums moves as the totals of the columns and the groups do, whose gens
 	// are sumGen (gridFooter, gridGroupSums).
@@ -152,7 +153,8 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	hinted := hints || slices.ContainsFunc(t.cols, func(cl Column[T]) bool { return cl.Hint != nil })
 	f.drag = shape.drag
 	still, follows := t.fixedCols, t.follows
-	height, grid := t.rowHeight, t.grid
+	f.high = t.rowHeight
+	grid := t.grid
 	if f.editing = t.editing; f.editing != nil {
 		for i := range t.cols {
 			f.edits = append(f.edits, t.cols[i].edit != nil)
@@ -214,7 +216,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 			f.groupTotals(groupSums)
 		}
 	}
-	tb.RowHeight(height)
+	tb.RowHeight(f.high)
 	tb.ColumnsMovable(!still)
 	if handDrag != nil {
 		handDrag(f)
@@ -226,6 +228,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		f.headerCell(cell)
 		ci, ok := f.columnOf(col)
 		if !ok {
+			cell.Style(style.Gap(0)) // beside an empty title
 			f.checkAllCell()
 		} else if filterHead != nil {
 			filterHead(f, cell, ci)

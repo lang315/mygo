@@ -417,3 +417,64 @@ func sentinelRule(t *testing.T, base *Skin) {
 // button, and the selected row of a light and a dark DataGridView, under
 // each built-in skin's metrics and looks.
 func TestSentinelRule(t *testing.T) { forEachBuiltin(t, sentinelRule) }
+
+// A grid's header is as big as the skin's Label says, at the text scale, and
+// as ui has it without a skin, after one: as wide as the title drawn so beside
+// it. It keeps ui's weight, which the skin does not reach.
+func TestGridHeaderTextTakesTheSkin(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, scale := range []float32{1, 1.5} {
+			t.Run(fmt.Sprintf("%s-%g", appearance(dark), scale), func(t *testing.T) {
+				size := ui.NewSignal(11.5 * scale)
+				want := widget.Custom(func(*ui.Context) ui.Element {
+					return ui.Column().Style(style.Height(50), style.NoShrink(true), style.Padding(10)).Children(func() {
+						ui.Text("Name").Style(style.Dynamic(func() style.Attr { return style.FontSize(size.Get()) }), style.FontWeight(style.Semibold))
+					})
+				})
+				tt := showSkin(t, widget.VBox(8).Add(want, gridOf()), 700, 500, roleSentinel(), dark, scale)
+				check := func(state string) {
+					t.Helper()
+					head := nodeOf(t, tt, ui.RoleColumnHeader, "Name")
+					ref := ui.Rect{X: head.X, W: head.W, H: 50}
+					got, want := inkWidth(tt, head), inkWidth(tt, ref)
+					if want < 20 || got-want > 1 || want-got > 1 {
+						t.Errorf("%s: the header's text is %d wide, want %d as at the size %v", state, got, want, size.Peek())
+					}
+				}
+				check("skinned")
+				Use(nil)
+				size.Set(ui.LightTheme().FontSize * scale)
+				tt.Frame()
+				check("plain")
+			})
+		}
+	}
+}
+
+// inkWidth is how wide what is drawn at the start of r is, a row of text on an
+// even ground.
+func inkWidth(tt *widget.Tester, r ui.Rect) int {
+	img := tt.Image()
+	ground := img.RGBAAt(int(r.X)+2, int(r.Y)+4)
+	first, last := -1, -1
+	for x := int(r.X) + 2; x < int(r.X)+120; x++ {
+		for y := int(r.Y) + 4; y < int(r.Y+r.H)-4; y++ {
+			if dist(style.RGB(ground.R, ground.G, ground.B), colorAt(img, x, y)) > 40 {
+				if last = x; first < 0 {
+					first = x
+				}
+			}
+		}
+	}
+	return last - first + 1
+}
+
+// A header with a ground of its own, as Classic's, goes to the grid's edge,
+// over the rows' scroll bar, without grid lines too.
+func TestClassicGridHeaderReachesTheEdge(t *testing.T) {
+	tt := showSkin(t, gridOf(), 600, 400, Classic, false, 1)
+	head, grid := nodeOf(t, tt, ui.RoleColumnHeader, "Name"), nodeOf(t, tt, ui.RoleTable, "")
+	if head.X+head.W < grid.X+grid.W-1 {
+		t.Errorf("the last column's header %v ends before the grid %v", head, grid)
+	}
+}
