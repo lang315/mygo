@@ -2,28 +2,9 @@
 
 package widget
 
-import "math"
-
-// Bindable is a control that edits one value. Only these are bindable; the
-// interface cannot be implemented outside the package (BindRange binds a
-// RangeSpin, BindValues a CheckBoxGroup, and BindTokens a TokenEdit):
-//
-//   - TextBox (string)
-//   - MultilineTextBox (string)
-//   - ButtonEdit (string)
-//   - FontEdit (the family, a string)
-//   - DomainUpDown (the selected item's text, a string)
-//   - CheckBox (bool)
-//   - ComboBox (the Value of its option, a string)
-//   - NumericUpDown (float64)
-//   - CalcEdit (float64)
-//   - TrackBar (float64)
-//   - TimeSpanEdit (time.Duration)
-type Bindable[T comparable] interface {
-	Control
-	bindValue() T  // the control's value, as its getter
-	bindApply(v T) // sets the control as a program setter does
-}
+import (
+	"math"
+)
 
 // binding is what a control keeps of its binding, under mu.
 type binding struct {
@@ -196,13 +177,16 @@ func Reload(c Control) {
 	}
 }
 
-func (e *TextBoxWidget) bindValue() string  { return e.Text() }
+func (e *TextBoxWidget) bindValue() string { return e.Text() }
+
 func (e *TextBoxWidget) bindApply(v string) { e.SetText(v) }
 
-func (v *MultilineTextBoxWidget) bindValue() string  { return v.Text() }
+func (v *MultilineTextBoxWidget) bindValue() string { return v.Text() }
+
 func (v *MultilineTextBoxWidget) bindApply(s string) { v.SetText(s) }
 
-func (b *CheckBoxWidget) bindValue() bool  { return b.Checked() }
+func (b *CheckBoxWidget) bindValue() bool { return b.Checked() }
+
 func (b *CheckBoxWidget) bindApply(v bool) { b.SetChecked(v) }
 
 func (c *ComboBoxWidget) bindValue() string {
@@ -227,6 +211,7 @@ func (c *ComboBoxWidget) bindApply(v string) {
 }
 
 func (s *NumericUpDownWidget) bindValue() float64 { return s.Value() }
+
 func (s *NumericUpDownWidget) bindApply(v float64) {
 	s.SetValue(min(max(v, s.min), s.max))
 }

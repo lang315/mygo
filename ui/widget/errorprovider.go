@@ -1,12 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 	"weak"
 
-	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -52,7 +50,7 @@ func (p *ErrorProviderWidget) setError(b *core, msg string) {
 		if old := b.errBy; old != nil && old != p {
 			delete(old.marked, weak.Make(b))
 		}
-		b.errMsg, b.errBy = msg, p
+		b.errMsg, b.errBy, errorMark = msg, p, showErrorMark
 		p.marked[weak.Make(b)] = struct{}{}
 	})
 }
@@ -96,7 +94,7 @@ func (p *ErrorProviderWidget) HasErrors() bool {
 //	}
 //
 // It is safe from any goroutine: the request is kept under the package's lock
-// and made when the control builds.
+// and made when the control shows.
 func (p *ErrorProviderWidget) FocusFirst(f *Form) bool {
 	mu.Lock()
 	var target *core
@@ -117,26 +115,18 @@ func (p *ErrorProviderWidget) FocusFirst(f *Form) bool {
 			target, pages = b, slices.Clone(path)
 			return true
 		}
-		switch w := c.(type) {
-		case *TabControlWidget:
-			for i, k := range w.pages {
-				if walk(k, append(path, func() { w.SetPage(i) }), off) {
-					return true
-				}
+		h, ok := c.(interface{ children() []Control })
+		if !ok {
+			return false
+		}
+		pg, paged := c.(pager)
+		for i, k := range h.children() {
+			at := path
+			if paged {
+				at = append(path, func() { pg.showPage(i) })
 			}
-		case *SidebarWidget:
-			for i, k := range w.pages {
-				if walk(k, append(path, func() { w.Select(w.names[i]) }), off) {
-					return true
-				}
-			}
-		default:
-			if h, ok := c.(interface{ children() []Control }); ok {
-				for _, k := range h.children() {
-					if walk(k, path, off) {
-						return true
-					}
-				}
+			if walk(k, at, off) {
+				return true
 			}
 		}
 		return false
@@ -152,9 +142,13 @@ func (p *ErrorProviderWidget) FocusFirst(f *Form) bool {
 	for _, show := range pages {
 		show()
 	}
-	target.change(func() { target.wantFocus = true })
+	target.change(target.askFocus)
 	return true
 }
+
+// pager is a container that shows one of its children at a time, as a
+// TabControl or a Sidebar: showPage shows the i-th.
+type pager interface{ showPage(i int) }
 
 // Clear takes every mark off.
 func (p *ErrorProviderWidget) Clear() *ErrorProviderWidget {
@@ -262,20 +256,43 @@ func (w *Form) ValidateChildren() bool {
 		}
 	}
 	if !ok {
-		mu.Lock()
-		msg := failed
-		if first >= 0 {
-			msg = cs[first].errMsg
-		}
-		if msg != "" {
-			w.announce = msg
-		}
-		mu.Unlock()
-		if msg != "" {
-			w.do(func(n *mygo.Window) { n.Invalidate() })
-		}
+		w.change(func() {
+			msg := failed
+			if first >= 0 {
+				msg = cs[first].errMsg
+			}
+			if msg != "" {
+				w.announce = msg
+			}
+		})
 	}
 	return ok
+}
+
+// errorMark gives e, the element of b, its mark, set by SetError: an app that
+// marks nothing does not link it. Under mu.
+var errorMark func(b *core, p *place, e ui.Element)
+
+// showErrorMark has e show the error of b, while it has one: its value is
+// invalid for assistive technology, which reads the message as the tooltip
+// (tip), and the mark is drawn over it.
+func showErrorMark(b *core, p *place, e ui.Element) {
+	failed := read(b, func() bool { return b.errMsg != "" })
+	e.Invalid(failed)
+	c, marked := ui.Current(), false
+	e.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		if marked {
+			paintErrorMark(pt, r, c.Direction() == ui.RightToLeft, pt.Theme().Danger)
+		}
+	})
+	type look struct {
+		marked bool
+		skin   int
+	}
+	ui.Watch(func() look { return look{failed(), p.win.skin.Get()} }, func(l, _ look) {
+		marked = l.marked
+		e.Repaint()
+	})
 }
 
 // errorMarkSize is the side of the error mark, in DIPs; errorMarkInset how
@@ -286,11 +303,11 @@ const (
 )
 
 // plainErrorGlyph is the exclamation mark's color without a skin.
-var plainErrorGlyph = ui.RGB(255, 255, 255)
+var plainErrorGlyph = style.RGB(255, 255, 255)
 
 // paintErrorMark draws a red disc with an exclamation mark at the end of r,
 // centred across it: the mark white, or the skin's Danger.On.
-func paintErrorMark(p *ui.Painter, r ui.Rect, rtl bool, danger ui.Color) {
+func paintErrorMark(p *ui.Painter, r ui.Rect, rtl bool, danger style.Color) {
 	glyph := plainErrorGlyph
 	if t := skinhook.Get(p.Theme().Dark); t != nil {
 		glyph = t.Danger.On

@@ -72,6 +72,10 @@ type core struct {
 	onFocusOut         func()
 	click              func()
 	menu               []MenuItem // ContextMenu's
+	errMsg             string     // ErrorProvider's
+	errBy              *ErrorProviderWidget
+	validating         func() bool // OnValidating's
+	rules              *ruleList   // Rule's
 }
 
 func (c *common[W]) init(self *W) {
@@ -235,7 +239,7 @@ func render(w Control, d direction, grows func() grow) {
 func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows func() grow) {
 	e.Hidden(read(b, func() bool { return b.hidden }))
 	e.Disabled(read(b, func() bool { return b.disabled }))
-	e.Tooltip(read(b, func() string { return b.tooltip }))
+	e.Tooltip(read(b, b.tip))
 	if b.control {
 		e.Style(style.Dynamic(func() style.Attr { p.ver.Get(); return b.controlHeight(c) }))
 	}
@@ -265,7 +269,7 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 
 // lateParts says what an element has already of what late gives it.
 type lateParts struct {
-	name, click, focusOut, follow, menu bool
+	name, click, focusOut, follow, menu, mark bool
 	// scope is the view's: what late makes in its own goes as it runs again.
 	scope *reactive.Owner
 }
@@ -275,12 +279,16 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	mu.Lock()
 	name := !has.name && !b.names && b.accName != ""
 	click := !has.click && b.click != nil
-	track := !has.focusOut && b.onFocusOut != nil
+	track := !has.focusOut && (b.onFocusOut != nil || b.rules != nil)
 	follow := !has.follow && (!b.still || b.click != nil || b.wantFocus != 0)
 	focus := b.wantFocus != 0
 	var menu func(*core, ui.Element)
 	if !has.menu && len(b.menu) > 0 {
 		menu = contextMenu
+	}
+	var mark func(*core, *place, ui.Element)
+	if !has.mark && b.errMsg != "" {
+		mark = errorMark
 	}
 	mu.Unlock()
 	if name {
@@ -296,6 +304,10 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	if menu != nil {
 		has.menu = true
 		has.scope.Run(func() { menu(b, e) })
+	}
+	if mark != nil {
+		has.mark = true
+		has.scope.Run(func() { mark(b, p, e) })
 	}
 	if track {
 		has.focusOut = true
@@ -335,6 +347,17 @@ func (b *core) focusMoved(win *window, on bool) {
 	if !on && b.onFocusOut != nil {
 		f.postFocusOut(b.onFocusOut)
 	}
+	if !on && b.rules != nil {
+		Post(b.rules.leave) // after OnFocusOut: SetValidateOnLeave's providers check
+	}
+}
+
+// tip is the text of the widget's tooltip: its error, then its own. Under mu.
+func (b *core) tip() string {
+	if b.errMsg == "" || b.tooltip == "" {
+		return b.errMsg + b.tooltip
+	}
+	return b.errMsg + "\n" + b.tooltip
 }
 
 // postHandler posts the handler *h holds now, if any.

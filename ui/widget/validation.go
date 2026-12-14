@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -13,7 +11,7 @@ import (
 // and what runs them when the focus leaves it.
 type ruleList struct {
 	list  []rule
-	leave func() // posted by render when the focus leaves the control
+	leave func() // posted when the focus leaves the control
 }
 
 // rule is one check of a control's value, for the provider p.

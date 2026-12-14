@@ -14,21 +14,6 @@ import (
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
-// redPixels counts the pixels of a clearly red hue inside r of the frame.
-func redPixels(tt *Tester, r ui.Rect) int {
-	img := tt.Image()
-	n := 0
-	for y := int(r.Y); y < int(r.Y+r.H); y++ {
-		for x := int(r.X); x < int(r.X+r.W); x++ {
-			c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
-			if c.R > 180 && c.G < 90 && c.B < 90 {
-				n++
-			}
-		}
-	}
-	return n
-}
-
 func TestErrorProviderMarksAControlAndClearsIt(t *testing.T) {
 	ep := ErrorProvider()
 	tb := TextBox()
