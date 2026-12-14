@@ -264,7 +264,9 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	mu.Unlock()
 	if name {
 		has.name = true
-		e.Label(read(b, func() string { return b.accName })) // "" is the name of what it shows
+		has.scope.Run(func() {
+			e.Label(read(b, func() string { return b.accName })) // "" is the name of what it shows
+		})
 	}
 	if click {
 		has.click = true

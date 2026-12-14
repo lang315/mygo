@@ -709,3 +709,22 @@ func TestButtonBorderOfTheAppsTheme(t *testing.T) {
 	check("the app's theme", "plain", red)
 	check("the app's theme", "own", green)
 }
+
+// The name given last is the one the element has, each time.
+func TestAccessibleNameChangesEachTime(t *testing.T) {
+	for _, first := range []string{"", "zero"} {
+		l := Label("text").SetAccessibleName(first)
+		tt := tester(t, l)
+		for _, s := range []string{"one", "two", "three", "", "four"} {
+			l.SetAccessibleName(s)
+			tt.Frame()
+			want := s
+			if s == "" {
+				want = "text"
+			}
+			if got := nodesOf(tt)[0].Label; got != want {
+				t.Errorf("first named %q, then %q: the name is %q, want %q", first, s, got, want)
+			}
+		}
+	}
+}
