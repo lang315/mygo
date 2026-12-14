@@ -20,10 +20,13 @@ type CustomWidget struct {
 // state there. It may call the methods of any control, and show one (View), a
 // Custom too, but not call Change, which would wait for the build forever.
 //
-// A function build gives ui, as a binding, runs again later, on the same
-// thread but with nothing holding a Change back: have it read controls, whose
-// methods are safe, and signals, and what build read of the control's own
-// state. A nil build, or one that returns a zero Element, shows nothing.
+// A function build gives ui, as a binding, runs again as a signal it reads
+// changes, and for nothing else: the methods of controls, safe on any
+// goroutine, track nothing, so one that shows another control's text goes on
+// showing the first. Have what changes be a signal, or Change this control as
+// it does. Nothing holds a Change back as a binding runs: have it read signals
+// and what build read, not the control's own state. A nil build, or one that
+// returns a zero Element, shows nothing.
 func Custom(build func(c *ui.Context) ui.Element) *CustomWidget {
 	w := &CustomWidget{fn: build}
 	w.init(w)

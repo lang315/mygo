@@ -371,13 +371,34 @@ The methods every control has (`SetVisible`, `AssignTo`, ...) return the
 them.
 
 A build never runs while a `Change` runs its function, so it reads the
-control's own state as it is. It may call the methods of any control, as may a
-function it gives `ui` (`ui.Text(func() string { return name.Text() })`), and
-`Change`'s function. Neither a build nor that function may call `Change`, which
-would wait forever. A binding runs again with nothing holding a `Change` back:
-have it read controls, signals and what the build read, not the control's own
-fields. A control made of other controls needs no `Custom`: return a `VBox` of
-them from a function of your own.
+control's own state as it is. It may call the methods of any control, and so
+may `Change`'s function, but neither may call `Change`, which would wait
+forever.
+
+The methods of controls are safe on any goroutine, and track nothing: a build
+that reads another control's `Text` does not run again as that text changes,
+nor does a function it gives `ui`, as `ui.Text(func() string { return
+name.Text() })`. Have the control change with what it shows, in a handler of
+the other:
+
+```go
+name := widget.TextBox()
+var typed string
+greeting := widget.Custom(func(c *ui.Context) ui.Element {
+	return ui.Text("Hello, " + typed)
+})
+name.OnChange(func() {
+	greeting.Change(func() { typed = name.Text() })
+})
+```
+
+or keep it in a `ui.Signal`, which a build and a function it gives `ui` both
+follow, and which is set on the window's thread (`c.Post`). Such a function
+runs with nothing holding a `Change` back: have it read signals and what the
+build read, not the control's own fields.
+
+A control made of other controls needs no `Custom`: return a `VBox` of them
+from a function of your own.
 
 ## App shell
 
