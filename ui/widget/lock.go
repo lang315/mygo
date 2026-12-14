@@ -9,12 +9,18 @@ import (
 
 // mu guards the state of every widget of the package: setters hold it while
 // they change a widget, and the bindings of the windows showing it while
-// they read it. No ui call is made under it, but by the build of a Custom:
-// a binding that runs at once would take it again.
+// they read it. No ui call is made under it, nor any function of the
+// program's that builds: ui runs a new binding at once, and one that reads a
+// widget takes mu.
 //
 // shortcut: one lock for all windows, as contention is UI-scale; split it
 // per window if a profile shows waits.
 var mu sync.Mutex
+
+// customMu guards the state of the program's own that the builds of Custom
+// controls read: Change's function holds it, and the outermost build. Both
+// may call the methods of controls, so it is taken before mu, never under it.
+var customMu sync.Mutex
 
 var lastID atomic.Int64
 
@@ -27,6 +33,22 @@ type window struct {
 	views int
 	skin  *ui.Signal[int] // moves as the skin changes: the looks read it
 	state *ui.Signal[int] // moves at a change that is no widget's (Change)
+	// builds counts the builds of Custom controls running, one inside another:
+	// the outermost holds customMu. The window's thread alone reads it.
+	builds int
+}
+
+// building holds customMu until the function it returns runs, for a build of a
+// Custom control: one inside another's holds it already.
+func (w *window) building() (done func()) {
+	if w.builds++; w.builds == 1 {
+		customMu.Lock()
+	}
+	return func() {
+		if w.builds--; w.builds == 0 {
+			customMu.Unlock()
+		}
+	}
 }
 
 // windows are the windows with views of the package, by their Context.

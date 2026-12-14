@@ -85,9 +85,8 @@ done, pending or dropped is in the [WinForms catalogue](winforms.md).
 
 ## Threads
 
-- **Setters and getters** are safe from any goroutine, but not from a
-  `Custom` build (see [Controls of your own](#controls-of-your-own)). A
-  setter returns at once; the windows redraw on the main thread.
+- **Setters and getters** are safe from any goroutine, and from the build of
+  a `Custom` control. A setter returns at once; the windows redraw on the main thread.
 - **Handlers** (`OnClick`, `OnChange`, `OnClose`, ...) run one at a time on
   a goroutine of the package, the event goroutine, never on the main
   thread. A handler may block: the window keeps drawing.
@@ -324,8 +323,8 @@ they change.
 
 ## Controls of your own
 
-`Custom` makes a control that draws itself with [`ui`](README.md), every
-frame it is shown. It has the methods every control has (`SetVisible`,
+`Custom` makes a control that draws itself with [`ui`](README.md): its build
+runs as the control shows, and again at a change. It has the methods every control has (`SetVisible`,
 `OnClick`, `ContextMenu`, the style methods):
 
 ```go
@@ -363,9 +362,13 @@ The methods every control has (`SetVisible`, `AssignTo`, ...) return the
 `*widget.CustomWidget`, not your type: chain your own setters apart from
 them.
 
-A build runs while the package holds its lock: it must call no method of
-any control (getters lock too) and no `Change`, which would wait forever.
-A control made of other controls needs no `Custom`: return a `VBox` of
+A build never runs while a `Change` runs its function, so it reads the
+control's own state as it is. It may call the methods of any control, as may a
+function it gives `ui` (`ui.Text(func() string { return name.Text() })`), and
+`Change`'s function. Neither a build nor that function may call `Change`, which
+would wait forever. A binding runs again with nothing holding a `Change` back:
+have it read controls, signals and what the build read, not the control's own
+fields. A control made of other controls needs no `Custom`: return a `VBox` of
 them from a function of your own.
 
 ## App shell
