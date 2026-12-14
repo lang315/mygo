@@ -178,12 +178,14 @@ func paintTicks(p *Painter, r Rect, n int, y float32) {
 	}
 }
 
-// fraction returns where v is from lo to hi, from 0 to 1.
+// fraction returns where v is from lo to hi, from 0 to 1: 0 where there is
+// no telling, as for an empty range, NaN or an infinity over another.
 func fraction(v, lo, hi float64) float32 {
-	if hi <= lo || math.IsNaN(v) {
+	f := (v - lo) / (hi - lo)
+	if hi <= lo || math.IsNaN(f) {
 		return 0
 	}
-	return float32(max(0, min(1, (v-lo)/(hi-lo))))
+	return float32(max(0, min(1, f)))
 }
 
 // snap returns v rounded to lo or a multiple of step from it, within hi;
