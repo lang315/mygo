@@ -533,7 +533,19 @@ func (t *DataGridViewWidget[T, K]) takeEdit(f *gridFrame[T, K]) func() {
 		refusal, e.fresh = e.err, false
 	}
 	return func() {
-		if refocus {
+		// It may run after a key the user pressed since, which started or
+		// ended an edit, or after the rows moved again.
+		mu.Lock()
+		now := d.edit
+		if line >= 0 {
+			if line = t.lineOf(cur.key); line >= 0 {
+				if r := f.rowAt(line); r == nil || t.key(r) != cur.key {
+					line = -1 // a change the window did not take yet
+				}
+			}
+		}
+		mu.Unlock()
+		if refocus && now == nil {
 			f.tb.Rows.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 		if line >= 0 {
@@ -542,10 +554,10 @@ func (t *DataGridViewWidget[T, K]) takeEdit(f *gridFrame[T, K]) func() {
 		}
 		for k, ln := range f.lines {
 			if ln.edit != nil {
-				ln.edit.Set(e.of(k))
+				ln.edit.Set(now.of(k))
 			}
 		}
-		if focus {
+		if focus && now == e {
 			e.in.Focus()
 			f.c.Announce(refusal)
 		}

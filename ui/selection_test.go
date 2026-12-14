@@ -205,9 +205,13 @@ func TestListPageKeys(t *testing.T) {
 		}
 		return
 	}
-	// The last row in view: Visible's last is past it.
-	if sel.Peek() != last-1 {
-		t.Fatalf("Page Down chose %d, not the last row in view, %d", sel.Peek(), last-1)
+	// The last row in view that shows whole, not the one the bottom of the
+	// list cuts (400 DIPs, 30 a row): Visible's last is past that one.
+	if r, ok := rowBox(l, last-1); !ok || r.Y+r.H <= 400 {
+		t.Fatalf("setup: row %d should be cut by the bottom, at %v", last-1, r)
+	}
+	if sel.Peek() != last-2 {
+		t.Fatalf("Page Down chose %d, not the last row in view that shows whole, %d", sel.Peek(), last-2)
 	}
 	tt.Key(0, KeyPageDown)
 	if f, l := l.Visible(); sel.Peek() < last+10 || sel.Peek() < f || sel.Peek() >= l {
@@ -215,8 +219,11 @@ func TestListPageKeys(t *testing.T) {
 	}
 	first, _ = l.Visible()
 	tt.Key(0, KeyPageUp)
+	if r, ok := rowBox(l, first); ok && r.Y < 0 {
+		first++ // cut by the top: Page Up goes to the first that shows whole
+	}
 	if sel.Peek() != first {
-		t.Errorf("Page Up chose %d, not the first row in view, %d", sel.Peek(), first)
+		t.Errorf("Page Up chose %d, not the first row in view that shows whole, %d", sel.Peek(), first)
 	}
 }
 

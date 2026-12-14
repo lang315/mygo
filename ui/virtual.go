@@ -1013,6 +1013,7 @@ func (v *virtual[T, K]) layout(full bool) {
 	st := e.style(v.id)
 	l, t, r, b := st.edges()
 	w, h := max(n.w-l-r, 0), max(n.h-t-b, 0)
+	h = max(h-v.barRoom(w, h, b), 0)
 	if w != v.w && v.sized != nil {
 		v.sized(w)
 	}
@@ -2191,22 +2192,27 @@ func stepList(n func() int, page func(i, d int) int) func(i int, k Key) int {
 }
 
 // page returns the row a page from row i (down for d 1, up for -1): the
-// last row in view, or a page further from there.
+// last row in view that shows whole, or a page further from there.
 func (v *virtual[T, K]) page(i, d int) int {
 	if v.n == 0 {
 		return 0
 	}
-	first, h := v.first, v.pageHeight()
+	first, last, h := v.first, v.last-1, v.pageHeight()
+	if last > first && v.cut(last) {
+		last--
+	}
 	if pin := float64(v.h) - h; pin > 0 {
 		// The first below the pinned header, half a DIP in for rounding.
 		first = v.rowAt(v.top(v.anchor) + v.off + pin + 0.5)
 		for first < v.last-1 && v.header(first) {
 			first++
 		}
+	} else if v.off > 0.5 && first == v.anchor && first < last {
+		first++ // cut by the top
 	}
 	switch {
-	case d > 0 && i >= v.first && i < v.last-1:
-		return v.last - 1
+	case d > 0 && i >= v.first && i < last:
+		return last
 	case d < 0 && i > first && i < v.last:
 		return first
 	}
