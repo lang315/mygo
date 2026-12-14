@@ -1,9 +1,8 @@
 package ui
 
 import (
-	"fmt"
-	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -11,20 +10,29 @@ import (
 // An app that shows no SVG does not link the SVG parser and renderer
 // (internal/svg), so no package variable of ui may parse one when the program
 // starts: a call in an initializer is kept by the linker, and with it the
-// package. The test starts the test binary again, running nothing but this
-// test, and asks how many SVGs the initializers parsed.
+// package. The test builds an app without an SVG and looks for the parser; the
+// test binary would not tell, as variables of ui's tests parse some.
 func TestNoSVGIsParsedWhenTheProgramStarts(t *testing.T) {
-	if os.Getenv("MYGO_SVG_CHILD") == "1" {
-		fmt.Printf("svgs parsed at start: %d\n", lastSVG.Load())
-		return
+	if testing.Short() {
+		t.Skip("building two apps")
 	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestNoSVGIsParsedWhenTheProgramStarts$", "-test.count=1")
-	cmd.Env = append(os.Environ(), "MYGO_SVG_CHILD=1")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("the test binary failed: %v\n%s", err, out)
+	parses := func(app, tags string) bool {
+		t.Helper()
+		out := filepath.Join(t.TempDir(), "app.exe")
+		build := exec.Command("go", "build", "-tags", tags, "-o", out, "../examples/"+app)
+		if log, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("go build %s: %v\n%s", app, err, log)
+		}
+		names, err := exec.Command("go", "tool", "nm", out).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(string(names), "mygo/internal/svg.Parse")
 	}
-	if !strings.Contains(string(out), "svgs parsed at start: 0\n") {
-		t.Errorf("the initializers of ui parse SVGs, which links internal/svg into every app:\n%s", out)
+	if !parses("gallery", "mygo_noinspector") {
+		t.Error("an app that shows SVGs links no internal/svg.Parse: this test would not tell")
+	}
+	if parses("counter-native", "mygo_noinspector,mygo_nowebview") {
+		t.Error("ui links internal/svg into an app that shows no SVG")
 	}
 }
