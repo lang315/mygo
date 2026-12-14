@@ -416,7 +416,7 @@ func TestColumnToggledFromAGoroutineWhileRowsBuildLate(t *testing.T) {
 			panic(r)
 		}
 	}()
-	for i := range 60 { // each makes the table anew, its rows waiting for the lock one by one
+	for i := range 400 {
 		tt.Resize(800, float32(200+(i%2)*800))
 		tt.Frame()
 	}

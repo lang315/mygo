@@ -3,6 +3,7 @@ package widget
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 	"weak"
 
 	"github.com/egoist/mygo/internal/reactive"
@@ -53,6 +54,11 @@ type window struct {
 	// measuring says that the view is made to be measured, in no window: it
 	// does nothing that a window is to do once.
 	measuring bool
+
+	// When the last take ended, when the streak of takes it is in began, and
+	// how many that has (come), on the window's thread alone.
+	took, streak time.Time
+	takes        int
 
 	// What changed since the window last took its changes: posted says that it
 	// was asked to. Under mu.
@@ -166,7 +172,33 @@ func locked(fn func()) {
 
 // tell asks a window to take its changes; tests replace it to see which ones a
 // change tells.
-var tell = func(w *window) { w.c.Post(w.take) }
+var tell = func(w *window) { w.c.Post(w.come) }
+
+// A window that took changes without a pause for streakTime, or streakTakes
+// times where the clock stands still, as in a Tester, has breath for the user's
+// input and its frames before it takes more.
+const (
+	streakTime  = 8 * time.Millisecond
+	streakTakes = 8
+	breath      = 4 * time.Millisecond
+)
+
+// come takes the changes, unless w has done nothing else for a while: a
+// goroutine that calls setters without a pause has the next ones ready as each
+// take ends, and the main thread, which runs what is posted until nothing is,
+// would never come to anything else. posted stays set until the take, so that
+// no setter asks again.
+func (w *window) come() {
+	now := w.c.Now()
+	if now.Sub(w.took) >= breath {
+		w.streak, w.takes = now, 0
+	} else if w.takes >= streakTakes || now.Sub(w.streak) >= streakTime {
+		w.c.After(breath, w.catchUp)
+		return
+	}
+	w.takes++
+	w.take()
+}
 
 // take has what follows the changes made so far run, on w's thread. It
 // forgets them before anything reads: a setter called meanwhile marks w again.
@@ -190,6 +222,7 @@ func (w *window) take() {
 	ui.Flush() // what they show is done: what was kept, and the focus, go by it
 	w.restoreKept()
 	w.giveFocus()
+	w.took = w.c.Now()
 }
 
 // catchUp has w take at once the changes it was asked to take and did not come
