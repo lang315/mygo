@@ -94,6 +94,10 @@ ui.ToastViewportBase(func(v ui.Element) {
 })
 ```
 
+`t.Root.Style(s.Opacity(t.Fade()))` fades a toast in as it shows and out over
+the last 200 ms of its time, and shows it whole while the pointer or the focus
+stops its time.
+
 ## Accessibility
 
 Assistive technology sees each toast as a status (`RoleStatus`) named by

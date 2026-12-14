@@ -91,6 +91,8 @@ type toaster struct {
 	// hover says the pointer is in the toasts, which stops their time,
 	// as the focus in one of them does (toastEntry.focused).
 	hover bool
+	// paused says their time is stopped, as of the last timers.
+	paused bool
 	// viewport and toast make the toasts' look (ToastViewportBase), nil
 	// for the theme's.
 	viewport func(v Element)
@@ -105,6 +107,9 @@ type toastEntry struct {
 	cancel func()
 	// focused says the focus is on one of its buttons.
 	focused bool
+	// timed runs as the toast's time stops or runs again (ToastParts.Fade),
+	// nil for none.
+	timed func()
 }
 
 func (c *Context) toaster() *toaster {
@@ -359,18 +364,21 @@ func (ts *toaster) timers() {
 	list := ts.list.Peek()
 	// The focus in the toast it closed, as it went, no longer counts:
 	// in another, it does.
-	paused := ts.hover || slices.ContainsFunc(list, func(en *toastEntry) bool { return en.focused })
+	ts.paused = ts.hover || slices.ContainsFunc(list, func(en *toastEntry) bool { return en.focused })
 	for _, en := range list {
+		if en.timed != nil {
+			en.timed()
+		}
 		if en.left < 0 {
 			continue
 		}
 		switch {
-		case paused && en.cancel != nil:
+		case ts.paused && en.cancel != nil:
 			en.cancel()
 			en.cancel = nil
 			// What was due as it paused is left due, not without end.
 			en.left = max(en.left-now.Sub(en.since), 0)
-		case !paused && en.cancel == nil:
+		case !ts.paused && en.cancel == nil:
 			en.since = now
 			en.cancel = e.schedule(en.left, func() {
 				en.cancel = nil
