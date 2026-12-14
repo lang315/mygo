@@ -74,6 +74,22 @@ func TestGridSizesByTheSkin(t *testing.T) {
 	}
 }
 
+// The grid lines take none of a row's height: plain, under Calm and at a height
+// of the app's own, its rows are as far apart with them as without.
+func TestGridLinesAddNoHeight(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	for _, s := range []*Skin{nil, Calm} {
+		for _, set := range []float32{0, 40} {
+			Use(s)
+			tt := widget.NewTester(t, gridOf().SetRowHeight(set), 400, 300)
+			want, _ := gridHeights(t, tt)
+			tt = widget.NewTester(t, gridOf().SetRowHeight(set).SetGridLines(true), 400, 300)
+			rows, _ := gridHeights(t, tt)
+			wantRows(t, fmt.Sprintf("with lines, skin %v and a height of %v", s != nil, set), rows, want[0])
+		}
+	}
+}
+
 // The column header paints the GridHeader's look, light and dark, over at
 // least half its cell, and none of it under Calm.
 func TestGridHeaderLookReachesTheHeader(t *testing.T) {

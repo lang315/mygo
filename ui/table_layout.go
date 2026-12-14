@@ -51,6 +51,7 @@ type tableCore struct {
 	virtCols bool
 	// least is the least height of a row, 0 for the theme's (LeastHeights).
 	least float32
+	line  float32 // the height of the line under each row (RowLines)
 	// still keeps the columns in their order (ColumnsMovable).
 	still bool
 	// chosenText is the color of the text of the rows chosen (RowLook).
@@ -447,6 +448,7 @@ func (s *tableStrip) ContentSize() (float32, float32) {
 	if s.header {
 		return t.leastW, h
 	}
+	h -= t.line // the row's border, over this
 	g := t.geom(max(t.rowsW(), t.leastW))
 	e := t.e
 	for _, j := range s.made {

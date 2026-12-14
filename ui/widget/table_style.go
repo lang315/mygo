@@ -12,9 +12,8 @@ import (
 // (gridShape).
 func (f *gridFrame[T, K]) dress(grid bool) {
 	t, tb, c := f.t, f.tb, f.c
-	var rows style.Attr
 	if grid {
-		rows = style.Of(style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border))
+		tb.RowLines()
 		cell := style.Of(style.BorderWidth(0, 1, 0, 0), style.BorderColor(style.Palette.Border))
 		tb.RowCell(func(el ui.Element, _ int) { el.Style(cell) })
 	}
@@ -26,7 +25,7 @@ func (f *gridFrame[T, K]) dress(grid bool) {
 	if f.tallHead {
 		tb.HeaderHeight(f.headerHeight() + f.lineHeight())
 	}
-	tb.RowLook(rows, hover, chosen, text)
+	tb.RowLook(style.Attr{}, hover, chosen, text)
 	tb.KeepScrollbars(true)
 	t.frameList(c, tb.Element)
 }

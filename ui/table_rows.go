@@ -140,6 +140,14 @@ func (tb *TableElement[T, K]) HeaderHeight(h float32) {
 	Element{c: tb.c, id: id, gen: tb.c.e.n(id).gen}.Style(style.Height(h))
 }
 
+// RowLines draws a line under each row, which takes none of the row's height: a
+// row is as high with it as without. Call it before RowLook.
+func (tb *TableElement[T, K]) RowLines() {
+	l := tb.Rows
+	l.rowStyle = style.Of(l.rowStyle, style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border))
+	tb.t.line = 1
+}
+
 // RowLook styles the rows with s, fills the one under the pointer with hover
 // unless it is chosen, and those chosen with chosen, their text in text: each
 // color left unset is the theme's, the accent's of a List for the last two.
