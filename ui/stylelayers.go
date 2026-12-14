@@ -230,7 +230,10 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 	if sa.HasStates(m.p()) {
 		t.canonStates(m)
 	}
-	if n.app != 0 && t.valid(n.app) && t.get(n.app).equal(m) {
+	// Not where the app's style is the first layer's own, as of a Dynamic that
+	// was alone until now: its binding changes it in place, under what was
+	// composed of it.
+	if n.app != 0 && n.app != first && t.valid(n.app) && t.get(n.app).equal(m) {
 		if !reused {
 			t.unreserve(slot)
 		}
