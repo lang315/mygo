@@ -3844,13 +3844,17 @@ var hardPaths = []string{
 }
 
 // A name with a line break is left out where a shell has no way to spell it,
-// and the others are quoted as before.
+// and the others are quoted as before. cmd.exe has none: a line break ends the
+// line a paste types, inside quotes too, and what follows it runs.
 func TestQuoteAllLeavesOutWhatCannotBeSpelled(t *testing.T) {
 	paths := []string{"/tmp/a b", "/tmp/new\nline", "/tmp/c\rd", "/tmp/e"}
 	if got, want := quotePOSIX.quoteAll(paths), []string{`/tmp/a\ b`, "/tmp/e"}; !slices.Equal(got, want) {
 		t.Errorf("quotePOSIX.quoteAll = %q, want %q", got, want)
 	}
-	for _, q := range []quoting{quoteBash, quoteFish, quotePowerShell, quoteCmd} {
+	if got, want := quoteCmd.quoteAll(paths), []string{`"/tmp/a b"`, "/tmp/e"}; !slices.Equal(got, want) {
+		t.Errorf("quoteCmd.quoteAll = %q, want %q", got, want)
+	}
+	for _, q := range []quoting{quoteBash, quoteFish, quotePowerShell} {
 		if got := q.quoteAll(paths); len(got) != len(paths) {
 			t.Errorf("quoting %d left out names: %q", q, got)
 		}
