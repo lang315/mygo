@@ -96,7 +96,10 @@ user has gone on to something else since:
 var plans []string
 row.ContextMenu(func(m *ui.Menu) {
 	if open := m.Later(); open != nil {
-		go func() { plans = load(note); open() }()
+		go func() {
+			read := load(note)
+			c.Post(func() { plans = read; open() })
+		}()
 		return
 	}
 	for _, p := range plans {

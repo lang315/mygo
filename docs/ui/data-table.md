@@ -109,7 +109,8 @@ widget's `DataGridView` does. Most are set before the table shows:
 - `CurrentCell(col, edit, moved)` keeps a current cell, which the arrows move,
   and asks `edit` on Enter, F2 and a double click.
 - `RowLook`, `RowCell`, `LeastHeights` and `HeaderHeight` style and size rows,
-  cells and the header; `RowMenu` gives the rows a context menu.
+  cells and the header; `RowLines` draws a line under each row, within
+  its least height; `RowMenu` gives the rows a context menu.
 - `Totals` makes a row of cells under the columns, and `SectionCells` cells on
   the headers of sections; both follow the columns as they move and resize.
 - `FitColumns(ids...)`, `SetColumnWidth`, `ColumnsMovable`, `FollowsEnd`, and

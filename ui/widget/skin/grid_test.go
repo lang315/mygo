@@ -74,18 +74,29 @@ func TestGridSizesByTheSkin(t *testing.T) {
 	}
 }
 
-// The grid lines take none of a row's height: plain, under Calm and at a height
-// of the app's own, its rows are as far apart with them as without.
+// The grid lines are within a row's least height: plain, under Calm and at a
+// height of the app's own, its rows are as high with them as without. Only a row
+// that its text makes higher, as large text does without a skin, is higher by
+// the line.
 func TestGridLinesAddNoHeight(t *testing.T) {
 	t.Cleanup(func() { Use(nil) })
 	for _, s := range []*Skin{nil, Calm} {
 		for _, set := range []float32{0, 40} {
-			Use(s)
-			tt := widget.NewTester(t, gridOf().SetRowHeight(set), 400, 300)
-			want, _ := gridHeights(t, tt)
-			tt = widget.NewTester(t, gridOf().SetRowHeight(set).SetGridLines(true), 400, 300)
-			rows, _ := gridHeights(t, tt)
-			wantRows(t, fmt.Sprintf("with lines, skin %v and a height of %v", s != nil, set), rows, want[0])
+			for _, scale := range []float32{1, 1.5} {
+				Use(s)
+				show := func(lines bool) []float32 {
+					tt := widget.NewTester(t, gridOf().SetRowHeight(set).SetGridLines(lines), 400, 300)
+					tt.SetPreferences(ui.Preferences{TextScale: scale})
+					tt.Frame()
+					rows, _ := gridHeights(t, tt)
+					return rows
+				}
+				want := show(false)[0]
+				if s == nil && set == 0 && scale > 1 {
+					want++
+				}
+				wantRows(t, fmt.Sprintf("with lines, skin %v, a height of %v and text at %v", s != nil, set, scale), show(true), want)
+			}
 		}
 	}
 }
