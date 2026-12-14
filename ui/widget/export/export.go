@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 // Package export writes the cells of a table, as DataGridView's ShownCells
 // gives them, to a file: CSV, or an Excel workbook (XLSX). It is a package
 // of its own so that an app that does not export links neither writer.

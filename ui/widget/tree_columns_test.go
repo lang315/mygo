@@ -48,22 +48,6 @@ func filesTester(w Control) *ui.Tester {
 	return tt
 }
 
-// tcFind returns what assistive technology sees of the element of role r
-// named name in the last frame, failing without one.
-func tcFind(t *testing.T, tt *ui.Tester, r ui.Role, name string) ui.AccessInfo {
-	t.Helper()
-	a, ok := tt.AccessByRole(r, name)
-	if !ok {
-		t.Fatalf("no %v named %q in %q", r, name, tt.Texts())
-	}
-	return a
-}
-
-func tcHas(tt *ui.Tester, r ui.Role, name string) bool {
-	_, ok := tt.AccessByRole(r, name)
-	return ok
-}
-
 // tcHeaders returns the titles of the column headers shown, in order.
 func tcHeaders(tt *ui.Tester) []string {
 	var hs []string
@@ -102,8 +86,6 @@ func tcRowCells(t *testing.T, tt *ui.Tester, s string) []ui.Rect {
 	}
 	return cells
 }
-
-func withinDIP(a, b, tol float32) bool { return a-b <= tol && b-a <= tol }
 
 // Case 1.
 func TestTreeColumnsHeaderAndCells(t *testing.T) {
@@ -680,19 +662,6 @@ func tcInk(tt *ui.Tester, r ui.Rect, bg color.RGBA) int {
 		return 0
 	}
 	return hi - lo + 1
-}
-
-// tcContrast returns the highest contrast of a pixel inside r against bg.
-func tcContrast(tt *ui.Tester, r ui.Rect, bg color.RGBA) float64 {
-	img := tt.Image()
-	best := 1.0
-	for y := int(r.Y); y < int(r.Y+r.H); y++ {
-		for x := int(r.X); x < int(r.X+r.W); x++ {
-			p := img.RGBAAt(x, y)
-			best = math.Max(best, ratio(ui.RGB(p.R, p.G, p.B), ui.RGB(bg.R, bg.G, bg.B)))
-		}
-	}
-	return best
 }
 
 // Review Focus 4: under each built-in skin, light and dark, the header takes

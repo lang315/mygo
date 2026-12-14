@@ -180,6 +180,21 @@ type DataGridViewWidget[T any, K comparable] struct {
 	// editing is in-cell editing, nil in a table that never edits.
 	editing *cellEditing[T, K]
 
+	// rowFormat is SetRowFormat's, and statusHook makes the cells of a grid with
+	// badges or formats (enableStatus); boxes is a test hook, how many cells
+	// showed one.
+	rowFormat  func(*T) CellFormat
+	statusHook func(f *gridFrame[T, K], ln *gridLine[T, K], ci int, content func()) func() style.Attr
+	boxes      int
+	// withEmpty shows SetEmptyState's over the table, nil for none.
+	withEmpty func(f *gridFrame[T, K])
+	// footer is the row of the columns' Summary texts, which summarize works
+	// out, and groupSums the totals of the groups: nil without a Summary, or a
+	// GroupSummary.
+	footer    *gridFooter
+	summarize func(ver, seq uint64) uint64
+	groupSums *gridGroupSums
+
 	// follows is FollowEnd, and toEnd a ScrollToEnd the window is to make.
 	follows, toEnd bool
 }
@@ -212,6 +227,15 @@ func DataGridViewOf[T any, K comparable](src *RowSource[T, K], cols ...Column[T]
 	}
 	t := &DataGridViewWidget[T, K]{src: src, key: src.key, link: &tableLink{}, cols: slices.Clone(cols), view: ui.NewTableView(compare)}
 	t.columns = t.uiColumns()
+	if slices.ContainsFunc(cols, func(cl Column[T]) bool { return cl.Badge != nil || cl.Format != nil }) {
+		t.enableStatus()
+	}
+	if slices.ContainsFunc(cols, func(cl Column[T]) bool { return cl.Summary != nil }) {
+		t.enableSummaries()
+	}
+	if slices.ContainsFunc(cols, func(cl Column[T]) bool { return cl.GroupSummary != nil }) {
+		t.enableGroupSummaries()
+	}
 	t.init(t)
 	t.link.core, t.link.prune = &t.core, t.prune
 	t.fills = true
@@ -587,7 +611,7 @@ func (t *DataGridViewWidget[T, K]) build(c *ui.Context) ui.Element {
 		shape := read(&t.core, t.shape)
 		win := windowOf(c)
 		ui.DynamicOn(func() gridShape { s := shape(); s.skin = win.skin.Get(); return s }, func(gridShape) {
-			t.table(c).Style(style.Grow(1))
+			t.table(c)
 		})
 		ui.DynamicOn(read(&t.core, func() *BoxWidget { return t.panel }), func(p *BoxWidget) {
 			if p != nil {
@@ -660,18 +684,20 @@ func (f *gridFrame[T, K]) measure(key indexKey) {
 // ci (an index into t.cols): its image and text, whose color Column.Color sets
 // while the row is not chosen.
 func (t *DataGridViewWidget[T, K]) cellContent(f *gridFrame[T, K], ln *gridLine[T, K], ci int) {
+	over := f.over
 	if ed := f.editing; ed != nil && f.edits[ci] {
-		ed.cell(f, ln, ci, func() { t.cellShown(f, ln, ci) })
+		ed.cell(f, ln, ci, func() { t.cellShown(f, ln, ci, over) })
 		return
 	}
-	t.cellShown(f, ln, ci)
+	t.cellShown(f, ln, ci, over)
 }
 
-// cellShown makes what the cell shows while it is not edited.
-func (t *DataGridViewWidget[T, K]) cellShown(f *gridFrame[T, K], ln *gridLine[T, K], ci int) {
+// cellShown makes what the cell shows while it is not edited; over, nil for
+// never, says when a format's text color wins over the column's.
+func (t *DataGridViewWidget[T, K]) cellShown(f *gridFrame[T, K], ln *gridLine[T, K], ci int, over func() bool) {
 	cl := &t.cols[ci] // never changed but for Hidden and edit
 	if cl.Image == nil {
-		t.cellText(ln, cl)
+		t.cellText(ln, cl, over)
 		return
 	}
 	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
@@ -683,13 +709,13 @@ func (t *DataGridViewWidget[T, K]) cellShown(f *gridFrame[T, K], ln *gridLine[T,
 				ui.Box().Style(style.Size(side))
 			}
 		})
-		t.cellText(ln, cl)
+		t.cellText(ln, cl, over)
 	})
 }
 
 // cellText makes the text of a cell, or its spans. A row chosen keeps the
 // selection's color for both, which reads on it; a column's own may not.
-func (t *DataGridViewWidget[T, K]) cellText(ln *gridLine[T, K], cl *Column[T]) {
+func (t *DataGridViewWidget[T, K]) cellText(ln *gridLine[T, K], cl *Column[T], over func() bool) {
 	if cl.Color == nil && cl.Spans == nil {
 		ui.Text(follow(ln, cl.Text)).Style(style.SingleLine(true))
 		return
@@ -699,7 +725,7 @@ func (t *DataGridViewWidget[T, K]) cellText(ln *gridLine[T, K], cl *Column[T]) {
 		e := ui.Text(follow(ln, cl.Text)).Style(style.SingleLine(true))
 		if cl.Color != nil {
 			e.Style(style.Dynamic(func() style.Attr {
-				if col := follow(ln, cl.Color)(); col != (style.Color{}) && !chosen() {
+				if col := follow(ln, cl.Color)(); col != (style.Color{}) && !chosen() && (over == nil || !over()) {
 					return style.TextColor(col)
 				}
 				return style.Attr{}

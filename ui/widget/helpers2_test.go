@@ -2,10 +2,13 @@ package widget
 
 import (
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/internal/allocrun"
 	_ "github.com/egoist/mygo/locales/vi"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -79,4 +82,57 @@ func inLocale(t *testing.T, tag string) {
 	t.Helper()
 	i18n.SetLocaleFunc(func() string { return tag })
 	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+}
+
+// frameAllocs returns the allocations of a frame of n controls of a kind.
+func frameAllocs(make func(i int) Control, n int) float64 {
+	box := VBox(2)
+	for i := range n {
+		box.Add(make(i))
+	}
+	tt := ui.NewTester(content(box), 1280, 800)
+	for range 10 {
+		tt.Frame()
+	}
+	return allocrun.Least(30, tt.Frame)
+}
+
+// drained waits until the handlers posted before it have run: the event
+// goroutine runs them one at a time, in order.
+func drained(t *testing.T) {
+	t.Helper()
+	done := make(chan struct{}, 1)
+	Post(func() { done <- struct{}{} })
+	received(t, done)
+}
+
+func withinDIP(a, b, tol float32) bool { return a-b <= tol && b-a <= tol }
+
+// tcFind returns what assistive technology sees of the element of role r
+// named name in the last frame, failing without one.
+func tcFind(t *testing.T, tt *ui.Tester, r ui.AccessRole, name string) ui.AccessInfo {
+	t.Helper()
+	a, ok := tt.AccessByRole(r, name)
+	if !ok {
+		t.Fatalf("no %v named %q in %q", r, name, tt.Texts())
+	}
+	return a
+}
+
+func tcHas(tt *ui.Tester, r ui.AccessRole, name string) bool {
+	_, ok := tt.AccessByRole(r, name)
+	return ok
+}
+
+// tcContrast returns the highest contrast of a pixel inside r against bg.
+func tcContrast(tt *ui.Tester, r ui.Rect, bg color.RGBA) float64 {
+	img := tt.Image()
+	best := 1.0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			p := img.RGBAAt(x, y)
+			best = math.Max(best, ratio(style.RGB(p.R, p.G, p.B), style.RGB(bg.R, bg.G, bg.B)))
+		}
+	}
+	return best
 }

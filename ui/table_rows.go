@@ -121,10 +121,13 @@ func (tb *TableElement[T, K]) SetRowName(k K, name string) {
 }
 
 // LeastHeights makes the header head high, and rows that are measured
-// (RowHeight 0) at least row, each 0 for 8 units of the theme's Spacing. Set
-// them before the table shows.
+// (RowHeight 0) at least row, its cells padded at their sides alone; each is 0
+// for 8 units of the theme's Spacing. Set them before the table shows.
 func (tb *TableElement[T, K]) LeastHeights(row, head float32) {
 	tb.t.least = [2]float32{row, head}
+	if row > 0 {
+		tb.t.padY = 0
+	}
 	if id := tb.t.head.holder; head > 0 {
 		Element{c: tb.c, id: id, gen: tb.c.e.n(id).gen}.Style(style.Height(head))
 	}
@@ -147,9 +150,10 @@ func (tb *TableElement[T, K]) RowLook(s style.Attr, hover, chosen, text style.Co
 	tb.t.chosenText = text
 }
 
-// CellStyle styles the rows' cells of each column over the table's own look,
-// with what fn returns for it. Set it before the table shows.
-func (tb *TableElement[T, K]) CellStyle(fn func(col int) style.Attr) {
+// RowCell gives fn the cell of each column of the rows, once cell has made what
+// is in it, to style it over the table's own look or to add to it. Set it
+// before the table shows.
+func (tb *TableElement[T, K]) RowCell(fn func(cell Element, col int)) {
 	t := tb.t
 	then := t.look
 	t.look = func(s *tableStrip, j int) {
@@ -157,6 +161,6 @@ func (tb *TableElement[T, K]) CellStyle(fn func(col int) style.Attr) {
 			then(s, j)
 		}
 		id := s.cells[j]
-		Element{c: t.c, id: id, gen: t.e.n(id).gen}.Style(fn(j))
+		fn(Element{c: t.c, id: id, gen: t.e.n(id).gen}, j)
 	}
 }

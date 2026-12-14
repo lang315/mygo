@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -7,13 +5,14 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // inkNear reports whether a pixel of r is within tol of want on each
 // channel: the core of a glyph drawn in that color.
-func inkNear(tt *ui.Tester, r ui.Rect, want ui.Color, tol int) bool {
+func inkNear(tt *ui.Tester, r ui.Rect, want style.Color, tol int) bool {
 	img := tt.Image()
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
@@ -165,7 +164,7 @@ func TestBadgeRunningDetail(t *testing.T) {
 			t.Error("the detail is drawn for Success")
 		}
 	}
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label == "Live, Bước 2/5" {
 			t.Error("the detail is read for Success")
 		}
@@ -183,13 +182,14 @@ func TestBadgeRunningNoDetail(t *testing.T) {
 	calmOff()
 	tt := badgeTester(t, Badge("Đang chạy").SetStatus(StatusRunning))
 	box := badgeBox(t, tt, "Đang chạy")
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label == "Đang chạy, " {
 			t.Error("the badge is read as \"Đang chạy, \"")
 		}
 	}
-	if texts := tt.Texts(); len(texts) != 2 || texts[0] != "Đang chạy" || texts[1] != "Đang chạy" {
-		t.Errorf("the frame shows %q, want the badge's name and its text alone", texts)
+	// 1.0 reads a text inside the badge of its name once, as the badge.
+	if texts := tt.Texts(); len(texts) != 1 || texts[0] != "Đang chạy" {
+		t.Errorf("the frame shows %q, want the badge's text alone", texts)
 	}
 	// The pill's right end is the badge's: no gap, no detail after it.
 	y := int(box.Y + box.H/2)
@@ -302,7 +302,7 @@ func TestBadgeDarkTranslucent(t *testing.T) {
 	tt.SetDark(true)
 	tt.Frame()
 	bg := page(tt)
-	want := tk.Success.Subtle.Over(ui.RGB(bg.R, bg.G, bg.B))
+	want := tk.Success.Subtle.Over(style.RGB(bg.R, bg.G, bg.B))
 	if c := fillOf(t, tt, "Live"); !nearTol(c, want, 3) {
 		t.Errorf("the dark fill is %v, want Subtle over the page %v", c, want)
 	}

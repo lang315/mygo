@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -8,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -35,7 +34,7 @@ func textOf(t *testing.T, tt *ui.Tester, s string) ui.Rect {
 	t.Helper()
 	var r ui.Rect
 	found := false
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleText && n.Label == s {
 			r, found = n.Bounds, true
 		}
@@ -49,14 +48,14 @@ func textOf(t *testing.T, tt *ui.Tester, s string) ui.Rect {
 // cellOf is the box of the grid cell that shows the text s.
 func cellOf(t *testing.T, tt *ui.Tester, s string) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleCell && n.Label == s { // a cell of a grid that edits is named by its text
 			return n.Bounds
 		}
 	}
 	r := textOf(t, tt, s)
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		b := n.Bounds
 		if (n.Role == ui.RoleCell || n.Role == ui.RoleRowHeader) && x >= b.X && x < b.X+b.W && y >= b.Y && y < b.Y+b.H {
 			return b
@@ -85,7 +84,7 @@ func cellEdges(tt *ui.Tester, b ui.Rect) map[string]color.RGBA {
 }
 
 // fills fails unless every edge pixel of the cell of s is want.
-func fills(t *testing.T, tt *ui.Tester, s string, want ui.Color, what string) {
+func fills(t *testing.T, tt *ui.Tester, s string, want style.Color, what string) {
 	t.Helper()
 	b := cellOf(t, tt, s)
 	for name, c := range cellEdges(tt, b) {
@@ -194,7 +193,7 @@ func TestGridBadgeRunningDetail(t *testing.T) {
 	if calls != 0 || tt.HasText("Bước 2/5") {
 		t.Errorf("for StatusSuccess BadgeDetail was called %d times, drawn %v", calls, tt.HasText("Bước 2/5"))
 	}
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label == "Live, Bước 2/5" {
 			t.Error("the detail is read for StatusSuccess")
 		}
@@ -281,7 +280,7 @@ func TestGridFormatFillsTheBox(t *testing.T) {
 			plain := tester(t, statusGrid(nameCol(), scoreCol()).SetRowHeight(h))
 			b := cellOf(t, plain, "ann")
 			under := px(plain, b.X+1, b.Y+1)
-			fills(t, tt, "ann", th.Warning.Alpha(0.14).Over(ui.RGB(under.R, under.G, under.B)), "plain")
+			fills(t, tt, "ann", th.Warning.Alpha(0.14).Over(style.RGB(under.R, under.G, under.B)), "plain")
 			if c := cellInk(t, tt, "ann"); !nearTol(c, th.Text, 12) {
 				t.Errorf("the text is %v, want the theme's Text %v", c, th.Text)
 			}
@@ -294,11 +293,11 @@ func TestGridFormatFields(t *testing.T) {
 	useCalm(t, true)
 	t.Cleanup(calmOff)
 	tk := skinhook.Get(false)
-	x, y := ui.Hex("#c0ffee"), ui.Hex("#7a0050")
+	x, y := style.Hex("#c0ffee"), style.Hex("#7a0050")
 	for _, c := range []struct {
 		name       string
 		f          CellFormat
-		fill, text ui.Color
+		fill, text style.Color
 	}{
 		{"fill", CellFormat{Fill: x}, x, tk.Text},
 		{"text", CellFormat{Text: y}, tk.Background, y},
@@ -330,7 +329,7 @@ func TestGridRowFormat(t *testing.T) {
 	useCalm(t, true)
 	t.Cleanup(calmOff)
 	tk := skinhook.Get(false)
-	y := ui.Hex("#7a0050")
+	y := style.Hex("#7a0050")
 	col := nameCol()
 	col.Format = func(*acct) CellFormat { return CellFormat{Text: y} }
 	tb := statusGrid(col, scoreCol()).SetRowFormat(func(a *acct) CellFormat {
@@ -373,8 +372,10 @@ func TestGridFormatSelectionWins(t *testing.T) {
 	t.Cleanup(calmOff)
 	tk := skinhook.Get(false)
 	col := nameCol()
-	col.Format = func(*acct) CellFormat { return CellFormat{Status: StatusWarning, Text: ui.Hex("#7a0050"), Bold: true} }
-	tt := tester(t, statusGrid(col, scoreCol()).SetRowFormat(func(*acct) CellFormat { return CellFormat{Fill: ui.Hex("#c0ffee")} }))
+	col.Format = func(*acct) CellFormat {
+		return CellFormat{Status: StatusWarning, Text: style.Hex("#7a0050"), Bold: true}
+	}
+	tt := tester(t, statusGrid(col, scoreCol()).SetRowFormat(func(*acct) CellFormat { return CellFormat{Fill: style.Hex("#c0ffee")} }))
 	plain := tester(t, statusGrid(nameCol(), scoreCol()))
 	click(t, tt, "ann")
 	click(t, plain, "ann")
@@ -387,7 +388,7 @@ func TestGridFormatSelectionWins(t *testing.T) {
 				t.Errorf("%s's %s edge is %v on a selected row, the selection's is %v", s, name, got, want)
 			}
 		}
-		if got, want := cellInk(t, tt, s), cellInk(t, plain, s); !nearTol(got, ui.RGB(want.R, want.G, want.B), 12) {
+		if got, want := cellInk(t, tt, s), cellInk(t, plain, s); !nearTol(got, style.RGB(want.R, want.G, want.B), 12) {
 			t.Errorf("%s's text on a selected row is %v, the selection's %v", s, got, want)
 		}
 	}
@@ -400,15 +401,15 @@ func TestGridFormatSelectionWins(t *testing.T) {
 // colors the text as before.
 func TestGridFormatOverColor(t *testing.T) {
 	calmOff()
-	blue := ui.RGB(0, 0, 200)
+	blue := style.RGB(0, 0, 200)
 	for _, c := range []struct {
 		name string
 		f    CellFormat
-		want ui.Color
+		want style.Color
 	}{{"format text", CellFormat{Text: blue}, blue}, {"bold only", CellFormat{Bold: true}, red}} {
 		t.Run(c.name, func(t *testing.T) {
 			col := nameCol()
-			col.Color = func(*acct) ui.Color { return red }
+			col.Color = func(*acct) style.Color { return red }
 			col.Format = func(*acct) CellFormat { return c.f }
 			tt := tester(t, statusGrid(col))
 			if got := cellInk(t, tt, "ann"); !nearTol(got, c.want, 30) {
@@ -429,7 +430,7 @@ func TestGridFormatFlatStatus(t *testing.T) {
 	col := nameCol()
 	col.Format = func(a *acct) CellFormat {
 		if a.id == 2 {
-			return CellFormat{Status: StatusSuccess, Fill: ui.Hex("#c0ffee")}
+			return CellFormat{Status: StatusSuccess, Fill: style.Hex("#c0ffee")}
 		}
 		return CellFormat{Status: StatusSuccess}
 	}
@@ -437,14 +438,14 @@ func TestGridFormatFlatStatus(t *testing.T) {
 	plain := tester(t, statusGrid(nameCol(), scoreCol()))
 	b := cellOf(t, plain, "ann")
 	under := px(plain, b.X+1, b.Y+b.H/2)
-	fills(t, tt, "ann", ui.RGB(under.R, under.G, under.B), "flat")
+	fills(t, tt, "ann", style.RGB(under.R, under.G, under.B), "flat")
 	if c := cellInk(t, tt, "ann"); !nearTol(c, tk.Success.Text, 12) {
 		t.Errorf("the text is %v, want Success.Text %v", c, tk.Success.Text)
 	}
 	if b, p := textOf(t, tt, "ann").W, textOf(t, plain, "ann").W; b <= p {
 		t.Errorf("the text is %v wide, plain %v: not bold", b, p)
 	}
-	fills(t, tt, "bob", ui.Hex("#c0ffee"), "an explicit fill")
+	fills(t, tt, "bob", style.Hex("#c0ffee"), "an explicit fill")
 }
 
 // Case 13: a retained row does not call Format, Badge, BadgeDetail or the
@@ -580,7 +581,7 @@ func TestGridFormatKeepsPlaces(t *testing.T) {
 	for _, skin := range []bool{false, true} {
 		useCalm(t, skin)
 		t.Cleanup(calmOff)
-		fill := func(*acct) CellFormat { return CellFormat{Fill: ui.Hex("#c0ffee")} }
+		fill := func(*acct) CellFormat { return CellFormat{Fill: style.Hex("#c0ffee")} }
 		n, s := nameCol(), scoreCol()
 		n.Format, s.Format = fill, fill
 		tt := tester(t, statusGrid(n, s))
@@ -597,7 +598,7 @@ func TestGridFormatKeepsPlaces(t *testing.T) {
 func TestGridFormatGridLines(t *testing.T) {
 	calmOff()
 	th := ui.LightTheme()
-	x := ui.Hex("#c0ffee")
+	x := style.Hex("#c0ffee")
 	col := nameCol()
 	col.Format = func(*acct) CellFormat { return CellFormat{Fill: x} }
 	tt := tester(t, statusGrid(col, scoreCol()).SetGridLines(true))
@@ -619,7 +620,7 @@ func TestGridFormatGridLines(t *testing.T) {
 // longer selected.
 func TestGridFormatEditing(t *testing.T) {
 	calmOff()
-	x := ui.Hex("#c0ffee")
+	x := style.Hex("#c0ffee")
 	col := nameCol()
 	col.Format = func(*acct) CellFormat { return CellFormat{Fill: x} }
 	tb := statusGrid(col, scoreCol()).EditColumn("Name", CellEditor[acct]{Set: func(a *acct, s string) { a.name = s }})
@@ -631,7 +632,7 @@ func TestGridFormatEditing(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	editor := false
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Focused && n.Value == "ann" && n.Bounds.X >= b.X && n.Bounds.X+n.Bounds.W <= b.X+b.W {
 			editor = true
 		}
@@ -647,7 +648,7 @@ func TestGridFormatEditing(t *testing.T) {
 	pt.Frame()
 	pt.Frame()
 	focused := func(tt *ui.Tester) ui.Rect {
-		for _, n := range tt.Nodes() {
+		for _, n := range nodesOf(tt) {
 			if n.Focused && n.Value == "ann" {
 				return n.Bounds
 			}
@@ -671,21 +672,21 @@ func TestGridFormatEditing(t *testing.T) {
 // the status roles and the lock as they were.
 func TestGridFormatTranslucentAndPanic(t *testing.T) {
 	calmOff()
-	x := ui.RGB(255, 0, 0).Alpha(0.5)
+	x := style.RGB(255, 0, 0).Alpha(0.5)
 	col := nameCol()
 	col.Format = func(*acct) CellFormat { return CellFormat{Fill: x} }
 	tt := tester(t, statusGrid(col, scoreCol()))
 	plain := tester(t, statusGrid(nameCol(), scoreCol()))
 	b := cellOf(t, plain, "ann")
 	for _, h := range []*ui.Tester{tt, plain} {
-		h.Move(b.X+b.W/2, b.Y+b.H/2)
+		h.MoveTo(point(b.X+b.W/2, b.Y+b.H/2))
 		h.Frame()
 	}
 	hover := px(plain, b.X+1, b.Y+b.H/2)
 	if hover == page(plain) {
 		t.Fatal("the hovered row has no color of its own")
 	}
-	fills(t, tt, "ann", x.Over(ui.RGB(hover.R, hover.G, hover.B)), "translucent over hover")
+	fills(t, tt, "ann", x.Over(style.RGB(hover.R, hover.G, hover.B)), "translucent over hover")
 
 	boom := nameCol()
 	boom.Format = func(*acct) CellFormat { panic("boom") }
@@ -721,7 +722,7 @@ func TestGridFormatDarkPlain(t *testing.T) {
 	}
 	b := cellOf(t, plain, "ann")
 	under := px(plain, b.X+1, b.Y+b.H/2)
-	fills(t, tt, "ann", th.Success.Alpha(0.14).Over(ui.RGB(under.R, under.G, under.B)), "dark")
+	fills(t, tt, "ann", th.Success.Alpha(0.14).Over(style.RGB(under.R, under.G, under.B)), "dark")
 	if c := cellInk(t, tt, "ann"); !nearTol(c, th.Text, 12) {
 		t.Errorf("the dark text is %v, want Text %v", c, th.Text)
 	}
@@ -752,7 +753,7 @@ func TestGridBadgeLookAndSelectedDetail(t *testing.T) {
 	plain := tester(t, statusGrid(nameCol()))
 	click(t, plain, "ann")
 	plain.Frame()
-	if got, want := cellInk(t, tt, "Bước 2/5"), cellInk(t, plain, "ann"); !nearTol(got, ui.RGB(want.R, want.G, want.B), 12) {
+	if got, want := cellInk(t, tt, "Bước 2/5"), cellInk(t, plain, "ann"); !nearTol(got, style.RGB(want.R, want.G, want.B), 12) {
 		t.Errorf("the detail on a selected row is %v, the selection's text %v", got, want)
 	}
 }
@@ -770,7 +771,7 @@ func TestGridStatusFrameAllocs(t *testing.T) {
 			col.BadgeDetail = func(*acct) string { return "Bước 2/5" }
 			col.Format = func(*acct) CellFormat { return CellFormat{Status: StatusWarning, Bold: true} }
 			tb = DataGridView(func(a *acct) int { return a.id }, col, scoreCol()).
-				SetRowFormat(func(*acct) CellFormat { return CellFormat{Fill: ui.Hex("#c0ffee")} })
+				SetRowFormat(func(*acct) CellFormat { return CellFormat{Fill: style.Hex("#c0ffee")} })
 		}
 		tt := ui.NewTester(content(tb.SetRows(rows).Expand()), 800, 600)
 		for range 10 {

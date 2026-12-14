@@ -1,8 +1,7 @@
-//go:build widget_unported
-
 package widget
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -60,25 +59,27 @@ func (e *EmptyStateWidget) SetAction(text string, do func()) *EmptyStateWidget {
 
 func (e *EmptyStateWidget) build(c *ui.Context) ui.Element {
 	t := c.Theme()
-	scale := c.Preferences().TextScale
-	muted := t.TextMuted
-	box := ui.Column(c).Grow(1).Center().Gap(t.Space(2)).Padding(t.Space(6))
+	win := windowOf(c)
+	scale := func() float32 { return c.Preferences().TextScale }
+	box := ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(t.Space(2)), style.Padding(t.Space(6)))
 	return box.Children(func() {
-		if e.icon != nil {
-			ui.Icon(c, e.icon).FontSize(48 * scale).TextColor(muted)
-		}
-		if e.title != "" {
-			title := ui.Text(c, e.title).TextAlign(ui.Center)
-			titleText.apply(c, title)
-		}
-		if e.message != "" {
-			ui.Text(c, e.message).TextColor(muted).MaxWidth(360 * scale).TextAlign(ui.Center)
-		}
-		if e.action != nil {
-			outer := axis
-			axis = vertical
-			render(c, e.action)
-			axis = outer
-		}
+		ui.DynamicOn(read(&e.core, func() *ui.SVG { return e.icon }), func(icon *ui.SVG) {
+			if icon != nil {
+				ui.Icon(icon).Style(style.TextColor(style.Palette.TextMuted), style.Dynamic(func() style.Attr { return style.FontSize(48 * scale()) }))
+			}
+		})
+		title, message := read(&e.core, func() string { return e.title }), read(&e.core, func() string { return e.message })
+		ui.Show(func() bool { return title() != "" }, func() {
+			ui.Text(title).Style(style.TextAlign(style.Center), style.Dynamic(func() style.Attr { win.skin.Get(); return titleText.attr(c) }))
+		})
+		ui.Show(func() bool { return message() != "" }, func() {
+			ui.Text(message).Style(style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center),
+				style.Dynamic(func() style.Attr { return style.MaxWidth(360 * scale()) }))
+		})
+		ui.DynamicOn(read(&e.core, func() *ButtonWidget { return e.action }), func(b *ButtonWidget) {
+			if b != nil {
+				render(b, vertical, nil)
+			}
+		})
 	})
 }

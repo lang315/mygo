@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -65,22 +63,21 @@ func sumCols(n *sumCalls) []Column[prof] {
 func sumGrid(n *sumCalls) *DataGridViewWidget[prof, int] { return profGrid(sumCols(n)...) }
 
 // footCells returns the cells under the table, left to right: the footer's.
-func footCells(tt *ui.Tester) []ui.TestNode {
-	nodes := tt.Nodes()
+func footCells(tt *ui.Tester) []TestNode {
+	nodes := nodesOf(tt)
 	var table ui.Rect
 	for _, n := range nodes {
 		if n.Role == ui.RoleTable {
 			table = n.Bounds
 		}
 	}
-	var cells []ui.TestNode
+	var cells []TestNode
 	for _, n := range nodes {
-		// Rows the list keeps out of view are cells too, empty and scrolled.
-		if n.Role == ui.RoleCell && n.Bounds.Y >= table.Y+table.H && n.Bounds.W > 0 && !n.Scrolls {
+		if n.Role == ui.RoleCell && n.Bounds.Y >= table.Y+table.H && n.Bounds.W > 0 {
 			cells = append(cells, n)
 		}
 	}
-	slices.SortFunc(cells, func(a, b ui.TestNode) int { return int(a.Bounds.X - b.Bounds.X) })
+	slices.SortFunc(cells, func(a, b TestNode) int { return int(a.Bounds.X - b.Bounds.X) })
 	return cells
 }
 
@@ -112,7 +109,7 @@ func footUnder(t *testing.T, tt *ui.Tester, title string) ui.Rect {
 // textsIn returns the texts shown inside r.
 func textsIn(tt *ui.Tester, r ui.Rect) []string {
 	var in []string
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		b := n.Bounds
 		if n.Role == ui.RoleText && b.W > 0 && b.X >= r.X-1 && b.X+b.W <= r.X+r.W+1 && b.Y >= r.Y-1 && b.Y+b.H <= r.Y+r.H+1 {
 			in = append(in, n.Label)
@@ -193,12 +190,12 @@ func TestGridSummaryFollowsAResize(t *testing.T) {
 	drag := func(dx float32) int {
 		h := colHead(t, tt, "Runs")
 		x, y := h.X+h.W-1, h.Y+h.H/2
-		tt.Press(x, y)
-		tt.Move(x+dx/3, y)
-		tt.Move(x+dx*2/3, y)
-		tt.Move(x+dx, y)
+		tt.Press(point(x, y), 0)
+		tt.MoveTo(point(x+dx/3, y))
+		tt.MoveTo(point(x+dx*2/3, y))
+		tt.MoveTo(point(x+dx, y))
 		before := builds(f)
-		tt.Release(x+dx, y)
+		tt.Release(point(x+dx, y))
 		tt.Frame()
 		return builds(f) - before
 	}
@@ -250,11 +247,11 @@ func TestGridSummaryFollowsAMovedColumn(t *testing.T) {
 	tt := profTester(sumGrid(&n))
 	h := colHead(t, tt, "Runs")
 	x, y := h.X+h.W/2, h.Y+h.H/2
-	tt.Press(x, y)
+	tt.Press(point(x, y), 0)
 	for _, d := range []float32{-5, -20, -60, -120, -180, -240} {
-		tt.Move(x+d, y)
+		tt.MoveTo(point(x+d, y))
 	}
-	tt.Release(x-240, y)
+	tt.Release(point(x-240, y))
 	tt.Frame()
 	if r, s := colHead(t, tt, "Runs"), colHead(t, tt, "Status"); r.X >= s.X {
 		t.Fatalf("the move did not happen: Runs at %v, Status at %v", r.X, s.X)
@@ -348,7 +345,7 @@ func TestGridSummaryScrollsWithTheColumns(t *testing.T) {
 	cols[0].Width, cols[1].Width, cols[2].Width = 400, 400, 400
 	tt := profTester(profGrid(cols...))
 	before := colHead(t, tt, "Runs")
-	tt.Wheel(450, 300, 300, 0)
+	tt.Scroll(point(450, 300), 300, 0)
 	tt.Advance(time.Second) // the wheel glides
 	tt.Frame()
 	after := colHead(t, tt, "Runs")

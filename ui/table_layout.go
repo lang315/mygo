@@ -542,7 +542,7 @@ func (s *tableStrip) put(j int, x, w, W, h float32, rtl bool) {
 	if rtl {
 		x = W - x - w
 	}
-	if m := &s.t.move; s.header && m.moving && m.col == j {
+	if m := &s.t.move; s == s.t.head && m.moving && m.col == j {
 		x += m.dx
 	}
 	s.t.placeNode(id, x, 0, w, h)

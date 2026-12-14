@@ -12,15 +12,6 @@ import (
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
-// drained waits until the handlers posted before it have run: the event
-// goroutine runs them one at a time, in order.
-func drained(t *testing.T) {
-	t.Helper()
-	done := make(chan struct{}, 1)
-	Post(func() { done <- struct{}{} })
-	received(t, done)
-}
-
 // barOf is the box of the info bar, the node of role r.
 func barOf(t *testing.T, tt *ui.Tester, r ui.Role) ui.Rect {
 	t.Helper()

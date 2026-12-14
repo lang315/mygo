@@ -54,7 +54,11 @@ func TestEditingIsSafeFromManyGoroutines(t *testing.T) {
 		func(i int) { grid.BeginEdit(1+i%3, []string{"Name", "Score"}[i%2]) },
 		func(i int) { _ = grid.EndEdit() },
 		func(i int) { grid.CancelEdit(); grid.SetCurrentCell(1+i%3, "Name") },
-		func(i int) { grid.UpdateRow(1+i%3, func(a *acct) { a.score = i }); grid.EditingCell(); grid.CurrentCell() },
+		func(i int) {
+			grid.UpdateRow(1+i%3, func(a *acct) { a.score = i })
+			grid.EditingCell()
+			grid.CurrentCell()
+		},
 		func(i int) { grid.SetRows([]acct{{1, "ann", i}, {2 + i%2, "bob", 1}}); grid.SetReadOnly(i%7 == 0) },
 	} {
 		wg.Go(func() {

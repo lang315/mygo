@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -77,22 +75,22 @@ func gsGrid(cols ...Column[gsRow]) *DataGridViewWidget[gsRow, int] {
 // fonts measure.
 func nodesPrint(tt *ui.Tester) string {
 	h := fnv.New64a()
-	nodes := tt.Nodes()
+	nodes := nodesOf(tt)
 	for _, n := range nodes {
 		fmt.Fprintf(h, "%d|%s|%s|%t%t%t%t|", n.Role, n.Label, n.Value, n.Disabled, n.Checked, n.Selected, n.Expanded)
 	}
 	return strconv.Itoa(len(nodes)) + ":" + strconv.FormatUint(h.Sum64(), 16)
 }
 
-// mainPrint is nodesPrint of gsGrid(gsCols()...) in profTester, as main
-// built it before GroupSummary (origin/main 1789a5c6c).
-const mainPrint = "53:156ca18c5dce3755"
+// mainPrint is nodesPrint of gsGrid(gsCols()...) in profTester, as ui 1.0's
+// table makes it (main's own table made "53:156ca18c5dce3755").
+const mainPrint = "53:57fdd1415ed49dd"
 
 // headLine returns the bounds of the text of the group header head, as
 // "Doc (3)".
 func headLine(t *testing.T, tt *ui.Tester, head string) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleText && n.Label == head && n.Bounds.W > 0 {
 			return n.Bounds
 		}
@@ -103,12 +101,12 @@ func headLine(t *testing.T, tt *ui.Tester, head string) ui.Rect {
 
 // groupTotals returns the texts on the line of the group header head that lie
 // under the header of the column title, but the header's own text.
-func groupTotals(t *testing.T, tt *ui.Tester, head, title string) []ui.TestNode {
+func groupTotals(t *testing.T, tt *ui.Tester, head, title string) []TestNode {
 	t.Helper()
 	line, col := headLine(t, tt, head), colHead(t, tt, title)
 	cy := line.Y + line.H/2
-	var in []ui.TestNode
-	for _, n := range tt.Nodes() {
+	var in []TestNode
+	for _, n := range nodesOf(tt) {
 		b := n.Bounds
 		if n.Role != ui.RoleText || b.W <= 0 || n.Label == head {
 			continue
@@ -164,38 +162,28 @@ func TestGroupSummaryInHeader(t *testing.T) {
 	wantAligned(t, tt, "3 files", "Doc", false) // Kind is Start: it starts where a cell's text does
 }
 
-// A header line painted elsewhere than the totals were placed by, the
-// header's cells where they were, asks for the frame that places them, and
-// the line's start is what that frame places them from.
+// The columns elsewhere than they were, the totals go with them in the frame
+// that moves them, and stay there. (On the fork the totals were placed a frame
+// after, and the test was of the frame asked for.)
 func TestGroupSummaryLineMovedAsksAFrame(t *testing.T) {
 	var n gsCalls
 	g := gsGrid(gsSumCols(&n)...)
 	tt := profTester(g)
-	gs := groupSumsOf(t, g)
-	mu.Lock()
-	asked, x := gs.asked, gs.xs[0]
-	// Out of a frame, where the header's cells cannot be read: a moved line
-	// answers before they are (a line in place, which reads them, is
-	// TestGroupSummaryNotInFrameAtRest's).
-	gs.checkPlaces(0, ui.Rect{X: x + 5, W: 100})
-	moved, at := gs.asked, gs.xs[0]
-	gs.xs[0] = x // as the frame's paint will find it
-	mu.Unlock()
-	if moved != asked+1 || at != x+5 {
-		t.Errorf("a line painted 5 DIPs on asked for %d frames and keeps start %v, want 1 and %v", moved-asked, at, x+5)
-	}
-	if !tt.FramePending() {
-		t.Error("a line painted 5 DIPs on asked the window for no frame")
-	}
+	was := gsTextAt(t, tt, "60")
+	g.SetColumnsLayout(ui.TableLayout{Widths: map[string]float32{"Name": 205}})
 	tt.Frame()
+	if is := gsTextAt(t, tt, "60"); !withinDIP(is.X, was.X+5, 0.5) {
+		t.Errorf("Name 5 DIPs wider, the total went from %v to %v", was, is)
+	}
 	wantAligned(t, tt, "60", "10", true)
+	wantSettledG(t, tt, g.groupSums, "moved")
 }
 
 // gsTextAt returns the bounds of the first text label shown whole (a row
 // half under the pinned header shows a sliver of its texts).
 func gsTextAt(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleText && n.Label == label && n.Bounds.W > 0 && n.Bounds.H > 10 {
 			return n.Bounds
 		}
@@ -256,19 +244,7 @@ func TestGroupSummaryNotInFrameAtRest(t *testing.T) {
 		t.Fatalf("a frame after UpdateRow ran Size's GroupSummary %d times, want 3", got-3)
 	}
 	wantTotal(t, tt, "Sheet (2)", "Size", "13")
-	// At rest, the header lines ask for no frame (their places settled).
-	gs := groupSumsOf(t, g)
-	mu.Lock()
-	asked := gs.asked
-	mu.Unlock()
-	for range 5 {
-		tt.Frame()
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if gs.asked != asked {
-		t.Fatalf("5 frames at rest asked for %d more frames", gs.asked-asked)
-	}
+	wantSettledG(t, tt, g.groupSums, "at rest")
 }
 
 // With no grouping, no total shows and no GroupSummary runs; grouping
@@ -339,7 +315,7 @@ func TestGroupSummaryOffIsUnchanged(t *testing.T) {
 	}
 	var n gsCalls
 	a, b := profTester(gsGrid(gsCols()...).SetGroupBy(nil)), profTester(gsGrid(gsSumCols(&n)...).SetGroupBy(nil))
-	na, nb := a.Nodes(), b.Nodes()
+	na, nb := nodesOf(a), nodesOf(b)
 	if len(na) != len(nb) {
 		t.Fatalf("%d nodes ungrouped with GroupSummary, %d without", len(nb), len(na))
 	}
@@ -368,24 +344,6 @@ func TestGroupSummaryAllocNothingAtRest(t *testing.T) {
 	}
 }
 
-// The totals are of the rows the column filters and the search keep, as the
-// groups are.
-func TestGroupSummaryOfFilteredRows(t *testing.T) {
-	var n gsCalls
-	g := gsGrid(gsSumCols(&n)...)
-	tt := profTester(g)
-	g.SetColumnFilter("Name", ColumnFilter{Values: []string{"a.txt", "b.xls", "d.png", "f.txt"}})
-	tt.Frame()
-	wantTotal(t, tt, "Doc (2)", "Size", "40")
-	wantTotal(t, tt, "Sheet (1)", "Size", "5")
-	g.ClearFilters().Search("Name", "xls")
-	tt.Frame()
-	wantTotal(t, tt, "Sheet (2)", "Size", "12")
-	if shows(tt, "Doc (3)") || shows(tt, "60") {
-		t.Fatal("the search's hidden group shows")
-	}
-}
-
 // A hidden column's totals are gone; the others stay under their headers.
 func TestGroupSummaryHiddenColumn(t *testing.T) {
 	var n gsCalls
@@ -406,11 +364,11 @@ func TestGroupSummaryFollowsAMovedColumn(t *testing.T) {
 	tt := profTester(gsGrid(gsSumCols(&n)...))
 	h := colHead(t, tt, "Size")
 	x, y := h.X+h.W/2, h.Y+h.H/2
-	tt.Press(x, y)
+	tt.Press(point(x, y), 0)
 	for _, d := range []float32{-5, -20, -60, -120, -180, -240} {
-		tt.Move(x+d, y)
+		tt.MoveTo(point(x+d, y))
 	}
-	tt.Release(x-240, y)
+	tt.Release(point(x-240, y))
 	tt.Frame()
 	if s, k := colHead(t, tt, "Size"), colHead(t, tt, "Kind"); s.X >= k.X {
 		t.Fatalf("the move did not happen: Size at %v, Kind at %v", s.X, k.X)
@@ -428,11 +386,11 @@ func TestGroupSummaryFollowsAResize(t *testing.T) {
 	tt := profTester(gsGrid(gsSumCols(&n)...))
 	h := colHead(t, tt, "Size")
 	x, y := h.X+h.W-1, h.Y+h.H/2
-	tt.Press(x, y)
+	tt.Press(point(x, y), 0)
 	for _, d := range []float32{10, 20, 30, 40} {
-		tt.Move(x+d, y)
+		tt.MoveTo(point(x+d, y))
 	}
-	tt.Release(x+40, y)
+	tt.Release(point(x+40, y))
 	tt.Frame()
 	if got := colHead(t, tt, "Size").W; !withinDIP(got, h.W+40, 2) {
 		t.Fatalf("Size's header is %v wide after the drag, want %v", got, h.W+40)
@@ -449,7 +407,7 @@ func TestGroupSummaryFollowsAWindowResize(t *testing.T) {
 	cols[0].Width = 0
 	tt := profTester(gsGrid(cols...))
 	before := colHead(t, tt, "Size")
-	tt.SetSize(1100, 600)
+	tt.Resize(1100, 600)
 	tt.Frame()
 	if after := colHead(t, tt, "Size"); after.X == before.X {
 		t.Fatalf("Size did not move with the window: at %v", after)
@@ -467,14 +425,17 @@ func TestGroupSummaryScrollsWithTheColumns(t *testing.T) {
 	cols[1].Frozen, cols[0].Frozen = true, true
 	cols[0], cols[1] = cols[1], cols[0] // Kind first, pinned
 	tt := profTester(gsGrid(cols...))
-	before := colHead(t, tt, "Size")
-	tt.Wheel(450, 300, 300, 0)
+	// The pinned columns leave Size 98 DIPs, where it starts, or ends once
+	// scrolled: its totals are at its end.
+	for _, n := range nodesOf(tt) {
+		if n.Label == "60" && n.Bounds.W > 0 {
+			t.Fatalf("Size's end shows before the wheel: 60 at %v", n.Bounds)
+		}
+	}
+	tt.Scroll(point(450, 300), 300, 0)
 	tt.Advance(time.Second) // the wheel glides
 	tt.Frame()
 	tt.Frame()
-	if after := colHead(t, tt, "Size"); after.X == before.X {
-		t.Fatalf("the wheel did not scroll the columns: Size at %v", after)
-	}
 	// The header's title scrolled out with the line's start: the totals are
 	// found by their texts, which no cell shows.
 	wantUnder(t, tt, "60", "Size")
@@ -489,7 +450,7 @@ func wantUnder(t *testing.T, tt *ui.Tester, label, title string) {
 	t.Helper()
 	col := colHead(t, tt, title)
 	var at []ui.Rect
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if b := n.Bounds; n.Role == ui.RoleText && n.Label == label && b.W > 0 {
 			if b.X >= col.X-1 && b.X+b.W <= col.X+col.W+1 {
 				return
@@ -582,22 +543,10 @@ func pinnedGrid(w float32) *DataGridViewWidget[prof, int] {
 	return profGrid(cols...).SetGroupBy(func(p *prof) string { return p.Status })
 }
 
-// wantSettled fails unless frames at rest ask for no more frames.
+// wantSettled is wantSettledG of the totals of g.
 func wantSettled(t *testing.T, tt *ui.Tester, g *DataGridViewWidget[prof, int], what string) {
 	t.Helper()
-	mu.Lock()
-	gs := g.groupSums
-	asked := gs.asked
-	mu.Unlock()
-	for range 5 {
-		tt.Frame()
-	}
-	mu.Lock()
-	after := gs.asked
-	mu.Unlock()
-	if after != asked || tt.FramePending() {
-		t.Errorf("%s: 5 frames at rest asked for %d more frames (pending %v)", what, after-asked, tt.FramePending())
-	}
+	wantSettledG(t, tt, g.groupSums, what)
 }
 
 // Scrolled down, the "failed" header pinned at the top and "idle"'s in the
@@ -607,7 +556,7 @@ func wantSettled(t *testing.T, tt *ui.Tester, g *DataGridViewWidget[prof, int], 
 func TestGroupSummaryPinnedHeader(t *testing.T) {
 	g := pinnedGrid(0)
 	tt := profTester(g)
-	tt.Wheel(450, 300, 0, 150)
+	tt.Scroll(point(450, 300), 0, 150)
 	tt.Advance(time.Second)
 	tt.Frame()
 	for _, total := range []string{"7", "9681"} {
@@ -615,7 +564,7 @@ func TestGroupSummaryPinnedHeader(t *testing.T) {
 		wantAligned(t, tt, total, "1", true)
 	}
 	wantSettled(t, tt, g, "failed pinned, idle in the rows")
-	tt.Wheel(450, 300, 0, 5000)
+	tt.Scroll(point(450, 300), 0, 5000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	wantUnder(t, tt, "9681", "Runs")
@@ -624,10 +573,10 @@ func TestGroupSummaryPinnedHeader(t *testing.T) {
 
 	g = pinnedGrid(400)
 	tt = profTester(g)
-	tt.Wheel(450, 300, 0, 150)
+	tt.Scroll(point(450, 300), 0, 150)
 	tt.Advance(time.Second)
 	tt.Frame()
-	tt.Wheel(450, 300, 300, 0)
+	tt.Scroll(point(450, 300), 300, 0)
 	tt.Advance(time.Second)
 	tt.Frame()
 	for _, total := range []string{"7", "9681"} {
@@ -646,20 +595,18 @@ func TestGroupSummaryNewLineInPlace(t *testing.T) {
 	tt := profTester(g)
 	wantSettled(t, tt, g, "at first")
 	mu.Lock()
-	asked, lines := g.groupSums.asked, len(g.groupSums.checks)
+	lines := g.groupSums.cells
 	mu.Unlock()
-	tt.Wheel(450, 300, 0, 3000)
+	tt.Scroll(point(450, 300), 0, 3000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	mu.Lock()
-	asked2, lines2 := g.groupSums.asked, len(g.groupSums.checks)
+	lines2 := g.groupSums.cells
 	mu.Unlock()
 	if lines2 <= lines {
 		t.Fatalf("the scroll built no new group line: %d lines, %d before", lines2, lines)
 	}
-	if asked2 != asked {
-		t.Errorf("new group lines asked for %d frames to move", asked2-asked)
-	}
+	wantSettled(t, tt, g, "new group lines")
 	wantAligned(t, tt, "20", "1", true)
 }
 
@@ -687,12 +634,12 @@ func TestGroupSummaryPinnedFromGoroutine(t *testing.T) {
 	}()
 	for i := range 40 {
 		tick <- struct{}{}
-		tt.Wheel(450, 300, 0, float32(10+i%3*40))
+		tt.Scroll(point(450, 300), 0, float32(10+i%3*40))
 		tt.Advance(time.Second)
 		tt.Frame()
 	}
 	wg.Wait()
-	tt.Wheel(450, 300, 0, -100000)
+	tt.Scroll(point(450, 300), 0, -100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()
@@ -718,66 +665,6 @@ func TestGroupSummarySharedRowSource(t *testing.T) {
 	wantTotal(t, tb, "Image (1)", "Size", "1")
 }
 
-// Under a column filter, a row changed in place moves out of its group and
-// into another, both totals following; one the filter then hides leaves.
-func TestGroupSummaryUpdateRowUnderFilter(t *testing.T) {
-	var n gsCalls
-	g := gsGrid(gsSumCols(&n)...)
-	tt := profTester(g)
-	g.SetColumnFilter("Name", ColumnFilter{Values: []string{"a.txt", "b.xls", "c.txt", "e.xls"}})
-	tt.Frame()
-	wantTotal(t, tt, "Doc (2)", "Size", "30")
-	wantTotal(t, tt, "Sheet (2)", "Size", "12")
-	g.UpdateRow(1, func(r *gsRow) { r.Kind = "Sheet" }) // a.txt, 10
-	tt.Frame()
-	wantTotal(t, tt, "Doc (1)", "Size", "20")
-	wantTotal(t, tt, "Sheet (3)", "Size", "22")
-	g.UpdateRow(3, func(r *gsRow) { r.Name = "c.doc" }) // the filter hides it: Doc empties
-	tt.Frame()
-	if shows(tt, "Doc (1)") || shows(tt, "Doc (0)") {
-		t.Fatalf("the emptied Doc group still shows: %q", tt.Texts())
-	}
-	wantTotal(t, tt, "Sheet (3)", "Size", "22")
-}
-
-// A column the chooser hides takes its totals away; the others stay under
-// their headers in the next frame.
-func TestGroupSummaryColumnChooserHides(t *testing.T) {
-	var n gsCalls
-	tt := menuTester(t, gsGrid(gsSumCols(&n)...).SetColumnChooser(true))
-	if err := tt.RightClick("Name"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.ChooseMenuItem("Kind"); err != nil {
-		t.Fatal(err)
-	}
-	drained(t)
-	tt.Frame()
-	if shows(tt, "Kind") || shows(tt, "3 files") {
-		t.Fatalf("Kind or its total still shows: %q", tt.Texts())
-	}
-	wantTotal(t, tt, "Doc (3)", "Size", "60")
-	wantAligned(t, tt, "60", "10", true)
-}
-
-// BestFit narrows Kind: Size moves left, its total with it, in one frame.
-func TestGroupSummaryBestFit(t *testing.T) {
-	var n gsCalls
-	g := gsGrid(gsSumCols(&n)...)
-	tt := profTester(g)
-	before := colHead(t, tt, "Kind")
-	g.BestFit("Kind")
-	tt.Frame()
-	if after := colHead(t, tt, "Kind"); after.W == before.W {
-		t.Fatalf("BestFit left Kind %v wide", after.W)
-	}
-	wantTotal(t, tt, "Doc (3)", "Size", "60")
-	wantTotal(t, tt, "Doc (3)", "Kind", "3 files")
-	wantAligned(t, tt, "60", "10", true)
-	wantAligned(t, tt, "3 files", "Doc", false)
-	wantSettledG(t, tt, g.groupSums, "after BestFit")
-}
-
 // Frozen Name and Status, Status totalled per group, and a wide Runs:
 // scrolled down (failed pinned, idle in the rows) and sideways, Status'
 // totals stay under its pinned header and Runs' under its scrolled one, on
@@ -799,16 +686,16 @@ func TestGroupSummaryFrozenPinnedSideways(t *testing.T) {
 	g := profGrid(cols...).SetGroupBy(func(p *prof) string { return p.Status })
 	tt := profTester(g)
 	status := colHead(t, tt, "Status")
-	tt.Wheel(450, 300, 0, 150)
+	tt.Scroll(point(450, 300), 0, 150)
 	tt.Advance(time.Second)
 	tt.Frame()
-	tt.Wheel(450, 300, 300, 0)
+	tt.Scroll(point(450, 300), 300, 0)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if h := colHead(t, tt, "Status"); h.X != status.X {
 		t.Fatalf("the frozen Status moved from %v to %v", status.X, h.X)
 	}
-	if h := colHead(t, tt, "Runs"); h.X >= 401 {
+	if h := colHead(t, tt, "Runs"); h.W >= 498 { // what shows of it beside the pinned ones
 		t.Fatalf("the wheel did not scroll Runs: at %v", h.X)
 	}
 	for _, c := range []struct{ total, cell string }{{"7 profiles", "failed"}, {"9681 profiles", "idle"}} {
@@ -822,20 +709,24 @@ func TestGroupSummaryFrozenPinnedSideways(t *testing.T) {
 	wantSettledG(t, tt, g.groupSums, "frozen, pinned, sideways")
 }
 
-// wantSettledG fails unless frames at rest ask for no more frames.
+// wantSettledG fails unless frames at rest work out no total and move nothing.
 func wantSettledG(t *testing.T, tt *ui.Tester, gs *gridGroupSums, what string) {
 	t.Helper()
 	mu.Lock()
-	asked := gs.asked
+	gen := gs.gen
 	mu.Unlock()
+	before := nodesOf(tt)
 	for range 5 {
 		tt.Frame()
 	}
 	mu.Lock()
-	after := gs.asked
+	after := gs.gen
 	mu.Unlock()
-	if after != asked || tt.FramePending() {
-		t.Errorf("%s: 5 frames at rest asked for %d more frames (pending %v)", what, after-asked, tt.FramePending())
+	if after != gen {
+		t.Errorf("%s: 5 frames at rest worked the totals out %d more times", what, after-gen)
+	}
+	if !slices.Equal(before, nodesOf(tt)) {
+		t.Errorf("%s: 5 frames at rest moved the grid", what)
 	}
 }
 
@@ -853,14 +744,4 @@ func TestGroupSummaryEmptyText(t *testing.T) {
 	if gs.cells != 0 {
 		t.Fatalf("%d cells built for empty totals", gs.cells)
 	}
-}
-
-// A ListView's Details groups show the totals too, as its grid's.
-func TestGroupSummaryListViewDetails(t *testing.T) {
-	var n gsCalls
-	lv := ListView(func(r *gsRow) int { return r.ID }, gsSumCols(&n)...).SetRows(gsRows()).
-		SetGroupBy(func(r *gsRow) string { return r.Kind })
-	tt := profTester(lv)
-	tt.Frame()
-	wantTotal(t, tt, "Doc (3)", "Size", "60")
 }

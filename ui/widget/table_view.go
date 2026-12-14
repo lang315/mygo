@@ -69,6 +69,21 @@ type gridFrame[T any, K comparable] struct {
 	editing *cellEditing[T, K]
 	edits   []bool
 	column  *ui.Signal[string]
+
+	// vis are the grid's columns shown, as the frame was made, after the check
+	// boxes' column and the index column where it has them.
+	vis              []int
+	checks, numbered bool
+
+	// sums moves as the totals of the columns and the groups do, whose gens
+	// are sumGen (gridFooter, gridGroupSums).
+	sums   *ui.Signal[int]
+	sumGen uint64
+	// look styles the cell made last, nil for none of its own (statusHook).
+	look func() style.Attr
+	// over, set while a cell is made, says whether its format colors the text,
+	// which wins over Column.Color.
+	over func() bool
 }
 
 // gridLine is a line ui made the row of.
@@ -100,20 +115,23 @@ func (t *DataGridViewWidget[T, K]) shape() gridShape {
 	return gridShape{made: t.made, grouped: t.groupBy != nil}
 }
 
-// table makes the ui table of the grid.
-func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
+// table makes the ui table of the grid, and what goes with it.
+func (t *DataGridViewWidget[T, K]) table(c *ui.Context) {
 	f := &gridFrame[T, K]{t: t, c: c, moved: ui.NewSignal(0), lines: map[lineKey[K]]*gridLine[T, K]{}, titles: map[string]int32{},
 		by:     ui.NewSignalFunc(nil, slices.Equal[[]ui.SortOrder]),
 		first:  ui.NewSignal(ui.SortOrder{}),
 		layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
 		all:    ui.NewSignal(ui.CheckOff)}
+	f.sums = ui.NewSignal(0)
 	p := t.follow(c)
 	f.measure(f.indexKey()) // before the columns are made
 	mu.Lock()
 	t.frame = f
 	cols := t.uiColumns()
 	t.columns = cols
-	vis, checks, numbered, multi, grouped := t.visCols, t.checks, t.numbered, t.multiSort, t.groupBy != nil
+	checks, numbered, multi, grouped := t.checks, t.numbered, t.multiSort, t.groupBy != nil
+	f.vis, f.checks, f.numbered = t.visCols, checks, numbered
+	status, sums, groupSums, empty := t.statusHook, t.footer, t.groupSums, t.withEmpty
 	still, follows := t.fixedCols, t.follows
 	height, grid := t.rowHeight, t.grid
 	if f.editing = t.editing; f.editing != nil {
@@ -129,15 +147,37 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
 		// tables had it.
 		cols = append([]ui.TableColumn{{ID: checkColumn, Width: c.Theme().Space(8), Align: style.Center, Fixed: true, Frozen: len(cols) > 0 && cols[0].Frozen}}, cols...)
 	}
-	tb := ui.Table(func() []int { f.moved.Get(); return f.order }, f.keyOf, cols, func(item int, col int) {
-		if checks && item >= 0 {
-			if col--; col < 0 {
-				f.checkCell(item)
-				return
-			}
+	// In a box of its own, the empty state goes over it.
+	var box ui.Element
+	if empty != nil {
+		box = ui.Column().Style(style.Grow(1))
+	}
+	in := func(fn func()) {
+		if empty != nil {
+			box.Children(fn)
+		} else {
+			fn()
 		}
-		f.cell(vis, numbered, item, col)
-	})
+	}
+	var tb *ui.TableElement[int, lineKey[K]]
+	cell := func(item int, col int) {
+		f.look = nil
+		if item < 0 {
+			f.groupCell(item)
+			return
+		}
+		ci, ok := f.columnOf(col)
+		switch {
+		case !ok:
+			f.checkCell(item)
+		case status != nil:
+			f.look = status(f, f.line(item), ci, func() { f.cell(item, ci) })
+		default:
+			f.cell(item, ci)
+		}
+	}
+	in(func() { tb = ui.Table(func() []int { f.moved.Get(); return f.order }, f.keyOf, cols, cell) })
+	tb.Style(style.Grow(1))
 	f.tb = tb
 	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).Columns(f.layout).
 		KeepOffset(true) // sorted again, the top row would take the view wherever it went
@@ -151,6 +191,9 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
 	}
 	if grouped {
 		tb.Header(func(item int) bool { return item < 0 })
+		if groupSums != nil {
+			f.groupTotals(groupSums)
+		}
 	}
 	tb.RowHeight(height)
 	tb.ColumnsMovable(!still)
@@ -164,6 +207,13 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
 		}
 	})
 	f.dress(grid)
+	if status != nil {
+		tb.RowCell(func(cell ui.Element, _ int) {
+			if f.look != nil {
+				cell.Style(style.Dynamic(f.look))
+			}
+		})
+	}
 	tb.OnChange(f.userChanged)
 	type change struct {
 		ver      int
@@ -187,7 +237,12 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
 	}
 	t.events(f)
 	keep(t, "place", func() any { return tb.Place() }, func(v any) { tb.SetPlace(v.(ui.TablePlace[lineKey[K]])) })
-	return tb.Element
+	if empty != nil {
+		in(func() { empty(f) })
+	}
+	if sums != nil {
+		f.footer(sums)
+	}
 }
 
 // checkColumn is the ID of the column of check boxes, which no title is.
@@ -208,12 +263,20 @@ func (f *gridFrame[T, K]) update() {
 		layout  *ui.TableLayout
 		all     ui.CheckState
 		edit    func()
+		sums    uint64
 	)
 	func() {
 		mu.Lock()
 		defer mu.Unlock() // the program's column functions may panic
 		t.sync()
 		moved = f.take()
+		ver, seq := t.view.Version(), t.src.seq
+		if t.summarize != nil {
+			sums = t.summarize(ver, seq)
+		}
+		if t.groupSums != nil {
+			sums += t.groupSums.update(f.groups, ver, seq)
+		}
 		if f.editing != nil {
 			edit = f.editing.take(f)
 		}
@@ -258,6 +321,10 @@ func (f *gridFrame[T, K]) update() {
 	t.chosen.bind()
 	if moved {
 		bump(f.moved)
+	}
+	if sums != f.sumGen {
+		f.sumGen = sums
+		bump(f.sums)
 	}
 	if f.tb != nil && follows != f.follows {
 		f.follows = follows
@@ -459,24 +526,20 @@ func (f *gridFrame[T, K]) checkAllCell() {
 	})
 }
 
-// cell makes the cell of a line in column col of those shown, vis after the
-// index column if numbered. The header of a group spans the columns, made as
-// column 0.
-func (f *gridFrame[T, K]) cell(vis []int, numbered bool, item int, col int) {
-	if item < 0 {
-		ln := f.line(item)
-		groupHeader(func() string { ln.tick.Get(); return f.headText(ln.key) })
+// groupCell makes the header of a group, which spans the columns.
+func (f *gridFrame[T, K]) groupCell(item int) {
+	ln := f.line(item)
+	groupHeader(func() string { ln.tick.Get(); return f.headText(ln.key) })
+}
+
+// cell makes what the cell of the row item shows in column ci, -1 for the index
+// column.
+func (f *gridFrame[T, K]) cell(item, ci int) {
+	if ci < 0 {
+		f.indexCell(f.line(item))
 		return
 	}
-	ln, t := f.line(item), f.t
-	if numbered {
-		if col == 0 {
-			f.indexCell(ln)
-			return
-		}
-		col--
-	}
-	t.cellContent(f, ln, vis[col])
+	f.t.cellContent(f, f.line(item), ci)
 }
 
 // indexCell makes the text of the index column.

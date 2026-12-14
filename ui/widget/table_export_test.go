@@ -69,11 +69,11 @@ func TestShownCellsAfterTheUserMovesAColumn(t *testing.T) {
 	tt := tester(t, g)
 	note := find(t, tt, "Note")
 	x, y := note.X+20, note.Y+note.H/2
-	tt.Press(x, y)
+	tt.Press(point(x, y), 0)
 	for _, d := range []float32{-5, -20, -60, -120, -180, -260} {
-		tt.Move(x+d, y)
+		tt.MoveTo(point(x+d, y))
 	}
-	tt.Release(x-260, y)
+	tt.Release(point(x-260, y))
 	settleTable(tt)
 	if h := headers(tt); !sameTitles(h, []string{"Note", "Name", "Score"}) {
 		t.Fatalf("the move did not happen: headers %q", h)
@@ -196,7 +196,7 @@ func TestShownCellsOffIsUnchanged(t *testing.T) {
 	if !samePixels(plain, with) {
 		t.Fatal("the frames differ after ShownCells")
 	}
-	na, nb := plain.Nodes(), with.Nodes()
+	na, nb := nodesOf(plain), nodesOf(with)
 	if len(na) != len(nb) {
 		t.Fatalf("%d nodes, %d after ShownCells", len(na), len(nb))
 	}

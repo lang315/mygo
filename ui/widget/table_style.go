@@ -16,7 +16,7 @@ func (f *gridFrame[T, K]) dress(grid bool) {
 	if grid {
 		rows = style.Of(style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border))
 		cell := style.Of(style.BorderWidth(0, 1, 0, 0), style.BorderColor(style.Palette.Border))
-		tb.CellStyle(func(int) style.Attr { return cell })
+		tb.RowCell(func(el ui.Element, _ int) { el.Style(cell) })
 	}
 	var hover, chosen, text style.Color
 	if tk, scale := skinOf(c); tk != nil {

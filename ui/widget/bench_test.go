@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -186,19 +185,6 @@ var widgetKinds = []struct {
 	{"Switch", 1, func(i int) Control { return Switch() }},
 	{"NumericUpDown", 8, func(i int) Control { return NumericUpDown(0, 100, 1) }},
 	{"TrackBar", 1, func(i int) Control { return TrackBar(0, 100) }},
-}
-
-// frameAllocs returns the allocations of a frame of n controls of a kind.
-func frameAllocs(make func(i int) Control, n int) float64 {
-	box := VBox(2)
-	for i := range n {
-		box.Add(make(i))
-	}
-	tt := ui.NewTester(content(ScrollPanel(box)), 1280, 800)
-	for range 10 {
-		tt.Frame()
-	}
-	return allocrun.Least(30, tt.Frame)
 }
 
 // TestWidgetFrameAllocatesNoClosuresPerWidget keeps the widget layer from
