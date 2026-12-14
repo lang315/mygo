@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // PanelText holds the words of a table's bottom panel: the formats of its
@@ -40,6 +42,9 @@ func (t *DataGridViewWidget[T, K]) BottomPanel() *DataGridViewWidget[T, K] {
 		keyword = TextBox().SetPlaceholder(l10n.TableKeyword()).OnEnter(t.searchPanel).SetSize(240, 0)
 		button = Button("").OnClick(t.searchPanel) // counts sets its text
 		search = HBox(12).Add(column, keyword, button)
+		search.after = func(_ *ui.Context, e ui.Element) { // JoinSearch changes it
+			e.Style(style.Gap(read(&search.core, func() float32 { return search.spacing })))
+		}
 		panel.PackEnd(search, false, false)
 	}
 	t.change(func() {

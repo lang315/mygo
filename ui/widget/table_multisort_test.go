@@ -1,9 +1,6 @@
-//go:build widget_unported
-
 package widget
 
 import (
-	"iter"
 	"slices"
 	"strconv"
 	"sync"
@@ -98,7 +95,7 @@ func TestSortStillOneColumn(t *testing.T) {
 func TestShiftClickAddsWithMultiSort(t *testing.T) {
 	shiftClick := func(tt *ui.Tester, s string) {
 		t.Helper()
-		if err := tt.ClickWith(ui.Shift, s); err != nil {
+		if err := clickWith(tt, ui.Shift, s); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -126,7 +123,7 @@ func TestMultiSortTurnedOnAfterAClick(t *testing.T) {
 	click(t, tt, "Age")
 	tb.SetMultiSort(true)
 	tt.Frame()
-	if err := tt.ClickWith(ui.Shift, "Name"); err != nil {
+	if err := clickWith(tt, ui.Shift, "Name"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -134,7 +131,7 @@ func TestMultiSortTurnedOnAfterAClick(t *testing.T) {
 	// And off again: a Shift-click sorts by the column alone.
 	tb.SetMultiSort(false)
 	tt.Frame()
-	if err := tt.ClickWith(ui.Shift, "Age"); err != nil {
+	if err := clickWith(tt, ui.Shift, "Age"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -203,7 +200,7 @@ func scrollAcross(t *testing.T, tt *ui.Tester, texts ...string) (before, after [
 		before = append(before, find(t, tt, s))
 	}
 	r := find(t, tt, "c1b")
-	tt.Scroll(r.X, r.Y, 150, 0)
+	tt.Scroll(point(r.X, r.Y), 150, 0)
 	tt.Frame()
 	for _, s := range texts {
 		after = append(after, find(t, tt, s))
@@ -244,27 +241,6 @@ func TestFrozenColumnReachesTable(t *testing.T) {
 	}
 	if after[3].X >= before[3].X {
 		t.Fatalf("the table with # did not scroll: c1b at %v, then %v", before[3], after[3])
-	}
-}
-
-// The row of totals follows a frozen column: its cell stays, and a scrolled
-// column's cell starts after it.
-func TestFrozenColumnSummaryStays(t *testing.T) {
-	tt := tester(t, wideTable(true, func(cols []Column[person]) {
-		cols[0].Summary = func(iter.Seq[*person]) string { return "total" }
-		cols[2].Summary = func(iter.Seq[*person]) string { return "sum1" }
-	}))
-	tt.Frame()
-	name := find(t, tt, "Name")
-	before, after := scrollAcross(t, tt, "total", "sum1")
-	if after[0].X != before[0].X {
-		t.Errorf("the frozen column's total moved from %v to %v", before[0], after[0])
-	}
-	if after[1].X >= before[1].X {
-		t.Errorf("C1's total did not scroll: %v, then %v", before[1], after[1])
-	}
-	if after[1].X < name.X+100 {
-		t.Errorf("C1's total at %v, under the frozen Name at %v", after[1], name)
 	}
 }
 

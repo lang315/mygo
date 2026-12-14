@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -15,7 +13,7 @@ func TestTablePanelCountsTheRowsShown(t *testing.T) {
 	tb := testTable(acct{1, "ann", 10}, acct{2, "bob", 20}, acct{3, "cat", 30}).CheckboxColumn().BottomPanel()
 	tt := tester(t, tb)
 	click(t, tt, "bob")
-	if err := tt.ClickWith(ui.Cmd, "cat"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "cat"); err != nil {
 		t.Fatal(err)
 	}
 	tb.SetChecked([]int{1, 2}, true)
@@ -69,9 +67,9 @@ func TestTablePanelHidesAnEmptyCount(t *testing.T) {
 
 // boundsOf returns the box of the first element of role, labeled label unless
 // that is "".
-func boundsOf(t *testing.T, tt *ui.Tester, role ui.Role, label string) ui.Rect {
+func boundsOf(t *testing.T, tt *ui.Tester, role ui.AccessRole, label string) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == role && (label == "" || n.Label == label) {
 			return n.Bounds
 		}
@@ -182,7 +180,7 @@ func TestTablePanelTextSizeReachesTheSearch(t *testing.T) {
 	tb.Search("Name", "kw")
 	tt.Frame()
 	type part struct {
-		role  ui.Role
+		role  ui.AccessRole
 		label string
 	}
 	parts := []part{{ui.RolePopUpButton, ""}, {ui.RoleTextField, ""}, {ui.RoleButton, "Search"}}

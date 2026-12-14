@@ -363,6 +363,9 @@ type engine struct {
 	// one at a time. An any, so that apps without menus do not link the
 	// trigger's type through the engine's.
 	menuOpen any
+	// menuAsked counts what makes a menu waiting for its items unwanted,
+	// once one waited (Menu.Later): nil in windows without.
+	menuAsked *int
 
 	// motion is the code that animates, once an element has a transition
 	// (transition.go): nil in apps without, which do not link it. moving

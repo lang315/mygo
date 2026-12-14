@@ -45,11 +45,6 @@ func arrow(t *testing.T, tt *ui.Tester, text string) (x, y float32) {
 	return r.X + 16, r.Y + r.H/2
 }
 
-func shows(tt *ui.Tester, text string) bool {
-	_, ok := tt.Find(text)
-	return ok
-}
-
 func TestTreeViewShowsTheRootsAndOpensTheChildrenWithTheArrow(t *testing.T) {
 	tv := fileTree()
 	tt := tester(t, tv)

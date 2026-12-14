@@ -34,17 +34,11 @@ func (t *DataGridViewWidget[T, K]) ShownCells() (header []string, rows [][]strin
 
 // shownOrder returns the indexes in t.cols of the columns shown, in the
 // order the header shows them, as ui's TableLayout arranges them: those
-// the layout names, in its order, then the others in theirs. The layout is
-// SetColumnsLayout's not handed to ui yet, or the last ui had (t.full),
-// read under mu rather than ui's own, which the main thread changes.
+// the layout names, in its order, then the others in theirs.
 // Under mu.
 func (t *DataGridViewWidget[T, K]) shownOrder() []int {
-	order := t.full
-	if t.layout != nil {
-		order = t.layout.Order
-	}
 	out := make([]int, 0, len(t.visCols))
-	for _, title := range order {
+	for _, title := range t.layout.Order {
 		j := slices.IndexFunc(t.visCols, func(ci int) bool { return t.cols[ci].Title == title })
 		if j >= 0 && !slices.Contains(out, t.visCols[j]) {
 			out = append(out, t.visCols[j])

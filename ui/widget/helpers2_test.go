@@ -4,6 +4,8 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/i18n"
+	_ "github.com/egoist/mygo/locales/vi"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -64,4 +66,17 @@ func clickWith(tt *ui.Tester, mods ui.Modifiers, s string) error {
 	tt.HoldModifiers(mods)
 	defer tt.HoldModifiers(0)
 	return tt.Click(s)
+}
+
+// shows reports whether an element labeled text shows.
+func shows(tt *ui.Tester, text string) bool {
+	_, ok := tt.Find(text)
+	return ok
+}
+
+// inLocale makes the app show tag until the test ends.
+func inLocale(t *testing.T, tag string) {
+	t.Helper()
+	i18n.SetLocaleFunc(func() string { return tag })
+	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
 }

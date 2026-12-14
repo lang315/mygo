@@ -70,7 +70,7 @@ func (t *DataGridViewWidget[T, K]) OnColumnsChange(fn func(ui.TableLayout)) *Dat
 // SetColumnsLayout arranges the columns as l, which OnColumnsChange gave:
 // their order and widths by title ("#" for the index column).
 func (t *DataGridViewWidget[T, K]) SetColumnsLayout(l ui.TableLayout) *DataGridViewWidget[T, K] {
-	t.change(func() { t.layout = &l })
+	t.change(func() { t.layout = l })
 	return t
 }
 
@@ -80,7 +80,7 @@ func (t *DataGridViewWidget[T, K]) SetColumnsLayout(l ui.TableLayout) *DataGridV
 // starts the table at its end only before its first frame; one already shown
 // stays where it is, and ScrollToEnd takes it to the end.
 func (t *DataGridViewWidget[T, K]) FollowEnd(on bool) *DataGridViewWidget[T, K] {
-	t.change(func() { t.follows = on; t.remade() })
+	t.change(func() { t.follows = on })
 	return t
 }
 
@@ -197,8 +197,8 @@ func (t *DataGridViewWidget[T, K]) copyRows(rows []int) string {
 // events gives f what the user does with the rows. On the window's thread.
 func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 	mu.Lock()
-	activate, copies, checks, follows := t.onActivate, !t.noCopy, t.checks, t.follows
-	shortcuts, menu := t.shortcuts, t.menu
+	activate, copies, checks := t.onActivate, !t.noCopy, t.checks
+	shortcuts, menu, menuFunc := t.shortcuts, t.menu, t.menuFunc
 	mu.Unlock()
 	rows := f.tb.Rows
 	if activate != nil {
@@ -209,9 +209,6 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 			}
 		})
 	}
-	if follows {
-		rows.FollowEnd()
-	}
 	if copies {
 		rows.OnShortcut(ui.Cmd, ui.KeyC, func() { t.copyChosen(f.c) })
 	}
@@ -221,7 +218,9 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 	for _, sc := range shortcuts { // before ui's keys and the grid's
 		rows.OnShortcut(sc.mods, sc.key, func() { Post(sc.fn) })
 	}
-	if len(menu) > 0 {
+	if menuFunc != nil {
+		f.tb.RowMenu(func(m *ui.Menu, item int) { t.lateMenu(f, m, item, menuFunc) })
+	} else if len(menu) > 0 {
 		f.tb.RowMenu(func(m *ui.Menu, item int) {
 			if item >= 0 {
 				buildMenu(m, menu)
@@ -230,9 +229,51 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 	}
 }
 
+// lateMenu fills the menu of the line item for ContextMenuFunc. The build that
+// opens the menu posts fn, with the keys of the rows chosen; the one that
+// follows fn's return (Menu.Later) makes the items. On the window's thread.
+func (t *DataGridViewWidget[T, K]) lateMenu(f *gridFrame[T, K], m *ui.Menu, item int, fn func([]K) []MenuItem) {
+	if item < 0 {
+		return
+	}
+	if open := m.Later(); open != nil {
+		// The right-click chose its row in ui's set: take it now, not in a
+		// later event, which may come while fn runs and would replace what fn
+		// set with SetSelected.
+		f.userChanged()
+		k := f.keyOf(item).k
+		mu.Lock()
+		ks := []K{k}
+		if t.chosen.value.Has(k) {
+			ks = t.shown(&t.chosen.value)
+		}
+		t.lateSeq++
+		seq := t.lateSeq
+		mu.Unlock()
+		Post(func() {
+			items := fn(ks)
+			mu.Lock()
+			latest := seq == t.lateSeq
+			if latest {
+				t.late = items
+			}
+			mu.Unlock()
+			if latest && len(items) > 0 {
+				open()
+			}
+		})
+		return
+	}
+	mu.Lock()
+	items := t.late
+	mu.Unlock()
+	buildMenu(m, items)
+}
+
 // arranged takes the columns' layout the user gave them. Under mu.
 func (t *DataGridViewWidget[T, K]) arranged(l ui.TableLayout) {
 	t.keepHidden(&l)
+	t.layout = l
 	if fn := t.onColumns; fn != nil {
 		Post(func() { fn(l) })
 	}
@@ -268,10 +309,9 @@ func (t *DataGridViewWidget[T, K]) keepHidden(l *ui.TableLayout) {
 		}
 	}
 	if len(l.Order) == 0 || len(hidden) == 0 {
-		t.full = slices.Clone(l.Order)
 		return
 	}
-	prev := t.full
+	prev := t.layout.Order
 	if len(prev) == 0 {
 		if t.numbered {
 			prev = append(prev, "#")
@@ -307,5 +347,5 @@ func (t *DataGridViewWidget[T, K]) keepHidden(l *ui.TableLayout) {
 			out = append(out, h)
 		}
 	}
-	l.Order, t.full = out, slices.Clone(out)
+	l.Order = out
 }

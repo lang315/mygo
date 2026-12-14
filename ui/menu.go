@@ -40,6 +40,8 @@ import (
 //	})
 type Menu struct {
 	items []*MenuItem
+	// later opens the menu again, for Later: nil but as the user opens it.
+	later func()
 	// maxWidth is the widest the menu is drawn (MaxWidth), set when
 	// maxSet, 0 for no limit.
 	maxWidth float32
@@ -659,12 +661,24 @@ func (t *menuTrigger) openAt(p Point, keys bool) {
 
 // show builds the menu and shows it: the system's, or drawn.
 func (t *menuTrigger) show(p Point, keys bool) {
+	var later func()
+	if !t.button {
+		later = func() { t.showMade(p, keys, nil) }
+	}
+	t.showMade(p, keys, later)
+}
+
+// showMade is show, whose build may open the menu later (Menu.Later).
+func (t *menuTrigger) showMade(p Point, keys bool, later func()) {
 	el := t.el
 	id := el.node()
 	if id == 0 {
 		return
 	}
 	e := el.c.e
+	if e.menuAsked != nil {
+		*e.menuAsked++
+	}
 	// The menu is built following what build reads: a menu drawn in the
 	// window shows its items anew as that changes (update), as a filter
 	// typed in a field of an item's content leaves fewer items after it.
@@ -676,7 +690,8 @@ func (t *menuTrigger) show(p Point, keys bool) {
 	follow.Run(func() {
 		reactive.NewWatch(func() *Menu {
 			defer el.c.enter()()
-			m := &Menu{e: e, owner: id}
+			m := &Menu{e: e, owner: id, later: later}
+			later = nil
 			t.build(m)
 			return m
 		}, func(next, _ *Menu) {

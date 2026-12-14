@@ -49,6 +49,11 @@ type tableCore struct {
 	// cells scrolling in a box of their own, beside those pinned.
 	frozen   bool
 	virtCols bool
+	// least are the least height of a row and the header's, 0 for the
+	// theme's (LeastHeights).
+	least [2]float32
+	// still keeps the columns in their order (ColumnsMovable).
+	still bool
 	// padY is the padding of the rows' cells above and below.
 	padY float32
 	head *tableStrip
@@ -435,6 +440,9 @@ func (s *tableStrip) ContentSize() (float32, float32) {
 	t := s.t
 	t.order()
 	h := tableRowHeight * t.e.spacingOf(s.holder)
+	if t.least[0] > 0 && !s.header {
+		h = t.least[0]
+	}
 	if s.header {
 		return t.leastW, h
 	}
@@ -846,7 +854,7 @@ func (t *tableCore) headPointer(j int, ev PointerEvent) {
 	m := &t.move
 	switch ev.Kind {
 	case PointerPress:
-		if ev.Button == 0 && !t.cols[j].Fixed {
+		if ev.Button == 0 && !t.cols[j].Fixed && !t.still {
 			*m = tableMove{on: true, col: j, at: ev.Window.X}
 		}
 	case PointerMove:

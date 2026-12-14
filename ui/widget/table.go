@@ -111,7 +111,6 @@ type DataGridViewWidget[T any, K comparable] struct {
 	cols    []Column[T]
 	columns []ui.TableColumn // the cols shown, after the index column if any
 	visCols []int            // the indexes in cols of the columns shown: never changed, replaced
-	full    []string         // the last order of all the columns' titles, hidden ones too
 	view    *ui.TableView[T]
 	filter  func(*T) bool // the view's, nil for none: the search's and the columns' filters (refilter)
 	search  func(*T) bool // the bottom panel's search, nil for none
@@ -146,8 +145,10 @@ type DataGridViewWidget[T any, K comparable] struct {
 	shortcuts                               []shortcut
 	menu                                    []MenuItem
 	menuFunc                                func([]K) []MenuItem // ContextMenuFunc's
+	lateSeq                                 int                  // the last right-click's that ran menuFunc
+	late                                    []MenuItem           // what it made
 	copyFn                                  func([]K) string     // CopyFunc's
-	layout                                  *ui.TableLayout      // SetColumnsLayout's, not handed to ui yet
+	layout                                  ui.TableLayout       // SetColumnsLayout's, or the user's since, with the hidden columns
 	numbered                                bool                 // the index column shows
 	indexKey                                indexKey             // what indexWidth was measured for; zero before the first frame
 	indexWidth                              float32              // the # column's width for the digits, before uiColumns applies its floor of 56
@@ -649,13 +650,13 @@ func (f *gridFrame[T, K]) measure(key indexKey) {
 	mu.Unlock()
 }
 
-// cellContent makes what the cell of the row of ln, of key k, shows in column
+// cellContent makes what the cell of the row of ln shows in column
 // ci (an index into t.cols): its image and text, whose color Column.Color sets
 // while the row is not chosen.
-func (t *DataGridViewWidget[T, K]) cellContent(f *gridFrame[T, K], ln *gridLine[T], k lineKey[K], ci int) {
+func (t *DataGridViewWidget[T, K]) cellContent(f *gridFrame[T, K], ln *gridLine[T, K], ci int) {
 	cl := &t.cols[ci] // never changed but for Hidden
 	if cl.Image == nil {
-		t.cellText(ln, k, cl)
+		t.cellText(ln, cl)
 		return
 	}
 	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
@@ -667,18 +668,18 @@ func (t *DataGridViewWidget[T, K]) cellContent(f *gridFrame[T, K], ln *gridLine[
 				ui.Box().Style(style.Size(side))
 			}
 		})
-		t.cellText(ln, k, cl)
+		t.cellText(ln, cl)
 	})
 }
 
 // cellText makes the text of a cell, or its spans. A row chosen keeps the
 // selection's color for both, which reads on it; a column's own may not.
-func (t *DataGridViewWidget[T, K]) cellText(ln *gridLine[T], k lineKey[K], cl *Column[T]) {
+func (t *DataGridViewWidget[T, K]) cellText(ln *gridLine[T, K], cl *Column[T]) {
 	if cl.Color == nil && cl.Spans == nil {
 		ui.Text(follow(ln, cl.Text)).Style(style.SingleLine(true))
 		return
 	}
-	chosen := func() bool { return t.chosen.shown.keys().Has(k) }
+	chosen := func() bool { return t.chosen.shown.keys().Has(ln.key) }
 	plain := func() ui.Element {
 		e := ui.Text(follow(ln, cl.Text)).Style(style.SingleLine(true))
 		if cl.Color != nil {
@@ -700,7 +701,7 @@ func (t *DataGridViewWidget[T, K]) cellText(ln *gridLine[T], k lineKey[K], cl *C
 		if len(s) > 0 && chosen() {
 			s = slices.Clone(s)
 			for i := range s {
-				s[i].Style = style.Of(s[i].Style, style.TextColor(style.Color{}))
+				s[i].Style = uncolored(s[i].Style)
 			}
 		}
 		return s

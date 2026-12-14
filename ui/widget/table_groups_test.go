@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -59,7 +57,7 @@ func profTester(g Control) *ui.Tester {
 // as the last frame showed them.
 func groupLines[T any, K comparable](g *DataGridViewWidget[T, K]) []string {
 	mu.Lock()
-	gs := slices.Clone(g.groupsOf())
+	gs := slices.Clone(g.frame.groups)
 	mu.Unlock()
 	var heads []string
 	for k, gr := range gs {

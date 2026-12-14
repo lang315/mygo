@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/style"
+
 // What a table needs to show rows another store holds and changes, as
 // package widget's DataGridView does: its items are places in the store,
 // and its cells follow the store themselves.
@@ -8,19 +10,73 @@ package ui
 // where a Table makes it again, with the focus and whatever its cells hold:
 // for cells that follow what they show by themselves, of items that only
 // tell where it is. It runs placed, when set, with the item of each row made
-// and its index, and again as either may have changed. Set it before the
-// table shows.
+// and its index, and again as either may have changed. A row keeps the name
+// RowLabel gave it until SetRowName. Set it before the table shows.
 func (tb *TableElement[T, K]) KeepRows(placed func(item T, i int)) *TableElement[T, K] {
-	v := tb.Rows.v
+	l := tb.Rows
+	v := l.v
 	v.same = func(a, b T) bool { return true }
-	if placed != nil {
-		then := v.placed
-		v.placed = func(r *vrow[T, K]) {
-			then(r)
+	then := v.placed
+	v.placed = func(r *vrow[T, K]) {
+		if label := l.label; v.e.x(r.node).label != "" {
+			l.label = nil
+			defer func() { l.label = label }()
+		}
+		then(r)
+		if placed != nil {
 			placed(r.item, r.i)
 		}
 	}
 	return tb
+}
+
+// ColumnsMovable says whether the user may reorder the columns by dragging
+// their headers, as at first; their edges resize them either way.
+func (tb *TableElement[T, K]) ColumnsMovable(on bool) { tb.t.still = !on }
+
+// FollowsEnd has the rows follow their end as they come (FollowEnd of
+// Rows), or not, in a table that may show already: one that shows its end
+// follows it from now on, and any other stays where it is until it does.
+func (tb *TableElement[T, K]) FollowsEnd(on bool) {
+	v := tb.Rows.v
+	v.follow, v.following = on, on && v.atEnd
+}
+
+// TablePlace is where a table is scrolled, and the row the keys move from.
+type TablePlace[K comparable] struct {
+	row       int
+	off       float64
+	x         float32
+	following bool
+	cursor    K
+	ok        bool // a row is cursor's
+}
+
+// Place returns where the table is, which may be gone, for SetPlace of the one
+// made in its place.
+func (tb *TableElement[T, K]) Place() TablePlace[K] {
+	v, ch := tb.Rows.v, tb.Rows.ch
+	p := TablePlace[K]{row: v.anchor, off: v.off, following: v.following}
+	if v.side != nil {
+		p.x = v.side.sx
+	}
+	if ch.sel != nil && ch.ok {
+		p.cursor, p.ok = ch.sel.Peek(), true
+	}
+	return p
+}
+
+// SetPlace scrolls a table not shown yet where p is, and has the keys move
+// from its row.
+func (tb *TableElement[T, K]) SetPlace(p TablePlace[K]) {
+	v, ch := tb.Rows.v, tb.Rows.ch
+	v.anchor, v.off, v.keyed, v.following = p.row, p.off, false, v.follow && p.following
+	if v.side != nil {
+		v.side.sx = p.x
+	}
+	if ch.sel != nil && p.ok {
+		ch.sel.Set(p.cursor)
+	}
 }
 
 // Cursor returns the index of the row the keys move from, the one last
@@ -54,12 +110,52 @@ func (tb *TableElement[T, K]) RowMenu(fill func(m *Menu, item T)) *TableElement[
 	return tb
 }
 
-// RowChanged names the row made for key k again (RowLabel), as a change of its
-// item would: for a table keeping its rows (KeepRows).
-func (tb *TableElement[T, K]) RowChanged(k K) {
+// SetRowName gives the row made for key k the name a change of its item would
+// (RowLabel), in a table keeping its rows (KeepRows).
+func (tb *TableElement[T, K]) SetRowName(k K, name string) {
 	l := tb.Rows
 	if r := l.v.rows[k]; tb.Valid() && r != nil && l.label != nil {
-		l.c.e.x(r.node).label = l.label(r.item)
+		l.c.e.x(r.node).label = name
 		l.c.e.mark(r.node, dirtyAccess)
+	}
+}
+
+// LeastHeights makes the header head high, and rows that are measured
+// (RowHeight 0) at least row, each 0 for 8 units of the theme's Spacing. Set
+// them before the table shows.
+func (tb *TableElement[T, K]) LeastHeights(row, head float32) {
+	tb.t.least = [2]float32{row, head}
+	if id := tb.t.head.holder; head > 0 {
+		Element{c: tb.c, id: id, gen: tb.c.e.n(id).gen}.Style(style.Height(head))
+	}
+}
+
+// RowLook styles the rows with s, fills the one under the pointer with hover
+// unless it is chosen, and those chosen with chosen, their text in text: each
+// color left unset is the theme's, the accent's of a List for the last two.
+// Set it before the table shows.
+func (tb *TableElement[T, K]) RowLook(s style.Attr, hover, chosen, text style.Color) {
+	l := tb.Rows
+	if !hover.IsSet() {
+		hover = style.Palette.SurfaceHover
+	}
+	t := &l.c.e.styles
+	s = style.Of(l.rowStyle, s)
+	dim, focus := selectionStyles(chosen, text)
+	l.styles = chosenStyles{t.pin(t.styleID(s, style.Hover(style.Background(hover)))), t.pin(t.styleID(s, dim)), t.pin(t.styleID(s, focus))}
+	l.v.rowStyle = l.styles[0]
+}
+
+// CellStyle styles the rows' cells of each column over the table's own look,
+// with what fn returns for it. Set it before the table shows.
+func (tb *TableElement[T, K]) CellStyle(fn func(col int) style.Attr) {
+	t := tb.t
+	then := t.look
+	t.look = func(s *tableStrip, j int) {
+		if then != nil {
+			then(s, j)
+		}
+		id := s.cells[j]
+		Element{c: t.c, id: id, gen: t.e.n(id).gen}.Style(fn(j))
 	}
 }

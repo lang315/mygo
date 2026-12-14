@@ -1,9 +1,7 @@
-//go:build widget_unported
-
 package widget_test
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget"
 )
 
@@ -19,7 +17,7 @@ func ExampleDataGridViewWidget_BottomPanel() {
 
 	grid.CheckboxColumn().BottomPanel().
 		PanelText(widget.PanelText{Rows: "%d rows", Selected: "%d selected", Search: "Find"}). // no checked count
-		ApplyPanel(widget.Style{}.Background(widget.Fixed(ui.RGB(240, 244, 250))).TextSize(widget.SM)).
+		ApplyPanel(widget.Style{}.Background(widget.Fixed(style.RGB(240, 244, 250))).TextSize(widget.SM)).
 		SetSearchWidth(320).JoinSearch(true).
 		SetRowHeight(28).SetGridLines(true)
 }

@@ -44,6 +44,8 @@ func themeOf(t *skinhook.Tokens, dark bool) *ui.Theme {
 	return th
 }
 
+func init() { skinhook.RowText = rowText }
+
 // rowText is the text of a selected row: Text, or Background where that
 // reads better on RowSelected, as on a skin whose selected rows are
 // inverted (HighContrast's).

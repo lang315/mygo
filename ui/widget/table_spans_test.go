@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -8,23 +6,33 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	badgeGreen = ui.RGB(0, 160, 0)
-	badgeWhite = ui.RGB(255, 255, 255)
+	badgeGreen = style.RGB(0, 160, 0)
+	badgeWhite = style.RGB(255, 255, 255)
 )
+
+// badge is the look of a badge's span, of a weight unless 0.
+func badge(weight int) style.Attr {
+	a := style.Of(style.TextColor(badgeWhite), style.Background(badgeGreen), style.Radius(4))
+	if weight != 0 {
+		a = style.Of(a, style.FontWeight(weight))
+	}
+	return a
+}
 
 // badgeTable is a table of ann, bob and cat whose Name cells draw a green
 // badge "Done" before the name, or the plain name when plain.
-func badgeTable(plain bool, tail ...ui.Color) (*DataGridViewWidget[acct, int], *ui.Tester) {
+func badgeTable(plain bool, tail ...style.Color) (*DataGridViewWidget[acct, int], *ui.Tester) {
 	col := Column[acct]{Title: "Name", Text: func(a *acct) string { return a.name }, Width: 300, Sortable: true, Filterable: true}
 	if !plain {
 		col.Spans = func(a *acct) []ui.Span {
 			return []ui.Span{
-				{Text: "Done", Color: badgeWhite, Background: badgeGreen, Radius: 4, Weight: 800},
-				{Text: " " + a.name, Color: append(tail, ui.Color{})[0]},
+				{Text: "Done", Style: badge(800)},
+				{Text: " " + a.name, Style: style.When(len(tail) > 0, style.TextColor(append(tail, style.Color{})[0]))},
 			}
 		}
 	}
@@ -90,7 +98,7 @@ func TestSpansTextAfterTheBadgeIsInTheRowColor(t *testing.T) {
 	b := find(t, tt, "Done ann")
 	got := inkOf(tt.Image(), afterBadge(t, tt, b), page(tt))
 	want := inkOf(plain.Image(), ui.Rect{X: b.X, Y: b.Y, W: 18, H: b.H}, page(plain)) // the plain cell's "ann"
-	if !near(got, ui.RGB(want.R, want.G, want.B)) {
+	if !near(got, style.RGB(want.R, want.G, want.B)) {
 		t.Fatalf("text after the badge is %v, the plain cell's is %v", got, want)
 	}
 }
@@ -107,7 +115,7 @@ func TestSpansSelectedRowKeepsTheBadgeAndTakesTheSelectionTextColor(t *testing.T
 	bg := plain.Image().RGBAAt(700, int(b.Y+b.H/2)) // the selection's fill
 	got := inkOf(tt.Image(), afterBadge(t, tt, b), bg)
 	want := inkOf(plain.Image(), ui.Rect{X: b.X, Y: b.Y, W: 18, H: b.H}, bg)
-	if !near(got, ui.RGB(want.R, want.G, want.B)) {
+	if !near(got, style.RGB(want.R, want.G, want.B)) {
 		t.Fatalf("selected text after the badge is %v, the plain selected cell's is %v", got, want)
 	}
 }
@@ -153,15 +161,16 @@ func TestEmptySpansDrawTheText(t *testing.T) {
 }
 
 func TestSpansOfASelectedRowAreNotWrittenTo(t *testing.T) {
-	kept := []ui.Span{{Text: "Done", Color: badgeWhite, Background: badgeGreen, Radius: 4}, {Text: " ann", Color: red}}
+	kept := []ui.Span{{Text: "Done", Style: badge(0)}, {Text: " ann", Style: style.TextColor(red)}}
 	col := Column[acct]{Title: "Name", Text: func(a *acct) string { return a.name }, Width: 300,
 		Spans: func(*acct) []ui.Span { return kept }} // spans kept with the row
+	was := slices.Clone(kept)
 	tb := DataGridView(func(a *acct) int { return a.id }, col).SetRows([]acct{{1, "ann", 1}})
 	tt := spansTester(tb)
 	click(t, tt, "Done ann")
 	tt.Frame()
-	if kept[0].Color != badgeWhite || kept[1].Color != red {
-		t.Fatalf("the app's spans were changed by drawing a selected row: %v %v", kept[0].Color, kept[1].Color)
+	if kept[0].Style != was[0].Style || kept[1].Style != was[1].Style {
+		t.Fatalf("the app's spans were changed by drawing a selected row: %v %v", kept[0].Style, kept[1].Style)
 	}
 }
 
@@ -180,7 +189,7 @@ func BenchmarkTableSpansFrame(b *testing.B) {
 	rows := manyAccts(100_000)
 	made := make([][]ui.Span, len(rows))
 	for i := range rows {
-		made[i] = []ui.Span{{Text: "Done", Color: badgeWhite, Background: badgeGreen, Radius: 4, Weight: 800}, {Text: " " + rows[i].name}}
+		made[i] = []ui.Span{{Text: "Done", Style: badge(800)}, {Text: " " + rows[i].name}}
 	}
 	for _, c := range []struct {
 		name  string
@@ -190,7 +199,7 @@ func BenchmarkTableSpansFrame(b *testing.B) {
 		{"text", nil, false},
 		{"spans", func(a *acct) []ui.Span { return made[a.id] }, false},
 		{"spansPerCall", func(a *acct) []ui.Span {
-			return []ui.Span{{Text: "Done", Color: badgeWhite, Background: badgeGreen, Radius: 4, Weight: 800}, {Text: " " + a.name}}
+			return []ui.Span{{Text: "Done", Style: badge(800)}, {Text: " " + a.name}}
 		}, false},
 		{"textSelectAll", nil, true},
 		{"spansSelectAll", func(a *acct) []ui.Span { return made[a.id] }, true},

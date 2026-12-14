@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -51,7 +49,7 @@ func TestTableScrollToEndBeforeTheFirstFrame(t *testing.T) {
 func TestTableFollowEndOnAtTheEndWithRowsInTheSameFrame(t *testing.T) {
 	tb := testTable(followRows(1, 200)...)
 	tt := tester(t, tb)
-	tt.Scroll(300, 300, 0, 100000)
+	tt.Scroll(point(300, 300), 0, 100000)
 	tt.Frame()
 	tt.Frame()
 	if !inView(tt, "r0200") {
@@ -167,59 +165,19 @@ func TestTableFollowEndHomeAndEnd(t *testing.T) {
 	}
 }
 
-// ScrollToEnd through Details() while another view shows.
-func TestFollowListViewScrollToEndWaitsForTheDetailsView(t *testing.T) {
-	lv := ListView(func(a *acct) int { return a.id },
-		Column[acct]{Title: "Name", Text: func(a *acct) string { return a.name }, Width: 200}).Expand()
-	lv.SetRows(followRows(1, 200))
-	tt := tester(t, lv)
-	tt.Frame()
-	lv.SetView(ViewList)
-	tt.Frame()
-	lv.Details().ScrollToEnd()
-	tt.Frame()
-	tt.Frame()
-	lv.SetView(ViewDetails)
-	tt.Frame()
-	tt.Frame()
-	if !inView(tt, "r0200") {
-		t.Fatalf("ScrollToEnd called while the List view showed did not wait for the Details view: %q", tt.Texts())
-	}
-}
-
-// Following in Details, switched to List, rows added, back to Details.
-func TestListViewFollowEndAcrossViews(t *testing.T) {
-	lv := ListView(func(a *acct) int { return a.id },
-		Column[acct]{Title: "Name", Text: func(a *acct) string { return a.name }, Width: 200}).Expand()
-	lv.Details().FollowEnd(true)
-	lv.SetRows(followRows(1, 200))
-	tt := tester(t, lv)
-	lv.SetView(ViewList)
-	tt.Frame()
-	lv.AddRows(followRows(201, 50))
-	tt.Frame()
-	lv.SetView(ViewDetails)
-	tt.Frame()
-	tt.Frame()
-	if !inView(tt, "r0250") {
-		t.Fatalf("back in Details, following, r0250 not in view")
-	}
-}
-
 // FollowEnd and ScrollToEnd from a worker while frames run: the ListState is
 // ui's, on the main thread (listbox.go, table.go), read and written by layout
-// without mu. Red only under -race (CI).
+// without mu. Red only under -race (CI). The ListBox's half is
+// TestFollowEndSettersFromAWorkerDoNotRaceUnported.
 func TestFollowEndSettersFromAWorkerDoNotRace(t *testing.T) {
 	tb := testTable(followRows(1, 200)...)
-	lb := newListBox().SetItems(followItems(1, 200)).Expand()
-	tt := tester(t, SplitContainer(tb, lb))
+	tt := tester(t, tb)
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		for i := range 200 {
 			tb.FollowEnd(i%2 == 0).ScrollToEnd()
-			lb.FollowEnd(i%2 == 0).ScrollToEnd()
 		}
 	}()
 	for range 100 {

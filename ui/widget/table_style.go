@@ -1,0 +1,81 @@
+package widget
+
+import (
+	"github.com/egoist/mygo/internal/styleattr"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget/internal/skinhook"
+)
+
+// dress gives the table of the grid its look: the skin's heights and colors,
+// the grid lines and the frame. A change of any makes the table again
+// (gridShape).
+func (f *gridFrame[T, K]) dress(grid bool) {
+	t, tb, c := f.t, f.tb, f.c
+	var rows style.Attr
+	if grid {
+		rows = style.Of(style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border))
+		cell := style.Of(style.BorderWidth(0, 1, 0, 0), style.BorderColor(style.Palette.Border))
+		tb.CellStyle(func(int) style.Attr { return cell })
+	}
+	var hover, chosen, text style.Color
+	if tk, scale := skinOf(c); tk != nil {
+		hover, chosen, text = tk.RowHover, tk.RowSelected, skinhook.RowText(tk)
+		tb.LeastHeights(tk.RowHeight*scale, tk.HeaderHeight*scale)
+	}
+	tb.RowLook(rows, hover, chosen, text)
+	tb.KeepScrollbars(true)
+	t.frameList(c, tb.Element)
+}
+
+// headerCell styles the cell of a column's header as the skin has it: its
+// Label sizes the title, which keeps ui's weight, and its GridHeader look
+// styles the cell.
+func (f *gridFrame[T, K]) headerCell(cell ui.Element) {
+	tk, scale := skinOf(f.c)
+	look := lookOf(skinhook.KindGridHeader)
+	if tk != nil && tk.Label.Size > 0 {
+		cell.Style(style.FontSize(tk.Label.Size * scale))
+	}
+	if look == nil {
+		return
+	}
+	cell.Style(style.Dynamic(func() style.Attr {
+		th, hc := f.c.Theme(), f.c.Preferences().HighContrast
+		state := func(hover, pressed bool) []style.Attr {
+			p := look.effective(th.Dark, hover, false, false, pressed, false)
+			return p.attrs(th, hc, ownEdges{})
+		}
+		return style.Of(append(state(false, false), style.Hover(state(true, false)...), style.Pressed(state(true, true)...))...)
+	}))
+}
+
+// groupHeader makes the header of a group, whose text (groupText) is its title
+// and its count, over a background that tells it from the rows.
+func groupHeader(text func() string) {
+	th := ui.Current().Theme()
+	ui.Row().Style(style.Grow(1), style.Align(style.Center), style.PaddingLeft(th.Space(2)),
+		style.Background(style.Palette.SurfaceHover), style.Radius(th.Radius)).Children(func() {
+		ui.Text(text).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+	})
+}
+
+// uncolored returns a, the constant look of a span, without the color of its
+// text, which is then that around it.
+func uncolored(a style.Attr) style.Attr {
+	color := style.TextColor(style.Palette.Text)
+	switch op := styleattr.OpOf(&a); {
+	case op == nil:
+	case op == styleattr.OpOf(&color):
+		return style.Attr{}
+	case op.Kind == styleattr.KindBundle:
+		_, _, p := styleattr.Words(a)
+		all := (*styleattr.Bundle)(p).Consts
+		some := make([]style.Attr, len(all))
+		for i := range all {
+			some[i] = uncolored(all[i])
+		}
+		return style.Of(some...)
+	}
+	return a
+}

@@ -182,6 +182,10 @@ func Look(k Kind) any {
 	return nil
 }
 
+// RowText returns the text of a selected row under t, which package skin picks
+// and sets as it is linked: there are tokens only with it.
+var RowText func(t *Tokens) style.Color
+
 var themes atomic.Pointer[[2]*ui.Theme]
 
 // SetThemes makes light and dark the themes of the active skin; nil, nil

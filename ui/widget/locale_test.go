@@ -9,13 +9,6 @@ import (
 	_ "github.com/egoist/mygo/locales/vi"
 )
 
-// inLocale makes the app show tag until the test ends.
-func inLocale(t *testing.T, tag string) {
-	t.Helper()
-	i18n.SetLocaleFunc(func() string { return tag })
-	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
-}
-
 func TestDataGridViewPanelSpeaksTheAppsLanguage(t *testing.T) {
 	inLocale(t, "vi")
 	tb := testTable(acct{1, "ann", 1}, acct{2, "bob", 2}, acct{3, "cat", 3}).CheckboxColumn().BottomPanel()
