@@ -235,7 +235,8 @@ func (it *MenuItem) Trailing(s string) *MenuItem {
 // Danger shows the item in the theme's Danger color, as one that deletes
 // or discards, in the menus drawn in the window: highlighted, in the
 // Danger color where that is legible on the highlight, else in the
-// highlight's text color.
+// highlight's text color. The system's menus that mygo draws (Windows 11)
+// show it too, the others a normal item.
 func (it *MenuItem) Danger() *MenuItem {
 	it.danger = true
 	return it
@@ -367,7 +368,7 @@ func (m *Menu) platformMenu(byID *[]*MenuItem) *platform.Menu {
 		p := &platform.MenuItem{
 			ID: len(*byID), Type: it.kind, Label: it.label, Subtitle: it.subtitle,
 			Enabled: !it.disabled, Visible: true, Checked: it.checked, ToolTip: it.tooltip,
-			Accelerator: accelerator(it.mods, it.key), Icon: it.icon,
+			Accelerator: accelerator(it.mods, it.key), Icon: it.icon, Destructive: it.danger,
 		}
 		if it.sub != nil {
 			p.Submenu = it.sub.platformMenu(byID)
