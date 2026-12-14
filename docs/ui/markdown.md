@@ -303,7 +303,9 @@ opts.LinkIcon = func(dest string, size float32) (markdown.InlineObject, bool) {
 Images show their description until `LoadImage` loads them on a background
 goroutine; without `LoadImage`, views load nothing from the network or disk.
 `markdown.FileImages(dir)` loads PNG, JPEG, GIF, and SVG files relative to
-`dir`. A paragraph containing only images displays them at their natural size,
+`dir`. Paths stay under `dir`: an absolute path, one that goes up out of it
+(`../`), a link out of it, and a file that is not a regular file of at most
+64 MB do not load. A paragraph containing only images displays them at their natural size,
 up to the width of the view, keeping their shape as they shrink:
 
 ```go

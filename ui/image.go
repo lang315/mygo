@@ -69,8 +69,9 @@ func NewBitmap(img image.Image) *Bitmap {
 }
 
 // DecodeBitmap decodes a PNG, JPEG or GIF image (its first frame). A JPEG
-// photo shows upright, as its camera's EXIF orientation says. The bitmap
-// keeps data, without a copy, to decode it again after ReleasePixels.
+// photo shows upright, as its camera's EXIF orientation says. An image of
+// more than MaxImagePixels is an error. The bitmap keeps data, without a
+// copy, to decode it again after ReleasePixels.
 func DecodeBitmap(data []byte) (*Bitmap, error) {
 	s, err := decodeImage(data)
 	if err != nil {

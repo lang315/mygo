@@ -44,6 +44,13 @@ drops its pixels in memory, which the GPU holds, and makes them again
 when something needs them; `ReleasePixelsWith(restore)` does so for a
 bitmap the app decodes again itself (see [Drawing](drawing.md)).
 
+`DecodeBitmap` and `NewAPNGDecoder` refuse an image of more than
+`ui.MaxImagePixels` (67 megapixels, as 8192×8192), read from its header
+before any pixel is decoded, so that a small file claiming a huge size
+takes no gigabytes. Phone and camera photos (48 to 61 megapixels) decode;
+a larger image, as a 100-megapixel camera's, is an error: decode it with
+package `image` and scale it down for `NewBitmap`.
+
 `Update` shows another picture in a bitmap, for one that changes as video
 does. Of the same size, it reuses the bitmap's texture and repaints every
 `Image` showing it on the next frame, without running bindings or laying

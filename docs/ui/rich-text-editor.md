@@ -361,7 +361,9 @@ stands.
 Copying writes `richtext.Format` (JSON), HTML, and plain text. Pasting reads
 the richest available format: `richtext.Format`, HTML, RTF, Markdown
 (`transfer.Markdown`), then plain text. Paste and Match Style (⇧⌥⌘V) pastes
-plain text in the current typing attributes.
+plain text in the current typing attributes. The `data:` images of pasted HTML
+decode up to twice `ui.MaxImagePixels` in all; those past that keep their URL,
+as an image too large.
 
 `Text.Markdown()` exports CommonMark with GitHub tables, task lists,
 strikethrough, and inline formatting; `richtext.ParseMarkdown` reads it back

@@ -59,11 +59,18 @@ func weakOf[T any, P interface {
 	}
 }
 
+// MaxImagePixels is how many pixels (width × height) an image DecodeBitmap
+// or NewAPNGDecoder decodes may have, 67 megapixels (8192×8192): larger is
+// an error, read from its header, so that a small file claiming a huge size
+// takes no gigabytes to decode.
+const MaxImagePixels = 1 << 26
+
 // DecodeBitmapScaled decodes as DecodeBitmap, to a bitmap no longer on
 // either side than maxSide pixels: a list of thumbnails of photos holds
 // the memory of its thumbnails, not of its photos. It does not enlarge.
 // Unlike DecodeBitmap it does not keep data, so that its bitmap holds
-// only its pixels, and ReleasePixels leaves them.
+// only its pixels, and ReleasePixels leaves them. A PNG that decodes row
+// by row may have more than MaxImagePixels, as it is never held whole.
 func DecodeBitmapScaled(data []byte, maxSide int) (*Bitmap, error) {
 	if s, ok := decodeBitmapScaledPNG(data, maxSide); ok {
 		return &Bitmap{img: s, w: s.W, h: s.H}, nil
@@ -143,6 +150,13 @@ func shrinkTo(s *scene.Image, w, h int) *scene.Image {
 func decodeImage(data []byte) (*scene.Image, error) {
 	if pngTooShort(data) {
 		return nil, png.FormatError("not enough pixel data")
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > MaxImagePixels {
+		return nil, fmt.Errorf("ui: an image of %d×%d pixels, more than MaxImagePixels", cfg.Width, cfg.Height)
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {

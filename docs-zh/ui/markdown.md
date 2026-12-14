@@ -177,7 +177,7 @@ opts.LinkIcon = func(dest string, size float32) (markdown.InlineObject, bool) {
 }
 ```
 
-图像在 `LoadImage` 于后台 goroutine 上加载它之前显示它的描述；没有 `LoadImage` 时，视图不会从网络或磁盘加载任何东西。`markdown.FileImages(dir)` 加载相对于 `dir` 的 PNG、JPEG、GIF 和 SVG 文件。只包含图像的段落按图像的自然尺寸显示它们，最宽不超过视图的宽度，缩小时保持它们的形状：
+图像在 `LoadImage` 于后台 goroutine 上加载它之前显示它的描述；没有 `LoadImage` 时，视图不会从网络或磁盘加载任何东西。`markdown.FileImages(dir)` 加载相对于 `dir` 的 PNG、JPEG、GIF 和 SVG 文件。路径不能离开 `dir`：绝对路径、向上越出它的路径（`../`）、指向它之外的链接，以及不是普通文件或超过 64 MB 的文件都不会加载。只包含图像的段落按图像的自然尺寸显示它们，最宽不超过视图的宽度，缩小时保持它们的形状：
 
 ```go
 opts.LoadImage = markdown.FileImages(filepath.Dir(docPath))
