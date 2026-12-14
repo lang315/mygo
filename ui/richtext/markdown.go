@@ -114,17 +114,16 @@ func (t Text) Markdown() string {
 		case st.Heading > 0:
 			b.WriteString(quote + strings.Repeat("#", min(st.Heading, 6)) + " ")
 		case st.List != NoList:
-			level := st.Indent
-			for len(numbers) <= level {
-				numbers = append(numbers, 0)
-			}
 			if quote != listQuote {
 				cols, listQuote = cols[:0], quote
 			}
-			for cols = cols[:min(level, len(cols))]; len(cols) < level; {
-				cols = append(cols, 4*(len(cols)+1))
+			// No deeper than an item under the one before, or Markdown
+			// reads code or the item's text.
+			level := min(st.Indent, len(cols))
+			for len(numbers) <= level {
+				numbers = append(numbers, 0)
 			}
-			cols = append(cols, 4*level+2) // "- ", whose [ ] of a task is text
+			cols = append(cols[:level], 4*level+2) // "- ", whose [ ] of a task is text
 			numbers = numbers[:level+1]
 			b.WriteString(quote + strings.Repeat("    ", level))
 			switch st.List {
@@ -289,7 +288,9 @@ func (m mark) close(html bool) string {
 //
 // Text is first written escaped only where it would read as Markdown, a
 // link whose text is its URL as the URL alone, which is kept if it reads
-// back as runs; otherwise every character that could is escaped. With
+// back as runs; otherwise every character that could is escaped, but in a
+// URL starting a word, which GitHub's Markdown links as it is written, up to
+// a space, escapes and all, if that reads back. With
 // breaks, line separators are new lines, unless the runs written so
 // don't read back: a line ending in spaces, a paragraph ending in one.
 func writeMarkdownRuns(b *strings.Builder, runs []Run, in runsIn) {
@@ -300,6 +301,14 @@ func writeMarkdownRuns(b *strings.Builder, runs []Run, in runsIn) {
 	lo.light = true
 	if light, ld := renderRuns(runs, lo); light != full {
 		if s, ok := markdownOf(runs, lo, light, ld); ok {
+			b.WriteString(s)
+			return
+		}
+	}
+	uo := o
+	uo.urls = true
+	if raw, rd := renderRuns(runs, uo); raw != full {
+		if s, ok := markdownOf(runs, uo, raw, rd); ok {
 			b.WriteString(s)
 			return
 		}
@@ -326,10 +335,10 @@ const (
 
 // markdownOf returns runs as Markdown, s and delims as renderRuns wrote
 // them in o, their marks in HTML where they don't flank, and whether that
-// reads back as runs, which is checked only for what o.light and o.breaks
-// write.
+// reads back as runs, which is checked only for what o.light, o.urls and
+// o.breaks write.
 func markdownOf(runs []Run, o renderOpts, s string, delims []delim) (string, bool) {
-	check := o.light || o.breaks
+	check := o.light || o.urls || o.breaks
 	if len(delims) == 0 {
 		return s, !check || readsAs(s, runs)
 	}
@@ -420,6 +429,9 @@ type renderOpts struct {
 	// writes a link whose text is its URL as the URL alone, which GitHub
 	// links: what it writes is to be read back.
 	light bool
+	// urls writes the URLs starting words, outside links, as they are: what
+	// it writes is to be read back.
+	urls bool
 	// breaks writes line separators outside code as new lines.
 	breaks bool
 	// heading escapes the #s at the end, which would close a heading.
@@ -480,7 +492,9 @@ func renderRuns(runs []Run, o renderOpts) (string, []delim) {
 			closeTo(0)
 			gap(pending)
 			pending = ""
-			b.WriteString("![" + escapeMarkdown(at.Name) + "](" + markdownURL(at.URL) + ")")
+			// An alt's line breaks would end the paragraph.
+			alt := strings.NewReplacer("\r", " ", "\n", " ").Replace(at.Name)
+			b.WriteString("![" + escapeMarkdown(alt) + "](" + markdownURL(at.URL) + ")")
 			lineStart = false
 			continue
 		}
@@ -517,7 +531,9 @@ func renderRuns(runs []Run, o renderOpts) (string, []delim) {
 		if r.Attributes.Code {
 			b.WriteString(codeSpan(core))
 		} else {
-			b.WriteString(markdownText(core, lineStart, o))
+			to := o
+			to.urls = o.urls && r.Attributes.Link == "" // no URL links in a link's text
+			b.WriteString(markdownText(core, lineStart, to))
 		}
 		lineStart = false
 		pending = trail
@@ -543,8 +559,11 @@ func renderRuns(runs []Run, o renderOpts) (string, []delim) {
 // it would start a block, as text's is at the start of a line.
 func markdownText(text string, start bool, o renderOpts) string {
 	esc, blockStart := escapeMarkdown, escapeBlockStart
-	if o.light {
+	switch {
+	case o.light:
 		esc, blockStart = escapeLight, escapeBlockStartLight
+	case o.urls:
+		esc = escapeButURLs
 	}
 	s := esc(text)
 	if o.breaks && strings.ContainsRune(s, lineSeparator) {
@@ -595,7 +614,8 @@ func bareLink(runs []Run, i int, url string) bool {
 }
 
 // readsAs reports whether s reads back as runs, as far as Markdown keeps
-// them: their text, and the marks of all but whitespace.
+// them: their text, and the marks of all but whitespace, but the links
+// GitHub's Markdown makes of URLs in text.
 func readsAs(s string, runs []Run) bool {
 	var got []Run
 	for _, p := range ParseMarkdown(s).Paragraphs() {
@@ -621,6 +641,7 @@ type markScanner struct {
 	bi   int
 	rem  int
 	cur  runMarks
+	bare int // 1 + the run sameMarkRuns found to be a bare link last
 }
 
 // newMarkScanner counts the bytes of runs, less the trailing spaces and
@@ -679,10 +700,10 @@ func (s *markScanner) next() (rune, runMarks, bool) {
 	return 0, runMarks{}, false
 }
 
-// sameMarkRuns reports whether a and b have the same runes and Markdown
-// marks, without allocating per-rune slices.
-func sameMarkRuns(a, b []Run) bool {
-	sa, sb := newMarkScanner(a), newMarkScanner(b)
+// sameMarkRuns reports whether got has want's runes and Markdown marks, the
+// links GitHub's Markdown makes of URLs in text aside, without allocating per-rune slices.
+func sameMarkRuns(got, want []Run) bool {
+	sa, sb := newMarkScanner(got), newMarkScanner(want)
 	for {
 		ca, ma, oka := sa.next()
 		cb, mb, okb := sb.next()
@@ -691,6 +712,13 @@ func sameMarkRuns(a, b []Run) bool {
 		}
 		if !oka {
 			return true
+		}
+		if mb.link == "" && ma.link != "" {
+			if sa.bare != sa.ri+1 && !bareLink(got, sa.ri, ma.link) {
+				return false
+			}
+			sa.bare = sa.ri + 1
+			ma.link = ""
 		}
 		if ca != cb || ma != mb {
 			return false
@@ -741,6 +769,30 @@ func escapeMarkdown(s string) string {
 		}
 		b.WriteRune(r)
 	}
+	return b.String()
+}
+
+// escapeButURLs is escapeMarkdown, but for the URLs starting words, up to a
+// space or a <, which it leaves as they are.
+func escapeButURLs(s string) string {
+	var b strings.Builder
+	from := 0 // where what is not written yet starts
+	for i := 0; i < len(s); {
+		if before, _ := utf8.DecodeLastRuneInString(s[:i]); i > 0 && !unicode.IsSpace(before) ||
+			!strings.HasPrefix(s[i:], "http://") && !strings.HasPrefix(s[i:], "https://") && !strings.HasPrefix(s[i:], "www.") {
+			i++
+			continue
+		}
+		n := strings.IndexFunc(s[i:], func(r rune) bool { return r == '<' || unicode.IsSpace(r) })
+		if n < 0 {
+			n = len(s) - i
+		}
+		b.WriteString(escapeMarkdown(s[from:i]))
+		b.WriteString(s[i : i+n])
+		i += n
+		from = i
+	}
+	b.WriteString(escapeMarkdown(s[from:]))
 	return b.String()
 }
 
@@ -831,6 +883,8 @@ func escapeBlockStart(s string) string {
 
 // markdownURL returns a URL as the destination of a link.
 func markdownURL(u string) string {
+	// No destination holds a line break, nor, but in <>, a tab.
+	u = strings.NewReplacer("\r", "%0D", "\n", "%0A", "\t", "%09").Replace(u)
 	if strings.ContainsAny(u, " ()<>") {
 		return "<" + strings.NewReplacer("<", "%3C", ">", "%3E").Replace(u) + ">"
 	}
