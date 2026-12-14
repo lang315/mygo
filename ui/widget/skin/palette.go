@@ -1,11 +1,9 @@
-//go:build widget_unported
-
 package skin
 
 import (
 	"sync"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -42,7 +40,7 @@ func (p *Palette) get() *Palette {
 // paletteTokens are the tokens a palette decides in one appearance.
 type paletteTokens struct {
 	accent, info           skinhook.Family
-	rowSelected, selection ui.Color
+	rowSelected, selection style.Color
 }
 
 // Name returns the palette's name, as "Teal".
@@ -55,32 +53,32 @@ func (p *Palette) Name() string { return p.name }
 // #3584e4 is under 4.5:1.
 var (
 	Cham = NewPalette("Chàm",
-		LightFamily(ui.Hex("#4e3bb0"), ui.Hex("#45349b"), ui.Hex("#3b2d86"), ui.Hex("#46359e")),
-		DarkFamily(ui.Hex("#9384f0"), ui.Hex("#a79bf3"), ui.Hex("#7f6eed"), ui.Hex("#bdb4f9"), ui.Hex("#0e0b2a")))
+		LightFamily(style.Hex("#4e3bb0"), style.Hex("#45349b"), style.Hex("#3b2d86"), style.Hex("#46359e")),
+		DarkFamily(style.Hex("#9384f0"), style.Hex("#a79bf3"), style.Hex("#7f6eed"), style.Hex("#bdb4f9"), style.Hex("#0e0b2a")))
 	Indigo = NewPalette("Indigo",
-		LightFamily(ui.Hex("#4f46e5"), ui.Hex("#4338ca"), ui.Hex("#3730a3"), ui.Hex("#3f37c9")),
-		DarkFamily(ui.Hex("#8b8ff9"), ui.Hex("#a3a6fb"), ui.Hex("#7477ef"), ui.Hex("#b9bcfc"), ui.Hex("#0e0f2a")))
+		LightFamily(style.Hex("#4f46e5"), style.Hex("#4338ca"), style.Hex("#3730a3"), style.Hex("#3f37c9")),
+		DarkFamily(style.Hex("#8b8ff9"), style.Hex("#a3a6fb"), style.Hex("#7477ef"), style.Hex("#b9bcfc"), style.Hex("#0e0f2a")))
 	Ink = NewPalette("Ink",
-		LightFamily(ui.Hex("#2c4f8c"), ui.Hex("#26457b"), ui.Hex("#203b69"), ui.Hex("#284778")),
-		DarkFamily(ui.Hex("#7b9fdc"), ui.Hex("#93b1e4"), ui.Hex("#6a8dcf"), ui.Hex("#a9c1ea"), ui.Hex("#0b1220")))
+		LightFamily(style.Hex("#2c4f8c"), style.Hex("#26457b"), style.Hex("#203b69"), style.Hex("#284778")),
+		DarkFamily(style.Hex("#7b9fdc"), style.Hex("#93b1e4"), style.Hex("#6a8dcf"), style.Hex("#a9c1ea"), style.Hex("#0b1220")))
 	Teal = NewPalette("Teal",
-		LightFamily(ui.Hex("#0f766e"), ui.Hex("#0c665f"), ui.Hex("#0a5650"), ui.Hex("#0b5d56")),
-		DarkFamily(ui.Hex("#2bb5a3"), ui.Hex("#45c4b3"), ui.Hex("#20a090"), ui.Hex("#7fdccf"), ui.Hex("#06201c"))).
-		withInfo(LightFamily(ui.Hex("#3d5f8f"), ui.Hex("#36547e"), ui.Hex("#2e486d"), ui.Hex("#34507a")),
-			DarkFamily(ui.Hex("#8c9fe0"), ui.Hex("#9dade5"), ui.Hex("#7e8fca"), ui.Hex("#b6c2f2"), ui.Hex("#0b1220")))
+		LightFamily(style.Hex("#0f766e"), style.Hex("#0c665f"), style.Hex("#0a5650"), style.Hex("#0b5d56")),
+		DarkFamily(style.Hex("#2bb5a3"), style.Hex("#45c4b3"), style.Hex("#20a090"), style.Hex("#7fdccf"), style.Hex("#06201c"))).
+		withInfo(LightFamily(style.Hex("#3d5f8f"), style.Hex("#36547e"), style.Hex("#2e486d"), style.Hex("#34507a")),
+			DarkFamily(style.Hex("#8c9fe0"), style.Hex("#9dade5"), style.Hex("#7e8fca"), style.Hex("#b6c2f2"), style.Hex("#0b1220")))
 	Blue = NewPalette("Blue",
-		LightFamily(ui.Hex("#1c71d8"), ui.Hex("#1a5fb4"), ui.Hex("#174f96"), ui.Hex("#1a5fb4")),
-		DarkFamily(ui.Hex("#78aeed"), ui.Hex("#92bdf1"), ui.Hex("#5f9be6"), ui.Hex("#a8cbf5"), ui.Hex("#0b1220")))
+		LightFamily(style.Hex("#1c71d8"), style.Hex("#1a5fb4"), style.Hex("#174f96"), style.Hex("#1a5fb4")),
+		DarkFamily(style.Hex("#78aeed"), style.Hex("#92bdf1"), style.Hex("#5f9be6"), style.Hex("#a8cbf5"), style.Hex("#0b1220")))
 )
 
-var white = ui.Hex("#ffffff")
+var white = style.Hex("#ffffff")
 
 // LightFamily is a family of the light appearance from its base, hover,
 // pressed and text colors: white on the base, and the subtle fill and border
 // the base mixed with white at 92% and 70%. On is always white: for a light
 // base, set the returned family's On to a dark color (Check reports white on
 // it as "Accent On on Base").
-func LightFamily(base, hover, pressed, text ui.Color) Family {
+func LightFamily(base, hover, pressed, text style.Color) Family {
 	return Family{Base: base, Hover: hover, Pressed: pressed,
 		Subtle: base.Mix(white, 0.92), Border: base.Mix(white, 0.70), Text: text, On: white}
 }
@@ -88,7 +86,7 @@ func LightFamily(base, hover, pressed, text ui.Color) Family {
 // DarkFamily is a family of the dark appearance from its base, hover,
 // pressed and text colors and the color on the base: the subtle fill and
 // border the base at 14% and 35% alpha.
-func DarkFamily(base, hover, pressed, text, on ui.Color) Family {
+func DarkFamily(base, hover, pressed, text, on style.Color) Family {
 	return Family{Base: base, Hover: hover, Pressed: pressed,
 		Subtle: base.Alpha(0.14), Border: base.Alpha(0.35), Text: text, On: on}
 }

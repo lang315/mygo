@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package tw
 
 import (
@@ -17,6 +15,7 @@ import (
 	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/twclass"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/twsource"
@@ -24,7 +23,7 @@ import (
 
 func TestSameAsTyped(t *testing.T) {
 	n := widget.NewStyle
-	blue := widget.Fixed(ui.RGB(0x25, 0x63, 0xeb))
+	blue := widget.Fixed(style.RGB(0x25, 0x63, 0xeb))
 	for _, c := range []struct {
 		in   string
 		want widget.Style
@@ -35,7 +34,7 @@ func TestSameAsTyped(t *testing.T) {
 		{"rounded-l-none", n().RadiusTopLeft(0).RadiusBottomLeft(0)},
 		{"rounded-lg", n().Radius(2)},
 		{"border-l-0", n().BorderLeft(0)},
-		{"border-2 border-dashed", n().BorderWidth(2).BorderStyle(ui.BorderDashed)},
+		{"border-2 border-dashed", n().BorderWidth(2).BorderStyle(style.Dashed)},
 		{"w-4 max-h-96", n().Width(16).MaxHeight(384)},
 		{"bg-blue-600", n().Background(blue)},
 		{"text-muted", n().TextColor(widget.RoleTextMuted)},
@@ -43,8 +42,8 @@ func TestSameAsTyped(t *testing.T) {
 		{"text-xl font-bold italic font-mono", n().TextSize(widget.XL).FontWeight(700).Italic().Mono()},
 		{"text-5xl", n().FontSize(48)},
 		{"italic not-italic", n()},
-		{"opacity-50 cursor-pointer", n().Opacity(0.5).Cursor(ui.CursorPointer)},
-		{"shadow-sm", n().NoShadow().Shadow(0, 1, 2, 0, widget.Fixed(ui.RGBA(0, 0, 0, 0.05)))},
+		{"opacity-50 cursor-pointer", n().Opacity(0.5).Cursor(style.CursorPointer)},
+		{"shadow-sm", n().NoShadow().Shadow(0, 1, 2, 0, widget.Fixed(style.RGBA(0, 0, 0, 0.05)))},
 		{"halign-start hexpand", n().Align(widget.Start).HExpand()},
 		{"transition", n().Transition(150 * time.Millisecond)},
 		{"hover:bg-blue-600", n().Hover(n().Background(blue))},
@@ -112,13 +111,13 @@ func TestTwSelected(t *testing.T) {
 // of the card's padding shows its background, which is the color of the role.
 func TestRolesDrawTheThemeField(t *testing.T) {
 	th := ui.LightTheme()
-	or := func(c, fallback ui.Color) ui.Color {
-		if c == (ui.Color{}) {
+	or := func(c, fallback style.Color) style.Color {
+		if c == (style.Color{}) {
 			return fallback
 		}
 		return c
 	}
-	want := map[string]ui.Color{
+	want := map[string]style.Color{
 		"background": th.Background, "surface": th.Surface, "surface-hover": th.SurfaceHover,
 		"surface-pressed": th.SurfacePressed, "border": th.Border, "text": th.Text, "text-muted": th.TextMuted,
 		"accent": th.Accent, "accent-hover": th.AccentHover, "accent-pressed": th.AccentPressed,
@@ -278,7 +277,7 @@ func TestSFromManyGoroutines(t *testing.T) {
 func TestDrawsAsTyped(t *testing.T) {
 	typed := widget.NewStyle().Padding(3).Radius(2).Background(widget.RoleSurface).
 		BorderWidth(1).BorderColor(widget.RoleBorder).NoShadow().
-		Shadow(0, 4, 6, -1, widget.Fixed(ui.RGBA(0, 0, 0, 0.1))).Shadow(0, 2, 4, -2, widget.Fixed(ui.RGBA(0, 0, 0, 0.1))).
+		Shadow(0, 4, 6, -1, widget.Fixed(style.RGBA(0, 0, 0, 0.1))).Shadow(0, 2, 4, -2, widget.Fixed(style.RGBA(0, 0, 0, 0.1))).
 		TextColor(widget.RoleTextMuted).FontWeight(600)
 	img := func(s widget.Style) []byte {
 		tt := ui.NewTester(widget.View(widget.VBox(8).Padding(8).Add(widget.Label("Card").Apply(s))), 200, 100)

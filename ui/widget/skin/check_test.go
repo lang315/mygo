@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package skin
 
 import (
@@ -8,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -37,12 +35,12 @@ func TestCalmPassesContrast(t *testing.T) {
 // each named when it fails.
 func TestCheckRowPairs(t *testing.T) {
 	tk := Calm.light
-	tk.RowSelected = ui.Hex("#787878") // a mid gray: neither Text nor white reads at 4.5:1
+	tk.RowSelected = style.Hex("#787878") // a mid gray: neither Text nor white reads at 4.5:1
 	if err := check(&tk, false); err == nil || !strings.Contains(err.Error(), "Text on RowSelected") {
 		t.Errorf("a mid gray RowSelected under Text gives %v, want an error naming Text on RowSelected", err)
 	}
 	tk = Calm.light
-	tk.RowHover = ui.Hex("#a0a4aa")
+	tk.RowHover = style.Hex("#a0a4aa")
 	if err := check(&tk, false); err == nil || !strings.Contains(err.Error(), "TextMuted on RowHover") {
 		t.Errorf("a gray RowHover under TextMuted gives %v, want an error naming TextMuted on RowHover", err)
 	}
@@ -51,7 +49,7 @@ func TestCheckRowPairs(t *testing.T) {
 // The error names the pair that fails, its ratio and the floor.
 func TestCheckNamesTheFailingPair(t *testing.T) {
 	tk := Calm.light
-	tk.TextMuted = ui.Hex("#9aa0a6")
+	tk.TextMuted = style.Hex("#9aa0a6")
 	err := check(&tk, false)
 	if err == nil {
 		t.Fatal("TextMuted #9aa0a6 passes the check, want an error")
@@ -65,7 +63,7 @@ func TestCheckNamesTheFailingPair(t *testing.T) {
 // opaque bright green under light green text fails, the 14% one passes.
 func TestCheckBlendsTranslucentFills(t *testing.T) {
 	tk := Calm.dark
-	tk.Success.Subtle = ui.Hex("#34c759")
+	tk.Success.Subtle = style.Hex("#34c759")
 	err := check(&tk, true)
 	if err == nil || !strings.Contains(err.Error(), "Success Text on Subtle") {
 		t.Errorf("an opaque #34c759 under #7fd99a gives %v, want an error naming Success Text on Subtle", err)
@@ -86,12 +84,12 @@ func TestCheckBlendsTranslucentFills(t *testing.T) {
 // text's: an outline under 3:1 fails, one over it passes.
 func TestCheckOutlineFloor(t *testing.T) {
 	tk := Calm.light
-	tk.ControlBorder = ui.Hex("#9aa0a6") // about 2.6:1 on white
+	tk.ControlBorder = style.Hex("#9aa0a6") // about 2.6:1 on white
 	err := check(&tk, false)
 	if err == nil || !strings.Contains(err.Error(), "ControlBorder on Background") || !strings.Contains(err.Error(), "want 3:1") {
 		t.Errorf("ControlBorder #9aa0a6 gives %v, want an error naming ControlBorder on Background and 3:1", err)
 	}
-	tk.ControlBorder = ui.Hex("#80868f") // about 3.6:1 on white and on the chrome, under 4.5:1
+	tk.ControlBorder = style.Hex("#80868f") // about 3.6:1 on white and on the chrome, under 4.5:1
 	if err := check(&tk, false); err != nil {
 		t.Errorf("ControlBorder #80868f, over 3:1: %v", err)
 	}
@@ -100,15 +98,15 @@ func TestCheckOutlineFloor(t *testing.T) {
 // The floors are 4.5:1 and 3:1 exactly: a pair just under one fails, and a
 // pair just over it passes.
 func TestCheckFloorsAreExact(t *testing.T) {
-	white := ui.Hex("#ffffff")
+	white := style.Hex("#ffffff")
 	for _, c := range []struct {
 		name        string
-		under, over ui.Color
+		under, over style.Color
 		floor       float64
-		set         func(*skinhook.Tokens, ui.Color)
+		set         func(*skinhook.Tokens, style.Color)
 	}{
-		{"TextPlaceholder on Surface", ui.Hex("#777777"), ui.Hex("#767676"), 4.5, func(t *skinhook.Tokens, c ui.Color) { t.TextPlaceholder = c }},
-		{"ControlBorder on Background", ui.Hex("#959595"), ui.Hex("#939393"), 3, func(t *skinhook.Tokens, c ui.Color) { t.ControlBorder, t.Chrome = c, white }},
+		{"TextPlaceholder on Surface", style.Hex("#777777"), style.Hex("#767676"), 4.5, func(t *skinhook.Tokens, c style.Color) { t.TextPlaceholder = c }},
+		{"ControlBorder on Background", style.Hex("#959595"), style.Hex("#939393"), 3, func(t *skinhook.Tokens, c style.Color) { t.ControlBorder, t.Chrome = c, white }},
 	} {
 		if r := contrastOf(c.under, white); r >= c.floor || r < c.floor-0.1 {
 			t.Fatalf("%s: the color under is %.3f:1, not just under %g:1", c.name, r, c.floor)
@@ -136,10 +134,10 @@ func TestCheckAccentOnChrome(t *testing.T) {
 		name   string
 		tk     skinhook.Tokens
 		dark   bool
-		accent ui.Color
+		accent style.Color
 	}{
-		{"light", Calm.light, false, ui.Hex("#c9d7ee")},
-		{"dark", Calm.dark, true, ui.Hex("#2a3550")},
+		{"light", Calm.light, false, style.Hex("#c9d7ee")},
+		{"dark", Calm.dark, true, style.Hex("#2a3550")},
 	} {
 		c.tk.Accent.Base = c.accent
 		err := check(&c.tk, c.dark)
@@ -178,7 +176,7 @@ func TestCheckNamesStateDistance(t *testing.T) {
 		t.Errorf("Info Text = Success Text gives %v, want an error naming Info Text near Success Text (normal)", err)
 	}
 	tk = Calm.dark
-	tk.Info.Text = ui.Hex("#7fdccf") // teal's own dark text
+	tk.Info.Text = style.Hex("#7fdccf") // teal's own dark text
 	err := check(&tk, true)
 	if err == nil || !strings.Contains(err.Error(), "Info Text near Success Text") || !strings.Contains(err.Error(), "want 35") {
 		t.Errorf("dark Info Text #7fdccf gives %v, want an error naming Info Text near Success Text and want 35", err)
@@ -191,14 +189,14 @@ func TestStateDistanceNamesTheNearestEye(t *testing.T) {
 	// Teal's light text is nearest green for a deuteranope, 28 against 31
 	// for normal vision.
 	tk := Calm.light
-	tk.Info.Text = ui.Hex("#0b5d56")
+	tk.Info.Text = style.Hex("#0b5d56")
 	if err := check(&tk, false); err == nil || !strings.Contains(err.Error(), "Info Text near Success Text (deuteranopia): ΔE 28, want 45") {
 		t.Errorf("light Info Text #0b5d56 gives %v, want Info Text near Success Text (deuteranopia): ΔE 28, want 45", err)
 	}
 	// Two colors that differ only in red are nearest for a protanope, who
 	// sees red least.
 	tk = Calm.light
-	tk.Info.Text = ui.Hex("#d8261b")
+	tk.Info.Text = style.Hex("#d8261b")
 	if err := check(&tk, false); err == nil || !strings.Contains(err.Error(), "Info Text near Danger Text (protanopia)") {
 		t.Errorf("light Info Text #d8261b gives %v, want an error naming Info Text near Danger Text (protanopia)", err)
 	}
@@ -228,7 +226,7 @@ func TestStateDistanceFloors(t *testing.T) {
 		t.Errorf("Calm dark: %v", err)
 	}
 	tk := Calm.light
-	tk.Info.Text = ui.Hex("#7a2569")
+	tk.Info.Text = style.Hex("#7a2569")
 	if err := stateDistance(&tk, false); err == nil || !strings.Contains(err.Error(), "want 45") {
 		t.Errorf("plum #7a2569 gives %v, want an error with want 45", err)
 	}
@@ -238,14 +236,14 @@ func TestStateDistanceFloors(t *testing.T) {
 // every eye, so their ΔE is about their lightness apart, and a gray just under the floor
 // from black fails while one just over passes.
 func TestStateDistanceFloorsAreExact(t *testing.T) {
-	black := ui.Hex("#000000")
+	black := style.Hex("#000000")
 	for _, c := range []struct {
 		dark        bool
 		floor       float64
-		under, over ui.Color
+		under, over style.Color
 	}{
-		{false, 45, ui.Hex("#6a6a6a"), ui.Hex("#6b6b6b")},
-		{true, 35, ui.Hex("#525252"), ui.Hex("#535353")},
+		{false, 45, style.Hex("#6a6a6a"), style.Hex("#6b6b6b")},
+		{true, 35, style.Hex("#525252"), style.Hex("#535353")},
 	} {
 		for _, v := range visions {
 			if d := deltaE(c.under, black, v.m); d >= c.floor || d < c.floor-1 {
@@ -277,7 +275,7 @@ func TestDeltaEMatchesReference(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if d := deltaE(ui.Hex("#1d6b31"), ui.Hex("#0b5d56"), v.m); math.Abs(d-w) > 1 {
+		if d := deltaE(style.Hex("#1d6b31"), style.Hex("#0b5d56"), v.m); math.Abs(d-w) > 1 {
 			t.Errorf("%s: ΔE %.2f, want %g ± 1", v.name, d, w)
 		}
 	}
@@ -294,7 +292,7 @@ func TestDeltaEMatchesReference(t *testing.T) {
 		{"#ff0000", [3]float64{53.24, 80.09, 67.20}},
 		{"#0000ff", [3]float64{32.30, 79.19, -107.86}},
 	} {
-		got := labOf(ui.Hex(c.hex), nil)
+		got := labOf(style.Hex(c.hex), nil)
 		for i := range got {
 			if math.Abs(got[i]-c.want[i]) > 0.05 {
 				t.Errorf("%s is Lab %.2f, want %.2f", c.hex, got, c.want)
@@ -310,7 +308,7 @@ func TestDeltaEMatchesReference(t *testing.T) {
 func TestCheckChartOnContent(t *testing.T) {
 	for _, i := range []int{0, 6, 7} {
 		tk := Calm.light
-		tk.Chart[i] = ui.Hex("#ca8a04")
+		tk.Chart[i] = style.Hex("#ca8a04")
 		err := check(&tk, false)
 		name := fmt.Sprintf("Chart[%d] on Background", i)
 		if err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "want 3:1") {
@@ -319,7 +317,7 @@ func TestCheckChartOnContent(t *testing.T) {
 	}
 	// In dark, a color as dark as a line fails on the dark content.
 	tk := Calm.dark
-	tk.Chart[3] = ui.Hex("#2a2e34")
+	tk.Chart[3] = style.Hex("#2a2e34")
 	if err := check(&tk, true); err == nil || !strings.Contains(err.Error(), "Chart[3] on Background") {
 		t.Errorf("dark Chart[3] #2a2e34 gives %v, want an error naming Chart[3] on Background", err)
 	}
@@ -340,7 +338,7 @@ func TestCheckChartOnContent(t *testing.T) {
 // and fails, naming the pair; each pair fails when its two colors are equal.
 func TestCheckControlStates(t *testing.T) {
 	tk := Calm.light
-	tk.SurfaceHover, tk.SurfacePressed = ui.Hex("#f3f5f8"), ui.Hex("#e9ecf1")
+	tk.SurfaceHover, tk.SurfacePressed = style.Hex("#f3f5f8"), style.Hex("#e9ecf1")
 	if d := deltaE(tk.SurfaceHover, tk.Chrome, nil); d < 0.5 || d > 0.7 {
 		t.Fatalf("the old hover is ΔE %.2f from the chrome, want about 0.6", d)
 	}
@@ -397,7 +395,7 @@ func TestCheckControlStates(t *testing.T) {
 // Every failing pair is named, not only the first.
 func TestCheckNamesEveryFailingPair(t *testing.T) {
 	tk := Calm.light
-	tk.TextMuted = ui.Hex("#9aa0a6")
+	tk.TextMuted = style.Hex("#9aa0a6")
 	tk.Danger.On = tk.Danger.Base
 	err := check(&tk, false)
 	for _, want := range []string{"TextMuted on Background", "TextMuted on Chrome", "Danger On on Base"} {

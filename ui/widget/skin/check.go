@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package skin
 
 import (
@@ -7,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -23,7 +21,7 @@ import (
 // failing pair.
 func checkFloor(t *skinhook.Tokens, dark bool, tf float64) error {
 	var errs []error
-	pair := func(name string, fg, bg ui.Color, floor float64) {
+	pair := func(name string, fg, bg style.Color, floor float64) {
 		bg = bg.Over(t.Background)
 		if r := contrastOf(fg.Over(bg), bg); r < floor {
 			errs = append(errs, fmt.Errorf("%s: %.2f:1, want %g:1", name, r, floor))
@@ -53,7 +51,7 @@ func checkFloor(t *skinhook.Tokens, dark bool, tf float64) error {
 	// The status families as badges and info bars draw them: the running dot
 	// and the info bar's icon (Base) on the fill, and a badge on a selected or
 	// hovered row, its fill laid over the row's.
-	over := func(name string, fg, bg, under ui.Color, floor float64) {
+	over := func(name string, fg, bg, under style.Color, floor float64) {
 		bg = bg.Over(under.Over(t.Background))
 		if r := contrastOf(fg.Over(bg), bg); r < floor {
 			errs = append(errs, fmt.Errorf("%s: %.2f:1, want %g:1", name, r, floor))
@@ -78,7 +76,7 @@ func checkFloor(t *skinhook.Tokens, dark bool, tf float64) error {
 	// (the chrome, the face) and from each other.
 	for _, s := range []struct {
 		name string
-		a, b ui.Color
+		a, b style.Color
 	}{
 		{"SurfaceHover vs Chrome", t.SurfaceHover, t.Chrome},
 		{"SurfaceHover vs Surface", t.SurfaceHover, t.Surface},
@@ -104,7 +102,7 @@ func stateDistance(t *skinhook.Tokens, dark bool) error {
 	var errs []error
 	for _, s := range []struct {
 		name string
-		c    ui.Color
+		c    style.Color
 	}{{"Success", t.Success.Text}, {"Warning", t.Warning.Text}, {"Danger", t.Danger.Text}} {
 		least, by := math.Inf(1), ""
 		for _, v := range visions {
@@ -133,13 +131,13 @@ var visions = []struct {
 
 // deltaE is the CIE76 distance of two opaque colors in CIELAB (D65), as the
 // eye of the matrix m sees them (nil for normal vision).
-func deltaE(a, b ui.Color, m *[3][3]float64) float64 {
+func deltaE(a, b style.Color, m *[3][3]float64) float64 {
 	la, lb := labOf(a, m), labOf(b, m)
 	return math.Sqrt((la[0]-lb[0])*(la[0]-lb[0]) + (la[1]-lb[1])*(la[1]-lb[1]) + (la[2]-lb[2])*(la[2]-lb[2]))
 }
 
 // labOf converts c to CIELAB (D65) after the matrix m, if any.
-func labOf(c ui.Color, m *[3][3]float64) [3]float64 {
+func labOf(c style.Color, m *[3][3]float64) [3]float64 {
 	rgb := [3]float64{linear(c.R), linear(c.G), linear(c.B)}
 	if m != nil {
 		var o [3]float64
@@ -172,8 +170,8 @@ func linear(v uint8) float64 {
 
 // contrastOf is WCAG's contrast ratio of two opaque colors, as widget's
 // (ui/widget/stylevalue.go), which this package does not reach.
-func contrastOf(a, b ui.Color) float64 {
-	l := func(c ui.Color) float64 {
+func contrastOf(a, b style.Color) float64 {
+	l := func(c style.Color) float64 {
 		return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
 	}
 	x, y := l(a)+0.05, l(b)+0.05

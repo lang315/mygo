@@ -1,12 +1,10 @@
-//go:build widget_unported
-
 package skin
 
 import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // Builtin returns the skins MyGo ships, Calm, Classic and HighContrast, in
@@ -71,7 +69,7 @@ func FromID(id string, extra ...*Skin) *Skin {
 		if len(p) != 7 || err != nil {
 			return nil
 		}
-		s = s.WithAccent(ui.RGB(uint8(v>>16), uint8(v>>8), uint8(v)))
+		s = s.WithAccent(style.RGB(uint8(v>>16), uint8(v>>8), uint8(v)))
 	default:
 		var found *Palette
 		for _, x := range append(s.Palettes(), s.palette) {

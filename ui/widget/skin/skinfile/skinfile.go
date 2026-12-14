@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 // Package skinfile reads and writes skins as JSON files: a file names the
 // skin it starts from, its palette or accent color, its density, the tokens
 // it changes in light and dark, and its looks.
@@ -48,7 +46,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/jsonlite"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/skin"
 	"github.com/egoist/mygo/ui/widget/tw"
 )
@@ -75,7 +73,7 @@ type member struct {
 func Parse(data []byte) (*skin.Skin, error) {
 	d := &decoder{file: data, r: jsonlite.NewReader(data)}
 	var version bool
-	var accentColor ui.Color
+	var accentColor style.Color
 	var name, base, palette, accent, density, light, dark, looks member
 	strs := map[string]*member{"name": &name, "base": &base, "palette": &palette, "density": &density}
 	objs := map[string]*member{"light": &light, "dark": &dark, "looks": &looks}

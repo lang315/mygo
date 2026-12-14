@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package skin
 
 import (
@@ -7,7 +5,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/scene"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -29,8 +27,8 @@ import (
 // or an amber): then Info stays s's. c's alpha is ignored: the accent is
 // opaque.
 //
-//	skin.Use(skin.Calm.WithAccent(ui.Hex("#7c3aed")))
-func (s *Skin) WithAccent(c ui.Color) *Skin {
+//	skin.Use(skin.Calm.WithAccent(style.Hex("#7c3aed")))
+func (s *Skin) WithAccent(c style.Color) *Skin {
 	s = s.get()
 	c.A = 255
 	lab := oklabOf(c)
@@ -42,7 +40,7 @@ func (s *Skin) WithAccent(c ui.Color) *Skin {
 	// Light: white on the base, the base on the chrome, and text on the
 	// selected row NewPalette mixes from the base.
 	base := c
-	ok := func(b ui.Color) bool {
+	ok := func(b style.Color) bool {
 		row := b.Mix(white, 0.82)
 		return ratio(lt, white, b) >= tf && ratio(lt, b, lt.Chrome) >= 3 &&
 			ratio(lt, lt.TextMuted, row) >= tf && ratio(lt, lt.Text, row) >= tf
@@ -63,13 +61,13 @@ func (s *Skin) WithAccent(c ui.Color) *Skin {
 
 	// Dark: a dark color of the hue on the base, the base on the chrome.
 	on := oklch(0.18, min(0.04, ch), h) // a gray keeps a gray On
-	base = search(l, ch, h, 0.005, func(b ui.Color) bool { return ratio(dt, on, b) >= tf && ratio(dt, b, dt.Chrome) >= 3 })
+	base = search(l, ch, h, 0.005, func(b style.Color) bool { return ratio(dt, on, b) >= tf && ratio(dt, b, dt.Chrome) >= 3 })
 	bl, bc = lightChroma(base)
 	text = base
 	// The text reads on the subtle fill alone, and laid over the selected row
 	// NewPalette makes of the base and over the hovered row: a badge's.
 	subtle := base.Alpha(0.14)
-	reads := func(text ui.Color) bool {
+	reads := func(text style.Color) bool {
 		return ratio(dt, text, subtle) >= tf &&
 			ratio(dt, text, subtle.Over(base.Alpha(0.16).Over(dt.Background))) >= tf &&
 			ratio(dt, text, subtle.Over(dt.RowHover.Over(dt.Background))) >= tf
@@ -96,7 +94,7 @@ func (s *Skin) Palettes() []*Palette {
 }
 
 // ratio is the contrast of fg on bg in the tokens t, as check measures it.
-func ratio(t *skinhook.Tokens, fg, bg ui.Color) float64 {
+func ratio(t *skinhook.Tokens, fg, bg style.Color) float64 {
 	bg = bg.Over(t.Background)
 	return contrastOf(fg.Over(bg), bg)
 }
@@ -104,7 +102,7 @@ func ratio(t *skinhook.Tokens, fg, bg ui.Color) float64 {
 // search returns the first color of the hue h and the chroma ch, from the
 // lightness l in steps of step, inside sRGB, that ok takes; if none, it
 // tries again with 10% less chroma, down to a gray.
-func search(l, ch, h, step float64, ok func(ui.Color) bool) ui.Color {
+func search(l, ch, h, step float64, ok func(style.Color) bool) style.Color {
 	for {
 		if ch < 1e-3 {
 			ch = 0
@@ -118,7 +116,7 @@ func search(l, ch, h, step float64, ok func(ui.Color) bool) ui.Color {
 		if ch == 0 {
 			// No gray passed: the end of the search, black or white.
 			if step < 0 {
-				return ui.RGB(0, 0, 0)
+				return style.RGB(0, 0, 0)
 			}
 			return white
 		}
@@ -128,17 +126,17 @@ func search(l, ch, h, step float64, ok func(ui.Color) bool) ui.Color {
 
 // oklch is the color of the Oklab lightness l, chroma ch and hue h (in
 // radians), clamped to sRGB.
-func oklch(l, ch, h float64) ui.Color {
+func oklch(l, ch, h float64) style.Color {
 	return fromOklab([3]float32{float32(l), float32(ch * math.Cos(h)), float32(ch * math.Sin(h))})
 }
 
 // lightChroma is c's Oklab lightness and chroma.
-func lightChroma(c ui.Color) (float64, float64) {
+func lightChroma(c style.Color) (float64, float64) {
 	lab := oklabOf(c)
 	return float64(lab[0]), math.Hypot(float64(lab[1]), float64(lab[2]))
 }
 
-func oklabOf(c ui.Color) [3]float32 {
+func oklabOf(c style.Color) [3]float32 {
 	return scene.Oklab(scene.Color{R: c.R, G: c.G, B: c.B, A: c.A})
 }
 
@@ -176,7 +174,7 @@ func inGamut(lab [3]float32) bool {
 
 // fromOklab is the opaque sRGB color of the Oklab color lab, the inverse of
 // scene.Oklab, each channel clamped to sRGB.
-func fromOklab(lab [3]float32) ui.Color {
+func fromOklab(lab [3]float32) style.Color {
 	var o [3]uint8
 	for i, v := range oklabLinear(lab) {
 		v = max(0, min(v, 1))
@@ -187,8 +185,8 @@ func fromOklab(lab [3]float32) ui.Color {
 		}
 		o[i] = uint8(v*255 + 0.5)
 	}
-	return ui.RGB(o[0], o[1], o[2])
+	return style.RGB(o[0], o[1], o[2])
 }
 
 // hexOf is c's "#rrggbb".
-func hexOf(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
+func hexOf(c style.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }

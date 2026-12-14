@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 // Package tw makes widget Styles of Tailwind classes:
 //
 //	widget.Button("Save").Apply(tw.S("px-3 py-2 rounded-lg bg-accent text-on-accent hover:bg-accent-hover transition"))
@@ -21,7 +19,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/twclass"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/twsource"
 )
@@ -206,9 +204,9 @@ func (d *draft) add(c twclass.Decl) {
 	case twclass.BorderWidth:
 		s = four(s, c.Sides, c.Value, borderSides)
 	case twclass.BorderStyle:
-		b := ui.BorderSolid
+		b := style.Solid
 		if c.Value == 1 {
-			b = ui.BorderDashed
+			b = style.Dashed
 		}
 		s = s.BorderStyle(b)
 	case twclass.Width:
@@ -248,7 +246,7 @@ func (d *draft) add(c twclass.Decl) {
 	case twclass.Shadows:
 		s = s.NoShadow()
 		for _, x := range c.Shadows {
-			col := widget.Fixed(ui.RGBA(0, 0, 0, x.Alpha))
+			col := widget.Fixed(style.RGBA(0, 0, 0, x.Alpha))
 			if x.Inset {
 				s = s.InsetShadow(x.X, x.Y, x.Blur, x.Spread, col)
 			} else {
@@ -273,7 +271,7 @@ func colorOf(c twclass.Color) widget.Color {
 	if c.Role != "" {
 		return roles[c.Role]
 	}
-	return widget.Fixed(ui.Color{R: uint8(c.RGBA >> 24), G: uint8(c.RGBA >> 16), B: uint8(c.RGBA >> 8), A: uint8(c.RGBA)})
+	return widget.Fixed(style.RGBA(uint8(c.RGBA>>24), uint8(c.RGBA>>16), uint8(c.RGBA>>8), float32(uint8(c.RGBA))/255))
 }
 
 var roles = map[string]widget.Color{
@@ -291,8 +289,8 @@ var roles = map[string]widget.Color{
 	"status": widget.RoleStatus, "status-text": widget.RoleStatusText, "status-border": widget.RoleStatusBorder,
 }
 
-var cursors = map[string]ui.Cursor{
-	"default": ui.CursorDefault, "pointer": ui.CursorPointer, "text": ui.CursorText,
-	"move": ui.CursorMove, "not-allowed": ui.CursorNotAllowed, "grab": ui.CursorGrab,
-	"grabbing": ui.CursorGrabbing, "crosshair": ui.CursorCrosshair,
+var cursors = map[string]style.CursorShape{
+	"default": style.CursorDefault, "pointer": style.CursorPointer, "text": style.CursorText,
+	"move": style.CursorMove, "not-allowed": style.CursorNotAllowed, "grab": style.CursorGrab,
+	"grabbing": style.CursorGrabbing, "crosshair": style.CursorCrosshair,
 }

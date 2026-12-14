@@ -1,9 +1,7 @@
-//go:build widget_unported
-
 package skin
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -39,28 +37,28 @@ var highContrastLooks = Looks{
 // when it is first used.
 func highContrastDark() skinhook.Tokens {
 	return skinhook.Tokens{
-		Chrome:          ui.Hex("#000000"),
-		Background:      ui.Hex("#000000"),
-		Border:          ui.Hex("#ffffff"),
-		BorderStrong:    ui.Hex("#ffffff"),
-		Text:            ui.Hex("#ffffff"),
-		TextMuted:       ui.Hex("#ffffff"),
-		TextPlaceholder: ui.Hex("#c8c8c8"),
-		Surface:         ui.Hex("#000000"),
-		SurfaceHover:    ui.Hex("#262626"),
-		SurfacePressed:  ui.Hex("#404040"),
-		ButtonBorder:    ui.Hex("#ffffff"),
-		ControlBorder:   ui.Hex("#ffffff"),
-		Selection:       ui.Hex("#095259"), // #1aebff at 35% over black, opaque: it shows on the cyan row too
-		RowHover:        ui.Hex("#1a1a1a"),
-		RowSelected:     ui.Hex("#1aebff"),
-		Accent:          DarkFamily(ui.Hex("#ffff00"), ui.Hex("#ffff66"), ui.Hex("#e6e600"), ui.Hex("#ffff00"), ui.Hex("#000000")),
-		Info:            flatStatus(DarkFamily(ui.Hex("#1aebff"), ui.Hex("#66f2ff"), ui.Hex("#00d0e6"), ui.Hex("#1aebff"), ui.Hex("#000000"))),
-		Success:         flatStatus(DarkFamily(ui.Hex("#3ff23f"), ui.Hex("#6ff56f"), ui.Hex("#2fd02f"), ui.Hex("#3ff23f"), ui.Hex("#000000"))),
-		Warning:         flatStatus(DarkFamily(ui.Hex("#ffff00"), ui.Hex("#ffff66"), ui.Hex("#e6e600"), ui.Hex("#ffff00"), ui.Hex("#000000"))),
-		Danger:          flatStatus(DarkFamily(ui.Hex("#ff6b6b"), ui.Hex("#ff8f8f"), ui.Hex("#ff4d4d"), ui.Hex("#ff8f8f"), ui.Hex("#000000"))),
-		Chart: [8]ui.Color{ui.Hex("#60a5fa"), ui.Hex("#4ade80"), ui.Hex("#fb923c"), ui.Hex("#c084fc"),
-			ui.Hex("#22d3ee"), ui.Hex("#f472b6"), ui.Hex("#facc15"), ui.Hex("#9ca3af")},
+		Chrome:          style.Hex("#000000"),
+		Background:      style.Hex("#000000"),
+		Border:          style.Hex("#ffffff"),
+		BorderStrong:    style.Hex("#ffffff"),
+		Text:            style.Hex("#ffffff"),
+		TextMuted:       style.Hex("#ffffff"),
+		TextPlaceholder: style.Hex("#c8c8c8"),
+		Surface:         style.Hex("#000000"),
+		SurfaceHover:    style.Hex("#262626"),
+		SurfacePressed:  style.Hex("#404040"),
+		ButtonBorder:    style.Hex("#ffffff"),
+		ControlBorder:   style.Hex("#ffffff"),
+		Selection:       style.Hex("#095259"), // #1aebff at 35% over black, opaque: it shows on the cyan row too
+		RowHover:        style.Hex("#1a1a1a"),
+		RowSelected:     style.Hex("#1aebff"),
+		Accent:          DarkFamily(style.Hex("#ffff00"), style.Hex("#ffff66"), style.Hex("#e6e600"), style.Hex("#ffff00"), style.Hex("#000000")),
+		Info:            flatStatus(DarkFamily(style.Hex("#1aebff"), style.Hex("#66f2ff"), style.Hex("#00d0e6"), style.Hex("#1aebff"), style.Hex("#000000"))),
+		Success:         flatStatus(DarkFamily(style.Hex("#3ff23f"), style.Hex("#6ff56f"), style.Hex("#2fd02f"), style.Hex("#3ff23f"), style.Hex("#000000"))),
+		Warning:         flatStatus(DarkFamily(style.Hex("#ffff00"), style.Hex("#ffff66"), style.Hex("#e6e600"), style.Hex("#ffff00"), style.Hex("#000000"))),
+		Danger:          flatStatus(DarkFamily(style.Hex("#ff6b6b"), style.Hex("#ff8f8f"), style.Hex("#ff4d4d"), style.Hex("#ff8f8f"), style.Hex("#000000"))),
+		Chart: [8]style.Color{style.Hex("#60a5fa"), style.Hex("#4ade80"), style.Hex("#fb923c"), style.Hex("#c084fc"),
+			style.Hex("#22d3ee"), style.Hex("#f472b6"), style.Hex("#facc15"), style.Hex("#9ca3af")},
 		ControlHeight: 36, RowHeight: 30, HeaderHeight: 30, SettingsRowHeight: 56,
 		TabHeight: 40, MenuBarStripHeight: 34, MenuBarItemHeight: 28,
 		RadiusControl: 6, RadiusCard: 10,
@@ -79,34 +77,34 @@ func highContrastDark() skinhook.Tokens {
 // on a tint of the base (which a selected cyan row would show through), and
 // framed in the base itself.
 func flatStatus(f skinhook.Family) skinhook.Family {
-	f.Subtle, f.Border = ui.Hex("#000000"), f.Base
+	f.Subtle, f.Border = style.Hex("#000000"), f.Base
 	return f
 }
 
 func highContrastLight() skinhook.Tokens {
 	return skinhook.Tokens{
-		Chrome:          ui.Hex("#ffffff"),
-		Background:      ui.Hex("#ffffff"),
-		Border:          ui.Hex("#000000"),
-		BorderStrong:    ui.Hex("#000000"),
-		Text:            ui.Hex("#000000"),
-		TextMuted:       ui.Hex("#000000"),
-		TextPlaceholder: ui.Hex("#4d4d4d"),
-		Surface:         ui.Hex("#ffffff"),
-		SurfaceHover:    ui.Hex("#e6e6e6"),
-		SurfacePressed:  ui.Hex("#cccccc"),
-		ButtonBorder:    ui.Hex("#000000"),
-		ControlBorder:   ui.Hex("#000000"),
-		Selection:       ui.Hex("#b9a6cc"), // #37006e at 35% over white, opaque: it shows on the purple row too
-		RowHover:        ui.Hex("#f0f0f0"),
-		RowSelected:     ui.Hex("#37006e"),
-		Accent:          LightFamily(ui.Hex("#00009f"), ui.Hex("#0000c8"), ui.Hex("#000080"), ui.Hex("#00009f")),
-		Info:            LightFamily(ui.Hex("#00009f"), ui.Hex("#0000c8"), ui.Hex("#000080"), ui.Hex("#00009f")),
-		Success:         LightFamily(ui.Hex("#005a00"), ui.Hex("#004a00"), ui.Hex("#003a00"), ui.Hex("#005a00")),
-		Warning:         LightFamily(ui.Hex("#6b4100"), ui.Hex("#5a3700"), ui.Hex("#4a2d00"), ui.Hex("#6b4100")),
-		Danger:          LightFamily(ui.Hex("#a00000"), ui.Hex("#880000"), ui.Hex("#700000"), ui.Hex("#a00000")),
-		Chart: [8]ui.Color{ui.Hex("#2563eb"), ui.Hex("#16a34a"), ui.Hex("#ea580c"), ui.Hex("#9333ea"),
-			ui.Hex("#0891b2"), ui.Hex("#db2777"), ui.Hex("#a16207"), ui.Hex("#4b5563")},
+		Chrome:          style.Hex("#ffffff"),
+		Background:      style.Hex("#ffffff"),
+		Border:          style.Hex("#000000"),
+		BorderStrong:    style.Hex("#000000"),
+		Text:            style.Hex("#000000"),
+		TextMuted:       style.Hex("#000000"),
+		TextPlaceholder: style.Hex("#4d4d4d"),
+		Surface:         style.Hex("#ffffff"),
+		SurfaceHover:    style.Hex("#e6e6e6"),
+		SurfacePressed:  style.Hex("#cccccc"),
+		ButtonBorder:    style.Hex("#000000"),
+		ControlBorder:   style.Hex("#000000"),
+		Selection:       style.Hex("#b9a6cc"), // #37006e at 35% over white, opaque: it shows on the purple row too
+		RowHover:        style.Hex("#f0f0f0"),
+		RowSelected:     style.Hex("#37006e"),
+		Accent:          LightFamily(style.Hex("#00009f"), style.Hex("#0000c8"), style.Hex("#000080"), style.Hex("#00009f")),
+		Info:            LightFamily(style.Hex("#00009f"), style.Hex("#0000c8"), style.Hex("#000080"), style.Hex("#00009f")),
+		Success:         LightFamily(style.Hex("#005a00"), style.Hex("#004a00"), style.Hex("#003a00"), style.Hex("#005a00")),
+		Warning:         LightFamily(style.Hex("#6b4100"), style.Hex("#5a3700"), style.Hex("#4a2d00"), style.Hex("#6b4100")),
+		Danger:          LightFamily(style.Hex("#a00000"), style.Hex("#880000"), style.Hex("#700000"), style.Hex("#a00000")),
+		Chart: [8]style.Color{style.Hex("#2563eb"), style.Hex("#16a34a"), style.Hex("#ea580c"), style.Hex("#9333ea"),
+			style.Hex("#0891b2"), style.Hex("#db2777"), style.Hex("#a16207"), style.Hex("#4b5563")},
 		ControlHeight: 36, RowHeight: 30, HeaderHeight: 30, SettingsRowHeight: 56,
 		TabHeight: 40, MenuBarStripHeight: 34, MenuBarItemHeight: 28,
 		RadiusControl: 6, RadiusCard: 10,

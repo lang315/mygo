@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package skin
 
 import (
@@ -7,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // sameSkin fails the test unless got is want: the same name, tokens in both
@@ -73,12 +71,12 @@ func TestID(t *testing.T) {
 		{Calm, "Calm/Blue/standard"},
 		{Classic, "Classic/Indigo/compact"},
 		{HighContrast, "HighContrast//standard"},
-		{Calm.WithAccent(ui.Hex("#7c3aed")), "Calm/#7c3aed/standard"},
+		{Calm.WithAccent(style.Hex("#7c3aed")), "Calm/#7c3aed/standard"},
 		{Calm.WithPalette(Teal).WithDensity(Compact), "Calm/Teal/compact"},
 		{Calm.WithPalette(Cham), "Calm/Chàm/standard"},
 		{Classic.WithDensity(Standard), "Classic/Indigo/standard"},
 		// A light color's base darkens; the ID keeps the color asked for.
-		{Calm.WithAccent(ui.Hex("#ffd700")), "Calm/#ffd700/standard"},
+		{Calm.WithAccent(style.Hex("#ffd700")), "Calm/#ffd700/standard"},
 	} {
 		if got := c.s.ID(); got != c.want {
 			t.Errorf("ID() = %q, want %q", got, c.want)
@@ -99,10 +97,10 @@ func TestFromIDRoundTrip(t *testing.T) {
 		}
 	}
 	all = append(all,
-		Calm.WithAccent(ui.Hex("#7c3aed")),
-		Calm.WithAccent(ui.Hex("#ffd700")).WithDensity(Compact),
-		Classic.WithAccent(ui.Hex("#0f766e")),
-		HighContrast.WithAccent(ui.Hex("#7c3aed")))
+		Calm.WithAccent(style.Hex("#7c3aed")),
+		Calm.WithAccent(style.Hex("#ffd700")).WithDensity(Compact),
+		Classic.WithAccent(style.Hex("#0f766e")),
+		HighContrast.WithAccent(style.Hex("#7c3aed")))
 	if len(all) != 2*(1+5)+2*(1+2)+2*1+4 {
 		t.Fatalf("%d skins to round-trip, want 24", len(all))
 	}
@@ -143,15 +141,15 @@ func TestFromIDBad(t *testing.T) {
 // over the next.
 func TestFromIDExtraWins(t *testing.T) {
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
-	l.Background = ui.Hex("#fffaf0")
+	l.Background = style.Hex("#fffaf0")
 	mine := New("Calm", l, d)
-	l.Background = ui.Hex("#000001")
+	l.Background = style.Hex("#000001")
 	second := New("Calm", l, d)
 	got := FromID("Calm//standard", nil, mine, second)
 	if got == nil {
 		t.Fatal("FromID of the app's Calm is nil")
 	}
-	if bg := got.Tokens(false).Background; bg != ui.Hex("#fffaf0") {
+	if bg := got.Tokens(false).Background; bg != style.Hex("#fffaf0") {
 		t.Errorf("FromID gives the background %v, want the app's #fffaf0", bg)
 	}
 	// The app's Calm has no palette named Blue, and MyGo's Calm is not tried.
@@ -159,7 +157,7 @@ func TestFromIDExtraWins(t *testing.T) {
 		t.Errorf("FromID(Calm/Blue/standard, mine) = %s, want nil", got.ID())
 	}
 	// Without extra, MyGo's.
-	if bg := FromID("Calm//standard").Tokens(false).Background; bg == ui.Hex("#fffaf0") {
+	if bg := FromID("Calm//standard").Tokens(false).Background; bg == style.Hex("#fffaf0") {
 		t.Errorf("FromID without extra gives the app's Calm")
 	}
 }
@@ -168,8 +166,8 @@ func TestFromIDExtraWins(t *testing.T) {
 // app passes it, its own palette found by its name.
 func TestFromIDOwnPalette(t *testing.T) {
 	brand := NewPalette("Brand",
-		LightFamily(ui.Hex("#7c3aed"), ui.Hex("#6d28d9"), ui.Hex("#5b21b6"), ui.Hex("#6d28d9")),
-		DarkFamily(ui.Hex("#a78bfa"), ui.Hex("#c4b5fd"), ui.Hex("#8b5cf6"), ui.Hex("#ddd6fe"), ui.Hex("#1e1033")))
+		LightFamily(style.Hex("#7c3aed"), style.Hex("#6d28d9"), style.Hex("#5b21b6"), style.Hex("#6d28d9")),
+		DarkFamily(style.Hex("#a78bfa"), style.Hex("#c4b5fd"), style.Hex("#8b5cf6"), style.Hex("#ddd6fe"), style.Hex("#1e1033")))
 	s := New("Mine", Calm.Tokens(false), Calm.Tokens(true)).WithPalette(brand).WithDensity(Compact)
 	if id := s.ID(); id != "Mine/Brand/compact" {
 		t.Fatalf("ID() = %q, want Mine/Brand/compact", id)

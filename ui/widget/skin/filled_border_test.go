@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package skin
 
 import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 )
@@ -17,7 +16,7 @@ func calmButton(t *testing.T, w widget.Control, th *ui.Theme) *widget.Tester {
 	t.Cleanup(func() { Use(nil) })
 	probe := widget.Custom(func(c *ui.Context) ui.Element {
 		*th = *c.Theme()
-		return ui.Text(c, "probe")
+		return ui.Text("probe")
 	})
 	tt := widget.NewTester(t, widget.VBox(8).Add(w, probe), 400, 200)
 	Use(Calm)
@@ -52,14 +51,14 @@ func states(t *testing.T, tt *widget.Tester, label string) (rest, hover, pressed
 	rest = outlineOf(t, tt, label)
 	b := tt.Find(widget.ByLabel(label)).Bounds()
 	x, y := b.X+b.W/2, b.Y+b.H/2
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	hover = outlineOf(t, tt, label)
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	pressed = outlineOf(t, tt, label)
 	return rest, hover, pressed
 }
 
-func isColor(c color.RGBA, want ui.Color) bool {
+func isColor(c color.RGBA, want style.Color) bool {
 	d := func(a, b uint8) bool { x := int(a) - int(b); return x > -3 && x < 3 }
 	return d(c.R, want.R) && d(c.G, want.G) && d(c.B, want.B)
 }
@@ -72,8 +71,8 @@ func TestCalmSuggestedBorderIsItsFill(t *testing.T) {
 	for _, c := range []struct {
 		state string
 		o     outline
-		want  ui.Color
-	}{{"rest", rest, ui.Hex("#1c71d8")}, {"hover", hover, th.AccentHover}, {"pressed", pressed, th.AccentPressed}} {
+		want  style.Color
+	}{{"rest", rest, style.Hex("#1c71d8")}, {"hover", hover, th.AccentHover}, {"pressed", pressed, th.AccentPressed}} {
 		if c.o.border != c.o.fill {
 			t.Errorf("%s: border %v, fill %v: want the same", c.state, c.o.border, c.o.fill)
 		}
@@ -92,7 +91,7 @@ func TestCalmDestructiveBorderIsItsFill(t *testing.T) {
 		if o.border != o.fill {
 			t.Errorf("%s: border %v, fill %v: want the same", state, o.border, o.fill)
 		}
-		if isColor(o.border, th.ButtonBorder) {
+		if isColor(o.border, buttonBorder(&th)) {
 			t.Errorf("%s: border %v is the plain gray", state, o.border)
 		}
 	}
@@ -119,11 +118,11 @@ func TestCalmSuggestedOutlineRowHasNoGray(t *testing.T) {
 	var th ui.Theme
 	tt := calmButton(t, widget.Button("Start").Suggested(), &th)
 	o := outlineOf(t, tt, "Start")
-	if o.border != o.fill || !isColor(o.border, ui.Hex("#1c71d8")) {
+	if o.border != o.fill || !isColor(o.border, style.Hex("#1c71d8")) {
 		t.Errorf("middle of the top edge %v, fill %v, want #1c71d8", o.border, o.fill)
 	}
 	for x, c := range o.row {
-		if isColor(c, th.ButtonBorder) {
+		if isColor(c, buttonBorder(&th)) {
 			t.Errorf("pixel %d of the outline row is the gray %v", x, c)
 			break
 		}
@@ -132,11 +131,11 @@ func TestCalmSuggestedOutlineRowHasNoGray(t *testing.T) {
 
 // Case 6 under Calm: a later own call wins, an applied color loses.
 func TestCalmFilledBorderIsTheOwnStyle(t *testing.T) {
-	red := ui.RGB(255, 0, 0)
-	accent := ui.Hex("#1c71d8")
+	red := style.RGB(255, 0, 0)
+	accent := style.Hex("#1c71d8")
 	for name, c := range map[string]struct {
 		b    *widget.ButtonWidget
-		want ui.Color
+		want style.Color
 	}{
 		"Border":              {widget.Button("Go").Suggested().Border(1, red), red},
 		"applied BorderColor": {widget.Button("Go").Suggested().Apply(widget.NewStyle().BorderColor(widget.Fixed(red))), accent},
@@ -150,7 +149,7 @@ func TestCalmFilledBorderIsTheOwnStyle(t *testing.T) {
 
 // A later own Border wins in every state under Calm, not only at rest.
 func TestCalmOwnBorderWinsInEveryState(t *testing.T) {
-	red := ui.RGB(255, 0, 0)
+	red := style.RGB(255, 0, 0)
 	for name, b := range map[string]*widget.ButtonWidget{
 		"suggested":   widget.Button("Go").Suggested().Border(1, red),
 		"destructive": widget.Button("Go").Destructive().Border(1, red),
@@ -173,7 +172,7 @@ func TestCalmFilledBorderKeepsTheOutlineUnderHighContrast(t *testing.T) {
 		t.Cleanup(func() { Use(nil) })
 		probe := widget.Custom(func(c *ui.Context) ui.Element {
 			th = *c.Theme()
-			return ui.Text(c, "probe")
+			return ui.Text("probe")
 		})
 		tt := widget.NewTester(t, widget.VBox(8).Add(b, probe), 400, 200)
 		Use(Calm)
@@ -183,8 +182,8 @@ func TestCalmFilledBorderKeepsTheOutlineUnderHighContrast(t *testing.T) {
 		return outlineOf(t, tt, "Go"), th
 	}
 	plain, th := read(widget.Button("Go"))
-	if !isColor(plain.border, th.ButtonBorder) {
-		t.Fatalf("plain outline %v, want ButtonBorder %v", plain.border, th.ButtonBorder)
+	if !isColor(plain.border, buttonBorder(&th)) {
+		t.Fatalf("plain outline %v, want ButtonBorder %v", plain.border, buttonBorder(&th))
 	}
 	for name, b := range map[string]*widget.ButtonWidget{"suggested": widget.Button("Go").Suggested(), "destructive": widget.Button("Go").Destructive()} {
 		if o, _ := read(b); o.border != plain.border || o.border == o.fill {
@@ -193,19 +192,12 @@ func TestCalmFilledBorderKeepsTheOutlineUnderHighContrast(t *testing.T) {
 	}
 }
 
-// Case 8 under Calm: a tool strip's Suggested and Destructive tool buttons.
-func TestCalmToolButtonFilledBorder(t *testing.T) {
-	for name, b := range map[string]*widget.ToolButtonWidget{
-		"suggested":   widget.ToolButton("Go").Suggested(),
-		"destructive": widget.ToolButton("Go").Destructive(),
-	} {
-		var th ui.Theme
-		tt := calmButton(t, widget.ToolStrip(b), &th)
-		rest, hover, pressed := states(t, tt, "Go")
-		for state, o := range map[string]outline{"rest": rest, "hover": hover, "pressed": pressed} {
-			if o.border != o.fill {
-				t.Errorf("%s %s: border %v, fill %v: want the same", name, state, o.border, o.fill)
-			}
-		}
+// buttonBorder is the outline of a plain button under Calm, in the appearance
+// and with the preferences of th.
+func buttonBorder(th *ui.Theme) style.Color {
+	c := Calm.Tokens(th.Dark).ButtonBorder
+	if th.Border != Calm.Tokens(th.Dark).Border { // High Contrast
+		c = c.Mix(th.Text, 0.45)
 	}
+	return c
 }

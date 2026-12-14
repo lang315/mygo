@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package skinfile
 
 import (
@@ -7,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/skin"
 )
 
@@ -46,10 +44,10 @@ func paletteName(s *skin.Skin) string {
 func brand() *skin.Skin {
 	s := skin.Calm.WithPalette(skin.Teal).WithDensity(skin.Compact)
 	l, d := s.Tokens(false), s.Tokens(true)
-	l.Background, l.Danger.Base, l.RowHeight, l.Title.Weight, l.Font = ui.Hex("#fffaf0"), ui.Hex("#c62828"), 31.5, 700, "Inter"
-	d.Background = ui.Hex("#12121280")
+	l.Background, l.Danger.Base, l.RowHeight, l.Title.Weight, l.Font = style.Hex("#fffaf0"), style.Hex("#c62828"), 31.5, 700, "Inter"
+	d.Background = style.Hex("#12121280")
 	d.ScrollbarStyle.Square, d.CardShadow.Blur = true, 0.1
-	d.Chart[3] = ui.Hex("#00ff0001")
+	d.Chart[3] = style.Hex("#00ff0001")
 	return s.Derive("Brand", l, d).WithLooks(skin.Looks{Button: "rounded-none border border-button"})
 }
 
@@ -58,7 +56,7 @@ func roundTrips() map[string]*skin.Skin {
 	return map[string]*skin.Skin{
 		"Calm":           skin.Calm,
 		"Teal":           skin.Calm.WithPalette(skin.Teal),
-		"accent compact": skin.Calm.WithAccent(ui.Hex("#7c3aed")).WithDensity(skin.Compact),
+		"accent compact": skin.Calm.WithAccent(style.Hex("#7c3aed")).WithDensity(skin.Compact),
 		"looks": skin.Calm.WithLooks(skin.Looks{
 			Button:     "rounded-sm border border-button",
 			TabHeader:  "rounded-t border border-b-0 bg-chrome selected:bg-surface",
@@ -109,7 +107,7 @@ func TestRoundTripOwnBase(t *testing.T) {
 		{"Classic Slate", skin.Classic.WithPalette(skin.ClassicSlate), skin.Classic},
 		{"Classic Standard", skin.Classic.WithDensity(skin.Standard), skin.Classic},
 		{"HighContrast", skin.HighContrast, skin.HighContrast},
-		{"HighContrast accent", skin.HighContrast.WithAccent(ui.Hex("#7c3aed")), skin.HighContrast},
+		{"HighContrast accent", skin.HighContrast.WithAccent(style.Hex("#7c3aed")), skin.HighContrast},
 	} {
 		for _, base := range []*skin.Skin{c.base, nil} {
 			t.Run(c.name, func(t *testing.T) {
@@ -153,7 +151,7 @@ func TestParseFloorKept(t *testing.T) {
 // carry.
 func TestRoundTripNoPalette(t *testing.T) {
 	l, d := skin.Calm.Tokens(false), skin.Calm.Tokens(true)
-	l.Accent.Base = ui.Hex("#abcdef")
+	l.Accent.Base = style.Hex("#abcdef")
 	s := skin.New("Mine", l, d)
 	for _, base := range []*skin.Skin{skin.Calm, nil} {
 		data := Format(s, base)
@@ -173,10 +171,10 @@ func TestRoundTripNoPalette(t *testing.T) {
 // TestRoundTripForeignPalette: a palette not of the base's list is carried
 // by the tokens, not named.
 func TestRoundTripForeignPalette(t *testing.T) {
-	p := skin.NewPalette("Brand", skin.LightFamily(ui.Hex("#7c3aed"), ui.Hex("#6d28d9"), ui.Hex("#5b21b6"), ui.Hex("#6d28d9")),
-		skin.DarkFamily(ui.Hex("#a78bfa"), ui.Hex("#c4b5fd"), ui.Hex("#8b5cf6"), ui.Hex("#ddd6fe"), ui.Hex("#1e1033")))
-	odd := skin.NewPalette("#nothex", skin.LightFamily(ui.Hex("#7c3aed"), ui.Hex("#6d28d9"), ui.Hex("#5b21b6"), ui.Hex("#6d28d9")),
-		skin.DarkFamily(ui.Hex("#a78bfa"), ui.Hex("#c4b5fd"), ui.Hex("#8b5cf6"), ui.Hex("#ddd6fe"), ui.Hex("#1e1033")))
+	p := skin.NewPalette("Brand", skin.LightFamily(style.Hex("#7c3aed"), style.Hex("#6d28d9"), style.Hex("#5b21b6"), style.Hex("#6d28d9")),
+		skin.DarkFamily(style.Hex("#a78bfa"), style.Hex("#c4b5fd"), style.Hex("#8b5cf6"), style.Hex("#ddd6fe"), style.Hex("#1e1033")))
+	odd := skin.NewPalette("#nothex", skin.LightFamily(style.Hex("#7c3aed"), style.Hex("#6d28d9"), style.Hex("#5b21b6"), style.Hex("#6d28d9")),
+		skin.DarkFamily(style.Hex("#a78bfa"), style.Hex("#c4b5fd"), style.Hex("#8b5cf6"), style.Hex("#ddd6fe"), style.Hex("#1e1033")))
 	for _, s := range []*skin.Skin{skin.Calm.WithPalette(p), skin.Calm.WithPalette(odd)} {
 		data := Format(s, skin.Calm)
 		got, err := Parse(data)
@@ -269,7 +267,7 @@ func TestFormatBaseNoPalette(t *testing.T) {
 
 // TestFormatAccent: a palette WithAccent made is written as the accent.
 func TestFormatAccent(t *testing.T) {
-	got := string(Format(skin.Calm.WithAccent(ui.Hex("#7c3aed")), skin.Calm))
+	got := string(Format(skin.Calm.WithAccent(style.Hex("#7c3aed")), skin.Calm))
 	want := "{\n  \"version\": 1,\n  \"name\": \"Calm\",\n  \"base\": \"Calm\",\n  \"accent\": \"#7c3aed\"\n}\n"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)

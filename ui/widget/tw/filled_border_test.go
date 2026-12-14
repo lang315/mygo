@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package tw
 
 import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 )
@@ -28,7 +27,7 @@ func edges(t *testing.T, b *widget.ButtonWidget) (top, left, fill color.RGBA) {
 }
 
 // is reports whether c is within 8 of want on each channel.
-func is(c color.RGBA, want ui.Color) bool {
+func is(c color.RGBA, want style.Color) bool {
 	d := func(a, b uint8) bool { return max(int(a)-int(b), int(b)-int(a)) <= 8 }
 	return d(c.R, want.R) && d(c.G, want.G) && d(c.B, want.B)
 }
@@ -60,7 +59,7 @@ func TestTwActionsDrawTheBorderInTheFill(t *testing.T) {
 // classes or not. The border is red, which the fill is not, so a left border
 // would show.
 func TestBorderL0LeavesNoLeftBorder(t *testing.T) {
-	red := ui.Hex("#ef4444") // border-red-500
+	red := style.Hex("#ef4444") // border-red-500
 	for _, class := range []string{"border-red-500 border-l-0 rounded-l-none", "suggested-action border-red-500 border-l-0 rounded-l-none"} {
 		top, left, fill := edges(t, widget.Button("Go").Apply(S(class)))
 		if !is(top, red) {
@@ -76,7 +75,7 @@ func TestBorderL0LeavesNoLeftBorder(t *testing.T) {
 // border color the app adds ("border-red-500") holds at rest only: hovered
 // and pressed, the border follows the fill again. This pins that.
 func TestTwSuggestedActionBorderColorHoldsAtRestOnly(t *testing.T) {
-	red := ui.Hex("#ef4444")
+	red := style.Hex("#ef4444")
 	th := ui.LightTheme()
 	tt := widget.NewTester(t, widget.Button("Go").Apply(S("suggested-action border-red-500")), 400, 200)
 	tt.SetDark(false)
@@ -86,11 +85,11 @@ func TestTwSuggestedActionBorderColorHoldsAtRestOnly(t *testing.T) {
 	}
 	r := tt.Find(widget.ByLabel("Go")).Bounds()
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	if top, _, fill := edgesOf(t, tt); top != fill || !is(top, th.AccentHover) {
 		t.Errorf("hover: top edge %v, fill %v, want both the accent hover %v", top, fill, th.AccentHover)
 	}
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	if top, _, fill := edgesOf(t, tt); top != fill || !is(top, th.AccentPressed) {
 		t.Errorf("pressed: top edge %v, fill %v, want both the accent pressed %v", top, fill, th.AccentPressed)
 	}
@@ -99,11 +98,11 @@ func TestTwSuggestedActionBorderColorHoldsAtRestOnly(t *testing.T) {
 	tt = widget.NewTester(t, widget.Button("Go").Apply(S("suggested-action border-red-500 hover:border-red-500 active:border-red-500")), 400, 200)
 	tt.SetDark(false)
 	tt.Frame()
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	if top, _, _ := edgesOf(t, tt); !is(top, red) {
 		t.Errorf("hover with hover:border-red-500: top edge %v, want red", top)
 	}
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	if top, _, _ := edgesOf(t, tt); !is(top, red) {
 		t.Errorf("pressed with active:border-red-500: top edge %v, want red", top)
 	}

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package skinfile
 
 import (
@@ -9,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/jsonlite"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/skin"
 )
 
@@ -119,14 +117,14 @@ func value(v, was reflect.Value, all bool, indent int) []byte {
 	}
 	switch {
 	case v.Type() == colorType:
-		return appendColor(nil, v.Interface().(ui.Color))
+		return appendColor(nil, v.Interface().(style.Color))
 	case v.Kind() == reflect.Array:
 		b := []byte{'['}
 		for i := range v.Len() {
 			if i > 0 {
 				b = append(b, ", "...)
 			}
-			b = appendColor(b, v.Index(i).Interface().(ui.Color))
+			b = appendColor(b, v.Index(i).Interface().(style.Color))
 		}
 		return append(b, ']')
 	case v.Kind() == reflect.Float32:
@@ -142,7 +140,7 @@ func value(v, was reflect.Value, all bool, indent int) []byte {
 }
 
 // appendColor appends c as "#rrggbb", or "#rrggbbaa" if it is not opaque.
-func appendColor(b []byte, c ui.Color) []byte {
+func appendColor(b []byte, c style.Color) []byte {
 	if c.A == 255 {
 		return fmt.Appendf(b, `"#%02x%02x%02x"`, c.R, c.G, c.B)
 	}

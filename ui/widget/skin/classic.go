@@ -1,9 +1,7 @@
-//go:build widget_unported
-
 package skin
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -26,13 +24,13 @@ var Classic = &Skin{name: "Classic", lazy: &lazySkin{build: func() *Skin {
 var (
 	ClassicIndigo = &Palette{name: "Indigo", lazy: &lazyPalette{build: func() *Palette {
 		return NewPalette("Indigo",
-			LightFamily(ui.Hex("#3949ab"), ui.Hex("#303f9f"), ui.Hex("#283593"), ui.Hex("#303f9f")),
-			DarkFamily(ui.Hex("#8c9eff"), ui.Hex("#a3b1ff"), ui.Hex("#7986f0"), ui.Hex("#b8c3ff"), ui.Hex("#0b0f2a")))
+			LightFamily(style.Hex("#3949ab"), style.Hex("#303f9f"), style.Hex("#283593"), style.Hex("#303f9f")),
+			DarkFamily(style.Hex("#8c9eff"), style.Hex("#a3b1ff"), style.Hex("#7986f0"), style.Hex("#b8c3ff"), style.Hex("#0b0f2a")))
 	}}}
 	ClassicSlate = &Palette{name: "Slate", lazy: &lazyPalette{build: func() *Palette {
 		return NewPalette("Slate",
-			LightFamily(ui.Hex("#44607a"), ui.Hex("#3a5268"), ui.Hex("#31465a"), ui.Hex("#3a5268")),
-			DarkFamily(ui.Hex("#8fa8c0"), ui.Hex("#a3b8cc"), ui.Hex("#7c95ad"), ui.Hex("#b5c7d8"), ui.Hex("#0b1220"))).
+			LightFamily(style.Hex("#44607a"), style.Hex("#3a5268"), style.Hex("#31465a"), style.Hex("#3a5268")),
+			DarkFamily(style.Hex("#8fa8c0"), style.Hex("#a3b8cc"), style.Hex("#7c95ad"), style.Hex("#b5c7d8"), style.Hex("#0b1220"))).
 			withInfo(Teal.light.info, Teal.dark.info)
 	}}}
 )
@@ -54,19 +52,19 @@ var classicLooks = Looks{
 // decides, made when Classic is first used.
 func classicLight() skinhook.Tokens {
 	return skinhook.Tokens{
-		Chrome:          ui.Hex("#eef0f3"),
-		Background:      ui.Hex("#ffffff"),
-		Border:          ui.Hex("#d0d4da"),
-		BorderStrong:    ui.Hex("#aab0b9"),
-		Text:            ui.Hex("#1a1d21"),
-		TextMuted:       ui.Hex("#545b66"),
-		TextPlaceholder: ui.Hex("#6b7280"),
-		Surface:         ui.Hex("#ffffff"),
-		SurfaceHover:    ui.Hex("#e2e6eb"),
-		SurfacePressed:  ui.Hex("#d5dae1"),
-		ButtonBorder:    ui.Hex("#aab0b9"),
-		ControlBorder:   ui.Hex("#7d8590"),
-		RowHover:        ui.Hex("#f3f5f8"),
+		Chrome:          style.Hex("#eef0f3"),
+		Background:      style.Hex("#ffffff"),
+		Border:          style.Hex("#d0d4da"),
+		BorderStrong:    style.Hex("#aab0b9"),
+		Text:            style.Hex("#1a1d21"),
+		TextMuted:       style.Hex("#545b66"),
+		TextPlaceholder: style.Hex("#6b7280"),
+		Surface:         style.Hex("#ffffff"),
+		SurfaceHover:    style.Hex("#e2e6eb"),
+		SurfacePressed:  style.Hex("#d5dae1"),
+		ButtonBorder:    style.Hex("#aab0b9"),
+		ControlBorder:   style.Hex("#7d8590"),
+		RowHover:        style.Hex("#f3f5f8"),
 		Success:         calmLight.Success,
 		Warning:         calmLight.Warning,
 		Danger:          calmLight.Danger,
@@ -81,26 +79,26 @@ func classicLight() skinhook.Tokens {
 		Label:          skinhook.Type{Size: 12, Weight: 600},
 		Heading:        skinhook.Type{Size: 15, Weight: 600},
 		Title:          skinhook.Type{Size: 20, Weight: 600},
-		PopupShadow:    skinhook.Shadow{Y: 6, Blur: 20, Color: ui.RGBA(0, 0, 0, 0.18)},
+		PopupShadow:    skinhook.Shadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.18)},
 		FocusRingWidth: 2, FocusRingOffset: 1,
 	}
 }
 
 func classicDark() skinhook.Tokens {
 	return skinhook.Tokens{
-		Chrome:          ui.Hex("#1c1f24"),
-		Background:      ui.Hex("#14171b"),
-		Border:          ui.Hex("#2b3038"),
-		BorderStrong:    ui.Hex("#4a515c"),
-		Text:            ui.Hex("#e7e9ec"),
-		TextMuted:       ui.Hex("#a6adb7"),
-		TextPlaceholder: ui.Hex("#8e96a1"),
-		Surface:         ui.Hex("#252a31"),
-		SurfaceHover:    ui.Hex("#2c323a"),
-		SurfacePressed:  ui.Hex("#343b44"),
-		ButtonBorder:    ui.Hex("#4a515c"),
-		ControlBorder:   ui.Hex("#7a8390"),
-		RowHover:        ui.Hex("#1b1f24"),
+		Chrome:          style.Hex("#1c1f24"),
+		Background:      style.Hex("#14171b"),
+		Border:          style.Hex("#2b3038"),
+		BorderStrong:    style.Hex("#4a515c"),
+		Text:            style.Hex("#e7e9ec"),
+		TextMuted:       style.Hex("#a6adb7"),
+		TextPlaceholder: style.Hex("#8e96a1"),
+		Surface:         style.Hex("#252a31"),
+		SurfaceHover:    style.Hex("#2c323a"),
+		SurfacePressed:  style.Hex("#343b44"),
+		ButtonBorder:    style.Hex("#4a515c"),
+		ControlBorder:   style.Hex("#7a8390"),
+		RowHover:        style.Hex("#1b1f24"),
 		Success:         calmDark.Success,
 		Warning:         calmDark.Warning,
 		Danger:          calmDark.Danger,
@@ -115,7 +113,7 @@ func classicDark() skinhook.Tokens {
 		Label:          skinhook.Type{Size: 12, Weight: 600},
 		Heading:        skinhook.Type{Size: 15, Weight: 600},
 		Title:          skinhook.Type{Size: 20, Weight: 600},
-		PopupShadow:    skinhook.Shadow{Y: 6, Blur: 20, Color: ui.RGBA(0, 0, 0, 0.18)},
+		PopupShadow:    skinhook.Shadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.18)},
 		FocusRingWidth: 2, FocusRingOffset: 1,
 	}
 }

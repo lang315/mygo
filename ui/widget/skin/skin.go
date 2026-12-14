@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 // Package skin gives the controls of package widget one look, set by tokens:
 // colors, metrics, radii, type, shadows, the focus ring and the scroll bars,
 // in light and dark. An
@@ -20,7 +18,7 @@
 // palette from one color, moving it only as much as the contrast floors
 // need, and WithDensity(Compact) sets controls lower, at Use:
 //
-//	skin.Use(skin.Calm.WithAccent(ui.Hex("#7c3aed")).WithDensity(skin.Compact))
+//	skin.Use(skin.Calm.WithAccent(style.Hex("#7c3aed")).WithDensity(skin.Compact))
 //
 // Looks set the shape of each kind of control, and of tab headers and grid
 // headers, as Tailwind classes with their states; a control's own methods
@@ -37,12 +35,12 @@
 // with ui.RegisterFont:
 //
 //	l, d := skin.Calm.Tokens(false), skin.Calm.Tokens(true)
-//	l.Background, l.RowHeight = ui.Hex("#fffaf0"), 28
+//	l.Background, l.RowHeight = style.Hex("#fffaf0"), 28
 //	ui.RegisterFont(interTTF, "Inter")
 //	l.Font, d.Font = "Inter", "Inter"
 //	brand := skin.NewPalette("Brand",
-//		skin.LightFamily(ui.Hex("#7c3aed"), ui.Hex("#6d28d9"), ui.Hex("#5b21b6"), ui.Hex("#6d28d9")),
-//		skin.DarkFamily(ui.Hex("#a78bfa"), ui.Hex("#c4b5fd"), ui.Hex("#8b5cf6"), ui.Hex("#ddd6fe"), ui.Hex("#1e1033")))
+//		skin.LightFamily(style.Hex("#7c3aed"), style.Hex("#6d28d9"), style.Hex("#5b21b6"), style.Hex("#6d28d9")),
+//		skin.DarkFamily(style.Hex("#a78bfa"), style.Hex("#c4b5fd"), style.Hex("#8b5cf6"), style.Hex("#ddd6fe"), style.Hex("#1e1033")))
 //	s := skin.New("Brand", l, d).WithPalette(brand)
 //	if err := s.Check(); err != nil {
 //		log.Print(err) // the pairs under the contrast floors; the skin still works
@@ -65,7 +63,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -95,7 +92,7 @@ func New(name string, light, dark Tokens) *Skin {
 // looks stay, as New would lose them. s does not change.
 //
 //	l, d := skin.Calm.Tokens(false), skin.Calm.Tokens(true)
-//	l.Background = ui.Hex("#fffaf0")
+//	l.Background = style.Hex("#fffaf0")
 //	skin.Use(skin.Calm.WithDensity(skin.Compact).Derive("Brand", l, d))
 func (s *Skin) Derive(name string, light, dark Tokens) *Skin {
 	c := *s.get()
@@ -199,11 +196,12 @@ func Use(s *Skin) {
 		skinhook.Set(nil, nil)
 		skinhook.SetLooks(nil)
 		skinhook.SetFlatStatus(false)
-		ui.SetDefaultThemes(nil, nil)
+		skinhook.SetThemes(nil, nil)
+		skinhook.Changed()
 		return
 	}
-	// The hook first and the themes last: the generation the themes bump
-	// tells kept rows that the tokens changed too.
+	// The hook first and Changed last, which tells the windows showing
+	// controls.
 	s = s.get() // Active keeps the skin as given
 	l, d := &s.light, &s.dark
 	if s.density == Compact {
@@ -213,7 +211,8 @@ func Use(s *Skin) {
 	skinhook.Set(l, d)
 	skinhook.SetLooks(s.parsed)
 	skinhook.SetFlatStatus(s.flatStatus)
-	ui.SetDefaultThemes(themeOf(l, false), themeOf(d, true))
+	skinhook.SetThemes(themeOf(l, false), themeOf(d, true))
+	skinhook.Changed()
 }
 
 // Active returns the skin Use set, or nil.

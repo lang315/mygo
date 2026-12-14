@@ -1,11 +1,11 @@
-//go:build widget_unported
-
 package skin
 
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -14,21 +14,21 @@ func TestCalmTheme(t *testing.T) {
 	l := themeOf(&Calm.light, false)
 	for _, c := range []struct {
 		name      string
-		got, want ui.Color
+		got, want style.Color
 	}{
-		{"Background", l.Background, ui.Hex("#ffffff")},
-		{"ControlBorder", l.ControlBorder, ui.Hex("#838a94")},
-		{"Accent", l.Accent, ui.Hex("#1c71d8")},
-		{"AccentHover", l.AccentHover, ui.Hex("#1a5fb4")},
-		{"AccentText", l.AccentText, ui.Hex("#ffffff")},
-		{"Surface", l.Surface, ui.Hex("#ffffff")},
-		{"Border", l.Border, ui.Hex("#e4e7eb")},
-		{"TextMuted", l.TextMuted, ui.Hex("#565d68")},
-		{"Danger", l.Danger, ui.Hex("#c42b1c")},
-		{"Focus", l.Focus, ui.Hex("#1c71d8")},
-		{"Selection", l.Selection, ui.Hex("#b6d2f3")},
-		{"SurfaceHover", l.SurfaceHover, ui.Hex("#eaedf1")},
-		{"SurfacePressed", l.SurfacePressed, ui.Hex("#dfe3e9")},
+		{"Background", l.Background, style.Hex("#ffffff")},
+		{"ControlBorder", l.BorderStrong, style.Hex("#838a94")},
+		{"Accent", l.Accent, style.Hex("#1c71d8")},
+		{"AccentHover", l.AccentHover, style.Hex("#1a5fb4")},
+		{"AccentText", l.AccentText, style.Hex("#ffffff")},
+		{"Surface", l.Surface, style.Hex("#ffffff")},
+		{"Border", l.Border, style.Hex("#e4e7eb")},
+		{"TextMuted", l.TextMuted, style.Hex("#565d68")},
+		{"Danger", l.Danger, style.Hex("#c42b1c")},
+		{"Focus", l.Focus, style.Hex("#1c71d8")},
+		{"Selection", l.Selection, style.Hex("#b6d2f3")},
+		{"SurfaceHover", l.SurfaceHover, style.Hex("#eaedf1")},
+		{"SurfacePressed", l.SurfacePressed, style.Hex("#dfe3e9")},
 	} {
 		if c.got != c.want {
 			t.Errorf("light %s is %v, want %v", c.name, c.got, c.want)
@@ -42,14 +42,14 @@ func TestCalmTheme(t *testing.T) {
 	}
 
 	d := themeOf(&Calm.dark, true)
-	if d.Background != ui.Hex("#15171a") || d.ControlBorder != ui.Hex("#79818c") || d.Accent != ui.Hex("#78aeed") || !d.Dark {
+	if d.Background != style.Hex("#15171a") || d.BorderStrong != style.Hex("#79818c") || d.Accent != style.Hex("#78aeed") || !d.Dark {
 		t.Errorf("dark Background %v, ControlBorder %v, Accent %v, Dark %v; want #15171a, #79818c, #78aeed, true",
-			d.Background, d.ControlBorder, d.Accent, d.Dark)
+			d.Background, d.BorderStrong, d.Accent, d.Dark)
 	}
-	if d.SurfaceHover != ui.Hex("#2d3239") || d.SurfacePressed != ui.Hex("#343a42") {
+	if d.SurfaceHover != style.Hex("#2d3239") || d.SurfacePressed != style.Hex("#343a42") {
 		t.Errorf("dark SurfaceHover %v and SurfacePressed %v; want #2d3239 and #343a42, unchanged", d.SurfaceHover, d.SurfacePressed)
 	}
-	if d.AccentText != ui.Hex("#0b1220") || d.Scrollbar != ui.Hex("#e7e9ec").Alpha(0.35) {
+	if d.AccentText != style.Hex("#0b1220") || d.Scrollbar != style.Hex("#e7e9ec").Alpha(0.35) {
 		t.Errorf("dark AccentText %v and Scrollbar %v; want #0b1220 and Text at 35%%", d.AccentText, d.Scrollbar)
 	}
 }
@@ -57,39 +57,37 @@ func TestCalmTheme(t *testing.T) {
 // themeOf maps every field it sets from its token, in both appearances: a
 // copy of Calm's tokens whose Surface, radius and body size differ from
 // Background and from the base theme's, so a wrong mapping of any one fails.
+// What a theme has no field for, TestSkinRolesResolve and the tests of sizes
+// check as the controls draw it.
 func TestThemeOfMapsEveryField(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		tk := Calm.light
 		if dark {
 			tk = Calm.dark
 		}
-		tk.Surface = ui.Hex("#fdfcfb")
+		tk.Surface = style.Hex("#fdfcfb")
 		if dark {
-			tk.Surface = ui.Hex("#262a30")
+			tk.Surface = style.Hex("#262a30")
 		}
 		tk.RadiusControl, tk.FontSize = 7, 17
 		// Metrics apart from each other, so a field mapped from another fails.
 		tk.ControlHeight, tk.RowHeight, tk.HeaderHeight, tk.TabHeight = 37, 31, 29, 41
 		tk.CheckSize, tk.SwitchWidth, tk.SwitchHeight = 14, 43, 23
 		th := themeOf(&tk, dark)
-		if m := (ui.Metrics{ControlHeight: 37, RowHeight: 31, HeaderHeight: 29, TabHeight: 41, CheckSize: 14, SwitchWidth: 43, SwitchHeight: 23}); th.Metrics != m {
-			t.Errorf("dark=%v: Metrics %+v, want %+v", dark, th.Metrics, m)
-		}
 		scrollbar := tk.Text.Alpha(0.32)
 		if dark {
 			scrollbar = tk.Text.Alpha(0.35)
 		}
 		for _, c := range []struct {
 			name      string
-			got, want ui.Color
+			got, want style.Color
 		}{
 			{"Background", th.Background, tk.Background},
 			{"Surface", th.Surface, tk.Surface},
 			{"SurfaceHover", th.SurfaceHover, tk.SurfaceHover},
 			{"SurfacePressed", th.SurfacePressed, tk.SurfacePressed},
-			{"Field", th.Field, tk.Surface},
 			{"Border", th.Border, tk.Border},
-			{"ControlBorder", th.ControlBorder, tk.ControlBorder},
+			{"ControlBorder", th.BorderStrong, tk.ControlBorder},
 			{"Text", th.Text, tk.Text},
 			{"TextMuted", th.TextMuted, tk.TextMuted},
 			{"Accent", th.Accent, tk.Accent.Base},
@@ -101,10 +99,6 @@ func TestThemeOfMapsEveryField(t *testing.T) {
 			{"Success", th.Success, tk.Success.Base},
 			{"Selection", th.Selection, tk.Selection},
 			{"Focus", th.Focus, tk.Accent.Base},
-			{"ButtonBorder", th.ButtonBorder, tk.ButtonBorder},
-			{"RowHover", th.RowHover, tk.RowHover},
-			{"RowSelected", th.RowSelected, tk.RowSelected},
-			{"RowSelectedText", th.RowSelectedText, tk.Text},
 			{"Scrollbar", th.Scrollbar, scrollbar},
 			{"Inverse", th.Inverse, tk.Text},
 			{"InverseText", th.InverseText, tk.Background},
@@ -118,10 +112,14 @@ func TestThemeOfMapsEveryField(t *testing.T) {
 		}
 	}
 	// Calm's own: Field is the control face, which in dark differs from Background.
-	if f := themeOf(&Calm.dark, true).Field; f != ui.Hex("#262a30") {
+	field := func(dark bool) style.Color {
+		w := widget.Label("field").Apply(widget.NewStyle().Padding(4).Background(widget.RoleField))
+		return backgroundOf(t, showSkin(t, w, 200, 100, Calm, dark, 1), "field")
+	}
+	if f := field(true); f != style.Hex("#262a30") {
 		t.Errorf("Calm dark Field is %v, want #262a30", f)
 	}
-	if f := themeOf(&Calm.light, false).Field; f != ui.Hex("#ffffff") {
+	if f := field(false); f != style.Hex("#ffffff") {
 		t.Errorf("Calm light Field is %v, want #ffffff", f)
 	}
 }
@@ -158,29 +156,29 @@ func TestCalmMetrics(t *testing.T) {
 // Calm's accent tokens are Blue's byte for byte, the dark translucent fills
 // included.
 func TestCalmAccentValues(t *testing.T) {
-	a := ui.Hex("#78aeed")
+	a := style.Hex("#78aeed")
 	for _, c := range []struct {
 		name      string
-		got, want ui.Color
+		got, want style.Color
 	}{
-		{"light Selection", Calm.light.Selection, ui.Hex("#b6d2f3")},
-		{"light RowSelected", Calm.light.RowSelected, ui.Hex("#d6e5f8")},
-		{"light Accent.Base", Calm.light.Accent.Base, ui.Hex("#1c71d8")},
-		{"light Accent.Hover", Calm.light.Accent.Hover, ui.Hex("#1a5fb4")},
-		{"light Accent.Pressed", Calm.light.Accent.Pressed, ui.Hex("#174f96")},
-		{"light Accent.Subtle", Calm.light.Accent.Subtle, ui.Hex("#edf4fc")},
-		{"light Accent.Border", Calm.light.Accent.Border, ui.Hex("#bbd4f3")},
-		{"light Accent.Text", Calm.light.Accent.Text, ui.Hex("#1a5fb4")},
-		{"light Accent.On", Calm.light.Accent.On, ui.Hex("#ffffff")},
-		{"dark Selection", Calm.dark.Selection, ui.Color{R: 0x78, G: 0xae, B: 0xed, A: a.Alpha(0.35).A}},
-		{"dark RowSelected", Calm.dark.RowSelected, ui.Color{R: 0x78, G: 0xae, B: 0xed, A: a.Alpha(0.16).A}},
+		{"light Selection", Calm.light.Selection, style.Hex("#b6d2f3")},
+		{"light RowSelected", Calm.light.RowSelected, style.Hex("#d6e5f8")},
+		{"light Accent.Base", Calm.light.Accent.Base, style.Hex("#1c71d8")},
+		{"light Accent.Hover", Calm.light.Accent.Hover, style.Hex("#1a5fb4")},
+		{"light Accent.Pressed", Calm.light.Accent.Pressed, style.Hex("#174f96")},
+		{"light Accent.Subtle", Calm.light.Accent.Subtle, style.Hex("#edf4fc")},
+		{"light Accent.Border", Calm.light.Accent.Border, style.Hex("#bbd4f3")},
+		{"light Accent.Text", Calm.light.Accent.Text, style.Hex("#1a5fb4")},
+		{"light Accent.On", Calm.light.Accent.On, style.Hex("#ffffff")},
+		{"dark Selection", Calm.dark.Selection, style.RGB(0x78, 0xae, 0xed).Alpha(0.35)},
+		{"dark RowSelected", Calm.dark.RowSelected, style.RGB(0x78, 0xae, 0xed).Alpha(0.16)},
 		{"dark Accent.Base", Calm.dark.Accent.Base, a},
-		{"dark Accent.Hover", Calm.dark.Accent.Hover, ui.Hex("#92bdf1")},
-		{"dark Accent.Pressed", Calm.dark.Accent.Pressed, ui.Hex("#5f9be6")},
-		{"dark Accent.Subtle", Calm.dark.Accent.Subtle, ui.Color{R: 0x78, G: 0xae, B: 0xed, A: a.Alpha(0.14).A}},
-		{"dark Accent.Border", Calm.dark.Accent.Border, ui.Color{R: 0x78, G: 0xae, B: 0xed, A: a.Alpha(0.35).A}},
-		{"dark Accent.Text", Calm.dark.Accent.Text, ui.Hex("#a8cbf5")},
-		{"dark Accent.On", Calm.dark.Accent.On, ui.Hex("#0b1220")},
+		{"dark Accent.Hover", Calm.dark.Accent.Hover, style.Hex("#92bdf1")},
+		{"dark Accent.Pressed", Calm.dark.Accent.Pressed, style.Hex("#5f9be6")},
+		{"dark Accent.Subtle", Calm.dark.Accent.Subtle, style.RGB(0x78, 0xae, 0xed).Alpha(0.14)},
+		{"dark Accent.Border", Calm.dark.Accent.Border, style.RGB(0x78, 0xae, 0xed).Alpha(0.35)},
+		{"dark Accent.Text", Calm.dark.Accent.Text, style.Hex("#a8cbf5")},
+		{"dark Accent.On", Calm.dark.Accent.On, style.Hex("#0b1220")},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s is %v, want %v", c.name, c.got, c.want)
@@ -195,9 +193,9 @@ func TestCalmAccentValues(t *testing.T) {
 // Calm's chart colors are the plan's, in order, and every palette keeps
 // them.
 func TestCalmChartValues(t *testing.T) {
-	hex := func(s ...string) (c [8]ui.Color) {
+	hex := func(s ...string) (c [8]style.Color) {
 		for i, h := range s {
-			c[i] = ui.Hex(h)
+			c[i] = style.Hex(h)
 		}
 		return c
 	}
