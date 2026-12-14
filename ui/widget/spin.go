@@ -336,13 +336,13 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 		OnPointer(func(ev ui.PointerEvent) {
 			b := arrow.Bounds()
 			in := ev.X >= 0 && ev.Y >= 0 && ev.X < b.W && ev.Y < b.H
-			if ev.Kind != ui.PointerMove || !held || in == over {
+			if !held || in == over {
 				return
 			}
-			if over = in; !in {
-				stop()
-			} else if !disabled() {
+			if over = in; in {
 				hold()
+			} else {
+				stop()
 			}
 		}).
 		OnClick(func() {

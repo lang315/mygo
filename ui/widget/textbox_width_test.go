@@ -28,6 +28,7 @@ func TestTextInputsDefaultWidth(t *testing.T) {
 		{"TextBox in a narrow HBox", TextBox(), inBox, ui.RoleTextField, 120, 120},
 		{"TextBox with a style", TextBox().Apply(NewStyle().Width(20)), inBox, ui.RoleTextField, 600, 22},
 		{"MultilineTextBox in SettingsRows", MultilineTextBox(), settings, ui.RoleTextField, 600, 222},
+		{"MultilineTextBox in a narrow HBox", MultilineTextBox(), inBox, ui.RoleTextField, 120, 120},
 		{"editable ComboBox", ComboBox(Option{"a", "A"}).Editable(), inBox, ui.RoleComboBox, 600, 224},
 		{"TokenEdit", TokenEdit(), inBox, ui.RoleTextField, 600, 200},
 	} {

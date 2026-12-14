@@ -114,7 +114,6 @@ func enterWindow(c *ui.Context) *window {
 		}
 		mu.Unlock()
 		if last {
-			c.BeforeInput(nil)
 			w.forget()
 			w.owner.Dispose()
 		}

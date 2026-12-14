@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -24,9 +25,19 @@ func TestInputContentWidth(t *testing.T) {
 		{"an area by itself", func() Element { return TextArea(text).Element }, 600, 160},
 		{"an area", func() Element { return TextArea(text).ContentWidth(200).Element }, 600, 222},
 		{"an area of a few lines", func() Element { return TextArea(text).ContentWidth(200).Lines(1, 4).Element }, 600, 222},
+		{"an input at the start of a narrow column", func() Element {
+			in := TextInput(text).ContentWidth(200)
+			return in.Style(style.AlignSelf(style.Start))
+		}, 150, 150},
 	} {
 		var el Element
-		tt := NewTester(func() { Row().Children(func() { el = c.made() }) }, c.room, 200)
+		tt := NewTester(func() {
+			box := Row()
+			if strings.Contains(c.name, "column") {
+				box = Column()
+			}
+			box.Children(func() { el = c.made() })
+		}, c.room, 200)
 		tt.Frame()
 		if w := el.Bounds().W; w != c.want {
 			t.Errorf("%s: %v wide in %v, want %v", c.name, w, c.room, c.want)

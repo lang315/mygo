@@ -197,15 +197,26 @@ func TestNumericUpDownArrowHeldWaitsOffIt(t *testing.T) {
 	want("a click", 5)
 }
 
-// A line in the border's color parts the arrows from the text.
+// A line in the border's color parts the arrows from the text, on their left or,
+// right to left, on their right.
 func TestNumericUpDownLineBeforeTheArrows(t *testing.T) {
 	tt := tester(t, HBox(0).Add(NumericUpDown(0, 10, 1)))
-	up := find(t, tt, "Increase")
-	img, y := tt.Image(), int(up.Y+up.H/2)
-	line, fill := img.RGBAAt(int(up.X)-1, y), img.RGBAAt(int(up.X)-4, y)
-	if border := ui.LightTheme().Border; !near(line, border) || near(fill, border) {
-		t.Errorf("before the arrows %v beside %v, want a line in %v", line, fill, border)
+	for _, rtl := range []bool{false, true} {
+		if rtl {
+			tt.SetDirection(ui.RightToLeft)
+		}
+		up := find(t, tt, "Increase")
+		at, beside, y := int(up.X)-1, int(up.X)-4, int(up.Y+up.H/2)
+		if rtl {
+			at, beside = int(up.X+up.W), int(up.X+up.W)+3
+		}
+		img := tt.Image()
+		line, fill := img.RGBAAt(at, y), img.RGBAAt(beside, y)
+		if border := ui.LightTheme().Border; !near(line, border) || near(fill, border) {
+			t.Errorf("right to left %v: before the arrows %v beside %v, want a line in %v", rtl, line, fill, border)
+		}
 	}
+	controlBorderColors(t, HBox(0).Add(NumericUpDown(0, 10, 1)), ui.RoleButton)
 }
 
 // What a setter gave is the number until the user edits it, even where it

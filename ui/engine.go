@@ -630,7 +630,7 @@ type engine struct {
 	beforeLayout []func()
 	groupKeys    func(k KeyEvent) bool
 	overlayKeys  func(k KeyEvent) bool
-	beforeInput  *func() // Context.BeforeInput's, nil until it is called
+	beforeInput  func() // Context.BeforeInput's, nil until it is called
 	// spatial moves the focus with the arrows by where the elements are
 	// (SetSpatialFocus).
 	spatial spatialKeys

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,9 +67,12 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		return row{name: "ComboBox " + name, w: c, first: first, set: func() { c.SetValue(v) }, do: do, got: func() any { return c.Text() }, want: want}
 	}
 	menu := ComboBox(opts...).AddSubmenu("More", nil, Option{"m", "Mango"}).SetValue("a")
+	titled := ComboBox(opts...).AddSection("Citrus", nil, Option{"l", "Lemon"}).SetSectionValue("Citrus", "ci").SetValue("ci")
 	lines := MultilineTextBox().SetText("abc")
 	group, flat := RadioGroup(false, opts...), RadioGroup(false, opts...)
 	one, two := RadioButton("One").SetChecked(true), RadioButton("Two")
+	heard, other := RadioButton("One").SetChecked(true), RadioButton("Two")
+	left, elsewhere := NumericUpDown(0, 100, 1).SetValue(5), TextBox().SetText("elsewhere")
 	span := RangeSpin(0, 100, 0, 100, 1, "", "")
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
@@ -86,17 +90,29 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		box("typing", text("1"), "xyz1"),
 		box("Backspace", keys(ui.KeyBackspace), "xy"),
 		box("composition", func(tt *ui.Tester) { tt.Compose("ê", 1); tt.Type("ê") }, "xyzê"),
+		box("paste", func(tt *ui.Tester) { tt.SetClipboard("1"); tt.Command("paste") }, "xyz1"),
 		{name: "MultilineTextBox typing", w: lines, first: keys(ui.KeyRight), set: func() { lines.SetText("xyz") }, do: text("1"), got: func() any { return lines.Text() }, want: "xyz1"},
 		{name: "TextBox MRU", w: mru, set: func() { mru.SetText("new") }, do: keys(ui.KeyEnter), got: func() any { return fmt.Sprint(mru.suggestions) }, want: "[new]"},
 		combo("keys of its list", false, nil, "c", keys(ui.KeyDown, ui.KeyDown, ui.KeyEnter), "Date"),
 		combo("pick of what it showed", false, keys(ui.KeyDown), "c", keys(ui.KeyEnter), "Apple"),
 		combo("click on what it showed", false, keys(ui.KeyDown), "c", click("Apple"), "Apple"),
 		{name: "ComboBox with a submenu, click on what it showed", w: menu, first: keys(ui.KeyDown), set: func() { menu.SetValue("c") }, do: click("Apple"), got: func() any { return menu.Text() }, want: "Apple"},
+		{name: "ComboBox, click on the section it showed", w: titled, first: keys(ui.KeyDown), set: func() { titled.SetValue("c") }, do: click("Citrus"), got: func() any { return titled.Text() }, want: "Citrus"},
 		combo("editable, click on what it showed", true, keys(ui.KeyDown), "c", click("Apple"), "Apple"),
 		combo("editable, typing", true, keys(ui.KeyEnd), "d", text("1"), "Date1"),
 		{name: "RadioGroup", w: group, set: func() { group.SetValue("c") }, do: click("Apple"), got: func() any { return group.Value() }, want: "a", nofoci: true},
 		{name: "RadioGroup key", w: flat, set: func() { flat.SetValue("c") }, do: func(tt *ui.Tester) { tt.Key(0, ui.KeyTab); tt.Key(0, ui.KeyDown) }, got: func() any { return flat.Value() }, want: "d", nofoci: true},
 		{name: "RadioButton", w: VBox(0).Add(one, two), set: func() { two.SetChecked(true) }, do: click("One"), got: func() any { return one.Checked() }, want: true, nofoci: true},
+		{name: "RadioButton by assistive technology", w: VBox(0).Add(heard, other), set: func() { other.SetChecked(true) }, do: func(tt *ui.Tester) {
+			for _, n := range tt.Access().Nodes {
+				if n.Label == "One" {
+					tt.AccessAction(n.ID, platform.AccessPress)
+				}
+			}
+		}, got: func() any { return heard.Checked() }, want: true, nofoci: true},
+		{name: "NumericUpDown left over a number out of range", w: VBox(0).Add(left, elsewhere), first: text("420"), set: func() { left.SetValue(50) }, do: func(tt *ui.Tester) {
+			tt.ClickAt(ui.Point{X: 20, Y: 40})
+		}, got: func() any { return left.Value() }, want: 50.0},
 		{name: "RangeSpin", w: span, set: func() { span.SetValues(10, 20) }, do: click("maximum Increase"), got: func() any { lo, hi := span.Values(); return [2]float64{lo, hi} }, want: [2]float64{10, 21}, nofoci: true},
 	} {
 		t.Run(r.name, func(t *testing.T) {
@@ -141,18 +157,12 @@ func TestInputAfterASetterRunsOnChangeOnce(t *testing.T) {
 func TestInputWhileSettersRun(t *testing.T) {
 	n, b, k := NumericUpDown(0, 1000, 1), TextBox(), TokenEdit().SetTokens("a")
 	tt := NewTester(t, VBox(0).Add(n, b, k), 400, 300)
-	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		for i := 0; ; i++ {
-			select {
-			case <-stop:
-				return
-			default:
-				n.SetValue(float64(i % 500))
-				b.SetText(strconv.Itoa(i))
-				k.SetTokens("t"+strconv.Itoa(i), "last")
-			}
+		for i := range 2000 { // ends by itself: a Tester's frame runs what is posted until nothing is
+			n.SetValue(float64(i % 500))
+			b.SetText(strconv.Itoa(i))
+			k.SetTokens("t"+strconv.Itoa(i), "last")
 		}
 	})
 	for range 10 {
@@ -164,7 +174,6 @@ func TestInputWhileSettersRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	close(stop)
 	wg.Wait()
 	tt.Settle()
 	fields := tt.FindAll(ByRole(ui.RoleTextField))

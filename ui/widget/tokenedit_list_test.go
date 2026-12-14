@@ -46,6 +46,11 @@ func TestTokenEditListOpensOnlyWhenAsked(t *testing.T) {
 			tt.Tester.Key(0, ui.KeyBackspace)
 		}, nil, nil},
 		{"Down, Escape", func(tt *Tester) { tt.Tester.Key(0, ui.KeyDown); tt.Tester.Key(0, ui.KeyEscape) }, nil, nil},
+		{"Down, Escape, a click", func(tt *Tester) {
+			tt.Tester.Key(0, ui.KeyDown)
+			tt.Tester.Key(0, ui.KeyEscape)
+			tt.Tester.ClickAt(tokenInput(t, tt).Bounds().Center())
+		}, nil, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			te := TokenEdit("alpha", "beta", "gamma")
