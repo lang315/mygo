@@ -29,3 +29,22 @@ func (e *engine) inputComes() {
 		e.handle(e.beforeInput)
 	}
 }
+
+// BeforePress has fn run, on the window's thread, before a press of the pointer
+// on a row chooses or does anything: BeforeInput for the rows, whose click then
+// starts from the rows chosen now. The press goes to the row the user saw,
+// wherever fn moved it, and to none if fn took it away. Set it before the list
+// shows.
+func (l *ListElement[T, K]) BeforePress(fn func()) {
+	l.v.pressing = fn
+	x := l.c.e.x(l.id)
+	menu := x.menuPress
+	x.menuPress = func(target nodeID) { fn(); menu(target) }
+}
+
+// comes runs what BeforePress set, for the press ev of a row.
+func (v *virtual[T, K]) comes(ev PointerEvent) {
+	if ev.Kind == PointerPress && v.pressing != nil {
+		v.pressing()
+	}
+}

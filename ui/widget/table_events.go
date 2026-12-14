@@ -202,6 +202,7 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 	shortcuts, menu, menuFunc := t.shortcuts, t.menu, t.menuFunc
 	mu.Unlock()
 	rows := f.tb.Rows
+	rows.BeforePress(f.pressed)
 	if activate != nil {
 		f.tb.OnActivate(func(item int) {
 			if item >= 0 {
@@ -231,6 +232,24 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 			}
 		})
 	}
+}
+
+// pressed has the window take what setters changed before a press on a row, as
+// pressed(c) does for other controls. A change that makes the grid again waits
+// for the frame, as it would take the row pressed away: the press then starts
+// from the rows chosen now alone.
+func (f *gridFrame[T, K]) pressed() {
+	t, win := f.t, windowOf(f.c)
+	mu.Lock()
+	now := t.shape()
+	now.skin, now.scale = f.shape.skin, f.shape.scale
+	again := now != f.shape || win.skinMoved
+	mu.Unlock()
+	if again {
+		t.chosen.bind()
+		return
+	}
+	win.catchUp()
 }
 
 // lateMenu fills the menu of the line item for ContextMenuFunc. The build that

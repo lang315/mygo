@@ -419,6 +419,7 @@ func (l *ListElement[T, K]) mountRow(r *vrow[T, K]) {
 	}
 	if l.takesPresses() || l.editors != nil {
 		e.x(id).onPointer = func(ev PointerEvent) {
+			l.v.comes(ev)
 			// The items may have changed since the rows were placed: the row
 			// is its item's, wherever it went.
 			i, ok := l.v.current(r)

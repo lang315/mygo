@@ -112,6 +112,9 @@ widget's `DataGridView` does. Most are set before the table shows:
   one row alone for Shift while the user chose none, and extends the choice
   beside the others with Cmd+Shift (Ctrl+Shift on Linux and Windows) and the
   keys.
+- `Rows.BeforePress(fn)` brings what the rows show up to date before a press on
+  one chooses, for a choice other goroutines change, as `Context.BeforeInput`
+  does before the keys.
 - `RowLook`, `RowCell`, `LeastHeights` and `HeaderHeight` style and size rows,
   cells and the header; `RowLines` draws a line under each row, within
   its least height; `RowMenu` gives the rows a context menu.

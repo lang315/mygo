@@ -46,6 +46,7 @@ func (tb *TableElement[T, K]) CurrentCell(col *Signal[string], edit func(item T,
 		x := e.x(r.node)
 		press := x.onPointer
 		x.onPointer = func(ev PointerEvent) {
+			l.v.comes(ev)
 			i, ok := l.v.current(r)
 			if ev.Kind == PointerPress && ok && !(l.v.header != nil && l.v.header(i)) {
 				j := tb.columnAt(ev.Window)

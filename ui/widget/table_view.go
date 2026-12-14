@@ -27,9 +27,10 @@ type lineKey[K comparable] struct {
 // (Selected, a test) and what reads a row, which UpdateRow changes in place,
 // is under mu.
 type gridFrame[T any, K comparable] struct {
-	t  *DataGridViewWidget[T, K]
-	c  *ui.Context
-	tb *ui.TableElement[int, lineKey[K]]
+	t     *DataGridViewWidget[T, K]
+	c     *ui.Context
+	tb    *ui.TableElement[int, lineKey[K]]
+	shape gridShape // what it was made for
 
 	// rows are the source's, and order the lines: the place in rows of a row,
 	// or -1-g for the header of the group g of groups. ui holds order, so the
@@ -127,7 +128,7 @@ func (t *DataGridViewWidget[T, K]) shape() gridShape {
 // table makes the ui table of the grid, and what goes with it. What shape says
 // is read of it alone: a setter called since it was taken makes the next one.
 func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
-	f := &gridFrame[T, K]{t: t, c: c, moved: ui.NewSignal(0), lines: map[lineKey[K]]*gridLine[T, K]{}, titles: map[string]int32{},
+	f := &gridFrame[T, K]{t: t, c: c, shape: shape, moved: ui.NewSignal(0), lines: map[lineKey[K]]*gridLine[T, K]{}, titles: map[string]int32{},
 		by:     ui.NewSignalFunc(nil, slices.Equal[[]ui.SortOrder]),
 		first:  ui.NewSignal(ui.SortOrder{}),
 		layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
@@ -583,7 +584,7 @@ func (f *gridFrame[T, K]) checkCell(item int) {
 
 // checkAllCell makes the header's check box, which checks the rows shown.
 func (f *gridFrame[T, K]) checkAllCell() {
-	ui.CheckboxState(f.all, "").Label("Check all").TabStop(false).KeepFocus().OnChange(func() {
+	ui.CheckboxState(f.all, "").Label("Check all").TabStop(false).KeepFocus().OnPress(pressed(f.c)).OnChange(func() {
 		f.t.checkRows(0, len(f.order)-1, f.all.Peek() == ui.CheckOn)
 	})
 }

@@ -210,7 +210,9 @@ type virtual[T any, K comparable] struct {
 	// of the section at the top stays there, stuck, while its rows
 	// scroll under it, until the next header pushes it away.
 	header func(i int) bool
-	stuck  *vrow[T, K]
+	// pressing runs before a press on a row does anything (BeforePress).
+	pressing func()
+	stuck    *vrow[T, K]
 	// side is what scrolls sideways (sideScroll), made by RowWidth.
 	side *sideScroll
 	// laidRow, when set, is told of a row placed and laid out in the view,
