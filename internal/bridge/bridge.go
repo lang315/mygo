@@ -28,6 +28,10 @@ type Config struct {
 	// Fit is the limits of a window that takes the size of its page's
 	// content (FitContent), nil for other windows.
 	Fit *FitContent `json:"fit,omitempty"`
+	// IPC, when set, has the bridge post its messages with fetch to the
+	// web view's handler of MyGo's schemes, instead of to the script
+	// message handler.
+	IPC *IPC `json:"ipc,omitempty"`
 }
 
 // HideHandlerScript is the user script, for every frame, that takes the message
@@ -56,6 +60,18 @@ if(k in o&&o[k]!==undefined)try{Object.defineProperty(o,k,{value:undefined,confi
 try{var w=window.webkit;if(w)hide(w.messageHandlers,"mygo");if(w&&w.messageHandlers&&w.messageHandlers.mygo)hide(window,"webkit")}catch(e){}
 try{if(window.chrome)hide(window.chrome,"webview")}catch(e){}
 })();`
+
+// IPC is where the bridge posts its messages with fetch: to Path on the
+// page's own origin when its scheme is one of Schemes, else to Path on
+// Origin, in batches of a message a line.
+type IPC struct {
+	Schemes []string `json:"schemes"`
+	Path    string   `json:"path"`
+	Origin  string   `json:"origin"`
+}
+
+// IPCPath is the path the bridge posts its messages to.
+const IPCPath = "/__mygo/ipc"
 
 // Script returns the bridge source configured for one window.
 func Script(cfg Config) string {
@@ -98,6 +114,33 @@ func (c Config) JSON() []byte {
 			return nil
 		}
 	}
+	if c.IPC != nil {
+		b = append(b, `,"ipc":`...)
+		b = c.IPC.appendJSON(b)
+	}
+	return append(b, '}')
+}
+
+// appendJSON appends where the bridge posts its messages, as encoding/json
+// writes it: a nil Schemes is null.
+func (i IPC) appendJSON(b []byte) []byte {
+	b = append(b, `{"schemes":`...)
+	if i.Schemes == nil {
+		b = append(b, "null"...)
+	} else {
+		b = append(b, '[')
+		for k, s := range i.Schemes {
+			if k > 0 {
+				b = append(b, ',')
+			}
+			b = jsonlite.AppendString(b, s)
+		}
+		b = append(b, ']')
+	}
+	b = append(b, `,"path":`...)
+	b = jsonlite.AppendString(b, i.Path)
+	b = append(b, `,"origin":`...)
+	b = jsonlite.AppendString(b, i.Origin)
 	return append(b, '}')
 }
 
@@ -159,6 +202,14 @@ func (t TitleBar) JSON() ([]byte, bool) {
 	if b, ok = appendNumber(b, t.Bottom); !ok {
 		return nil, false
 	}
+	b = append(b, `,"controlsLeft":`...)
+	if b, ok = appendNumber(b, t.ControlsLeft); !ok {
+		return nil, false
+	}
+	b = append(b, `,"controlsRight":`...)
+	if b, ok = appendNumber(b, t.ControlsRight); !ok {
+		return nil, false
+	}
 	return append(b, '}'), true
 }
 
@@ -186,6 +237,10 @@ type TitleBar struct {
 	Left   float64 `json:"left"`
 	Right  float64 `json:"right"`
 	Bottom float64 `json:"bottom"`
+	// ControlsLeft and ControlsRight are how far from the side edges the
+	// controls on that side start: the room before them.
+	ControlsLeft  float64 `json:"controlsLeft"`
+	ControlsRight float64 `json:"controlsRight"`
 }
 
 // NewTitleBar converts the room of the window controls to the CSS pixels
@@ -194,7 +249,8 @@ func NewTitleBar(tb platform.TitleBar, zoom float64) TitleBar {
 	if zoom <= 0 {
 		zoom = 1
 	}
-	return TitleBar{Height: float64(tb.Height) / zoom, Left: float64(tb.Left) / zoom, Right: float64(tb.Right) / zoom, Bottom: float64(tb.Bottom) / zoom}
+	return TitleBar{Height: float64(tb.Height) / zoom, Left: float64(tb.Left) / zoom, Right: float64(tb.Right) / zoom, Bottom: float64(tb.Bottom) / zoom,
+		ControlsLeft: float64(tb.ControlsLeft) / zoom, ControlsRight: float64(tb.ControlsRight) / zoom}
 }
 
 // FitContentEvent tells the page of a window that takes the size of its

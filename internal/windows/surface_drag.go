@@ -624,6 +624,7 @@ func oleOffer(data uintptr, allowed uint32, keys uintptr) (*platform.DataDragEve
 	} else if keys&4 != 0 {
 		d.Offer.Suggested = transfer.Move
 	}
+	inProcess := dragObjects[data] != nil
 	formats := map[transfer.Format]uint16{}
 	add := func(f uint16) {
 		canonical := oleFormat(f)
@@ -631,6 +632,7 @@ func oleOffer(data uintptr, allowed uint32, keys uintptr) (*platform.DataDragEve
 			return
 		}
 		if canonical == platform.DragSessionFormat {
+			inProcess = true
 			if b, err := oleDataBytes(data, f); err == nil {
 				d.Session = strings.TrimRight(string(b), "\x00")
 			}
@@ -672,6 +674,11 @@ func oleOffer(data uintptr, allowed uint32, keys uintptr) (*platform.DataDragEve
 		format := nativeFormat(f)
 		if comCall(data, dataQueryGetData, uintptr(unsafe.Pointer(&format))) == sOK {
 			add(f)
+		}
+	}
+	if d.HasFiles && !inProcess {
+		if paths := droppedPaths(data); len(paths) > 0 {
+			d.Offer.Files = paths
 		}
 	}
 	return d, formats

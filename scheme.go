@@ -3,13 +3,17 @@
 package mygo
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/textproto"
 	"net/url"
 	"runtime"
 	"strings"
+	"unsafe"
 
+	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/schemehook"
 	"github.com/egoist/mygo/internal/schemehost"
@@ -35,11 +39,52 @@ func (w *Window) schemeCall(req *platform.SchemeRequest) schemehook.Call {
 }
 
 func (h *windowHandler) SchemeRequest(req *platform.SchemeRequest) {
+	if h.w.ipcRequest(req) {
+		return
+	}
 	if l := schemehook.Linked.Load(); l != nil {
 		l.Serve(req, h.w.schemeCall(req))
 		return
 	}
 	serveUnlinked(h.w, req)
+}
+
+// stringOf shares b as a string without copying it: b must not be
+// modified while the string exists. A request body is never modified
+// once it arrives, and the string's pointer keeps its bytes alive
+// until the messages sharing it are decoded.
+func stringOf(b []byte) string { return unsafe.String(unsafe.SliceData(b), len(b)) }
+
+// ipcRequest takes a batch of messages the bridge posted with fetch
+// (bridge.IPC), a line each with the window's secret, as the script
+// message handler takes them one by one, and reports whether req was one.
+// Other requests to the path, without the secret, go on to the scheme's
+// handler. Main thread only.
+func (w *Window) ipcRequest(req *platform.SchemeRequest) bool {
+	if req.Method != "POST" || req.Body == nil || w.secret == "" {
+		return false
+	}
+	if u, err := url.Parse(req.URL); err != nil || u.Path != bridge.IPCPath {
+		return false
+	}
+	body, ok := req.BodyBytes()
+	if !ok {
+		// A body that streams (every backend holds its body in memory):
+		// read it whole, and put it back for the handler.
+		body, _ = io.ReadAll(req.Body)
+		req.Body = platform.BytesBody(body)
+	}
+	if !bytes.HasPrefix(body, stringBytes(w.secret)) {
+		return false
+	}
+	// Split the batch in place, its messages sharing its bytes: no copy of
+	// the whole batch.
+	for line := range bytes.SplitSeq(body, []byte{'\n'}) {
+		w.handleMessage(stringOf(line))
+	}
+	req.Responder.Respond(204, nil) // http.StatusNoContent
+	req.Responder.Finish()
+	return true
 }
 
 // serveUnlinked answers a request of an app that does not import package

@@ -39,6 +39,12 @@ type Options struct {
 	Theme *Theme
 	// Extensions is the syntax read beyond CommonMark: Default when zero.
 	Extensions parser.Extensions
+	// PreserveLineBreaks shows a soft break within a paragraph as a line
+	// break rather than a space, as CommonMark reads it: the lines a
+	// chat's message was written in keep their own lines. The paragraphs
+	// of lists and quotes show them alike, and the text copied keeps
+	// them, the Markdown copied as hard breaks. The source is untouched.
+	PreserveLineBreaks bool
 
 	// OnLink, when set, handles a click on a link, given its destination.
 	// Without it, links to http, https and mailto addresses open in the
@@ -153,7 +159,9 @@ type Options struct {
 	// the view, as one across a chat's messages, rather than giving the
 	// view one of its own. Within another view, as a block its CodeBlock,
 	// Code, Math or HTML makes, it shares that view's, whose Copy as
-	// Markdown copies its text as the Markdown of its own source.
+	// Markdown copies its text as the Markdown of its own source. A
+	// container that is no view copies it as the view would with
+	// CopyData, and as Markdown with CopyMarkdown.
 	ShareSelection bool
 
 	images sync.Map // url → *imageEntry
@@ -346,7 +354,9 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 		o = &defaultOptions
 	}
 	st := &viewState{c: c, o: o, revealed: ui.NewSignal(false), tick: ui.NewSignal(0)}
-	st.th = resolve(o.Theme, DefaultTheme(c.Theme()))
+	// The theme as the view is made: its colors are the palette's, which
+	// follow the window's theme.
+	st.th = resolve(o.Theme, DefaultTheme(ui.Untrack(c.Theme)))
 	ext := o.Extensions
 	if ext == 0 {
 		ext = parser.Default
@@ -371,6 +381,9 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 					outer.nested = slices.Delete(outer.nested, i, i+1)
 				}
 			})
+		} else {
+			// A container's selection: CopyData copies it as the view does.
+			shareSelection(st)
 		}
 	} else {
 		// One selection across the view's blocks, copied as text, HTML
@@ -436,23 +449,31 @@ func (st *viewState) update(text string, streaming bool) {
 		// it arrives and at the frame after.
 		st.reveal.last = now
 	}
-	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal)
+	// Whether text extends what showed, compared once here: step and
+	// the document need the same verdict, and over a stream each
+	// comparison scans the shown prefix.
+	edited := st.reveal.shown > len(text) || !strings.HasPrefix(text, st.reveal.src[:st.reveal.shown])
+	shown, revealing := st.reveal.step(now, text, streaming, st.o.Reveal, edited)
 	st.doc.SetStreaming(streaming || revealing)
-	if old, now := st.doc.Source(), text[:shown]; !strings.HasPrefix(now, old) {
+	old := st.doc.Source()
+	extended := !edited || strings.HasPrefix(text, old)
+	if !extended {
 		// An edit, not more of the text. One as a task checked keeps the
 		// rows of the blocks where they were, and the elements and the
 		// focus in them: they show what the blocks are now. A text with
 		// nothing in common at its start is another document, whose
 		// blocks' rows are new.
-		if now == "" || now[0] != old[0] {
+		if shown == 0 || text[0] != old[0] {
 			st.gen++
 		}
 		if st.o.Anchor != nil {
 			// The anchor, in the new document.
 			st.anchor = ui.Untrack(st.o.Anchor)
 		}
+		st.doc.Set(text[:shown])
+	} else {
+		st.doc.Append(text[len(old):shown])
 	}
-	st.doc.Set(text[:shown])
 	st.fade = st.reveal.fadeAt(now, st.c.Preferences().ReduceMotion, st.o.Reveal)
 	st.numberNotes()
 	st.pass++
@@ -524,7 +545,10 @@ type blockRow struct {
 	number *ui.Signal[int]
 	task   *ui.Signal[parser.Task]
 	label  *ui.Signal[string]
-	line   int
+	// taskRev and taskEnd key the label cache above: the revision
+	// and end of the item's first paragraph when it was taken.
+	taskRev uint32
+	taskEnd int
 	// A list's markers' width.
 	width *ui.Signal[float32]
 	// The text of HTML and math blocks.
@@ -739,8 +763,9 @@ func (st *viewState) syncRow(r *blockRow, j int, tight bool, base spanStyle) {
 	}
 }
 
-// syncPara makes the spans of the text of block j anew where it changed.
-func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
+// syncPara makes the spans of the text of block j anew where it changed,
+// and reports whether it did.
+func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 	d := st.doc
 	b := d.Block(j)
 	d.Inlines(j) // their revision
@@ -748,8 +773,8 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 		st.texts = append(st.texts, textRow{r, j})
 	}
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
-	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && st.sameResolved(j, &r.para) {
-		return
+	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && r.para.lines == st.o.PreserveLineBreaks && st.sameResolved(j, &r.para) {
+		return false
 	}
 	r.rev, r.end, r.base, r.built = b.Revision(), b.End, base, true
 	sb := &st.sb
@@ -769,11 +794,13 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) {
 	if sb.resolvers != 0 {
 		sb.resolve = st.o.resolveInline
 	}
+	sb.lines = st.o.PreserveLineBreaks
 	sb.build(&r.para, base)
 	st.syncPieces(r)
 	if r.plain != nil {
 		r.plain.Set(spansText(r.para.spans))
 	}
+	return true
 }
 
 // pieceRow is what shows a piece of a paragraph (piece): a run of its
@@ -1253,9 +1280,18 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 		ib := d.Block(k)
 		item.number.Set(n)
 		item.task.Set(ib.Task)
-		item.line = lineAt(d.Source(), ib.Start)
 		if ib.Task != parser.NoTask {
-			item.label.Set(st.taskName(k))
+			// The label is its first paragraph's plain text, kept
+			// until that paragraph changes, as syncPara keeps spans.
+			rev, end := uint32(0), 0
+			if k+1 < ib.Next && d.Block(k+1).Kind == parser.Paragraph {
+				d.Inlines(k + 1)
+				rev, end = d.Block(k+1).Revision(), d.Block(k+1).End
+			}
+			if rev != item.taskRev || end != item.taskEnd {
+				item.taskRev, item.taskEnd = rev, end
+				item.label.Set(st.taskName(k))
+			}
 		}
 		st.syncKids(item, k, b.Tight, base)
 		items.add(item)
@@ -1360,7 +1396,7 @@ func (st *viewState) checkBox(item *blockRow) {
 		if onTask := st.o.OnTask; onTask != nil {
 			// A control, which asks the app for the other state: the
 			// source decides what it shows.
-			cb.Focusable().OnClick(func() { onTask(item.line, item.task.Peek() != parser.Checked) })
+			cb.Focusable().OnClick(func() { onTask(lineAt(st.doc.Source(), item.key.start), item.task.Peek() != parser.Checked) })
 		} else {
 			cb.ReadOnly(true)
 		}
@@ -1454,7 +1490,7 @@ func (st *viewState) scrollToAnchor(name string) bool {
 }
 
 // anchorNamed returns the block to scroll to for the anchor name: the one
-// Options.AnchorBlock finds, else the heading of that slug, or -1.
+// Options.AnchorBlock finds, else the heading of that anchor, or -1.
 func (st *viewState) anchorNamed(name string) int {
 	d := st.doc
 	if find := st.o.AnchorBlock; find != nil {
@@ -1466,8 +1502,28 @@ func (st *viewState) anchorNamed(name string) int {
 			return i
 		}
 	}
+	return st.headingNamed(name)
+}
+
+// headingNamed returns the heading whose anchor, as GitHub makes it, is
+// name, or -1: headings of the same slug after the first take -1, -2 and
+// on, in document order, skipping one another heading already has.
+func (st *viewState) headingNamed(name string) int {
+	d := st.doc
+	name = strings.ToLower(name)
+	seen := map[string]int{}
 	for i := 1; i < d.Len(); i++ {
-		if d.Block(i).Kind == parser.Heading && Slug(parser.PlainText(d.Inlines(i))) == strings.ToLower(name) {
+		if d.Block(i).Kind != parser.Heading {
+			continue
+		}
+		slug := Slug(parser.PlainText(d.Inlines(i)))
+		anchor := slug
+		for _, taken := seen[anchor]; taken; _, taken = seen[anchor] {
+			seen[slug]++
+			anchor = slug + "-" + itoa(seen[slug])
+		}
+		seen[anchor] = 0
+		if anchor == name {
 			return i
 		}
 	}

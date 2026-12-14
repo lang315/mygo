@@ -295,10 +295,13 @@ func (w *Window) setFlyoutSize(width, height int) bool {
 
 // escape closes a flyout, a panel or a window made with CloseOnEscape on
 // an Escape its page or native UI did not handle, as the user closing it:
-// menus, popovers, launchers and dialogs close so. Its content may be building a frame: the window closes after
-// it. Main thread only.
-func (w *Window) escape() {
+// menus, popovers, launchers and dialogs close so. Its content may be
+// building a frame: the window closes after it. It reports whether it
+// closes the window. Main thread only.
+func (w *Window) escape() bool {
 	if w.flyout != nil || w.panel || w.closeOnEscape {
 		postMain(func() { w.close() })
+		return true
 	}
+	return false
 }

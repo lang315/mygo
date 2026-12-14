@@ -317,12 +317,15 @@ func (t *Terminal) dropFiles(paths []string) {
 }
 
 // quoteAll quotes the paths for the shell, and leaves out those it has no way
-// to spell (spellable).
+// to spell (spellable) or that quote refuses ("").
 func (q quoting) quoteAll(paths []string) []string {
 	out := make([]string, 0, len(paths))
 	for _, p := range paths {
-		if q.spellable(p) {
-			out = append(out, q.quote(p))
+		if !q.spellable(p) {
+			continue
+		}
+		if s := q.quote(p); s != "" {
+			out = append(out, s)
 		}
 	}
 	return out
@@ -366,6 +369,8 @@ const (
 	// path doubled. A POSIX shell takes them too.
 	quotePowerShell
 	// quoteCmd: double quotes, in which cmd.exe reads & | < > ^ as text.
+	// A path with control characters, a quote or two % (which may name
+	// a variable) is refused (""): cmd cannot carry it in a pasted line.
 	quoteCmd
 )
 
@@ -449,7 +454,17 @@ func (q quoting) quote(path string) string {
 		b.WriteByte('\'')
 		return b.String()
 	case quoteCmd:
-		if strings.ContainsAny(path, " \t&()[]{}^=;!'+,`~|<>") {
+		// cmd cannot carry these in a pasted line: a control ends
+		// it (a tab completes in its line editor), %name% expands
+		// even inside quotes, and a quote breaks out of them. Other
+		// shells encode these exactly; cmd has no exact encoding,
+		// so refuse the path (dropFiles skips it) rather than paste
+		// a form that runs something else. A lone %, as in
+		// "100% done.txt", expands nothing and is kept.
+		if strings.ContainsFunc(path, unicode.IsControl) || strings.ContainsRune(path, '"') || strings.Count(path, "%") > 1 {
+			return ""
+		}
+		if strings.ContainsAny(path, " &()[]{}^=;!'+,`~|<>") {
 			return `"` + path + `"`
 		}
 		return path

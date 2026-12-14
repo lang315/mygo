@@ -31,13 +31,14 @@ ui.Text(func() string {
 - `s.MaxLines`：把换行限制在指定行数内，超出部分以 `…` 截断。行的宽度容不下它时，它不会窄于自己最宽的一个词。
 - `s.SingleLine`：让文本保持在一行，以 `…` 截断，并且行可以把它缩到没有：给旁边内容让位的标签。
 - `s.NoWrap`：让每个段落保持在一行，只在换行符处断行。
-- `s.FixedLineHeight`：以 DIP 为单位的行高，与字号无关，优先于 `LineHeight`：让多行文本对齐到网格。一行永远不会比字体的上伸部和下伸部之和更矮。
+- `s.FixedLineHeight`：以 DIP 为单位的行高，与字号无关，优先于 `LineHeight`：让多行文本对齐到网格，或让大标题排得紧凑。如同以 px 为单位的 CSS `line-height`，即使比字体的上伸部和下伸部之和更矮，一行也保持这个高度，字体的框居中于这一行；回退到更高字体的文字（如拉丁字体旁的乌尔都语波斯体）也不会让它变高：它们的笔画会超出这一行。行内元素仍会为自己留出空间。
 - `s.WavyUnderline` 和 `s.DottedUnderline`：波浪形的下划线（如拼写检查标记单词）或点状的下划线。`s.DecorationColor`、`s.DecorationThickness` 和 `s.UnderlineOffset` 设置下划线和删除线的颜色、粗细以及在基线下方的位置，如同 CSS 的 `text-decoration-color`、`text-decoration-thickness` 和 `text-underline-offset`。
 - `s.TextBackground`：在文本后面填充它的各行，作为高亮。
 - `ui.TextStroke(width, color)`在字形下方描出其轮廓，形成光晕，让标签在图表或照片上仍然易读；`ui.TextShadow(x, y, blur, color)`为字形投下阴影。不创建它们的应用不会链接它们的绘制代码。
 - `s.FontFeatures`：按标签开启 OpenType 特性，或以 `tag=value` 设置，用逗号分隔：`"tnum"` 让变化的数字等宽，`"liga=0"` 关闭连字。
 - `s.TabSize`：从每行开头起，每隔这么多个字体空格设一个制表位，如同 CSS 的 `tab-size`。不设置时，制表位由系统的文本引擎决定，各系统不同。
 - `s.Balance` 让各行长度大致相同，如同 CSS 的 `text-wrap: balance`，两行的标题在接近中间处断开；`s.Pretty` 避免每个段落的最后一行只有一个单词，如同 `text-wrap: pretty`；`s.Ellipsis` 代替 `…` 作为 `MaxLines` 或 `SingleLine` 截断文本的结尾。与 `MaxLines` 和 `SingleLine` 一样，它们只作用于元素自身的文本。
+- `s.BreakAll` 在任意两个字素之间断行，单词内部也可以，如同 CSS 的 `word-break: break-all` 和系统的按字符换行：日志行、路径或 JSON 填满每一行，而不是把长单词移到下一行。字母及其附加符号、emoji 保持完整，行尾的空格悬挂，选择或复制得到的仍是原文。`NoWrap` 优先于它。元素内部的文本都会继承它，比如日志视图只需在列表上设置一次。
 - `s.SelectionColor`：选中文本的高亮颜色，代替主题的 `Selection`，例如彩色气泡上的文本需要在气泡上看得见的高亮；`s.CaretColor`：文本输入框插入符的颜色。
 
 ```go

@@ -67,6 +67,17 @@ recognized by the engine:
   commands (`"copy"`, `"cut"`, `"paste"`, `"selectAll"`, `"delete"`,
   etc.) while focused; returns whether the command is enabled, and runs
   it when `run` is true.
+- `PrimarySelectionText() string`: the text Linux's PRIMARY selection
+  offers, which a middle click pastes in other apps and in MyGo's
+  editable inputs (including `TextInputClient`, which receives the
+  pasted text through `IndexForPoint` and `ReplaceText`, where its
+  `PointerCursor`, if it has one, shows the text cursor), unless the
+  desktop turned middle-click paste off. Without it, the
+  focused client's `Selection()` range is offered; implement it to offer
+  every selection of a multi-caret editor, or to return `""` for text
+  that must not leave the app, as a password. The engine reads it after
+  an event or a change of `Selection()`, not every frame, and offers
+  nothing while text is marked (an input method composing).
 
 Keyboard navigation, pointer selection, clipboard policy and rendering
 belong to your element's `OnKey`, `OnPointer`, `OnScroll` and `Draw`
@@ -92,7 +103,9 @@ type TextClient interface {
 `ui.TextInputState` carries `Caret` (in window coordinates), `Text` (the
 surrounding paragraph), `Start` and `End` (in runes), and `Multiline`.
 A `TextClient` can also implement `PointerCursor(x, y float32) s.Cursor`,
-`Command(name string, run bool) bool`, and `KeyReleased(ui.KeyEvent) bool`.
+`Command(name string, run bool) bool`, `KeyReleased(ui.KeyEvent) bool`,
+and `PrimarySelectionText() string`, the selection offered as Linux's
+PRIMARY (a terminal's, whose `TextInputState` has none).
 
 ## Retained text layout
 
@@ -119,8 +132,9 @@ For single-line glyph-by-glyph placement, see `ui.Shape` and
 
 ## Rich text layout
 
-`ui.ShapeRichText(spans, style, width)` lays a `[]ui.Span` out as
-`ShapeText` lays a string, each span in the font its `Style` gives over
+`ui.ShapeRichText(spans, style, width)` (or `c.ShapeRichText`, in the
+window's theme font and size where `style` names none) lays a
+`[]ui.Span` out as `ShapeText` lays a string, each span in the font its `Style` gives over
 `style`'s, with its inline objects (`ObjectWidth`, `ObjectHeight`,
 `ObjectDescent`, whose boxes are the layout's glyphs marked `Object`) and
 its `BaselineShift`. Paint it with `p.TextSpans(layout, spans, x, y,
@@ -139,7 +153,8 @@ lays it out as the paragraphs of a rich text editor or of a book:
   side its paragraph starts at, and wraps it that much narrower, as CSS's
   `text-indent`; lines after a newline are not indented.
 - `NoBreakWords` lets a word wider than `Width` overflow it rather than
-  break; `Balance` and `Pretty` wrap as `s.Balance` and `s.Pretty` do.
+  break; `Balance`, `Pretty` and `BreakAll` wrap as `s.Balance`,
+  `s.Pretty` and `s.BreakAll` do.
 
 ```go
 layout := ui.ShapeRichTextWith(spans, s.Of(s.FontSize(17), s.LineHeight(1.5)),

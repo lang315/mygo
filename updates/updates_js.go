@@ -58,3 +58,9 @@ func Prereleases() bool { return false }
 func (up *Update) Install(ctx context.Context, progress func(downloaded, total int64)) error {
 	return ErrDisabled
 }
+
+// RolledBack returns "": the browser does not update apps.
+func RolledBack() string { return "" }
+
+// ConfirmStart does nothing: the browser does not update apps.
+func ConfirmStart() {}

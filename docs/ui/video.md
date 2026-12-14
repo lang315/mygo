@@ -208,7 +208,9 @@ everywhere. Linux requires `gstreamer1.0-plugins-base`, plus
 `gstreamer1.0-plugins-bad` for MPEG-TS, MPEG-PS, HLS and AV1; missing
 decoders report an error through `Err()`. On Linux, non-HLS HTTP videos
 buffer up to 32 MB in the user's cache directory for seeking, cleaned up
-on close.
+on close. The package names the Linux packages it needs in its manifest, so the
+packages of an app that imports it depend on the base and good plugins and
+recommend the rest.
 
 | Container: video                    | macOS                    | iOS (simulator) | Windows                                 | Linux                                      |
 | ----------------------------------- | ------------------------ | --------------- | --------------------------------------- | ------------------------------------------ |
@@ -234,6 +236,52 @@ files with an `sdtp` box can blank until the next keyframe after `Seek`;
 use fragmented MP4 (`-movflags +frag_keyframe+empty_moov+default_base_moof`)
 when seeking matters. In browsers, videos with sound may start muted
 until the user interacts with the page.
+
+## Picture in picture
+
+On iOS, a system video can move into picture in picture, the small window
+that iOS shows over other apps.
+
+```go
+p.SetPictureInPictureAutomatically(true). // as the app goes to the background
+	OnPictureInPictureRestore(func() {
+		app.showPlayer() // show the player again before the video comes back
+	})
+
+ui.Button("Picture in picture").OnClick(p.TogglePictureInPicture)
+ui.Text(func() string {
+	if p.IsPictureInPictureActive().Get() {
+		return "Playing in picture in picture"
+	}
+	return ""
+})
+```
+
+`TogglePictureInPicture` moves a video that a `Video` shows into picture
+in picture, or back into the app. `SetPictureInPictureAutomatically` has
+iOS start picture in picture when the app goes to the background while the
+video plays. iOS picks that moment, and the app's own background handler
+runs too late to start it. `IsPictureInPictureActive` reports the state in
+a binding, whether the app, iOS or the user changed it.
+
+When iOS plays or pauses the video itself, `Playing` and `IsPlaying`
+follow it. That happens with the buttons of the picture in picture window,
+a phone call, or headphones that disconnect. The system's play button
+plays at the player's `Rate`. `OnPictureInPictureRestore` runs when the user taps
+the button that returns the video to the app. iOS moves the video back
+once the next frame shows it. A muted video keeps playing in picture in
+picture while the app is in the background.
+
+Picture in picture starts from where the `Video` shows the video, and
+returns there.
+
+The app needs the `audio` background mode, set with `ios.backgroundModes`
+in `mygo.json`. MyGo sets the audio session category to `playback` when it
+prepares picture in picture.
+
+On other systems these methods do nothing. Pages have their own picture in
+picture, `Page.TogglePictureInPicture`. Android puts a whole activity into
+picture in picture, not a single player.
 
 ## Reading frames
 
@@ -267,6 +315,23 @@ keeping their aspect; `Size`, `Duration` and `FrameRate` describe what
 the reader gives. Asking again for a time within the picture returned
 last returns that picture; any other is new, its planes the caller's.
 Use a reader from one goroutine at a time, off the main thread.
+
+Pictures across a whole file, as a filmstrip wants, come many times
+faster from `Keyframes`, which decodes the keyframes alone, in order,
+rather than each picture from the keyframe before it:
+
+```go
+err := r.Keyframes(func(img *ui.YUVImage, at time.Duration) bool {
+	thumbs = append(thumbs, img) // the keyframe showing from at
+	return true                  // false stops
+})
+```
+
+A 1080p AV1 video of 4½ minutes gives its 51 keyframes in about 0.3 s on
+an M-series Mac, where `Frame` every 3 s takes 6 s. On macOS and iOS the
+samples are read as stored and VideoToolbox decodes the keyframes; on
+Windows and Linux, `Keyframes` gives `Frame`'s pictures every
+`KeyframeSpacing` (2 s) instead.
 
 Readers decode with the system's framework, as players do, and read the
 formats its players play: AVFoundation's `AVAssetReader` on macOS and

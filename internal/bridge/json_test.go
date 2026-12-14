@@ -45,6 +45,10 @@ func TestJSONIsMarshal(t *testing.T) {
 		same("FitContent", got, fit)
 		cfg := Config{Platform: "darwin", WindowID: 3, Version: "1", Locale: "en", Dir: "ltr", Fit: &fit}
 		same("Config with fit", cfg.JSON(), cfg)
+		cfg.IPC = &IPC{Schemes: []string{"a", "b\u2028"}, Path: IPCPath, Origin: "mygo://localhost"}
+		same("Config with ipc", cfg.JSON(), cfg)
+		cfg.IPC.Schemes = nil
+		same("Config with ipc and no schemes", cfg.JSON(), cfg)
 	}
 }
 
