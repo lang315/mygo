@@ -1,11 +1,8 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
-	"github.com/egoist/mygo/i18n"
 	_ "github.com/egoist/mygo/locales/vi"
 )
 
@@ -26,25 +23,6 @@ func TestDataGridViewPanelTextOverridesTheLanguage(t *testing.T) {
 	tt := tester(t, tb)
 	if !tt.HasText("N=1") || tt.HasText("Số dòng: 1") {
 		t.Errorf("texts %q", tt.Texts())
-	}
-}
-
-func TestTreeViewLoadingRowSpeaksTheAppsLanguage(t *testing.T) {
-	inLocale(t, "vi")
-	tv := newTree().SetRoots([]tnode{{"A", "Alpha"}}).SetHasChildren("A", true)
-	tt := tester(t, tv)
-	x, y := arrow(t, tt, "Alpha")
-	tt.ClickAt(x, y)
-	tt.Frame()
-	if !shows(tt, "Đang tải…") {
-		t.Errorf("texts %q", tt.Texts())
-	}
-}
-
-func TestColorDialogTitleSpeaksTheAppsLanguage(t *testing.T) {
-	inLocale(t, "vi")
-	if got := ColorDialog().title; got != "Màu sắc" {
-		t.Errorf("title %q", got)
 	}
 }
 

@@ -639,7 +639,7 @@ func (t *DataGridViewWidget[T, K]) build(c *ui.Context) ui.Element {
 	return ui.Column().Style(style.Gap(8), style.Grow(1)).Children(func() {
 		shape := read(&t.core, t.shape)
 		win := windowOf(c)
-		ui.DynamicOn(func() gridShape { s := shape(); s.skin = win.skin.Get(); return s }, func(s gridShape) {
+		ui.DynamicOn(func() gridShape { s := shape(); s.skin, s.scale = win.skin.Get(), c.Preferences().TextScale; return s }, func(s gridShape) {
 			t.table(c, s)
 		})
 		ui.DynamicOn(read(&t.core, func() *BoxWidget { return t.panel }), func(p *BoxWidget) {

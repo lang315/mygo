@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -8,7 +6,7 @@ import (
 
 // A callback that runs under the package lock and panics must not leave it
 // held: the next frame and every setter would wait for it for ever.
-func TestAPanicUnderTheLockLeavesItFreeUnported(t *testing.T) {
+func TestAPanicUnderTheLockOfARowSourceLeavesItFree(t *testing.T) {
 	for name, trigger := range map[string]func(){
 		"UpdateRow's fn": func() {
 			src := NewRowSource(func(r *pubRow) int { return r.k }).SetRows([]pubRow{{k: 1}})

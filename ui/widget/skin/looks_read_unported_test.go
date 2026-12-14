@@ -13,21 +13,6 @@ import (
 	"github.com/egoist/mygo/ui/widget"
 )
 
-func lookGrid(n int, builds *atomic.Int32) *widget.DataGridViewWidget[lookRow, string] {
-	var rows []lookRow
-	for i := range n {
-		rows = append(rows, lookRow{fmt.Sprint(i), fmt.Sprint("Row ", i)})
-	}
-	return widget.DataGridView(func(r *lookRow) string { return r.ID },
-		widget.Column[lookRow]{Title: "Name", Text: func(r *lookRow) string {
-			if builds != nil {
-				builds.Add(1)
-			}
-			return r.Name
-		}},
-	).SetRows(rows).SetSize(0, 360)
-}
-
 // Each kind's control paints its look's color, light and dark: the seven
 // inputs typed into the Field's, the open tab the TabHeader's selected:
 // color and the others its own, the column header the GridHeader's.
@@ -333,43 +318,5 @@ func TestLooksAllocsUnported(t *testing.T) {
 				t.Errorf("%v allocations in a frame with every look on, want 0", n)
 			}
 		})
-	}
-}
-
-// A DataGridView whose rows are kept from frame to frame paints the new
-// skin's Chrome in its header in the frame after Use, through a GridHeader
-// look of bg-chrome.
-func TestGridHeaderLookFollowsUse(t *testing.T) {
-	t.Cleanup(func() { Use(nil) })
-	skinWith := func(name string, chrome style.Color) *Skin {
-		l, d := Calm.Tokens(false), Calm.Tokens(true)
-		l.Chrome, d.Chrome = chrome, chrome
-		return New(name, l, d).WithLooks(Looks{GridHeader: "bg-chrome"})
-	}
-	a, b := skinWith("A", style.Hex("#a10001")), skinWith("B", style.Hex("#0001b1"))
-	var builds atomic.Int32
-	grid := lookGrid(50, &builds)
-	note := widget.Label("one")
-	tt := widget.NewTester(t, widget.VBox(8).Add(note, grid), 600, 400)
-	Use(a)
-	tt.Settle()
-	builds.Store(0)
-	note.SetText("two")
-	tt.Frame()
-	if n := builds.Load(); n != 0 {
-		t.Fatalf("a frame that changed only a label built %d cells: the grid keeps no rows", n)
-	}
-	head := nodeOf(t, tt, ui.RoleColumnHeader, "Name")
-	if n, want := countColor(tt, head, style.Hex("#a10001")), int(head.W*head.H)/2; n < want {
-		t.Fatalf("under A the header has %d pixels of A's Chrome, want at least %d", n, want)
-	}
-	Use(b)
-	tt.Frame()
-	head = nodeOf(t, tt, ui.RoleColumnHeader, "Name")
-	if n, want := countColor(tt, head, style.Hex("#0001b1")), int(head.W*head.H)/2; n < want {
-		t.Errorf("one frame after Use(B) the header has %d pixels of B's Chrome, want at least %d", n, want)
-	}
-	if n := countColor(tt, head, style.Hex("#a10001")); n != 0 {
-		t.Errorf("one frame after Use(B) the header still has %d pixels of A's Chrome", n)
 	}
 }

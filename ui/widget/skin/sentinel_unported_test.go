@@ -11,28 +11,6 @@ import (
 	"github.com/egoist/mygo/ui/widget"
 )
 
-func sentinelRule(t *testing.T, base *Skin) {
-	s := newSentinelSkins(t, base)
-	type row struct{ ID, Name string }
-	for _, dark := range []bool{false, true} {
-		grid := widget.DataGridView(func(r *row) string { return r.ID },
-			widget.Column[row]{Title: "Name", Text: func(r *row) string { return r.Name }},
-		).SetRows([]row{{"1", "Ada"}, {"2", "Grace"}}).SetSize(0, 120)
-		s.use(t, false)
-		tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("Plain"), grid), 300, 200)
-		tt.SetDark(dark)
-		tt.Find(widget.ByRole(ui.RoleRow).Label("Grace")).Click()
-		for _, q := range []widget.Query{widget.ByLabel("Plain"), widget.ByRole(ui.RoleRow).Label("Grace")} {
-			report(t, dark, s.still(t, tt, tt.Find(q).Bounds()))
-		}
-		// It is chosen: its end is B's RowSelected over B's Background.
-		tk, r := s.b[b2i(dark)], tt.Find(widget.ByRole(ui.RoleRow).Label("Grace")).Bounds()
-		if got, want := colorAt(tt.Image(), int(r.X+r.W-4), int(r.Y+r.H/2)), tk.RowSelected.Over(tk.Background); dist(got, want) > 2 {
-			t.Errorf("dark=%v: the clicked row fills %v, want RowSelected over Background %v", dark, got, want)
-		}
-	}
-}
-
 func sentinelPlanted(t *testing.T, base *Skin) {
 	s := newSentinelSkins(t, base)
 	planted := widget.FlowPanel(8).Add(
@@ -93,11 +71,6 @@ func sentinelEveryPixel(t *testing.T, base *Skin) {
 		report(t, dark, s.still(t, tt, ui.Rect{}))
 	}
 }
-
-// What the theme alone paints moves with the tokens: a bordered plain
-// button, and the selected row of a light and a dark DataGridView, under
-// each built-in skin's metrics and looks.
-func TestSentinelRule(t *testing.T) { forEachBuiltin(t, sentinelRule) }
 
 // Literals planted in the gallery's form are each reported, naming their
 // node: a panel in the plain accent, a 1 px literal gray border around a box

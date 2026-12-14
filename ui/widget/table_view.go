@@ -108,6 +108,7 @@ type gridShape struct {
 	grouped bool
 	drag    rowsDrag
 	skin    int
+	scale   float32 // the OS's text scale, which sizes the rows and the icons
 }
 
 // remade has the windows make the grid again: its columns, or what its rows
