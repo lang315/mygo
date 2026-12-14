@@ -3,6 +3,7 @@ package widget
 import (
 	"math"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -121,9 +122,26 @@ var (
 	RoleStatusBorder = Color{role: roleStatusBorder, ok: true}
 )
 
+// controlBorders are the colors of SetControlBorder, light then dark.
+var controlBorders atomic.Pointer[[2]style.Color]
+
+// controlBorder returns the color SetControlBorder set for an appearance, not
+// set for none.
+func controlBorder(dark bool) style.Color {
+	switch cs := controlBorders.Load(); {
+	case cs == nil:
+		return style.Color{}
+	case dark:
+		return cs[1]
+	default:
+		return cs[0]
+	}
+}
+
 // skinRole resolves a role a skin decides: the token of the active skin in
 // t's appearance, or the plain theme's nearest field.
 func skinRole(r role, t *ui.Theme) style.Color {
+	border := controlBorder(t.Dark)
 	if tk := skinhook.Get(t.Dark); tk != nil {
 		switch r {
 		case roleChrome:
@@ -131,6 +149,9 @@ func skinRole(r role, t *ui.Theme) style.Color {
 		case roleBorderStrong:
 			return tk.BorderStrong
 		case roleControlBorder:
+			if border.IsSet() {
+				return border
+			}
 			return tk.ControlBorder
 		case roleButtonBorder:
 			return tk.ButtonBorder
@@ -150,6 +171,8 @@ func skinRole(r role, t *ui.Theme) style.Color {
 		switch {
 		case t.BorderStrong.IsSet(): // the app's, or High Contrast's
 			return t.Resolve(t.BorderStrong)
+		case border.IsSet():
+			return border
 		case t.Dark:
 			return plainOutlineDark
 		}

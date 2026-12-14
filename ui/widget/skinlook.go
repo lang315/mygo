@@ -6,14 +6,16 @@ import (
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
-func init() {
-	skinhook.OnChange(func() {
-		locked(func() {
-			for _, w := range windows {
-				w.skinMoved = true
-				w.mark()
-			}
-		})
+func init() { skinhook.OnChange(skinChanged) }
+
+// skinChanged tells every window that what the looks take from outside the
+// theme changed.
+func skinChanged() {
+	locked(func() {
+		for _, w := range windows {
+			w.skinMoved = true
+			w.mark()
+		}
 	})
 }
 
