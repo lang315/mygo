@@ -11,9 +11,9 @@ import (
 	"github.com/egoist/mygo/internal/text"
 )
 
-// afterEditHook, set by tests, runs in apply once the edit is in the buffer,
-// before the editor follows the buffer: the time in which another goroutine
-// edits it.
+// afterEditHook, set by tests, runs in apply and undo once the edit is in the
+// buffer, before the editor follows the buffer: the time in which another
+// goroutine edits it.
 var afterEditHook func()
 
 // apply makes edits to the buffer as one step of undo, and gives the
@@ -436,9 +436,13 @@ func (ed *editor) undo(redo bool) bool {
 	} else {
 		tx, ok = b.undoStep()
 	}
+	made, madeText := b.version, b.text
 	b.mu.Unlock()
 	if !ok {
 		return false
+	}
+	if afterEditHook != nil {
+		afterEditHook()
 	}
 	ed.sync()
 	saved := tx.selBefore
@@ -446,6 +450,9 @@ func (ed *editor) undo(redo bool) bool {
 		saved = tx.selAfter
 	}
 	if s, ok := saved.([]sel); ok && tx.owner == ed && s != nil {
+		// Placed in the text the step made, and moved through the edits made
+		// after it before the editor followed.
+		s = followSels(b, slices.Clone(s), made, madeText, ed.view.version, ed.view.text)
 		ed.sels = mergeSels(ed.clampSels(s))
 	}
 	ed.reveal, ed.keepScrollX = revealFit, false
