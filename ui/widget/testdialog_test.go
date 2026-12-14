@@ -97,3 +97,30 @@ func TestTestDialogRunsAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestTestDialogEscapeClosesAPopupFirstAndRespectsSetDeletable(t *testing.T) {
+	combo := ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).SetValue("a")
+	d := NewDialog(nil, "Pick", "", 300, 200, combo)
+	dt := TestDialog(t, d)
+	if err := dt.Click("Apple"); err != nil { // opens the popup
+		t.Fatal(err)
+	}
+	dt.Frame()
+	if !dt.HasText("Banana") {
+		t.Fatalf("no popup in %q", dt.Texts())
+	}
+	dt.Escape() // closes the popup, not the dialog
+	dt.Frame()
+	if dt.Closed() || dt.HasText("Banana") {
+		t.Fatalf("closed %v, texts %q: the first Escape must only close the popup", dt.Closed(), dt.Texts())
+	}
+	d.SetDeletable(false)
+	dt.Escape()
+	if dt.Closed() {
+		t.Fatal("Escape closed a dialog that is not deletable")
+	}
+	d.Close() // Close still works
+	if !dt.Closed() {
+		t.Fatal("Close did not close")
+	}
+}

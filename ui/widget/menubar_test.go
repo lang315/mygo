@@ -582,7 +582,7 @@ func TestMenuBarModeEndsWithoutLeavingTheFocusOnATitle(t *testing.T) {
 // menu's loop over the menu.
 func TestMenuBarModeKeyClosesAMenuOpenedInIt(t *testing.T) {
 	withMac(t, false)
-	for _, key := range []ui.Key{ui.KeyMenuBar} {
+	for _, key := range []ui.Key{ui.KeyMenuBar, ui.KeyF10} {
 		a := barMode(t)
 		a.tt.KeyTaken(0, ui.KeyF10)
 		a.tt.Settle()
@@ -641,7 +641,7 @@ func TestMenuBarKeyClosesAMenuOpenedOutsideTheMode(t *testing.T) {
 		"click":      func(a *barApp) { a.title("File").Click() },
 		"Alt+letter": func(a *barApp) { a.tt.Key(ui.Alt, ui.KeyF); a.tt.Settle() },
 	} {
-		for _, key := range []ui.Key{ui.KeyMenuBar} {
+		for _, key := range []ui.Key{ui.KeyMenuBar, ui.KeyF10} {
 			a := newBarApp(t)
 			open(a)
 			if !a.shows("Open") {
