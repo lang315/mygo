@@ -233,6 +233,24 @@ func TestComboShowsRemoveChosenOption(t *testing.T) {
 
 // 10. Shows, SetValue and picks from several goroutines while the form
 // draws (go test -race).
+// Shows of a value and a control it holds already keeps one entry: a loop
+// calling it again does not grow what each change of the choice walks.
+func TestComboShowsKeepsOnePair(t *testing.T) {
+	c, a, _ := shownCombo()
+	for range 100 {
+		c.Shows("socks", a)
+		c.Shows("http", a, nil)
+	}
+	mu.Lock()
+	n := len(c.shows.(*comboShows).list)
+	mu.Unlock()
+	if n != 4 { // http a, http b, socks b, socks a
+		t.Fatalf("%d entries after repeated Shows, want 4", n)
+	}
+	c.SetValue("socks")
+	wantVisible(t, "socks", a, a, true, true)
+}
+
 func TestComboShowsRace(t *testing.T) {
 	c, a, b := shownCombo()
 	c.SetAccessibleName("Proxy")

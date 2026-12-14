@@ -46,6 +46,9 @@ func recordInvalidations(t *testing.T) (redrawn func() map[*mygo.Window]int) {
 	}
 	t.Cleanup(func() { tell = prev })
 	return func() map[*mygo.Window]int {
+		// A window takes a change on its thread, and one change it has
+		// not taken yet holds the next: let them take what they were told.
+		mygo.RunOnMain(func() {})
 		rec.Lock()
 		defer rec.Unlock()
 		out := map[*mygo.Window]int{}

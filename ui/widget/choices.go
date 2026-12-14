@@ -376,7 +376,8 @@ func (c *ComboBoxWidget) OnChange(fn func()) *ComboBoxWidget {
 }
 
 // Shows shows controls while the option of value v is chosen, and hides
-// them while none of the values they are shown for is.
+// them while none of the values they are shown for is. Shows of a value and
+// a control it has already adds nothing.
 //
 // Every change of the choice applies at once: the user's, a setter's, a
 // binding's, an option removed. A SetVisible of one of the controls lasts
@@ -393,8 +394,9 @@ func (c *ComboBoxWidget) Shows(value string, controls ...Control) *ComboBoxWidge
 			c.shows = s
 		}
 		for _, w := range controls {
-			if w != nil {
-				s.list = append(s.list, comboShow{value, w})
+			// A pair it holds already is left out: applyShows walks the list.
+			if p := (comboShow{value, w}); w != nil && !slices.Contains(s.list, p) {
+				s.list = append(s.list, p)
 			}
 		}
 		applyShows(c, true)
@@ -586,7 +588,7 @@ func comboPanel(ctx *ui.Context, panel ui.Element) {
 		if tk, _ := skinOf(ctx); tk != nil {
 			sh = tk.PopupShadow
 		}
-		return style.Of(style.MarginTop(t.Space(1)), style.Padding(t.Space(1)), style.Radius(t.Radius+2),
+		return style.Of(style.MarginTop(t.Space(1)), style.Padding(t.Space(1)), style.Radius(t.Radius+2), style.Overflow(style.Scroll),
 			style.Background(t.Background), style.BorderWidth(1), style.BorderColor(t.Border),
 			style.Shadow(style.BoxShadow{Y: sh.Y, Blur: sh.Blur, Spread: sh.Spread, Color: sh.Color}))
 	}))
@@ -610,9 +612,10 @@ func comboOption(ctx *ui.Context, item ui.Element, fn func()) ui.Element {
 // pointer are on: the accent, as ui's options.
 func highlightOf(t *ui.Theme) (bg, fg style.Color) { return t.Accent, t.AccentText }
 
-// sectionHeader shows the title of a section that is no option.
+// sectionHeader shows the title of a section that is no option. A press on
+// it leaves the keys on the option they were on.
 func sectionHeader(ctx *ui.Context, s comboSection) {
-	ui.Row().Style(style.Dynamic(func() style.Attr {
+	ui.Row().KeepFocus().Style(style.Dynamic(func() style.Attr {
 		t := ctx.Theme()
 		return style.Of(style.Gap(t.Space(1.5)), style.Padding(t.Space(1.5), t.Space(2.5)), style.Align(style.Center))
 	})).Children(func() { sectionTitle(ctx, s, true) })
