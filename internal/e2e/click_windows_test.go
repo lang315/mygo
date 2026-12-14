@@ -37,9 +37,8 @@ func (r *fatalRecorder) Fatalf(format string, args ...any) {
 func TestAppClickUnderAnotherAppFailsAtTheClick(t *testing.T) {
 	var clicks, frames atomic.Int32
 	w := newWindow(t, mygo.WindowOptions{Title: "Under", X: 300, Y: 300, Width: 400, Height: 300,
-		Content: ui.View(func(c *ui.Context) {
-			frames.Add(1)
-			ui.Column(c).Fill().OnClick(func() { clicks.Add(1) })
+		Content: ui.View(func() {
+			clickBox(&clicks, &frames)
 		})})
 	eventually(t, "the window's first frame", func() bool { return frames.Load() > 0 })
 

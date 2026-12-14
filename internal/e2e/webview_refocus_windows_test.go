@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,25 +32,27 @@ const webViewHasKeyboard = "a web view in it has the keyboard: true"
 // view showing refocusPage, and another window to take the front from it.
 func refocusWindow(t *testing.T) (w, other *mygo.Window, v *mygo.WebView, input func() bool) {
 	t.Helper()
-	var view *mygo.WebView
-	var text string
+	view := ui.NewSignal[*mygo.WebView](nil)
+	text := ui.NewSignal("")
 	var focused atomic.Bool
-	w = newWindow(t, mygo.WindowOptions{Title: "Web view refocus", Width: 400, Height: 300, X: 40, Y: 40, Content: ui.View(func(c *ui.Context) {
-		ui.Column(c).Fill().AlignItems(ui.Stretch).Children(func() {
-			focused.Store(ui.TextInput(c, &text).Label("Native").Focused())
-			if view != nil {
-				ui.WebView(c, view).Grow(1)
-			}
+	w = newWindow(t, mygo.WindowOptions{Title: "Web view refocus", Width: 400, Height: 300, X: 40, Y: 40, Content: ui.View(func() {
+		ui.Column().Style(style.Size(style.Fill), style.Align(style.Stretch)).Children(func() {
+			ui.TextInput(text).Label("Native").OnFocus(func(on bool) { focused.Store(on) })
+			ui.Dynamic(func() {
+				if v := view.Get(); v != nil {
+					ui.WebView(v).Style(style.Grow(1))
+				}
+			})
 		})
 	})})
-	other = newWindow(t, mygo.WindowOptions{Title: "Other", Width: 300, Height: 200, X: 480, Y: 40, Content: ui.View(func(c *ui.Context) {
-		ui.Text(c, "other")
+	other = newWindow(t, mygo.WindowOptions{Title: "Other", Width: 300, Height: 200, X: 480, Y: 40, Content: ui.View(func() {
+		ui.Text("other")
 	})})
 	v, err := w.NewWebView(mygo.WebViewOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.Update(func() { view = v })
+	w.Update(func() { view.Set(v) })
 	v.Page().LoadHTML(refocusPage, "")
 	waitForPage(t, v.Page(), "window.ready")
 	input = func() bool {

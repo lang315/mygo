@@ -18,6 +18,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/protocol"
 )
 
 // clearSession clears the kinds of data types of s. WebView2's ARM64 browser
@@ -237,7 +238,7 @@ func TestEphemeralSession(t *testing.T) {
 // from a custom scheme, and failed (#3494).
 func TestSessionSchemeDownload(t *testing.T) {
 	const scheme = "sessiondl"
-	err := mygo.Protocol.HandleFunc(scheme, func(w http.ResponseWriter, r *http.Request) {
+	err := protocol.HandleFunc(scheme, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/report.bin" {
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("Content-Disposition", `attachment; filename="report.bin"`)
@@ -250,7 +251,7 @@ func TestSessionSchemeDownload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { mygo.Protocol.Unhandle(scheme) })
+	t.Cleanup(func() { protocol.Unhandle(scheme) })
 	w := sessionWindow(t, mygo.NewEphemeralSession(), scheme+"://localhost/", "Session download")
 	dir := t.TempDir()
 	w.Page().OnWillDownload(func(e *mygo.DownloadEvent) { e.Path = filepath.Join(dir, e.SuggestedName) })

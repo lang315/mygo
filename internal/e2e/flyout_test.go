@@ -294,7 +294,7 @@ func TestFlyoutToggle(t *testing.T) {
 			t.Fatal("the flyout closed before the click that closes it: was the app deactivated?")
 		default:
 		}
-		closing(parent, 60, 15)
+		closing(t, parent, 60, 15)
 		wait.For(t, "the flyout closed", closed)
 		built()
 		select {

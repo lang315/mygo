@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 )
@@ -30,9 +31,10 @@ func TestRichTextClickEndsCompositionMac(t *testing.T) {
 	defer mygo.RunOnMain(restore)
 	doc := richtext.NewDocument(richtext.NewText("Hello "))
 	var frames atomic.Int32
-	view := func(c *ui.Context) {
-		richtext.Editor(c, doc, richtext.EditorOptions{Label: "Note"}).Fill()
-		frames.Add(1)
+	view := func() {
+		ui.Box().Style(style.Size(style.Fill)).Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
+			richtext.Editor(doc, richtext.EditorOptions{Label: "Note"}).Style(style.Size(style.Fill))
+		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Composition", Width: 420, Height: 220, Content: ui.View(view)})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })

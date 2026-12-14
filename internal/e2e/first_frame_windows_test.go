@@ -165,9 +165,9 @@ func uncloaks() (byFrame, byTimer int) {
 func TestWindowsUncloakWithTheirFrame(t *testing.T) {
 	frames0, timers0 := uncloaks()
 	parent := newWindow(t, mygo.WindowOptions{Title: "Uncloak parent", Width: 320, Height: 240,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "parent") })})
+		Content: ui.View(func() { ui.Text("parent") })})
 	child := newWindow(t, mygo.WindowOptions{Title: "Uncloak child", Width: 200, Height: 120, Parent: parent, Modal: true,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "child") })})
+		Content: ui.View(func() { ui.Text("child") })})
 	eventually(t, "the parent uncloaked", func() bool { return firstFrameRevealed(parent) })
 	eventually(t, "the modal child uncloaked", func() bool { return firstFrameRevealed(child) })
 	frames, timers := uncloaks()

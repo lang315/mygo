@@ -36,7 +36,6 @@ import (
 	"github.com/egoist/mygo/internal/jsexpr"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/protocol"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"

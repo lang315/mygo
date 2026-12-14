@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/surface"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,13 +44,11 @@ func TestAttachedDrawsMenus(t *testing.T) {
 	t.Cleanup(func() { surface.Automate = nil })
 
 	chosen := false
-	w := mygo.NewWindow(mygo.WindowOptions{Width: 300, Height: 200, Content: ui.View(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			row := ui.Row(c).Padding(8).Children(func() { ui.Text(c, "Report.pdf") })
+	w := mygo.NewWindow(mygo.WindowOptions{Width: 300, Height: 200, Content: ui.View(func() {
+		ui.Column().Style(style.Size(style.Fill), style.Padding(20)).Children(func() {
+			row := ui.Row().Style(style.Padding(8)).Children(func() { ui.Text("Report.pdf") })
 			row.ContextMenu(func(m *ui.Menu) {
-				if m.Item("Open").Chosen() {
-					chosen = true
-				}
+				m.Item("Open").OnClick(func() { chosen = true })
 				m.Item("Delete")
 			})
 		})

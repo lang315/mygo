@@ -975,6 +975,53 @@ func TestTrayID() string {
 	return ""
 }
 
+// TestTrayMenuAddress returns the D-Bus name and object path of the menu of
+// the tray icon made last, "" when it serves none.
+func TestTrayMenuAddress() (name, path string) {
+	t := lastTray()
+	if t == nil || t.conn == 0 {
+		return "", ""
+	}
+	return goStr(gDBusConnectionGetUniqueName(t.conn)), dbusMenuPath
+}
+
+var (
+	readTrayOnce      sync.Once
+	gVariantNewParsed func(format *byte) ptr
+	gVariantPrint     func(v ptr, typeAnnotate bool) ptr
+)
+
+// TestReadTrayMenu reads the menu at a TestTrayMenuAddress as a tray host
+// does (com.canonical.dbusmenu GetLayout) and returns it as GVariant text.
+// It must not run on the main thread, which answers the call.
+func TestReadTrayMenu(name, path string) (string, error) {
+	readTrayOnce.Do(func() {
+		mustBind(libGLib, &gVariantNewParsed, "g_variant_new_parsed")
+		mustBind(libGLib, &gVariantPrint, "g_variant_print")
+	})
+	// A connection of its own: the app's answers on the main thread.
+	var gerr ptr
+	addr := gDBusAddressGetForBusSync(2, 0, &gerr) // G_BUS_TYPE_SESSION
+	if addr == 0 {
+		return "", gErr(gerr)
+	}
+	defer gFree(addr)
+	conn := gDBusConnectionNewForAddress(addr, 1|8, 0, 0, &gerr) // AUTHENTICATION_CLIENT | MESSAGE_BUS_CONNECTION
+	if conn == 0 {
+		return "", gErr(gerr)
+	}
+	defer gObjectUnref(conn)
+	res := gDBusConnectionCallSync(conn, cs(name), cs(path), cs(dbusMenuInterface), cs("GetLayout"),
+		gVariantNewParsed(cs("(0, -1, @as [])")), 0, 0, 3000, 0, &gerr)
+	if res == 0 {
+		return "", gErr(gerr)
+	}
+	defer gVariantUnref(res)
+	text := gVariantPrint(res, false)
+	defer gFree(text)
+	return goStr(text), nil
+}
+
 // Decorations are what TestDecorations reports.
 type Decorations struct {
 	// CSD tells that GTK decorates the window itself (useCSD).

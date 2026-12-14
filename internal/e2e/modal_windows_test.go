@@ -19,12 +19,12 @@ import (
 // parent, closing the one in front gives the front to the one under it.
 func TestClosingAModalChildFrontsTheOneUnderIt(t *testing.T) {
 	parent := newWindow(t, mygo.WindowOptions{Title: "Modal parent", Width: 400, Height: 300,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "parent") })})
+		Content: ui.View(func() { ui.Text("parent") })})
 	var children [3]*mygo.Window
 	for i := range children {
 		title := fmt.Sprintf("Modal %d", i+1)
 		children[i] = newWindow(t, mygo.WindowOptions{Title: title, Width: 200, Height: 100, Parent: parent, Modal: true,
-			Content: ui.View(func(c *ui.Context) { ui.Text(c, title) })})
+			Content: ui.View(func() { ui.Text(title) })})
 		children[i].Focus()
 		eventually(t, title+" in front", children[i].IsFocused)
 	}
@@ -37,11 +37,11 @@ func TestClosingAModalChildFrontsTheOneUnderIt(t *testing.T) {
 // the hidden one keeps blocked, not to the hidden one.
 func TestClosingAModalChildPassesOverAHiddenOne(t *testing.T) {
 	parent := newWindow(t, mygo.WindowOptions{Title: "Modal parent", Width: 400, Height: 300,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "parent") })})
+		Content: ui.View(func() { ui.Text("parent") })})
 	newWindow(t, mygo.WindowOptions{Title: "Hidden modal", Width: 200, Height: 100, Parent: parent, Modal: true, Hidden: true,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "hidden") })})
+		Content: ui.View(func() { ui.Text("hidden") })})
 	shown := newWindow(t, mygo.WindowOptions{Title: "Shown modal", Width: 200, Height: 100, Parent: parent, Modal: true,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "shown") })})
+		Content: ui.View(func() { ui.Text("shown") })})
 	shown.Focus()
 	eventually(t, "the shown child in front", shown.IsFocused)
 	closeAndWait(t, shown, "the shown child to close")
@@ -53,11 +53,11 @@ func TestClosingAModalChildPassesOverAHiddenOne(t *testing.T) {
 // front to the parent.
 func TestClosingAModalChildWithItsOwnFrontsTheParent(t *testing.T) {
 	parent := newWindow(t, mygo.WindowOptions{Title: "Nested parent", Width: 600, Height: 420,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "parent") })})
+		Content: ui.View(func() { ui.Text("parent") })})
 	outer := newWindow(t, mygo.WindowOptions{Title: "Outer child", Width: 400, Height: 300, Parent: parent, Modal: true,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "outer") })})
+		Content: ui.View(func() { ui.Text("outer") })})
 	inner := newWindow(t, mygo.WindowOptions{Title: "Inner child", Width: 160, Height: 80, Parent: outer, Modal: true,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "inner") })})
+		Content: ui.View(func() { ui.Text("inner") })})
 	inner.Focus()
 	eventually(t, "the inner child in front", inner.IsFocused)
 	closeAndWait(t, outer, "the outer child to close")
