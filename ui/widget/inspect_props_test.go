@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/widget/internal/twsource"
 )
 
 // Every property a Style can set has a line in the note, as does each side
@@ -103,12 +102,6 @@ func TestNoteSaysWhenADisabledAncestorDisablesTheControl(t *testing.T) {
 			t.Errorf("own %v, inert %v: %q, want %q", c.own, c.inert, v, c.want)
 		}
 	}
-}
-
-// fromClasses is what tw.S does to a Style it made from classes.
-func fromClasses(s Style, classes string) Style {
-	twsource.Note(&s, classes)
-	return s
 }
 
 func classesLines(fs []ui.InspectorField) (out []string) {

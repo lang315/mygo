@@ -1,6 +1,10 @@
 package widget
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui/widget/internal/twsource"
+)
 
 // A Style made of two has no source, and one that is given none, or only
 // blanks, has none.
@@ -21,4 +25,10 @@ func TestAMergedStyleHasNoSource(t *testing.T) {
 	if NewStyle().Padding(1).src != nil {
 		t.Error("a typed Style has a source")
 	}
+}
+
+// fromClasses is what tw.S does to a Style it made from classes.
+func fromClasses(s Style, classes string) Style {
+	twsource.Note(&s, classes)
+	return s
 }
