@@ -1,160 +1,13 @@
-//go:build widget_unported
-
 package widget
 
 import (
-	"math"
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
-
-// NumericUpDownWidget edits a number between min and max.
-type NumericUpDownWidget struct {
-	edit func() // editedOnce's
-	common[NumericUpDownWidget]
-	min, max, step float64
-	value          mirror[float64]
-	onChange       func()
-	onEnter        func()
-	name           string
-	side           bool // SideButtons
-}
-
-// NumericUpDown makes a number input from min to max, stepping by step.
-func NumericUpDown(min, max, step float64) *NumericUpDownWidget {
-	s := &NumericUpDownWidget{min: min, max: max, step: math.Abs(step)}
-	s.value.set(min)
-	s.init(s)
-	s.lookAs(skinhook.KindField)
-	return s
-}
-
-func (s *NumericUpDownWidget) Value() float64 { mu.Lock(); defer mu.Unlock(); return s.value.value }
-func (s *NumericUpDownWidget) Int() int       { return int(math.Round(s.Value())) }
-func (s *NumericUpDownWidget) SetValue(v float64) *NumericUpDownWidget {
-	s.change(func() { s.value.set(v) })
-	return s
-}
-
-// SideButtons gives the number the look of ui.NumberInput: − and + buttons
-// beside its box, which are then the controls apart from it that Apply does
-// not style; Apply styles the row holding the box and the buttons. Without
-// it, the number is a classic spin box, as WinForms' NumericUpDown: its
-// arrows, an up one over a down one, are joined at the end of the box,
-// and Apply (Style, tw) styles that box: background, border, radius,
-// padding and size.
-func (s *NumericUpDownWidget) SideButtons() *NumericUpDownWidget {
-	s.change(func() { s.side = true })
-	return s
-}
-
-// OnEnter runs fn when the user presses Enter in the number.
-func (s *NumericUpDownWidget) OnEnter(fn func()) *NumericUpDownWidget {
-	s.change(func() { s.onEnter = fn })
-	return s
-}
-
-func (s *NumericUpDownWidget) OnChange(fn func()) *NumericUpDownWidget {
-	s.change(func() { s.onChange = fn })
-	return s
-}
-
-// SetAccessibleName names the number for assistive technology, which reads it
-// before the buttons' "Increase" and "Decrease": "Copies Increase". The label of a
-// Fields row names it too, when it has no name of its own.
-func (s *NumericUpDownWidget) SetAccessibleName(name string) *NumericUpDownWidget {
-	s.change(func() { s.name = name })
-	return s
-}
-
-func (s *NumericUpDownWidget) build(c *ui.Context) ui.Element {
-	p, changed := s.value.bind()
-	if changed && s.onChange != nil {
-		Post(s.onChange)
-	}
-	box := ui.SpinBox
-	if s.side {
-		box = ui.NumberInput
-	}
-	e := box(c, p, s.min, s.max, s.step).OnChange(editedOnce(&s.edit, &s.value, &s.bound, &s.onChange))
-	if s.name != "" {
-		e.Label(s.name)
-	}
-	if e.Submitted() {
-		if h := s.onEnter; h != nil {
-			Post(h)
-		} else if h := formAccept; h != nil {
-			h() // Enter clicks the form's accept button
-		}
-	}
-	return e
-}
-
-// RangeSpinWidget edits a range: two numbers, with text between and after.
-type RangeSpinWidget struct {
-	common[RangeSpinWidget]
-	lo, hi          *NumericUpDownWidget
-	between, suffix string
-}
-
-// RangeSpin makes two number inputs, the low one from min1 to max1 and the
-// high one from min2 to max2, with between and suffix shown around them.
-func RangeSpin(min1, max1, min2, max2, step float64, between, suffix string) *RangeSpinWidget {
-	r := &RangeSpinWidget{lo: NumericUpDown(min1, max1, step), hi: NumericUpDown(min2, max2, step), between: between, suffix: suffix}
-	r.lo.name, r.hi.name = "minimum", "maximum"
-	r.init(r)
-	return r
-}
-
-func (r *RangeSpinWidget) Values() (lo, hi float64) { return r.lo.Value(), r.hi.Value() }
-func (r *RangeSpinWidget) Ints() (lo, hi int)       { return r.lo.Int(), r.hi.Int() }
-func (r *RangeSpinWidget) SetValues(lo, hi float64) *RangeSpinWidget {
-	r.lo.SetValue(lo)
-	r.hi.SetValue(hi)
-	return r
-}
-
-// SideButtons gives both numbers NumericUpDown.SideButtons' look: − and +
-// buttons beside each box, instead of the arrows joined at its end.
-func (r *RangeSpinWidget) SideButtons() *RangeSpinWidget {
-	r.lo.SideButtons()
-	r.hi.SideButtons()
-	return r
-}
-
-// SetAccessibleNames names the two numbers for assistive technology; without
-// them they are "minimum" and "maximum", as a range slider's knobs are.
-func (r *RangeSpinWidget) SetAccessibleNames(low, high string) *RangeSpinWidget {
-	r.lo.SetAccessibleName(low)
-	r.hi.SetAccessibleName(high)
-	return r
-}
-
-func (r *RangeSpinWidget) OnChange(fn func()) *RangeSpinWidget {
-	r.lo.OnChange(fn)
-	r.hi.OnChange(fn)
-	return r
-}
-
-func (r *RangeSpinWidget) build(c *ui.Context) ui.Element {
-	return ui.Row(c).Gap(c.Theme().Space(2)).Children(func() {
-		outer := axis
-		axis = horizontal
-		defer func() { axis = outer }()
-		render(c, r.lo)
-		if r.between != "" {
-			ui.Text(c, r.between)
-		}
-		render(c, r.hi)
-		if r.suffix != "" {
-			ui.Text(c, r.suffix)
-		}
-	})
-}
 
 // ComboBoxWidget is a drop-down choice of one option, optionally grouped in
 // titled sections with icons, as gota's ComboBox. Values must be unique;
@@ -169,24 +22,20 @@ type ComboBoxWidget struct {
 	// the text, not the Value, of an editable combo (Editable, then Bind).
 	editable, bindsText bool
 	text                mirror[string]
-	// menuOpen says the popup of a combo with a submenu shows. Only the
-	// drawing thread touches it. menuHides is the hides it saw: the combo
-	// out of sight, or its form shown again, closes it, as ui closes the
-	// popup of a select kept hidden.
-	menuOpen  bool
-	menuHides int
+	// sets counts the edits of the sections, which the popup shown follows.
+	sets int
 	// shows is Shows' *comboShows, nil until it is called: as an any, an
 	// app that never calls it links none of its types.
 	shows any
 }
 
 // comboShows is what Shows keeps of a combo: the controls, each with a
-// value it shows for; the value chosen when they were last shown or
-// hidden; and the trigger's OnChange, which applies them with the pick.
+// value it shows for, and the value chosen when they were last shown or
+// hidden. The user's pick applies them under the lock it commits under
+// (committed), before OnChange runs.
 type comboShows struct {
 	list     []comboShow
 	shownFor string
-	pick     func()
 }
 
 // comboShow is a control Shows shows while the option of value is chosen.
@@ -213,6 +62,7 @@ type sectionKey int
 func ComboBox(opts ...Option) *ComboBoxWidget {
 	c := &ComboBoxWidget{sections: []comboSection{{opts: slices.Clone(opts)}}}
 	c.init(c)
+	c.control = true // as high as a TextBox
 	c.lookAs(skinhook.KindComboBox)
 	return c
 }
@@ -239,6 +89,7 @@ func (c *ComboBoxWidget) find(v string) (Option, bool) {
 // gone. Under mu.
 func (c *ComboBoxWidget) edit(fn func(s []comboSection) []comboSection) {
 	c.sections = fn(c.sections)
+	c.sets++
 	if _, ok := c.find(c.value.value); !c.editable && !ok && c.value.value != "" {
 		c.value.set("")
 	}
@@ -536,16 +387,9 @@ func (c *ComboBoxWidget) OnChange(fn func()) *ComboBoxWidget {
 func (c *ComboBoxWidget) Shows(value string, controls ...Control) *ComboBoxWidget {
 	c.change(func() {
 		showChosen = applyShows
-		showsPick = func(c *ComboBoxWidget) func() { return c.shows.(*comboShows).pick }
 		s, _ := c.shows.(*comboShows)
 		if s == nil {
-			// The pick, as edited takes it, with the shows applied under the
-			// same lock, before OnChange runs.
-			s = &comboShows{pick: func() {
-				mu.Lock()
-				c.pick(c.value.shown)
-				mu.Unlock()
-			}}
+			s = &comboShows{}
 			c.shows = s
 		}
 		for _, w := range controls {
@@ -558,12 +402,9 @@ func (c *ComboBoxWidget) Shows(value string, controls ...Control) *ComboBoxWidge
 	return c
 }
 
-// showChosen is applyShows, and showsPick returns the pick of a combo's
-// shows, set by Shows: an app that calls none links none of it. Under mu.
-var (
-	showChosen func(c *ComboBoxWidget, always bool)
-	showsPick  func(c *ComboBoxWidget) func()
-)
+// showChosen is applyShows, set by Shows: an app that calls none links none
+// of it. Under mu.
+var showChosen func(c *ComboBoxWidget, always bool)
 
 // applyShows shows and hides the controls of c's Shows, if any, when the
 // choice changed since they were last. Each change of the choice calls it.
@@ -592,103 +433,189 @@ func applyShows(c *ComboBoxWidget, always bool) {
 		for _, p := range cs.list[i:] {
 			on = on || ok && p.ctl == s.ctl && p.value == o.Value
 		}
-		s.ctl.base().setVisible(on)
+		if b := s.ctl.base(); b.hidden == on {
+			b.hidden = !on // SetVisible's, under the lock held
+			b.changed()
+		}
 	}
 }
 
+// comboKind is how a combo is built: a drop-down, a menu with submenus, or a
+// field typed into.
+type comboKind uint8
+
+const (
+	comboPlain comboKind = iota
+	comboMenu
+	comboEditable
+)
+
+// kind returns how c is built. Under mu.
+func (c *ComboBoxWidget) kind() comboKind {
+	switch {
+	case c.editable:
+		return comboEditable
+	case slices.ContainsFunc(c.sections, func(s comboSection) bool { return s.sub }):
+		return comboMenu
+	}
+	return comboPlain
+}
+
+// remake makes the combo anew as it changes kind.
+func (c *ComboBoxWidget) remake(ctx *ui.Context, place func()) {
+	ui.DynamicOn(read(&c.core, c.kind), func(comboKind) { place() })
+}
+
 func (c *ComboBoxWidget) build(ctx *ui.Context) ui.Element {
-	if c.editable {
+	mu.Lock()
+	k := c.kind()
+	mu.Unlock()
+	switch k {
+	case comboEditable:
 		return c.buildEditable(ctx)
+	case comboMenu:
+		return c.buildMenu(ctx)
 	}
-	p, changed := c.value.bind()
-	if changed && c.onChange != nil {
-		Post(c.onChange)
-	}
-	t, sections := ctx.Theme(), c.sections
-	text := ""
-	if o, ok := c.find(*p); ok {
-		text = o.Text
-	}
-	if slices.ContainsFunc(sections, func(s comboSection) bool { return s.sub }) {
-		return c.buildMenu(ctx, p, text)
-	}
-	sel := ui.SelectBase(ctx, p)
-	picked := edited(&c.value, &c.bound, c.onChange)
-	if c.shows != nil {
-		picked = showsPick(c)
-	}
-	comboTrigger(ctx, sel.Trigger, text).OnChange(picked)
+	s := c.value.signal(&c.core, "value")
+	sel := ui.SelectBase(s)
+	sel.Trigger.OnChange(c.committed(&c.value, s))
+	comboTrigger(ctx, sel.Trigger, read(&c.core, c.textOf))
 	sel.Popup(func(panel ui.Element) {
 		comboPanel(ctx, panel)
-		for i, s := range sections {
+		c.options(ctx, func(s comboSection, i int) {
 			if s.value != "" {
-				comboOption(t, sel.Item(s.value), s.value == *p, func() { sectionTitle(ctx, s, false) })
+				comboOption(ctx, sel.Item(s.value).Label(s.title), func() { sectionTitle(ctx, s, false) })
 			} else if s.title != "" {
-				ui.Row(ctx.Key(sectionKey(i))).Gap(t.Space(1.5)).Padding(t.Space(1.5), t.Space(2.5)).
-					AlignItems(ui.Center).Children(func() { sectionTitle(ctx, s, true) })
+				sectionHeader(ctx, s)
 			}
 			for _, o := range s.opts {
-				comboOption(t, sel.Item(o.Value), o.Value == *p, func() { ui.Text(ctx, o.Text).SingleLine() })
+				comboOption(ctx, sel.Item(o.Value).Label(o.Text), func() { ui.Text(o.Text).Style(style.SingleLine(true)) })
 			}
-		}
+		})
 	})
 	return sel.Trigger
 }
 
-// comboTrigger gives e the look of ui.Select's trigger (ui/widgets.go
-// coreSelect), from public API, showing text.
-func comboTrigger(ctx *ui.Context, e ui.Element, text string) ui.Element {
-	t := ctx.Theme()
-	if h := t.Metrics.ControlHeight; h > 0 {
-		e.MinHeight(h)
-	}
-	return e.Padding(t.Space(1.5), t.Space(3)).Radius(t.Radius).Border(1, t.Outline()).Background(t.Surface).
-		Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(t.Space(2)).MinWidth(t.Space(35)).
-		Children(func() {
-			ui.Text(ctx, text).SingleLine()
-			ui.Icon(ctx, chevronDown).FontSize(t.Space(3)).TextColor(t.TextMuted)
+// options makes the sections of a popup with fn, each with its index, again
+// as they change while it shows.
+func (c *ComboBoxWidget) options(ctx *ui.Context, fn func(s comboSection, i int)) {
+	ui.DynamicOn(read(&c.core, func() int { return c.sets }), func(int) {
+		mu.Lock()
+		sections := slices.Clone(c.sections)
+		mu.Unlock()
+		for i, s := range sections {
+			fn(s, i)
+		}
+	})
+}
+
+// committed returns ui's OnChange of m, the combo's choice or text, edited in
+// s: edited's, with the Shows applied under the lock it commits under, before
+// OnChange runs, and the binding given the Value, or the text it binds.
+func (c *ComboBoxWidget) committed(m *mirror[string], s *ui.Signal[string]) func() {
+	return func() {
+		var (
+			v       string
+			fn      func()
+			write   func(any)
+			changed bool
+		)
+		locked(func() {
+			if changed = m.commit(&c.core, s); changed {
+				c.applyShows()
+				v, fn, write = c.boundValue(), c.onChange, c.bound.write
+			}
 		})
+		if changed && (fn != nil || write != nil) {
+			Post(func() {
+				if fn != nil {
+					fn()
+				}
+				if write != nil {
+					write(v)
+				}
+			})
+		}
+	}
+}
+
+// boundValue is what Bind's set gets of c: its text when it binds the text,
+// else the chosen option's Value. Under mu.
+func (c *ComboBoxWidget) boundValue() string {
+	if c.editable && c.bindsText {
+		return c.text.value
+	}
+	o, _ := c.chosen()
+	return o.Value
+}
+
+// comboTrigger gives e the look of ui.Select's trigger, from public API,
+// showing text.
+func comboTrigger(ctx *ui.Context, e ui.Element, text func() string) ui.Element {
+	e.Style(style.Dynamic(func() style.Attr {
+		t := ctx.Theme()
+		return style.Of(style.Direction(style.Horizontal), style.Padding(t.Space(1.5), t.Space(3)), style.Radius(t.Radius),
+			style.BorderWidth(1), style.BorderColor(t.Border), style.Background(t.Surface),
+			style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(t.Space(2)), style.MinWidth(t.Space(35)))
+	}))
+	return e.Children(func() {
+		ui.Text(text).Style(style.SingleLine(true))
+		chevron(ctx, false)
+	})
+}
+
+// chevron shows the drop-down's arrow, down, or toward where a submenu opens.
+func chevron(ctx *ui.Context, sub bool) {
+	ui.Icon(chevronDown).Style(style.Dynamic(func() style.Attr {
+		t := ctx.Theme()
+		var deg float32
+		if sub {
+			deg = -90
+			if ctx.Direction() == ui.RightToLeft {
+				deg = 90
+			}
+		}
+		return style.Of(style.FontSize(t.Space(3)), style.TextColor(t.TextMuted), style.Rotate(deg))
+	}))
 }
 
 // comboPanel gives a combo's popup, or a submenu of it, its look.
 func comboPanel(ctx *ui.Context, panel ui.Element) {
-	t, sh := ctx.Theme(), skinhook.Shadow{Y: 6, Blur: 20, Color: ui.RGBA(0, 0, 0, 0.18)}
-	if tk, _ := skinOf(ctx); tk != nil {
-		sh = tk.PopupShadow
-	}
-	panel.Margin(t.Space(1), 0, 0, 0).Padding(t.Space(1)).Radius(t.Radius+2).
-		Background(t.Background).Border(1, t.Border).Shadow(0, sh.Y, sh.Blur, sh.Spread, sh.Color)
+	panel.Style(style.Dynamic(func() style.Attr {
+		t, sh := ctx.Theme(), skinhook.Shadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.18)}
+		if tk, _ := skinOf(ctx); tk != nil {
+			sh = tk.PopupShadow
+		}
+		return style.Of(style.MarginTop(t.Space(1)), style.Padding(t.Space(1)), style.Radius(t.Radius+2),
+			style.Background(t.Background), style.BorderWidth(1), style.BorderColor(t.Border),
+			style.Shadow(style.BoxShadow{Y: sh.Y, Blur: sh.Blur, Spread: sh.Spread, Color: sh.Color}))
+	}))
 }
 
-// comboOption gives item, an option of a combo's popup, its look, chosen
-// or not, and the children fn builds.
-func comboOption(t *ui.Theme, item ui.Element, chosen bool, fn func()) ui.Element {
-	item.Padding(t.Space(1.5), t.Space(2.5)).Radius(t.Radius).Gap(t.Space(1.5)).AlignItems(ui.Center)
-	if h := t.Metrics.RowHeight; h > 0 {
-		item.MinHeight(h).PaddingY(0)
-	}
-	switch {
-	case item.Highlighted():
+// comboOption gives item, an option of a combo's popup, its look: the
+// option chosen on the surface, the one the keys or the pointer are on in
+// the highlight; and the children fn makes.
+func comboOption(ctx *ui.Context, item ui.Element, fn func()) ui.Element {
+	item.Style(style.Dynamic(func() style.Attr {
+		t := ctx.Theme()
 		bg, fg := highlightOf(t)
-		item.Background(bg).TextColor(fg)
-	case chosen:
-		item.Background(t.Surface)
-	}
+		return style.Of(style.Direction(style.Horizontal), style.Padding(t.Space(1.5), t.Space(2.5)), style.Radius(t.Radius),
+			style.Gap(t.Space(1.5)), style.Align(style.Center),
+			style.Checked(style.Background(t.Surface)), style.Focused(style.Background(bg), style.TextColor(fg)))
+	}))
 	return item.Children(fn)
 }
 
 // highlightOf returns the fill and the text of the option the keys or the
-// pointer are on: the theme's RowSelected and RowSelectedText (Text when
-// zero), or the accent where it sets none, as ui's options.
-func highlightOf(t *ui.Theme) (bg, fg ui.Color) {
-	if t.RowSelected.A == 0 {
-		return t.Accent, t.AccentText
-	}
-	fg = t.RowSelectedText
-	if fg.A == 0 {
-		fg = t.Text
-	}
-	return t.RowSelected, fg
+// pointer are on: the accent, as ui's options.
+func highlightOf(t *ui.Theme) (bg, fg style.Color) { return t.Accent, t.AccentText }
+
+// sectionHeader shows the title of a section that is no option.
+func sectionHeader(ctx *ui.Context, s comboSection) {
+	ui.Row().Style(style.Dynamic(func() style.Attr {
+		t := ctx.Theme()
+		return style.Of(style.Gap(t.Space(1.5)), style.Padding(t.Space(1.5), t.Space(2.5)), style.Align(style.Center))
+	})).Children(func() { sectionTitle(ctx, s, true) })
 }
 
 // sectionTitle shows a section's icon and title: muted when it is a header
@@ -696,151 +623,123 @@ func highlightOf(t *ui.Theme) (bg, fg ui.Color) {
 func sectionTitle(ctx *ui.Context, s comboSection, header bool) {
 	if s.icon != nil {
 		side := iconSide(ctx)
-		ui.Image(ctx, s.icon).Width(side).Height(side)
+		ui.Image(s.icon).Style(style.Width(side), style.Height(side))
 	}
-	e := ui.Text(ctx, s.title).Bold()
+	e := ui.Text(s.title).Style(style.FontWeight(style.Bold))
 	if header {
-		e.TextColor(ctx.Theme().TextMuted)
+		e.Style(style.Dynamic(func() style.Attr { return style.TextColor(ctx.Theme().TextMuted) }))
 	} else {
-		e.SingleLine()
+		e.Style(style.SingleLine(true))
 	}
 }
 
 // buildMenu builds a combo with a submenu: a menu button in the look of
 // the drop-down, whose menu holds the options as radio items and the
-// submenus' titles as items opening them. Under mu, while building.
-func (c *ComboBoxWidget) buildMenu(ctx *ui.Context, p *string, text string) ui.Element {
-	t, sections := ctx.Theme(), c.sections
-	if c.menuHides != c.hides {
-		c.menuOpen, c.menuHides = false, c.hides
+// submenus' titles as items opening them.
+func (c *ComboBoxWidget) buildMenu(ctx *ui.Context) ui.Element {
+	s := c.value.signal(&c.core, "value")
+	pick := c.committed(&c.value, s)
+	m := ui.MenuBase(ui.NewSignal(false))
+	comboTrigger(ctx, m.Trigger, read(&c.core, c.textOf))
+	option := func(m *ui.MenuParts, o Option, fn func()) {
+		comboOption(ctx, m.RadioItem(s, o.Value).Label(o.Text).OnClick(func() { s.Set(o.Value); pick() }), fn)
 	}
-	m := ui.MenuBase(ctx, &c.menuOpen)
-	comboTrigger(ctx, m.Trigger, text)
-	if !c.menuOpen && m.Trigger.Shortcut(0, ui.KeyUp) {
-		c.menuOpen = true // Up opens it too, as a plain combo's
-	}
-	chevron := float32(-90)
-	if ctx.Direction() == ui.RightToLeft {
-		chevron = 90
-	}
-	option := func(o Option, fn func()) {
-		if item := m.RadioItem(o.Value == *p); comboOption(t, item, o.Value == *p, fn).Clicked() {
-			c.pick(o.Value)
-		}
-	}
-	options := func(s comboSection) {
+	options := func(m *ui.MenuParts, s comboSection) {
 		if s.value != "" {
-			option(Option{s.value, s.title}, func() { sectionTitle(ctx, s, false) })
+			option(m, Option{s.value, s.title}, func() { sectionTitle(ctx, s, false) })
 		}
 		for _, o := range s.opts {
-			option(o, func() { ui.Text(ctx, o.Text).SingleLine() })
+			option(m, o, func() { ui.Text(o.Text).Style(style.SingleLine(true)) })
 		}
 	}
 	m.Popup(func(panel ui.Element) {
 		comboPanel(ctx, panel)
-		panel.MinWidth(m.Trigger.Bounds().W) // as wide as the combo, as its drop-down; not the submenus
-
-		for i, s := range sections {
+		panel.Style(style.MinWidth(m.Trigger.Bounds().W)) // as wide as the combo, as its drop-down; not the submenus
+		c.options(ctx, func(s comboSection, i int) {
 			switch {
 			case s.sub:
-				item := comboOption(t, m.SubmenuItem(), false, func() {
+				sub := m.Submenu()
+				comboOption(ctx, sub.Trigger.Label(s.title), func() {
 					sectionTitle(ctx, s, false)
-					ui.Box(ctx).Grow(1)
-					ui.Icon(ctx, chevronDown).FontSize(t.Space(3)).TextColor(t.TextMuted).Rotate(chevron)
+					ui.Box().Style(style.Grow(1))
+					chevron(ctx, true)
 				})
-				m.Submenu(item, func(panel ui.Element) {
+				sub.Popup(func(panel ui.Element) {
 					comboPanel(ctx, panel)
-					options(s)
+					options(sub, s)
 				})
-				continue
+				return
 			case s.title != "" && s.value == "":
-				ui.Row(ctx.Key(sectionKey(i))).Gap(t.Space(1.5)).Padding(t.Space(1.5), t.Space(2.5)).
-					AlignItems(ui.Center).Children(func() { sectionTitle(ctx, s, true) })
+				sectionHeader(ctx, s)
 			}
-			options(s)
-		}
+			options(m, s)
+		})
 	})
 	return m.Trigger
 }
 
-// pick takes the option of value v the user chose in a combo's menu. Under
-// mu, while building.
-func (c *ComboBoxWidget) pick(v string) {
-	if c.value.value == v {
-		return
-	}
-	c.value.value, c.value.shown, c.value.dirty = v, v, false
-	c.applyShows()
-	h, write := c.onChange, c.bound.write
-	Post(func() {
-		if h != nil {
-			h()
-		}
-		if write != nil {
-			write(v)
-		}
-	})
-}
-
 // buildEditable builds an Editable combo: a text input with a chevron in
 // the look of the drop-down, whose popup shows the options that match
-// what the user typed. Under mu, while building.
+// what the user typed.
 func (c *ComboBoxWidget) buildEditable(ctx *ui.Context) ui.Element {
-	p, _ := c.text.bind()
-	t, sections := ctx.Theme(), c.sections
-	frame := ui.Row(ctx).Radius(t.Radius).Border(1, t.Outline()).Background(t.FieldFill()).
-		AlignItems(ui.Center).MinWidth(t.Space(35))
-	if h := t.Metrics.ControlHeight; h > 0 {
-		frame.MinHeight(h)
-	}
-	frame.Children(func() {
-		cb := ui.ComboboxBase(ctx, p)
-		cb.Input.Grow(1).Padding(t.Space(1.5), t.Space(3)).OnChange(c.typed())
-		c.inner = cb.Input
-		if h := formAccept; h != nil {
-			cb.Input.OnSubmit(h) // Enter clicks the form's accept button
-		}
-		cb.Popup(func(panel ui.Element) {
-			comboPanel(ctx, panel)
-			typed := strings.ToLower(strings.TrimSpace(*p))
-			for i, s := range sections {
-				shown := s.opts
-				if cb.Filtering() && typed != "" {
-					shown = matchingOptions(s.opts, typed)
+	s := c.text.signal(&c.core, "text")
+	typed := c.committed(&c.text, s)
+	frame := ui.Row().Style(style.Dynamic(func() style.Attr {
+		t := ctx.Theme()
+		return style.Of(style.Radius(t.Radius), style.BorderWidth(1), style.BorderColor(t.Border), style.Background(t.Surface),
+			style.Align(style.Center), style.MinWidth(t.Space(35)))
+	}))
+	return frame.Children(func() {
+		cb := ui.ComboboxBase(s)
+		cb.Input.Style(style.Dynamic(func() style.Attr {
+			t := ctx.Theme()
+			return style.Of(style.Grow(1), style.Padding(t.Space(1.5), t.Space(3)), style.BorderWidth(0), style.Background(style.Color{}))
+		}))
+		cb.Input.OnChange(typed)
+		win := windowOf(ctx)
+		cb.Input.OnSubmit(func() { // Enter clicks the form's accept button
+			var accept *ButtonWidget
+			locked(func() {
+				if f := win.form; f != nil {
+					accept = f.accept
 				}
-				// A title of a value is an option, filtered as the others.
-				title := s.value != "" && (!cb.Filtering() || typed == "" || len(matchingOptions([]Option{{s.value, s.title}}, typed)) > 0)
-				if len(shown) == 0 && !title {
-					continue
-				}
-				switch {
-				case title:
-					comboOption(t, cb.Item(s.value), false, func() { sectionTitle(ctx, s, false) })
-				case s.title != "":
-					ui.Row(ctx.Key(sectionKey(i))).Gap(t.Space(1.5)).Padding(t.Space(1.5), t.Space(2.5)).
-						AlignItems(ui.Center).Children(func() { sectionTitle(ctx, s, true) })
-				}
-				for _, o := range shown {
-					item := cb.Item(o.Value).Padding(t.Space(1.5), t.Space(2.5)).Radius(t.Radius)
-					if h := t.Metrics.RowHeight; h > 0 {
-						item.MinHeight(h).PaddingY(0).AlignItems(ui.Center)
-					}
-					if item.Highlighted() {
-						bg, fg := highlightOf(t)
-						item.Background(bg).TextColor(fg)
-					}
-					item.Children(func() { ui.Text(ctx, o.Text).SingleLine() })
-				}
+			})
+			if accept.canClick(win) {
+				accept.onClicked()
 			}
 		})
-		if v, ok := cb.Chosen(); ok {
-			if o, ok := c.find(v); ok {
-				c.choose(o)
-			}
-		}
-		ui.Icon(ctx, chevronDown).FontSize(t.Space(3)).TextColor(t.TextMuted).Margin(0, t.Space(3), 0, 0)
+		cb.Popup(func(panel ui.Element) {
+			comboPanel(ctx, panel)
+			c.options(ctx, func(sec comboSection, i int) {
+				ui.DynamicOn(func() string {
+					if !cb.Filtering() {
+						return ""
+					}
+					return strings.ToLower(strings.TrimSpace(s.Get()))
+				}, func(q string) {
+					shown := sec.opts
+					if q != "" {
+						shown = matchingOptions(sec.opts, q)
+					}
+					// A title of a value is an option, filtered as the others.
+					title := sec.value != "" && (q == "" || len(matchingOptions([]Option{{sec.value, sec.title}}, q)) > 0)
+					if len(shown) == 0 && !title {
+						return
+					}
+					switch {
+					case title:
+						comboOption(ctx, cb.Item(sec.title).Label(sec.title), func() { sectionTitle(ctx, sec, false) }).OnClick(typed)
+					case sec.title != "":
+						sectionHeader(ctx, sec)
+					}
+					for _, o := range shown {
+						comboOption(ctx, cb.Item(o.Text).Label(o.Text), func() { ui.Text(o.Text).Style(style.SingleLine(true)) }).OnClick(typed)
+					}
+				})
+			})
+		})
+		chevron(ctx, false)
 	})
-	return frame
 }
 
 // matchingOptions returns the options whose text holds query (lower case),
@@ -856,281 +755,4 @@ func matchingOptions(opts []Option, query string) []Option {
 		}
 	}
 	return append(starts, holds...)
-}
-
-// typed is ui's OnChange for the text of an Editable combo: the user typed.
-func (c *ComboBoxWidget) typed() func() {
-	return func() {
-		mu.Lock()
-		changed := c.text.value != c.text.shown
-		c.text.value, c.text.dirty = c.text.shown, false
-		c.report(changed)
-		mu.Unlock()
-	}
-}
-
-// choose takes the option the user chose from the popup. Under mu.
-func (c *ComboBoxWidget) choose(o Option) {
-	changed := c.text.value != o.Text
-	c.text.value, c.text.shown, c.text.dirty = o.Text, o.Text, false
-	c.report(changed)
-}
-
-// report runs OnChange and the binding's write after an edit of the user,
-// on the event goroutine. Under mu.
-func (c *ComboBoxWidget) report(changed bool) {
-	if !changed {
-		return
-	}
-	c.applyShows()
-	h, write := c.onChange, c.bound.write
-	v := c.text.value
-	if !c.bindsText {
-		o, _ := c.byText(v)
-		v = o.Value
-	}
-	Post(func() {
-		if h != nil {
-			h()
-		}
-		if write != nil {
-			write(v)
-		}
-	})
-}
-
-// TagSelectWidget is a choice of several options shown as chips.
-type TagSelectWidget struct {
-	common[TagSelectWidget]
-	opts     []Option
-	on       []mirror[bool]
-	onChange func()
-	// ordered is SetOrdered's build, nil without it: reached from
-	// SetOrdered alone, so an app that keeps option order does not link it.
-	ordered func(*ui.Context) ui.Element
-	picks   []int // the chosen options' indexes, in pick order, while ordered
-}
-
-func TagSelect(opts ...Option) *TagSelectWidget {
-	g := &TagSelectWidget{opts: opts, on: make([]mirror[bool], len(opts))}
-	g.init(g)
-	return g
-}
-
-// Values returns the values of the chosen options, in option order, or in
-// the order they were picked with SetOrdered.
-func (g *TagSelectWidget) Values() []string {
-	mu.Lock()
-	defer mu.Unlock()
-	var vs []string
-	if g.ordered != nil {
-		g.reorder()
-		for _, i := range g.picks {
-			vs = append(vs, g.opts[i].Value)
-		}
-		return vs
-	}
-	for i, o := range g.opts {
-		if g.on[i].value {
-			vs = append(vs, o.Value)
-		}
-	}
-	return vs
-}
-
-// SetValues chooses the options of vs, in the order of vs with SetOrdered,
-// dropping values that are no option's and repeats.
-func (g *TagSelectWidget) SetValues(vs ...string) *TagSelectWidget {
-	g.change(func() {
-		for i, o := range g.opts {
-			g.on[i].set(slices.Contains(vs, o.Value))
-		}
-		g.picks = g.picks[:0]
-		for _, v := range vs {
-			for i, o := range g.opts {
-				if o.Value == v && !slices.Contains(g.picks, i) {
-					g.picks = append(g.picks, i)
-				}
-			}
-		}
-	})
-	return g
-}
-
-// SetOrdered makes Values return the chosen options in the order the user
-// picked them, shown as chips in that order above the toggles.
-func (g *TagSelectWidget) SetOrdered(on bool) *TagSelectWidget {
-	g.change(func() {
-		if !on {
-			g.ordered = nil
-			return
-		}
-		g.ordered = g.buildOrdered
-	})
-	return g
-}
-
-// reorder brings picks in step with the toggles, which a toggle's commit
-// in a build without SetOrdered leaves behind: the picks still on keep
-// their order, the other options on follow in option order. Under mu.
-func (g *TagSelectWidget) reorder() {
-	for i := range g.opts {
-		g.repick(i)
-	}
-}
-
-// repick keeps option i's place in picks in step with its toggle: turned
-// on, it goes last; turned off, it goes. Under mu.
-func (g *TagSelectWidget) repick(i int) {
-	at := slices.Index(g.picks, i)
-	switch on := g.on[i].value; {
-	case on && at < 0:
-		g.picks = append(g.picks, i)
-	case !on && at >= 0:
-		g.picks = slices.Delete(g.picks, at, at+1)
-	}
-}
-
-// picked is ui's OnChange of toggle i while ordered: mirror.commit, with
-// the pick under the same lock, so that a getter never sees one without
-// the other. The user wins over a setter since the last build.
-func (g *TagSelectWidget) picked(i int) func() {
-	return func() {
-		mu.Lock()
-		m := &g.on[i]
-		changed := m.value != m.shown
-		m.value, m.dirty = m.shown, false
-		g.repick(i)
-		h := g.onChange
-		mu.Unlock()
-		if changed && h != nil {
-			Post(h)
-		}
-	}
-}
-
-// buildOrdered is build while ordered: the chosen options as chips, in
-// pick order, each with a remove button as ui's TokenField's, above the
-// toggles; no row of chips while none is chosen. Under mu.
-func (g *TagSelectWidget) buildOrdered(c *ui.Context) ui.Element {
-	t := c.Theme()
-	g.reorder()
-	return ui.Column(c).Gap(t.Space(1.5)).Children(func() {
-		removed := -1
-		if len(g.picks) > 0 {
-			ui.Row(c.Key("chips")).Wrap().Gap(t.Space(1)).Children(func() {
-				for _, i := range g.picks {
-					text := g.opts[i].Text
-					ui.Row(c.Key(i)).AlignItems(ui.Center).Gap(t.Space(1)).Padding(t.Space(0.25), 0).PaddingStart(t.Space(2)).PaddingEnd(t.Space(1)).
-						Radius(t.Radius).Background(t.SurfacePressed).Children(func() {
-						ui.Text(c, text).SingleLine()
-						x := ui.ButtonBase(c).Unfocusable().Role(ui.RoleButton).Size(t.Space(3.5), t.Space(3.5)).Radius(t.Space(1)).Label(l10n.RemoveToken(text))
-						if x.Hovered() {
-							x.Background(t.Text.Alpha(0.12))
-						}
-						x.Children(func() { ui.Icon(c, closeIcon).FontSize(t.Space(2.5)) })
-						if x.Clicked() {
-							removed = i
-						}
-					})
-				}
-			})
-		}
-		if removed >= 0 { // a user's edit, as a toggle's: before the toggles bind
-			g.on[removed].set(false)
-			g.repick(removed)
-			if g.onChange != nil {
-				Post(g.onChange)
-			}
-		}
-		ui.Row(c.Key("toggles")).Wrap().Gap(t.Space(1.5)).Children(func() {
-			for i, o := range g.opts {
-				p, changed := g.on[i].bind()
-				skinChecked(c, ui.Toggle(c.Key(i), p, o.Text).OnChange(g.picked(i)), *p)
-				if changed {
-					g.repick(i)
-					if g.onChange != nil {
-						Post(g.onChange)
-					}
-				}
-			}
-		})
-	})
-}
-
-func (g *TagSelectWidget) OnChange(fn func()) *TagSelectWidget {
-	g.change(func() { g.onChange = fn })
-	return g
-}
-
-func (g *TagSelectWidget) build(c *ui.Context) ui.Element {
-	if g.ordered != nil {
-		return g.ordered(c)
-	}
-	return ui.Row(c).Wrap().Gap(c.Theme().Space(1.5)).Children(func() {
-		for i, o := range g.opts {
-			p, changed := g.on[i].bind()
-			skinChecked(c, ui.Toggle(c.Key(i), p, o.Text).OnChange(onChange(&g.on[i], g.onChange)), *p)
-			if changed && g.onChange != nil {
-				Post(g.onChange)
-			}
-		}
-	})
-}
-
-// ProgressBarWidget shows how far a task is.
-type ProgressBarWidget struct {
-	common[ProgressBarWidget]
-	fraction float64
-	text     string
-}
-
-func ProgressBar() *ProgressBarWidget {
-	p := &ProgressBarWidget{}
-	p.init(p)
-	return p
-}
-
-// SetFraction sets how far the task is, 0 to 1; a negative fraction shows
-// a task of unknown length.
-func (p *ProgressBarWidget) SetFraction(f float64) *ProgressBarWidget {
-	p.change(func() { p.fraction = f })
-	return p
-}
-
-// SetText sets the text shown under the bar.
-func (p *ProgressBarWidget) SetText(s string) *ProgressBarWidget {
-	p.change(func() { p.text = s })
-	return p
-}
-
-func (p *ProgressBarWidget) build(c *ui.Context) ui.Element {
-	return ui.Column(c).Gap(c.Theme().Space(1)).Children(func() {
-		ui.Progress(c, p.fraction)
-		if p.text != "" {
-			ui.Text(c, p.text).TextColor(c.Theme().TextMuted)
-		}
-	})
-}
-
-// SpinnerWidget shows that something is busy while started.
-type SpinnerWidget struct {
-	common[SpinnerWidget]
-	running bool
-}
-
-func Spinner() *SpinnerWidget {
-	s := &SpinnerWidget{}
-	s.init(s)
-	return s
-}
-
-func (s *SpinnerWidget) Start() *SpinnerWidget { s.change(func() { s.running = true }); return s }
-func (s *SpinnerWidget) Stop() *SpinnerWidget  { s.change(func() { s.running = false }); return s }
-
-func (s *SpinnerWidget) build(c *ui.Context) ui.Element {
-	if s.running {
-		return ui.Spinner(c)
-	}
-	return ui.Box(c)
 }

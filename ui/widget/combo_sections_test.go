@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -9,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/platform"
-	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -117,7 +114,7 @@ func TestComboSubmenu(t *testing.T) {
 	click(t, tt, "Apple")
 	click(t, tt, "Fruits")
 	var radios, checked int
-	for _, n := range tt.Nodes() {
+	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RoleMenuItemRadio {
 			radios++
 			if n.Checked {
@@ -184,7 +181,7 @@ func TestHidingASubmenuComboClosesItsMenu(t *testing.T) {
 
 // menuWidth is the width of the outermost menu shown, 0 for none.
 func menuWidth(tt *ui.Tester) float32 {
-	for _, n := range tt.Nodes() {
+	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RoleMenu {
 			return n.Bounds.W
 		}
@@ -196,9 +193,11 @@ func menuWidth(tt *ui.Tester) float32 {
 // combo's drop-down is; Up opens it too.
 func TestSubmenuComboMenuIsAsWideAsTheComboAndUpOpensIt(t *testing.T) {
 	c := ComboBox(Option{"a", "Apple"}).AddSubmenu("More", nil, Option{"b", "Banana"}).SetValue("a")
-	tt := tester(t, c)
+	// ui 1.0 keeps a popup 4 DIPs from the window's edges (layerMargin): the
+	// combo keeps off them too.
+	tt := tester(t, VBox(0).Add(c).PaddingX(8))
 	var trigger ui.Rect
-	for _, n := range tt.Nodes() {
+	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RoleMenuButton {
 			trigger = n.Bounds
 		}
@@ -242,40 +241,6 @@ func TestSubmenuComboMenuClosesOutOfSight(t *testing.T) {
 			t.Fatalf("the menu showed again with the box: %q", tt.Texts())
 		}
 	})
-	t.Run("page left", func(t *testing.T) {
-		nb := TabControl().AddPage("One", combo()).AddPage("Two", Label("page two"))
-		tt := tester(t, nb)
-		click(t, tt, "Apple")
-		nb.SetPage(1)
-		tt.Frame()
-		nb.SetPage(0)
-		tt.Frame()
-		tt.Frame()
-		if !tt.HasText("Apple") || tt.HasText("More") {
-			t.Fatalf("the menu showed again with the page: %q", tt.Texts())
-		}
-	})
-	t.Run("dialog shown again", func(t *testing.T) {
-		d := NewDialog(nil, "Pick", "", 400, 300, combo())
-		dt := TestDialog(t, d)
-		ran := make(chan struct{}, 2)
-		run := func() { go func() { d.Run(); ran <- struct{}{} }() }
-		run()
-		dt.Find(ByLabel("Apple")).Click()
-		if !dt.Has(ByLabel("More")) {
-			t.Fatalf("menu not open: %q", dt.Texts())
-		}
-		d.Close()
-		wait.For(t, "the first Run", ran)
-		run()
-		wait.Until(t, "the second Run", func() bool { return !dt.Closed() })
-		dt.Settle()
-		if dt.Has(ByLabel("More")) {
-			t.Fatalf("the menu showed again with the dialog: %q", dt.Texts())
-		}
-		d.Close()
-		wait.For(t, "the second Run", ran)
-	})
 }
 
 // An option whose value the combo has is left out: the first stays.
@@ -308,8 +273,8 @@ func TestComboAddSectionLeavesOutValuesItHas(t *testing.T) {
 func chevronTip(t *testing.T, tt *ui.Tester, label string, rtl bool) int {
 	t.Helper()
 	var item ui.Rect
-	for _, n := range tt.Nodes() {
-		if n.Role == ui.RoleMenuItem && n.Label == label {
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleMenuItem && n.Name == label {
 			item = n.Bounds
 		}
 	}

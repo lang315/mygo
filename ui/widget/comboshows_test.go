@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,11 +37,16 @@ type shownFrame struct {
 func frameRecorder(form Control, combo *ComboBoxWidget, a, b Control) (*ui.Tester, *[]shownFrame) {
 	view := content(form)
 	frames := new([]shownFrame)
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.base().el, b.base().el = ui.Element{}, ui.Element{} // render sets it for each control it builds
-		view(c)
-		f := shownFrame{combo.Text(), a.base().el != (ui.Element{}), b.base().el != (ui.Element{})}
-		ui.Box(c).Width(1).Height(1).DrawOver(func(*ui.Painter, ui.Rect) { *frames = append(*frames, f) })
+	tt := ui.NewTester(func() {
+		// What the window shows: it takes the widgets' changes as their
+		// elements do, the text of combo and whether a and b show.
+		var f shownFrame
+		ui.Column().Style(style.Grow(1)).Children(func() {
+			view()
+			ui.Watch(read(&combo.core, combo.textOf), func(s, _ string) { f.text = s })
+			ui.Watch(read(a.base(), func() bool { return !a.base().hidden }), func(v, _ bool) { f.a = v })
+			ui.Watch(read(b.base(), func() bool { return !b.base().hidden }), func(v, _ bool) { f.b = v })
+		}).DrawOver(func(*ui.Painter, ui.Rect) { *frames = append(*frames, f) })
 	}, 800, 600)
 	tt.Frame()
 	return tt, frames

@@ -86,3 +86,66 @@ func (v *MultilineTextBoxWidget) bindApply(s string) { v.SetText(s) }
 
 func (b *CheckBoxWidget) bindValue() bool  { return b.Checked() }
 func (b *CheckBoxWidget) bindApply(v bool) { b.SetChecked(v) }
+
+// BindBool binds a ComboBox to a bool the source keeps, as a setting shown
+// as "Yes" and "No": the combo gets the two options, yes first (SetOptions
+// replaces the ones it had outside sections), and is on yes while get
+// returns true. Their values must differ. set gets true after the user
+// chooses yes, and false after no, with Bind's rules: the choice is taken as
+// it is made, a program setter and Reload do not call set, and the last
+// binding wins. The combo is made a plain choice, not Editable, since it
+// holds a bool; if it is made Editable after, or has options in sections,
+// set is called only for yes and no, never for other text or options.
+//
+//	widget.BindBool(combo, widget.Option{Value: "1", Text: "Có"}, widget.Option{Value: "0", Text: "Không"},
+//		func() bool { return config.Bool("sync") }, func(v bool) { config.SetBool("sync", v) })
+func BindBool(c *ComboBoxWidget, yes, no Option, get func() bool, set func(bool)) *ComboBoxWidget {
+	c.change(func() { c.editable, c.bindsText = false, false })
+	c.SetOptions(yes, no)
+	return Bind(c, func() string {
+		if get() {
+			return yes.Value
+		}
+		return no.Value
+	}, func(v string) {
+		switch v {
+		case yes.Value:
+			set(true)
+		case no.Value:
+			set(false)
+		}
+	})
+}
+
+func (c *ComboBoxWidget) bindValue() string {
+	mu.Lock()
+	defer mu.Unlock()
+	return c.boundValue()
+}
+
+func (c *ComboBoxWidget) bindApply(v string) {
+	mu.Lock()
+	text := c.editable && c.bindsText
+	mu.Unlock()
+	if text {
+		c.SetText(v)
+		return
+	}
+	c.SetValue(v)
+}
+
+// BindValues is Bind for a CheckBoxGroup, whose checked values the source
+// keeps: the group checks get()'s values at once, and after the user checks
+// or unchecks a box, set gets the checked values in option order, as they
+// are at that click. A value of get's that is no option's is ignored, as
+// SetValues ignores it, and is absent from the next set. Bind's rules hold:
+// set runs after OnChange, off the lock; a program setter and Reload do not
+// call set; binding again replaces the binding.
+func BindValues(c *CheckBoxGroupWidget, get func() []string, set func([]string)) *CheckBoxGroupWidget {
+	reload := func() { c.SetValues(get()...) }
+	c.change(func() {
+		c.bound = binding{write: func(v any) { set(v.([]string)) }, reload: reload, value: func() any { return c.values() }}
+	})
+	reload()
+	return c
+}
