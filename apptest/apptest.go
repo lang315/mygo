@@ -154,7 +154,7 @@ func Reset() {
 	windowsFrom = len(windows)
 	mu.Unlock()
 	onMain(func() {
-		openedFrom, trashedFrom = len(fake.OpenedExternal), len(fake.Trashed)
+		openedFrom, trashedFrom = len(fake.OpenedExternal()), len(fake.Trashed)
 	})
 }
 
@@ -364,7 +364,7 @@ func Badge() string { return backend().App().Badge() }
 func OpenedURLs() []string {
 	backend()
 	var out []string
-	onMain(func() { out = slices.Clone(fake.OpenedExternal[openedFrom:]) })
+	onMain(func() { out = slices.Clone(fake.OpenedExternal()[openedFrom:]) })
 	return out
 }
 
