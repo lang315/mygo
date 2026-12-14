@@ -98,6 +98,7 @@ func TestDrawsVideoAsTheCPURenderer(t *testing.T) {
 // ui.Video-style shared texture without NativeID collision, expose an optional
 // CPU readback via Restore, and clear back to empty.
 func TestDrawsNativeTextureDXGI(t *testing.T) {
+	LinkVideo() // as ui.Video and a native.Texture do
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
