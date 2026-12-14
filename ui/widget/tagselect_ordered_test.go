@@ -259,6 +259,35 @@ func TestTagSelectOrderedUserEditBeatsSetterBefore(t *testing.T) {
 	tc.wantChanges(t, 1)
 }
 
+// A chip's remove button only takes its option out: after a SetValues that
+// already did, before the next frame, it adds nothing and changes nothing.
+func TestTagSelectOrderedRemoveOfAGoneChip(t *testing.T) {
+	tc := newTagsCase(t, true)
+	tc.g.SetValues("c", "a")
+	tc.tt.Settle()
+	b := tc.tt.Find(ByLabel("Remove C")).Bounds()
+	tc.g.SetValues("b")
+	tc.clickNow(b)
+	tc.tt.Settle()
+	tc.wantValues(t, "b")
+	tc.wantChanges(t, 0)
+	if ls := tc.removeLabels(); !slices.Equal(ls, []string{"Remove B"}) {
+		t.Fatalf("remove buttons %q, want Remove B", ls)
+	}
+}
+
+// Two picks before the window takes the first keep the order they were made
+// in, which the options' order is not.
+func TestTagSelectOrderedPicksWithoutAFrame(t *testing.T) {
+	tc := newTagsCase(t, true)
+	old := tell
+	tell = func(*window) {} // the window takes nothing
+	defer func() { tell = old }()
+	tc.clickNow(tc.toggle("C").Bounds())
+	tc.clickNow(tc.toggle("A").Bounds())
+	tc.wantValues(t, "c", "a")
+}
+
 // A commit with nothing changed moves no pick and runs no OnChange.
 func TestTagSelectOrderedCommitWithoutChange(t *testing.T) {
 	tc := newTagsCase(t, true)
