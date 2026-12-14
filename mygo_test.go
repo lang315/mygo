@@ -3076,7 +3076,12 @@ func TestSingleInstanceSocketPerTestProcess(t *testing.T) {
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestSingleInstanceSocketPerTestProcess$")
-	cmd.Env = append(os.Environ(), "MYGO_TEST_PRINT_SOCKET=1")
+	// Without the runtime folder helper processes inherit (TestMain), as
+	// another go test process starts.
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool {
+		return strings.HasPrefix(v, "MYGO_TEST_RUNTIME_DIR=") || strings.HasPrefix(v, "XDG_RUNTIME_DIR=")
+	})
+	cmd.Env = append(cmd.Env, "MYGO_TEST_PRINT_SOCKET=1")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err)

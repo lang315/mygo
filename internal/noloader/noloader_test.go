@@ -30,6 +30,7 @@ var loaders = map[string][]string{
 var loadAllowed = map[string]string{
 	".":                         "kernel32, on Windows",
 	"audio":                     "the system's sound libraries (AudioToolbox, PulseAudio, ALSA, ole32), and the C library in a test",
+	"audio/aac":                 "the system's AAC codecs (AudioToolbox, Media Foundation, GStreamer)",
 	"benchmarks/dashboard/run":  "macOS's frameworks, to drive the dashboard benchmark's windows",
 	"benchmarks/run":            "the system's libraries, to read a process's usage on macOS",
 	"cmd/mygo":                  "kernel32 and user32 on Windows, and a test that loads a native library the CLI built",
@@ -54,6 +55,7 @@ var loadAllowed = map[string]string{
 	"internal/windows":              "Win32 and WebView2's loader, through syscall",
 	"native":                        "the C library's malloc and free, and CoreFoundation; the modules' libraries load through package ffi",
 	"netproxy":                      "the system's proxy settings (CFNetwork, GIO, WinHTTP)",
+	"plugins/audiocapture":          "the system's audio capture (Core Audio, PulseAudio, ALSA, WASAPI)",
 	"plugins/game/gamepad":          "the system's controller APIs (GameController, XInput)",
 	"plugins/permissionflow":        "the system's privacy frameworks, and shell32 on Windows",
 	"plugins/render":                "the system's encoders (AVFoundation, GStreamer, Media Foundation)",

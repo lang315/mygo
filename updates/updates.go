@@ -494,7 +494,7 @@ func download(ctx context.Context, get update.Getter, url string, size int64, fi
 // verifyPostQuantum checks that the post-quantum public keys keys
 // (pq.FormatKeys) signed the statement of the file f of SHA-256 digest
 // digest, with sigs. Set in the builds of apps with post-quantum keys alone
-// (the build tag mygo_updates_pq of updater_pq.go), so that other apps link
+// (the build tag mygo_updates_pq of pq.go), so that other apps link
 // no post-quantum cryptography.
 var verifyPostQuantum func(keys string, f update.File, digest []byte, sigs []update.Signature) error
 
