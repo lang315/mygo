@@ -345,6 +345,7 @@ func (e *engine) chain(id nodeID, fn func(nodeID) bool) {
 // event handles an input event of the surface, and reports whether the
 // content took it (for dragged files).
 func (e *engine) event(ev platform.SurfaceEvent) bool {
+	defer testerTurn(e)()
 	e.handling++
 	defer func() {
 		// A handler closed the window: it closes as the event ends.

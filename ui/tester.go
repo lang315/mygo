@@ -246,6 +246,7 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 		setup(h)
 	}
 	e := newEngine(h)
+	useGraphTurns(e)
 	if h.text != nil {
 		e.text = h.text
 	} else {
@@ -293,6 +294,7 @@ func newTester(setup func(h *testHost), view func(), width, height float32, o Te
 // mountTester runs a Tester's view, for its first frame.
 func mountTester(e *engine, view func()) {
 	defer testerBusy()()
+	defer takeGraphTurn()()
 	e.mount(view)
 }
 
@@ -414,6 +416,7 @@ const refresh = 16 * time.Millisecond
 // timers due by then, and lays out and paints a frame.
 func (t *Tester) frameAt(at time.Time) {
 	defer testerBusy()()
+	defer takeGraphTurn()()
 	for p := t.h.takePosted(); len(p) > 0; p = t.h.takePosted() {
 		for _, fn := range p {
 			t.e.handle(fn)
