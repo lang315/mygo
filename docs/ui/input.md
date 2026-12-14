@@ -213,6 +213,22 @@ ui.TextInput(nameText).Label("Name").FocusBind(focus, name)
 ui.TextInput(emailText).OnSubmit(func() { focus.Set(none) }).Label("Email").FocusBind(focus, email)
 ```
 
+`el.FocusPlace()` carries the focus from an element that goes to another
+made in its place, as when a panel is closed in one column and made again in
+another: `Take`, in an `OnCleanup`, notes which element inside had it, and
+`In(again)` returns the one in the same place, with the caret, the selection
+and the undo history of a text input whose text is the same. `ui.Dynamic`
+does this by itself for what it makes anew:
+
+```go
+place := panel.FocusPlace()
+ui.OnCleanup(func() { had = place.Take() })
+// Once the new panel is made:
+if had {
+	place.In(again).Focus()
+}
+```
+
 A TV's remote, or a game pad, has arrows and OK but no pointer and no
 Tab. `ui.Current().SetSpatialFocus(true)` has the arrows move the focus
 by where the elements are, as Android TV does: to the nearest element
