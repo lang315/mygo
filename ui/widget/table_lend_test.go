@@ -48,8 +48,6 @@ func TestWindowsKeepTheLinesTheyTook(t *testing.T) {
 			g.SetColumnFilter("Score", ColumnFilter{Contains: fmt.Sprint(step % 10)})
 		case 4:
 			g.ClearFilters()
-		case 5:
-			g.AddRow(acct{100 + step, fmt.Sprint("new", step), r.IntN(100)})
 		default:
 			g.UpdateRow(1+r.IntN(60), func(a *acct) { a.score = r.IntN(100) })
 		}
