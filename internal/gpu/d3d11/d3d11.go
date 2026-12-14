@@ -182,8 +182,10 @@ func ctxCall(ctx uintptr, i int, args ...uintptr) uintptr {
 	fn := *(*uintptr)(unsafe.Add(ptr(vtbl), i*int(unsafe.Sizeof(uintptr(0)))))
 	var a [12]uintptr
 	a[0] = ctx
-	n := copy(a[1:], args)
-	r, _, _ := syscall.SyscallN(fn, a[:n+1]...)
+	for i, v := range args { // not copy, which grows the stack under -race
+		a[i+1] = v
+	}
+	r, _, _ := syscall.SyscallN(fn, a[:len(args)+1]...)
 	return r
 }
 
