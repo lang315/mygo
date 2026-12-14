@@ -1,4 +1,4 @@
-package ui
+package main
 
 import (
 	"os/exec"
@@ -19,7 +19,7 @@ func TestNoSVGIsParsedWhenTheProgramStarts(t *testing.T) {
 	parses := func(app, tags string) bool {
 		t.Helper()
 		out := filepath.Join(t.TempDir(), "app.exe")
-		build := exec.Command("go", "build", "-tags", tags, "-o", out, "../examples/"+app)
+		build := exec.Command("go", "build", "-tags", tags, "-o", out, "../../examples/"+app)
 		if log, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("go build %s: %v\n%s", app, err, log)
 		}

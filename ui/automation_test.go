@@ -120,7 +120,7 @@ func (s *automatedSurface) PresentPixels([]byte, int, int, int) {}
 func TestAutomationSettlesOutOfSight(t *testing.T) {
 	t.Setenv("MYGO_GPU", "0")
 	s := &automatedSurface{}
-	h := &windowHost{conn: &surface.Conn{Surface: s, Post: func(f func()) { f() }}}
+	h := &windowHost{conn: &surface.Conn{Surface: s, Post: func(f func()) { f() }}, idleArmed: true} // no idle timer: Post would run it on its goroutine
 	h.e = newEngine(h)
 	count, builds := NewSignal(0), 0
 	h.view = func() {
@@ -182,7 +182,7 @@ func TestAutomationSettlesAnimationOutOfSight(t *testing.T) {
 	t.Setenv("MYGO_GPU", "0")
 	s := &automatedSurface{}
 	now := time.Now()
-	h := &windowHost{conn: &surface.Conn{Surface: s, Post: func(f func()) { f() }}, clock: func() time.Time { return now }}
+	h := &windowHost{conn: &surface.Conn{Surface: s, Post: func(f func()) { f() }}, idleArmed: true, clock: func() time.Time { return now }}
 	h.e = newEngine(h)
 	open := NewSignal(false)
 	var w *Animated

@@ -47,7 +47,11 @@ func newHeldHost(t *testing.T, occluded bool, view func(o *heldHost)) *heldHost 
 		Surface: o.s,
 		Ready:   func() { o.ready++ },
 		Post:    func(f func()) { f() },
-	}}
+	},
+		// Post runs a function where it is called, which is the timer's own
+		// goroutine for the idle one: armed already, none is started.
+		idleArmed: true,
+	}
 	o.e = newEngine(o.windowHost)
 	o.view = func() {
 		if view != nil {
