@@ -2,11 +2,14 @@ package editor
 
 import (
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -684,6 +687,7 @@ func TestReviewConcurrentTyping(t *testing.T) {
 	}
 	close(stop)
 	<-done
+	ct.tt.Frame() // makes a letter retry left for it
 	got := strings.ReplaceAll(b.String(), "z", "")
 	if got != typed.String() {
 		t.Fatalf("typed %d letters, the text has %d of them: ...%q", typed.Len(), len(got), got[max(0, len(got)-40):])
@@ -694,6 +698,12 @@ func TestReviewConcurrentTyping(t *testing.T) {
 // until its edit goes in, however many times another goroutine edits
 // first: the letter typed is kept, not left out.
 func TestReviewRetryUntilApplied(t *testing.T) {
+	// The budget is measured on a clock that stands still, so the six tries
+	// run inside it whatever the machine's speed.
+	was := retryClock
+	now := time.Now()
+	retryClock = func() time.Time { return now }
+	t.Cleanup(func() { retryClock = was })
 	ct := newEditorTest(t, "", "|")
 	ed, b := &ct.st.ed, ct.st.Buffer
 	runs := 0
@@ -807,5 +817,156 @@ func TestReplaceAllBatches(t *testing.T) {
 	}
 	if !b.Redo() || written(t, b) != after {
 		t.Fatal("redo did not restore the replacements")
+	}
+}
+
+// An edit made while another goroutine keeps editing the buffer is made
+// once it can be, not left out after a few tries: each failed try means
+// that the other goroutine got an edit in.
+func TestReviewRetryKeepsTheEditWhileOthersKeepEditing(t *testing.T) {
+	// The budget is measured on a clock that stands still: on a slow machine
+	// (a CI runner descheduled for 4 ms between two tries) a real one ran out
+	// after 2 tries and left the edit waiting.
+	was := retryClock
+	now := time.Now()
+	retryClock = func() time.Time { return now }
+	t.Cleanup(func() { retryClock = was })
+	ct := newEditorTest(t, "", "|")
+	ed := &ct.st.ed
+	b := ct.st.Buffer
+	tries := 0
+	ed.retry(func() bool {
+		tries++
+		if tries <= 10 {
+			b.Edit(Edit{Start: 0, End: 0, Text: "z"}) // between the editor's look and its edit
+		}
+		ed.insert("a")
+		return true
+	})
+	if got := strings.ReplaceAll(b.String(), "z", ""); got != "a" {
+		t.Fatalf("the text has %q after %d tries, want the letter typed", got, tries)
+	}
+}
+
+// The budget of retry is the time it measures: a try that ends after it, with
+// the buffer edited again, leaves the edit for the next frame (the machine of
+// TestReviewRetryKeepsTheEditWhileOthersKeepEditing that was slow).
+func TestReviewRetryDefersTheEditOnceTheBudgetIsSpent(t *testing.T) {
+	was := retryClock
+	now := time.Now()
+	retryClock = func() time.Time { now = now.Add(retryBudget / 2); return now }
+	t.Cleanup(func() { retryClock = was })
+	ct := newEditorTest(t, "", "|")
+	ed := &ct.st.ed
+	b := ct.st.Buffer
+	tries := 0
+	ed.retry(func() bool {
+		tries++
+		if tries <= 10 {
+			b.Edit(Edit{Start: 0, End: 0, Text: "z"})
+		}
+		ed.insert("a")
+		return true
+	})
+	if tries > 4 {
+		t.Fatalf("%d tries with a budget of %v on a clock that moves half of it a call", tries, retryBudget)
+	}
+	if got := strings.ReplaceAll(b.String(), "z", ""); got != "" {
+		t.Fatalf("the text has %q before the frame, want the edit waiting", got)
+	}
+	for range 4 { // each makes as many tries as fit the budget, three
+		ct.tt.Frame()
+	}
+	if got := strings.ReplaceAll(b.String(), "z", ""); got != "a" {
+		t.Fatalf("the text has %q after the frames, want a", got)
+	}
+}
+
+// A buffer edited all the time, faster than an edit takes, does not hold the
+// editor: retry gives up its try after a while and leaves the edit for the
+// next frame, which makes it, once, and the edits after it behind it.
+func TestReviewRetryUnderAConstantStreamLeavesEditsForTheNextFrame(t *testing.T) {
+	ct := newEditorTest(t, "", "|")
+	ed := &ct.st.ed
+	b := ct.st.Buffer
+	var stop atomic.Bool
+	streamed := make(chan struct{})
+	go func() {
+		defer close(streamed)
+		for !stop.Load() {
+			b.Edit(Edit{Start: 0, End: 0, Text: "z"})
+			runtime.Gosched()
+		}
+	}()
+	slow := func(letter string) func() bool {
+		return func() bool {
+			for end := time.Now().Add(300 * time.Microsecond); time.Now().Before(end); { // longer than the stream's period
+			}
+			ed.insert(letter)
+			return true
+		}
+	}
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		ed.retry(slow("a"))
+		ed.retry(slow("b")) // behind the first, not before it
+	}()
+	wait.For(t, "retry to return while the buffer is still being edited", returned)
+	stop.Store(true)
+	<-streamed
+	ct.tt.Frame() // makes the edits left
+	ct.tt.Frame()
+	if got := strings.ReplaceAll(b.String(), "z", ""); got != "ab" {
+		t.Fatalf("the text has %q (without the streamed z), want the two edits once each, in order", got)
+	}
+}
+
+// An edit left for the next frame is made before the edits that came after
+// it, even when those could be made at once.
+func TestReviewDeferredEditsKeepTheirOrder(t *testing.T) {
+	ct := newEditorTest(t, "", "|")
+	ed := &ct.st.ed
+	stuck := true // the buffer is edited as fast as ever, for the first edit
+	first := func() bool {
+		if stuck {
+			ed.stale = true
+			return false
+		}
+		ed.insert("a")
+		return true
+	}
+	ed.retry(first)
+	ed.retry(func() bool { ed.insert("b"); return true })
+	if got := ct.st.Buffer.String(); got != "" {
+		t.Fatalf("the text has %q before the frame, want the edits waiting", got)
+	}
+	stuck = false
+	ct.tt.Frame()
+	if got := ct.st.Buffer.String(); got != "ab" {
+		t.Fatalf("the text has %q, want ab", got)
+	}
+}
+
+// An edit left for the next frame is of the text it was made for: an editor
+// shown another buffer by then does not make it there.
+func TestReviewDeferredEditsStayOutOfAnotherBuffer(t *testing.T) {
+	ct := newEditorTest(t, "", "|")
+	ed := &ct.st.ed
+	stuck := true
+	ed.retry(func() bool {
+		if stuck {
+			ed.stale = true
+			return false
+		}
+		ed.insert("a")
+		return true
+	})
+	stuck = false
+	other := NewBuffer("other")
+	ed.setBuffer(other)
+	ct.tt.Frame()
+	if got := other.String(); got != "other" {
+		t.Fatalf("the other buffer has %q", got)
 	}
 }

@@ -357,6 +357,9 @@ type editor struct {
 	// stale tells that an edit found the buffer edited since the editor
 	// followed it, for its command to run again (retry).
 	stale bool
+	// deferred are the edits retry did not make in its time, which the
+	// next frame makes first (nextFrame).
+	deferred []func() bool
 
 	refocus        bool
 	wholeWord      bool
@@ -658,6 +661,7 @@ func mapSel(s sel, cs []change) sel {
 // it of the old text.
 func (ed *editor) resetForBuffer() {
 	ed.snippet = nil
+	ed.deferred = nil // edits of the old buffer's text
 	ed.sels = []sel{{goal: -1, id: ed.nextID}}
 	ed.nextID++
 	ed.selUndo, ed.selRedo = nil, nil

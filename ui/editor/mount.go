@@ -446,9 +446,10 @@ func (ed *editor) Place(w, h float32) {
 		ed.afterPlace()
 	}
 	ed.notifyScroll()
-	if v.approx || more {
-		// The highlighter or the wraps have more to do: another frame
-		// shows what they find.
+	if v.approx || more || len(ed.deferred) > 0 {
+		// The highlighter or the wraps have more to do, or edits found the
+		// buffer edited as fast (retry): another frame shows what they
+		// find, and makes the edits.
 		ed.nextFrame()
 	}
 	if ed.gesture.active && ed.autoscrolling() {
@@ -512,7 +513,8 @@ func (placedByEditor) ContentSize() (float32, float32) { return 0, 0 }
 func (placedByEditor) Place(w, h float32)              {}
 
 // nextFrame has the editor placed again in the next frame, as work
-// left for it, the highlighter's or the wraps', goes on.
+// left for it, the highlighter's or the wraps', goes on, and the edits
+// left for it are made (retry).
 func (ed *editor) nextFrame() {
 	if ed.c == nil || ed.nextSet {
 		return
@@ -520,6 +522,7 @@ func (ed *editor) nextFrame() {
 	ed.nextSet = true
 	ed.c.Post(func() {
 		ed.nextSet = false
+		ed.drainDeferred()
 		ed.update()
 	})
 }
