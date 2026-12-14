@@ -16,8 +16,11 @@ import (
 // Tester made in another's view, takes it again. While its holder waits
 // for the main thread (mygo's onMain and await, through mainwait.Lend), it
 // is lent: one other goroutine, the main thread, may borrow it until the
-// holder goes on, so that neither waits for the other forever. What a test
-// does to signals outside a Tester's methods is not in a turn.
+// holder goes on, so that neither waits for the other forever. A Tester's
+// handler may wait on the main thread only through mygo's and widget's
+// APIs, which lend it: a wait of its own, on a channel main sends to, is
+// not lent and waits forever. What a test does to signals outside a
+// Tester's methods is not in a turn.
 var graphTurn struct {
 	mu   sync.Mutex
 	free *sync.Cond
@@ -83,7 +86,7 @@ func takeGraphTurn() func() {
 			t.g = g
 			t.depth++
 			return giveGraphTurn
-		case t.lent > 0 && (t.borrowed == 0 || t.borrower == g):
+		case t.borrowed > 0 && t.borrower == g, t.lent > 0 && t.borrowed == 0:
 			t.borrower = g
 			t.borrowed++
 			return giveBorrowedTurn

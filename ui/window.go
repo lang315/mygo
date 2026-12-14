@@ -1039,6 +1039,7 @@ func (e *engine) close() {
 		e.closing = true
 		return
 	}
+	defer graphTurnOf(e)()
 	e.closing = false
 	e.closed = true
 	if reactive.DisposedMemoDiagnostics && reactive.DisposedDepended != nil {
