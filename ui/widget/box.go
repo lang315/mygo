@@ -200,7 +200,7 @@ func (b *BoxWidget) Clear() *BoxWidget {
 // fill), or leaving it, makes the row anew, as an element cannot change the one
 // it is in; the widget then keeps what it does across any move (keep).
 type boxRow struct {
-	w    Control
+	w    *Control
 	room bool
 }
 
@@ -208,7 +208,7 @@ func (r boxRow) id() int {
 	if r.w == nil {
 		return 0
 	}
-	return r.w.base().id
+	return (*r.w).base().id
 }
 
 // laidOut returns the rows as they stand in the box, from its start. Under mu.
@@ -220,7 +220,7 @@ func (b *BoxWidget) laidOut() []boxRow {
 			ends++
 			continue
 		}
-		rows = append(rows, boxRow{it.w, it.expand && !it.fill})
+		rows = append(rows, boxRow{it.w.base().boxed(it.w), it.expand && !it.fill})
 		grows = grows || it.expand
 	}
 	if ends == 0 {
@@ -231,7 +231,7 @@ func (b *BoxWidget) laidOut() []boxRow {
 	}
 	for _, it := range slices.Backward(b.items) {
 		if it.end {
-			rows = append(rows, boxRow{it.w, it.expand && !it.fill})
+			rows = append(rows, boxRow{it.w.base().boxed(it.w), it.expand && !it.fill})
 		}
 	}
 	return rows
@@ -271,7 +271,7 @@ func (b *BoxWidget) row(r boxRow, repacks *ui.Memo[int]) {
 	case r.w == nil:
 		ui.Spacer()
 	case !r.room:
-		render(r.w, b.dir, ui.NewMemo(func() grow {
+		render(*r.w, b.dir, ui.NewMemo(func() grow {
 			repacks.Get()
 			mu.Lock()
 			defer mu.Unlock()
@@ -283,7 +283,7 @@ func (b *BoxWidget) row(r boxRow, repacks *ui.Memo[int]) {
 	default:
 		// The room is a box of the box's own direction, so that what it holds
 		// stretches across the box, not along it.
-		in := r.w.base()
+		in := (*r.w).base()
 		room := ui.Column()
 		if b.dir == horizontal {
 			room = ui.Row()
@@ -293,9 +293,9 @@ func (b *BoxWidget) row(r boxRow, repacks *ui.Memo[int]) {
 		room.Hidden(read(in, func() bool { return in.hidden })) // a hidden widget takes no room
 		room.Children(func() {
 			if b.dir == horizontal {
-				render(r.w, b.dir, func() grow { return never }) // it keeps its width, centred in the room
+				render(*r.w, b.dir, func() grow { return never }) // it keeps its width, centred in the room
 			} else {
-				render(r.w, b.dir, nil)
+				render(*r.w, b.dir, nil)
 			}
 		})
 	}

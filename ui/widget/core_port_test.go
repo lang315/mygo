@@ -981,3 +981,23 @@ func TestAClosedWindowIsFreedWhateverItsControlsKept(t *testing.T) {
 		runtime.KeepAlive(w)
 	}
 }
+
+// handled is a control whose type has no ==, nor two equal values.
+type handled struct {
+	*CustomWidget
+	fn func()
+}
+
+func TestABoxKeepsTheRowOfAControlHoldingAFunction(t *testing.T) {
+	builds := 0
+	w := handled{Custom(func(*ui.Context) ui.Element { builds++; return ui.Text("handled") }), func() {}}
+	box := VBox(0).Add(w)
+	tt := tester(t, box)
+	for range 3 {
+		box.Add(Label("more"))
+		tt.Frame()
+	}
+	if builds != 1 {
+		t.Errorf("built %d times, want once", builds)
+	}
+}

@@ -38,7 +38,8 @@ type Control interface {
 
 // core is the state every widget has. Its fields are guarded by mu.
 type core struct {
-	id int
+	id  int
+	ctl *Control // the control, boxed once for the rows of containers (boxed)
 	// views are the windows that show the widget or read it.
 	views     map[*ui.Context]*place
 	hidden    bool
@@ -108,6 +109,17 @@ func (c *common[W]) OnClick(fn func()) *W { c.change(func() { c.click = fn }); r
 func (c *common[W]) Focus() *W { c.change(c.askFocus); return c.self }
 
 func (b *core) base() *core { return b }
+
+// boxed returns w, whose core is b, by the same pointer each time. The rows of
+// a container hold it, as ui.For compares rows: a Control may have no ==, and
+// be unequal to itself, as a struct of the program's with a function in it,
+// whose row each change of the container would make anew. Under mu.
+func (b *core) boxed(w Control) *Control {
+	if b.ctl == nil {
+		b.ctl = &w
+	}
+	return b.ctl
+}
 
 // lookAs makes the control take the skin's look of kind k.
 func (b *core) lookAs(k skinhook.Kind) { b.skinKind = uint8(k) + 1 }
