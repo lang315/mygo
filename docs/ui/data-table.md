@@ -121,6 +121,9 @@ widget's `DataGridView` does. Most are set before the table shows:
 - `SectionLook(attrs...)` styles the headers of sections, and `ColumnsToEdge()`
   has the columns go under the scroll bar, to the table's edge, for columns
   parted by lines.
+- `TabRowsFirst()` has Tab come straight to the rows, then to what `HeaderCell`
+  added; headers that sort are no stop, and stay reachable for assistive
+  technology.
 - `Totals` makes a row of cells under the columns, and `SectionCells` cells on
   the headers of sections; both follow the columns as they move and resize.
 - `FitColumns(ids...)`, `SetColumnWidth`, `ColumnsMovable`, `FollowsEnd`, and

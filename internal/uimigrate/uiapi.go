@@ -253,7 +253,7 @@ var uiMethods = set(
 	"Selectable", "Selected", "SelectedColumns", "SelectedTexts", "Selecting",
 	"SelectionColor", "SelectionTextColor", "SetChanged", "SetColumnWidth", "SetPlace",
 	"SetRowName", "SetTextSelection", "Shown", "Size", "Sort", "SortBy", "Step", "Style",
-	"TabStop", "TextClient", "TextInputClient", "TextInsetEnd", "TextRanges",
+	"TabRowsFirst", "TabStop", "TextClient", "TextInputClient", "TextInsetEnd", "TextRanges",
 	"TextSelection", "Tooltip", "TooltipFollowsPointer", "TooltipPlacement",
 	"TooltipTruncated", "Totals", "TrackLines", "TrackScroll", "Transitioning",
 	"TruncateMiddle", "TruncateStart", "Truncated", "TypeToEdit", "Unselectable", "Valid",

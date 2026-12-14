@@ -199,3 +199,16 @@ func (tb *TableElement[T, K]) SectionLook(attrs ...style.Attr) { tb.t.sectionLoo
 // their scroll bar, which then lies over it: for columns parted by lines, which
 // end at the table's edge. Set it before the table shows.
 func (tb *TableElement[T, K]) ColumnsToEdge() { tb.t.toEdge = true }
+
+// TabRowsFirst has Tab come from outside straight to the rows: the headers that
+// sort take the focus from assistive technology alone, and what HeaderCell adds
+// comes after the rows. Set it once HeaderCell is.
+func (tb *TableElement[T, K]) TabRowsFirst() {
+	t := tb.t
+	t.e.x(t.head.holder).tabLast = true
+	for j, h := range tb.heads {
+		if t.cols[j].sortable() {
+			h.TabStop(false)
+		}
+	}
+}

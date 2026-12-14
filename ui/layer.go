@@ -743,8 +743,16 @@ func (e *engine) focusOrder() []nodeID {
 		if n.flags&(flagFocusable|flagTextInput) != 0 && e.shown(id) && (id == e.focused || e.skipTab == nil || !e.skipTab(id)) {
 			order = append(order, id)
 		}
+		var last nodeID
 		for c := n.first; c != 0; c = e.n(c).next {
+			if x := e.ext[c]; x != nil && x.tabLast {
+				last = c
+				continue
+			}
 			walk(c)
+		}
+		if last != 0 {
+			walk(last)
 		}
 		for _, r := range anchored[id] {
 			walk(r)

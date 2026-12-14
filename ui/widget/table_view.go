@@ -234,6 +234,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 			filterHead(f, cell, ci)
 		}
 	})
+	tb.TabRowsFirst()
 	f.dress(grid)
 	if status != nil {
 		tb.RowCell(func(cell ui.Element, _ int) {

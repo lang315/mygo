@@ -361,7 +361,10 @@ type nodeExt struct {
 	// among the elements inside it, which are one stop of Tab
 	// (FocusGroup).
 	noTab bool
-	group Orientation
+	// tabLast has Tab come to what is in the node after its siblings
+	// (TabRowsFirst).
+	tabLast bool
+	group   Orientation
 	// in is what fewer nodes do with input: hit tests, presses outside,
 	// focus leaving, observing, an *inputExt (inputmore.go) behind an
 	// interface, so that apps without them link none of it.
