@@ -1853,8 +1853,7 @@ func TestDocumentSaveAsWhileTheMainThreadSaves(t *testing.T) {
 // their kind, without fileAssociations or SetOpenFileExtensions: as from
 // a terminal, or mygo dev, before the app is packaged.
 func TestDocumentFilesOnTheCommandLine(t *testing.T) {
-	defer func(s string) { packageFileExtensions = s }(packageFileExtensions)
-	packageFileExtensions = ""
+	setFileExtensions(t, "")
 	testDocs(t, DocumentsOptions[string]{Types: []DocumentType{{Name: "Sketch", Extensions: []string{"Sketchy"}}}})
 	dir := t.TempDir()
 	for _, f := range []string{"a.sketchy", "b.png"} {
