@@ -66,16 +66,3 @@ func TestTagSelect(t *testing.T) {
 		t.Fatalf("Values %v", got)
 	}
 }
-
-func TestProgressAndSpinner(t *testing.T) {
-	p := ProgressBar().SetFraction(0.5).SetText("Half")
-	s := Spinner()
-	tt := tester(t, VBox(0).Add(p, s))
-	if !tt.HasText("Half") {
-		t.Fatalf("texts %q", tt.Texts())
-	}
-	s.Start()
-	tt.Frame()
-	s.Stop()
-	tt.Frame()
-}

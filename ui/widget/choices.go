@@ -759,3 +759,62 @@ func matchingOptions(opts []Option, query string) []Option {
 	}
 	return append(starts, holds...)
 }
+
+// ProgressBarWidget shows how far a task is.
+type ProgressBarWidget struct {
+	common[ProgressBarWidget]
+	fraction float64
+	text     string
+}
+
+func ProgressBar() *ProgressBarWidget {
+	p := &ProgressBarWidget{}
+	p.init(p)
+	p.still = true
+	return p
+}
+
+// SetFraction sets how far the task is, 0 to 1; a negative fraction shows
+// a task of unknown length.
+func (p *ProgressBarWidget) SetFraction(f float64) *ProgressBarWidget {
+	p.change(func() { p.fraction = f })
+	return p
+}
+
+// SetText sets the text shown under the bar.
+func (p *ProgressBarWidget) SetText(s string) *ProgressBarWidget {
+	p.change(func() { p.text = s })
+	return p
+}
+
+func (p *ProgressBarWidget) build(c *ui.Context) ui.Element {
+	fraction, text := read(&p.core, func() float64 { return p.fraction }), read(&p.core, func() string { return p.text })
+	return ui.Column().Style(style.Gap(func() float32 { return c.Theme().Space(1) })).Children(func() {
+		ui.ProgressBar(fraction)
+		ui.Show(func() bool { return text() != "" }, func() {
+			ui.Text(text).Style(style.Dynamic(func() style.Attr { return style.TextColor(c.Theme().TextMuted) }))
+		})
+	})
+}
+
+// SpinnerWidget shows that something is busy while started.
+type SpinnerWidget struct {
+	common[SpinnerWidget]
+	running bool
+}
+
+func Spinner() *SpinnerWidget {
+	s := &SpinnerWidget{}
+	s.init(s)
+	s.still = true
+	return s
+}
+
+func (s *SpinnerWidget) Start() *SpinnerWidget { s.change(func() { s.running = true }); return s }
+func (s *SpinnerWidget) Stop() *SpinnerWidget  { s.change(func() { s.running = false }); return s }
+
+func (s *SpinnerWidget) build(c *ui.Context) ui.Element {
+	return ui.Box().Children(func() {
+		ui.Show(read(&s.core, func() bool { return s.running }), func() { ui.Spinner() })
+	})
+}
