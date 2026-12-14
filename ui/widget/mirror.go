@@ -34,7 +34,10 @@ func (m *mirror[T]) signal(b *core, part string) *ui.Signal[T] {
 	if k := b.kept[key]; k != nil && !win.measuring {
 		s = k.v.(*ui.Signal[T])
 	} else {
-		s = ui.NewSignal(cur())
+		mu.Lock()
+		v := m.value
+		mu.Unlock()
+		s = ui.NewSignal(v)
 		if !win.measuring {
 			if b.kept == nil {
 				b.kept = map[keptKey]*kept{}
