@@ -72,8 +72,8 @@ func TestContentWindowTransforms(t *testing.T) {
 		t.Fatal("bounding-box corner outside rotated element took a click")
 	}
 	scale := deviceScale(w)
-	var red, green uint32
-	if !wait.Poll(func() bool {
+	deadline := time.Now().Add(wait.Guard)
+	for {
 		data, ok := surfaceOnScreen(w)
 		if !ok {
 			t.Skip("surface capture unavailable")
@@ -82,13 +82,14 @@ func TestContentWindowTransforms(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		red, green, _, _ = img.At(int(float64(p[0])*scale), int(float64(p[1])*scale)).RGBA()
+		red, green, _, _ := img.At(int(float64(p[0])*scale), int(float64(p[1])*scale)).RGBA()
 		if red>>8 > 180 && green>>8 < 70 {
-			return true
+			break
 		}
-		return false
-	}) {
-		t.Fatalf("transformed interior was not presented: red=%d green=%d", red>>8, green>>8)
+		if time.Now().After(deadline) {
+			t.Fatalf("transformed interior was not presented: red=%d green=%d", red>>8, green>>8)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
@@ -121,8 +122,8 @@ func TestContentWindowPerspective(t *testing.T) {
 		t.Fatal("a click past the turned element's edge reached it")
 	}
 	scale := deviceScale(w)
-	var r, g, or, og uint32
-	if !wait.Poll(func() bool {
+	deadline := time.Now().Add(wait.Guard)
+	for {
 		data, ok := surfaceOnScreen(w)
 		if !ok {
 			t.Skip("surface capture unavailable")
@@ -191,11 +192,12 @@ func TestContentWindowTransitionBlur(t *testing.T) {
 		r, g := at(170, 120)
 		or, og := at(214, 120)
 		if r > 180 && g < 70 && or > og+20 && og < 240 {
-			return true
+			break
 		}
-		return false
-	}) {
-		t.Fatalf("the blurred element was not presented: middle %d %d, beyond its edge %d %d", r, g, or, og)
+		if time.Now().After(deadline) {
+			t.Fatalf("the blurred element was not presented: middle %d %d, beyond its edge %d %d", r, g, or, og)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
@@ -215,8 +217,8 @@ func TestContentWindowGroupOpacity(t *testing.T) {
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Group opacity", Width: 340, Height: 240, Content: ui.View(view)})
 	scale := deviceScale(w)
-	var r, g, or, og uint32
-	if !wait.Poll(func() bool {
+	deadline := time.Now().Add(wait.Guard)
+	for {
 		data, ok := surfaceOnScreen(w)
 		if !ok {
 			t.Skip("surface capture unavailable")
@@ -230,14 +232,15 @@ func TestContentWindowGroupOpacity(t *testing.T) {
 			return r >> 8, g >> 8
 		}
 		// Where they overlap, at 100, and where one is alone, at 60.
-		r, g = at(100, 80)
-		or, og = at(60, 80)
+		r, g := at(100, 80)
+		or, og := at(60, 80)
 		near := func(a, b uint32) bool { return a+6 >= b && b+6 >= a }
 		if r > 240 && near(g, 127) && or > 240 && near(og, 127) {
-			return true
+			break
 		}
-		return false
-	}) {
-		t.Fatalf("the group was not presented at its opacity: overlapping %d %d, alone %d %d", r, g, or, og)
+		if time.Now().After(deadline) {
+			t.Fatalf("the group was not presented at its opacity: overlapping %d %d, alone %d %d", r, g, or, og)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

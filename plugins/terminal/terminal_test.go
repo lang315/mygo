@@ -711,7 +711,7 @@ func TestOnInputSeesTextWithoutAKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := ui.NewTester(func(c *ui.Context) { View(c, term).Fill().AutoFocus() }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill).Focus() }, 400, 200)
 	tt.Frame()
 	tt.Compose("tiê", 3)
 	tt.Type("tiếng")
@@ -1685,9 +1685,8 @@ func TestAltShiftSymbolUsesTheLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	tt := ui.NewTester(func(c *ui.Context) { View(c, term).Fill().AutoFocus() }, 400, 200)
+	tt := newTester(func() { View(term).Style(fill).Focus() }, 400, 200)
 	tt.Frame()
-	v := term.v
 	for _, c := range []struct {
 		key  ui.Key
 		want string
@@ -1696,9 +1695,7 @@ func TestAltShiftSymbolUsesTheLayout(t *testing.T) {
 		{ui.Key1, "\x1b1"},
 		{ui.KeyA, "\x1bA"},
 	} {
-		mods := ui.Alt | ui.Shift
-		v.input(ui.InputEvent{Kind: ui.InputKeyDown, Mods: mods, Key: c.key})
-		v.input(ui.InputEvent{Kind: ui.InputKeyUp, Mods: mods, Key: c.key})
+		tt.Key(ui.Alt|ui.Shift, c.key)
 		if got := conn.take(term); got != c.want {
 			t.Errorf("Alt+Shift+%v sent %q, want %q", c.key, got, c.want)
 		}
@@ -1917,7 +1914,7 @@ func TestCommandClickRefusesFileAndUNCLinks(t *testing.T) {
 		for _, link := range links {
 			term.Feed([]byte("\x1b]8;;" + link + "\x1b\\link\x1b]8;;\x1b\\\r\n"))
 		}
-		tt := ui.NewTester(func(c *ui.Context) { View(c, term).Fill().AutoFocus() }, 400, 200)
+		tt := newTester(func() { View(term).Style(fill).Focus() }, 400, 200)
 		tt.Frame()
 		for row := range links {
 			x, y := cellCenter(term, 1, row)
