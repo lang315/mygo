@@ -133,6 +133,9 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		all:    ui.NewSignal(ui.CheckOff)}
 	f.sums = ui.NewSignal(0)
 	p := t.follow(c)
+	// The rows shown until now, which go once these are made.
+	was := t.frame
+	focused := was != nil && was.c == c && was.tb != nil && was.tb.Rows.Focused()
 	f.measure(f.indexKey()) // before the columns are made
 	mu.Lock()
 	t.frame = f
@@ -193,7 +196,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	in(func() { tb = ui.Table(func() []int { f.moved.Get(); return f.order }, f.keyOf, cols, cell) })
 	tb.Style(style.Grow(1))
 	f.tb = tb
-	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).Columns(f.layout).
+	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).RecordKeys().Columns(f.layout).
 		KeepOffset(true) // sorted again, the top row would take the view wherever it went
 	if f.editing != nil {
 		f.editing.frame(f)
@@ -263,6 +266,9 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	}
 	t.events(f)
 	keep(t, "place", func() any { return tb.Place() }, func(v any) { tb.SetPlace(v.(ui.TablePlace[lineKey[K]])) })
+	if focused {
+		tb.Rows.Focus(ui.FocusOptions{PreventScroll: true}) // now, for a key that comes before the next frame
+	}
 	if empty != nil {
 		in(func() { empty(f) })
 	}
@@ -295,6 +301,12 @@ func (f *gridFrame[T, K]) update() {
 		fit     func()
 		sums    uint64
 	)
+	mu.Lock()
+	gone := t.gone
+	mu.Unlock()
+	if gone && f.tb != nil {
+		f.tb.Cursor() // has ui note where the row is the keys move from, if it went
+	}
 	func() {
 		mu.Lock()
 		defer mu.Unlock() // the program's column functions may panic

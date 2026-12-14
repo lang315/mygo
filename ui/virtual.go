@@ -1736,6 +1736,8 @@ type choice[K comparable] struct {
 	// keepOnMenu leaves the items chosen as they are for a right-click
 	// (MenuKeepsSelection).
 	keepOnMenu bool
+	// records is what RecordKeys gave, nil for none.
+	records *recordKeys[K]
 	// typed is what was typed to choose an item, as of when.
 	typed   string
 	typedAt int64
@@ -1762,7 +1764,7 @@ func (ch *choice[K]) cursor() (int, bool) {
 	if ch.ok && k == ch.atKey && ch.at < n && ch.key(ch.at) == k {
 		return ch.at, true
 	}
-	if !ch.appSel && !ch.ok {
+	if !ch.appSel && !ch.ok && !ch.past() {
 		return 0, false
 	}
 	if ch.miss && k == ch.missed && ch.gen != nil && ch.gen() == ch.missGen {
@@ -1785,6 +1787,9 @@ func (ch *choice[K]) cursor() (int, bool) {
 			break
 		}
 	}
+	if !ch.ok && ch.standIn(k) {
+		return ch.at, true
+	}
 	ch.miss = !ch.ok && ch.gen != nil
 	if ch.miss {
 		ch.missed, ch.missGen = k, ch.gen()
@@ -1797,6 +1802,9 @@ func (ch *choice[K]) cursor() (int, bool) {
 func (ch *choice[K]) lead(i int, pivot bool) {
 	k := ch.key(i)
 	ch.at, ch.atKey, ch.ok = i, k, true
+	if ch.records != nil {
+		ch.records.past = false
+	}
 	if ch.sel != nil {
 		if ch.set == nil && ch.sel.Peek() != k {
 			// The choice, not only where the keys move from.
@@ -1833,6 +1841,9 @@ func (ch *choice[K]) setPivot(i int) {
 // longer there.
 func (ch *choice[K]) pivotAt() int {
 	n, p := ch.count(), ch.pivot
+	if !ch.pivoted && ch.records != nil {
+		return -1
+	}
 	if !ch.pivoted || p < 0 || p < n && ch.key(p) == ch.pivotKey {
 		return p
 	}
@@ -1883,6 +1894,10 @@ func (ch *choice[K]) skipped(i int) bool { return ch.skip != nil && ch.skip(i) }
 // in place of those it last chose, elsewhere in place of all others
 // unless keep.
 func (ch *choice[K]) extend(i int, keep bool) {
+	if keep && !macKeys && ch.records != nil {
+		ch.extendBeside(i, false)
+		return
+	}
 	n, s := ch.count(), ch.set
 	p := ch.pivotAt()
 	if p < 0 || p >= n {
@@ -1933,6 +1948,7 @@ func (ch *choice[K]) extend(i int, keep bool) {
 		}
 	})
 	ch.span = i - p
+	ch.extended(i)
 	ch.lead(i, false)
 }
 
@@ -2032,6 +2048,7 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 	const (
 		move = iota + 1
 		extend
+		beside
 		cursor
 	)
 	how := 0
@@ -2040,6 +2057,8 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 		how = move
 	case k.Mods == Shift && multi:
 		how = extend
+	case k.Mods == Cmd|Shift && ch.records != nil:
+		how = beside
 	case k.Mods == Ctrl && multi && !macKeys:
 		how = cursor
 	}
@@ -2049,7 +2068,11 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 			from = -1
 		}
 		// Right to left, a grid's next item is to the left.
-		to := ch.step(from, ch.e.lineKey(ch.e.focused, k.Key))
+		key := ch.e.lineKey(ch.e.focused, k.Key)
+		if !in && ch.past() && key != KeyHome && key != KeyEnd && ch.step(1, key) != -1 {
+			from, key = n, KeyUp // to the last
+		}
+		to := ch.step(from, key)
 		if to == -1 {
 			if how == move {
 				return ch.typeAhead(k, cur, in)
@@ -2066,6 +2089,8 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 			ch.choose(to)
 		case how == extend:
 			ch.extend(to, false)
+		case how == beside:
+			ch.extendBeside(to, true)
 		default:
 			ch.lead(to, false)
 		}

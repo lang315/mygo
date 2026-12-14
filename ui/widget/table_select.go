@@ -430,7 +430,7 @@ func (t *DataGridViewWidget[T, K]) take(s *keys[K], lead lineKey[K]) {
 	// where the click made it all the rows shown, the two differ by the rows a
 	// search hides and by what a setter changed meanwhile.
 	f := t.frame
-	one := lead.head == 0 && s.shown.toggled(lead.k) &&
+	one := lead.head == 0 && s.shown.toggled(lead.k) && s.shown.Has(lead.k) != s.value.Has(lead.k) &&
 		(!f.filtered && len(s.changed) == 0 && !s.dirty || s.shown.Len() != len(f.order)-len(f.groups))
 	if !one {
 		var pending []bool

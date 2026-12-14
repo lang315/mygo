@@ -42,14 +42,20 @@ func (tb *TableElement[T, K]) FollowsEnd(on bool) {
 	v.follow, v.following = on, on && v.atEnd
 }
 
-// TablePlace is where a table is scrolled, and the row the keys move from.
+// TablePlace is where a table is scrolled, the row the keys move from and the
+// one Shift chooses from.
 type TablePlace[K comparable] struct {
 	row       int
 	off       float64
 	x         float32
 	following bool
 	cursor    K
-	ok        bool // a row is cursor's
+	at        int  // where cursor was
+	ok        bool // a row is cursor's, or was (recordKeys.past)
+	// What choice keeps of the pivot.
+	pivot, span int
+	pivotKey    K
+	pivoted     bool
 }
 
 // Place returns where the table is, which may be gone, for SetPlace of the one
@@ -60,14 +66,15 @@ func (tb *TableElement[T, K]) Place() TablePlace[K] {
 	if v.side != nil {
 		p.x = v.side.sx
 	}
-	if ch.sel != nil && ch.ok {
-		p.cursor, p.ok = ch.sel.Peek(), true
+	if ch.sel != nil && (ch.ok || ch.past()) {
+		p.cursor, p.at, p.ok = ch.sel.Peek(), ch.at, true
 	}
+	p.pivot, p.span, p.pivotKey, p.pivoted = ch.pivot, ch.span, ch.pivotKey, ch.pivoted
 	return p
 }
 
-// SetPlace scrolls a table not shown yet where p is, and has the keys move
-// from its row.
+// SetPlace scrolls a table not shown yet where p is, and has the keys move,
+// and Shift choose, from its rows: wherever they are now, if the rows differ.
 func (tb *TableElement[T, K]) SetPlace(p TablePlace[K]) {
 	v, ch := tb.Rows.v, tb.Rows.ch
 	v.anchor, v.off, v.keyed, v.following = p.row, p.off, false, v.follow && p.following
@@ -76,7 +83,9 @@ func (tb *TableElement[T, K]) SetPlace(p TablePlace[K]) {
 	}
 	if ch.sel != nil && p.ok {
 		ch.sel.Set(p.cursor)
+		ch.at, ch.atKey, ch.ok = p.at, p.cursor, true
 	}
+	ch.pivot, ch.span, ch.pivotKey, ch.pivoted = p.pivot, p.span, p.pivotKey, p.pivoted
 }
 
 // Cursor returns the index of the row the keys move from, the one last
