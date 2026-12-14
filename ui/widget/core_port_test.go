@@ -486,3 +486,125 @@ func TestPackingAnewKeepsTheRow(t *testing.T) {
 		}
 	}
 }
+
+// A control that moves keeps the keyboard focus, and what its family keeps:
+// typing goes on where the caret was.
+func TestFocusSurvivesMoves(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		move func(w Control, from, to *BoxWidget, frame func())
+	}{
+		{"to another box", func(w Control, from, to *BoxWidget, _ func()) { from.Remove(w); to.Add(w) }},
+		{"added before it is removed", func(w Control, from, to *BoxWidget, _ func()) { to.Add(w); from.Remove(w) }},
+		{"to another box, a frame later", func(w Control, from, to *BoxWidget, frame func()) {
+			from.Remove(w)
+			frame()
+			to.Add(w)
+		}},
+		{"out and in again, a frame later", func(w Control, from, _ *BoxWidget, frame func()) {
+			from.Remove(w)
+			frame()
+			from.Add(w)
+		}},
+		{"cleared and added", func(w Control, from, _ *BoxWidget, _ func()) { from.Clear().Add(Label("new"), w) }},
+		{"cleared and added a frame later", func(w Control, from, _ *BoxWidget, frame func()) {
+			from.Clear()
+			frame()
+			from.Add(Label("new"), w)
+		}},
+		{"packed with other flags", func(w Control, from, _ *BoxWidget, _ func()) { from.Remove(w).Pack(w, true, true) }},
+		{"packed to expand and not fill", func(w Control, from, _ *BoxWidget, _ func()) { from.Remove(w).Pack(w, true, false) }},
+		{"packed at the end", func(w Control, from, _ *BoxWidget, _ func()) { from.Remove(w).PackEnd(w, false, false) }},
+	} {
+		for _, background := range []bool{false, true} {
+			name := tc.name
+			if background {
+				name += ", from a handler"
+			}
+			t.Run(name, func(t *testing.T) {
+				text := ui.NewSignal("hello")
+				b := Button("B")
+				var field *CustomWidget
+				field = Custom(func(*ui.Context) ui.Element { // as a family keeps its caret
+					in := ui.TextInput(text)
+					keep(field, "caret", func() any {
+						start, end := in.TextSelection()
+						return [2]int{start, end}
+					}, func(v any) { in.SetTextSelection(v.([2]int)[0], v.([2]int)[1]) })
+					return in.Label("field")
+				})
+				for _, w := range []Control{b, field} {
+					from, to := VBox(0).Add(Label("first"), w, Button("last")), HBox(0).Add(Button("other"))
+					tt := tester(t, VBox(0).Add(from, to))
+					w.base().change(w.base().askFocus)
+					tt.Frame()
+					want := focused(tt)
+					if want != "B" && want != "field" {
+						t.Fatalf("the focus is on %q before", want)
+					}
+					if w == Control(field) {
+						tt.Key(0, ui.KeyHome)
+						tt.Type("X")
+					}
+					frame := func() { tt.Frame(); tt.Frame() }
+					if background {
+						frames, done := make(chan chan struct{}), make(chan struct{})
+						Post(func() {
+							tc.move(w, from, to, func() { c := make(chan struct{}); frames <- c; <-c })
+							close(done)
+						})
+						for running := true; running; {
+							select {
+							case c := <-frames:
+								frame()
+								close(c)
+							case <-done:
+								running = false
+							}
+						}
+					} else {
+						tc.move(w, from, to, frame)
+					}
+					frame()
+					if got := focused(tt); got != want {
+						t.Errorf("focus on %q, want %q", got, want)
+					}
+					if tt.Type("Y"); w == Control(field) && text.Peek() != "XYhello" {
+						t.Errorf("typing went on as %q, want XYhello", text.Peek())
+					}
+				}
+			})
+		}
+	}
+}
+
+// The widget takes the focus back only where nothing took it meanwhile.
+func TestFocusComesBackOnlyWhereNothingTookIt(t *testing.T) {
+	a, b := Button("A"), Button("B")
+	box := VBox(0).Add(a, b)
+	tt := tester(t, box)
+	step := func(fn func()) { fn(); tt.Frame(); tt.Frame() }
+	step(func() { b.Focus() })
+	step(func() { box.Remove(b) })
+	step(func() { a.Focus() })
+	step(func() { box.Add(b) })
+	if got := focused(tt); got != "A" {
+		t.Errorf("focus on %q, want A, which took it meanwhile", got)
+	}
+	// Once hidden, it is gone with no claim to it, as on the desktops.
+	step(func() { b.Focus() })
+	step(func() { b.SetVisible(false) })
+	step(func() { box.Remove(b) })
+	step(func() { box.Add(b); b.SetVisible(true) })
+	if got := focused(tt); got == "B" {
+		t.Error("B, hidden with the focus, took it back")
+	}
+	// Another window starts anew.
+	step(func() { b.Focus() })
+	step(func() { box.Remove(b) })
+	other := tester(t, VBox(0).Add(b))
+	other.Frame()
+	if got := focused(other); got != "" {
+		t.Errorf("focus on %q in another window", got)
+	}
+}

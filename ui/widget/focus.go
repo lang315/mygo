@@ -3,52 +3,74 @@ package widget
 import "github.com/egoist/mygo/ui"
 
 // focusTurn counts what moves the keyboard focus, in any window: a Focus, and
-// the focus coming to a widget. The later of two has the higher turn. Under mu.
+// the focus coming to a widget. The later of two has the higher turn, an even
+// one: the odd one after it is of a widget that wants back the focus it had
+// then. Under mu.
 var focusTurn int
 
+func nextFocusTurn() int { focusTurn += 2; return focusTurn }
+
 // askFocus notes that the widget is to take the focus. Under mu.
-func (b *core) askFocus() {
-	focusTurn++
-	b.wantFocus = focusTurn
-}
+func (b *core) askFocus() { b.wantFocus = nextFocusTurn() }
 
 // focusState is where the keyboard focus of a window is among its widgets, on
 // the window's thread.
 type focusState struct {
-	holder *core // the widget with the focus, or that had it as it went; nil for none
-	turn   int   // the focusTurn at which holder took it
+	holder ui.Element // the widget's element that has the focus, or had it as it went
+	turn   int        // the focusTurn at which the focus last came to a widget
 	// wanted waits for the focus, with its element: the last one asked.
 	wanted  *core
 	element ui.Element
+	giving  bool // giveFocus is moving it
 }
 
-// followFocus has the window know whether the focus is in e, b's element.
-func (w *window) followFocus(b *core, e ui.Element) {
-	ui.Watch(e.FocusWithin, func(on, _ bool) {
-		switch {
-		case on:
-			w.focusCame(b)
-		case w.focus.holder == b:
-			w.focus.holder = nil
+// focusIn is where the focus is to an element: in it, and on itself.
+type focusIn struct{ within, self bool }
+
+// followFocus has the window know whether the focus is in e, a widget's element.
+func (w *window) followFocus(e ui.Element) {
+	f := &w.focus
+	ui.Watch(func() focusIn { return focusIn{e.FocusWithin(), e.Focused()} }, func(now, was focusIn) {
+		if now.self {
+			f.holder = e
+		} else if f.holder == e {
+			f.holder = ui.Element{}
 		}
+		if f.giving || !now.self && (was.within || !now.within) {
+			return
+		}
+		// The user moved it, or the program by other means: a Focus before it
+		// is past.
+		mu.Lock()
+		defer mu.Unlock()
+		f.turn = nextFocusTurn()
 	})
 }
 
-// focusCame notes that b has the focus: a Focus before it is past, but b's own
-// is done.
-func (w *window) focusCame(b *core) {
-	if w.focus.holder == b {
-		return
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	w.focus.holder = b
-	if b.wantFocus > w.focus.turn {
-		w.focus.turn, b.wantFocus = b.wantFocus, 0
-		return
-	}
-	focusTurn++
-	w.focus.turn = focusTurn
+// keepFocus has the widget that goes with the focus on its element, which
+// element returns, take it back as it shows again, if none took it meanwhile. A
+// widget that has the focus further in, as a Custom of several fields, does not:
+// ui does not tell which element has it.
+func (b *core) keepFocus(w Control, win *window, element func() ui.Element) {
+	f := &win.focus
+	keep(w, "focus", func() any {
+		if e := element(); e == (ui.Element{}) || f.holder != e {
+			return nil
+		}
+		f.holder = ui.Element{}
+		return f.turn
+	}, func(turn any) {
+		e := element()
+		if f.turn != turn || f.holder != (ui.Element{}) || e == (ui.Element{}) || win.c.Root().FocusWithin() {
+			return
+		}
+		mu.Lock()
+		if b.wantFocus == 0 {
+			b.wantFocus = f.turn + 1
+		}
+		mu.Unlock()
+		win.want(b, e)
+	})
 }
 
 // want has b take the focus in e once all that the window was told is done,
@@ -83,18 +105,24 @@ func (w *window) giveFocus() {
 	}
 	b := f.wanted
 	mu.Lock()
-	waits := b.wantFocus > f.turn
+	turn := b.wantFocus
+	waits := turn > f.turn
 	if !waits {
 		b.wantFocus = 0
 	}
 	mu.Unlock()
 	if waits {
+		f.giving = true
 		f.element.Focus()
+		ui.Flush() // followFocus hears of it
+		f.giving = false
 		if !f.element.Focused() {
 			return
 		}
-		f.holder = nil // it has the focus anew, if it had it already
-		w.focusCame(b)
+		f.holder = f.element
+		mu.Lock()
+		f.turn, b.wantFocus = turn&^1, 0
+		mu.Unlock()
 	}
 	f.wanted, f.element = nil, ui.Element{}
 }

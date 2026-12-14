@@ -1375,13 +1375,14 @@ made inside a chain.
 
 ## What a widget keeps
 
-Each widget builds under a key of its own, so the caret, selection, scroll
-position and open popups of its `ui` elements follow it when its box
-reorders or it moves to another box. A widget that is not built (hidden, on
+A widget keeps its caret, selection and scroll position when its box reorders
+or it moves to another box; the undo history of a text goes with a move. A widget that is not built (hidden, on
 a tab not shown, or out of the window's content for a while) keeps all of
 it while your program holds the widget; it shows again as it was, with the
 popup of a select, combobox, date or color picker closed. A widget that
-had the keyboard focus gets it back, unless another took it meanwhile. Moving a widget to another window starts its state anew,
+had the keyboard focus gets it back, unless another took it meanwhile. A
+`Custom` control is the exception: out of the window, or moved, it keeps the
+focus of the element its build returns, and nothing of those inside. Moving a widget to another window starts its state anew,
 and so does the second place of a widget shown in two.
 
 ## Widgets

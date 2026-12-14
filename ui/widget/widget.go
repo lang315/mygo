@@ -19,6 +19,7 @@ package widget
 import (
 	"weak"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -62,6 +63,7 @@ type core struct {
 	fills, fillsAsHeld bool
 	fillers            int
 	holders            []weak.Pointer[core]
+	kept               map[string]kept // by part, on the window's thread (keep)
 	onFocusOut         func()
 	click              func()
 }
@@ -188,10 +190,18 @@ func render(w Control, d direction, grows func() grow) {
 	b := w.base()
 	c := ui.Current()
 	p := b.follow(c)
+	var e ui.Element
 	place := func() {
-		if e := w.build(c); e != (ui.Element{}) {
+		if e = w.build(c); e != (ui.Element{}) {
 			b.bind(c, p, e, d, grows)
 		}
+	}
+	if mu.Lock(); !b.still || b.click != nil {
+		mu.Unlock()
+		// Out of what remake makes anew, where ui itself keeps the focus.
+		b.keepFocus(w, p.win, func() ui.Element { return e })
+	} else {
+		mu.Unlock()
 	}
 	if r, ok := w.(remaker); ok {
 		r.remake(c, place)
@@ -224,12 +234,16 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	// What an element takes whole, and not by a binding, it takes as the
 	// widget first asks for it: an element with a click is a control, and one
 	// asked for its focus has to take it.
-	var has lateParts
+	has := lateParts{scope: reactive.CurrentOwner()}
 	ui.Watch(p.ver.Get, func(int, int) { b.late(p, e, &has) })
 }
 
 // lateParts says what an element has already of what late gives it.
-type lateParts struct{ name, click, focusOut, follow bool }
+type lateParts struct {
+	name, click, focusOut, follow bool
+	// scope is the view's: what late makes in its own goes as it runs again.
+	scope *reactive.Owner
+}
 
 // late gives e the name, the click and the focus the widget was asked for.
 func (b *core) late(p *place, e ui.Element, has *lateParts) {
@@ -258,7 +272,7 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	}
 	if follow {
 		has.follow = true
-		p.win.followFocus(b, e)
+		has.scope.Run(func() { p.win.followFocus(e) })
 	}
 	if focus {
 		p.win.want(b, e)
