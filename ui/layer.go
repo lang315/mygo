@@ -227,6 +227,7 @@ func (e *engine) popLayer(l *layer) {
 	}
 	had := e.focused != 0 && e.within(e.focused, l.root)
 	visible := e.focusVisible
+	e.passFocusBack(l)
 	i := slices.Index(e.layers, l)
 	l.owner.Dispose()
 	if i >= 0 && e.motion != nil && e.motion.leaveLayer(e, l) {
