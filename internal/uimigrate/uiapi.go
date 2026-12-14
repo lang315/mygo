@@ -208,12 +208,12 @@ var styleNames = set(
 var uiMethods = set(
 	"Accept", "Access", "AccessChildren", "AccessDisabled", "AccessHidden", "AccessMixed",
 	"AccessSelected", "ActiveDescendant", "Alphanumeric", "AtEnd", "AttachedPlacement",
-	"AutoComplete", "AutoFocus", "Autocorrect", "Autofill", "BaseStyle", "Blur", "Bounds",
-	"Browse", "Busy", "Cache", "Capitalize", "CellMenu", "CellSelect", "CellSelected",
-	"CellSize", "CellsStyle", "Checked", "ChildExit", "Children", "Choice", "Collapsed",
-	"ColumnCount", "ColumnIndex", "Columns", "Composing", "ContentHeight",
-	"ContentTransition", "ContextMenu", "Control", "Controls", "CopyData", "Current",
-	"Debug", "DescribedBy", "Description", "DimDisabled", "Direction", "Disabled",
+	"AutoComplete", "AutoFocus", "Autocorrect", "Autofill", "BaseStyle", "Blur",
+	"BorderWidths", "Bounds", "Browse", "Busy", "Cache", "Capitalize", "CellMenu",
+	"CellSelect", "CellSelected", "CellSize", "CellsStyle", "Checked", "ChildExit",
+	"Children", "Choice", "Collapsed", "ColumnCount", "ColumnIndex", "Columns", "Composing",
+	"ContentHeight", "ContentTransition", "ContextMenu", "Control", "Controls", "CopyData",
+	"Current", "Debug", "DescribedBy", "Description", "DimDisabled", "Direction", "Disabled",
 	"Dividers", "Drag", "DragAxis", "DragData", "DragDataFrom", "DragFrom", "DragLabel",
 	"DragRows", "DragSelect", "DragSelecting", "DragWindow", "Draggable", "Draw", "DrawOver",
 	"EditChosen", "Effect", "EndReached", "Error", "ErrorMessage", "EstimatedRowHeight",
@@ -236,7 +236,7 @@ var uiMethods = set(
 	"OnRecording", "OnScroll", "OnShortcut", "OnSubmit", "OnTextKey", "OnTouch", "OnWidth",
 	"OnWindowDoubleClick", "Orientation", "OverlayShortcut", "Overscan", "PassThrough",
 	"Password", "Place", "Placeholder", "Placer", "PopoverMenu", "PopoverMenuButton",
-	"PositionInSet", "Prefix", "PreserveSpaces", "PullToRefresh", "Query", "Range",
+	"PositionInSet", "Prefix", "PreserveSpaces", "PullToRefresh", "Query", "Radii", "Range",
 	"ReadOnly", "Record", "Recording", "Ref", "Relayout", "Remove", "Reorder", "Repaint",
 	"ReplaceText", "Reset", "ReturnKey", "Reveal", "Role", "RoleDescription", "RoundRows",
 	"RowCount", "RowHeight", "RowIndex", "RowLabel", "RowStyle", "RowWidth", "ScrollBy",
@@ -254,9 +254,9 @@ var uiMethods = set(
 
 // elementReaders are Element's methods taking nothing and returning a value that is not an element.
 var elementReaders = set(
-	"AttachedPlacement", "Bounds", "FocusVisible", "FocusWithin", "Focused", "ID",
-	"LayoutBounds", "SelectedTexts", "Selecting", "Shown", "Size", "Transitioning",
-	"Truncated", "Valid",
+	"AttachedPlacement", "BorderWidths", "Bounds", "FocusVisible", "FocusWithin", "Focused",
+	"ID", "LayoutBounds", "Radii", "SelectedTexts", "Selecting", "Shown", "Size",
+	"Transitioning", "Truncated", "Valid",
 )
 
 // elementFuncs are the functions of package ui returning an element or its parts.
