@@ -1202,6 +1202,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 		if x := e.ext[old]; x != nil && x.onFocus != nil {
 			e.handle(func() { x.onFocus(false) })
 		}
+		if x := e.ext[old]; x != nil && x.watchFocus != nil {
+			e.handle(func() { x.watchFocus(false) })
+		}
 	}
 	if id != 0 {
 		e.setState(id, stateFocused, true)
@@ -1209,6 +1212,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 		e.mark(id, dirtyPaint)
 		if x := e.ext[id]; x != nil && x.onFocus != nil {
 			e.handle(func() { x.onFocus(true) })
+		}
+		if x := e.ext[id]; x != nil && x.watchFocus != nil {
+			e.handle(func() { x.watchFocus(true) })
 		}
 	}
 	e.moveWithin(id)

@@ -378,6 +378,8 @@ type nodeExt struct {
 	// baseline says the node's baseline is its parent's, whatever its
 	// parent aligns by: a check box's label, beside its box.
 	baseline bool
+	// watchFocus is WatchFocus's, run after onFocus (focuswatch.go).
+	watchFocus func(bool)
 }
 
 // propsTeller is what an element tells assistive technology of what the

@@ -314,7 +314,7 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 		if e.Focused() { // the handler came after the focus
 			b.focusMoved(p.win, true)
 		}
-		e.OnFocus(func(on bool) {
+		e.WatchFocus(func(on bool) { // beside the element's own OnFocus
 			if !on {
 				p.win.leaves()
 			}

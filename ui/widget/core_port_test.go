@@ -3,6 +3,7 @@ package widget
 import (
 	"image/color"
 	"runtime"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -1000,5 +1001,40 @@ func TestABoxKeepsTheRowOfAControlHoldingAFunction(t *testing.T) {
 	}
 	if builds != 1 {
 		t.Errorf("built %d times, want once", builds)
+	}
+}
+
+// OnFocusOut runs beside the OnFocus of the widget's element, which it neither
+// replaces nor is replaced by, whichever came first: a rich text's caret
+// follows the focus with its own.
+func TestOnFocusOutKeepsTheElementsOnFocus(t *testing.T) {
+	for _, ownLater := range []bool{false, true} {
+		var own []bool
+		out := 0
+		var el ui.Element
+		mine := func(on bool) { own = append(own, on) }
+		w := Custom(func(*ui.Context) ui.Element {
+			el = ui.TextInput(ui.NewSignal("")).Label("f")
+			if !ownLater {
+				el.OnFocus(mine)
+			}
+			return el
+		}).OnFocusOut(func() { out++ })
+		tt := tester(t, VBox(0).Add(w, Button("other")))
+		if ownLater {
+			el.OnFocus(mine)
+		}
+		if err := tt.Focus("f"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Focus("other"); err != nil {
+			t.Fatal(err)
+		}
+		idle()
+		tt.Frame()
+		if !slices.Equal(own, []bool{true, false}) || out != 1 {
+			t.Errorf("own handler set after the widget's %v: it heard %v, OnFocusOut ran %d times; want [true false] and once", ownLater, own, out)
+		}
+		tt.Close()
 	}
 }
