@@ -194,6 +194,7 @@ func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
 		}
 	})
 	t.takesFocus(in.Element)
+	in.ContentWidth(inputWidth - 4) // less its padding
 	// ui shows a placeholder whenever the input is empty, tokens or not.
 	in.Placeholder(read(&t.core, func() string {
 		if len(t.tokens) > 0 {

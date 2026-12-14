@@ -160,13 +160,13 @@ func TestActionInASettingsRow(t *testing.T) {
 	if !approx(c.X, cardRight-30-space(3)-60) {
 		t.Errorf("the control at x %v, want %v", c.X, cardRight-30-space(3)-60)
 	}
-	// In a narrow card the text box gives the action its room: it is narrower
-	// than alone, beside its label, and the action keeps its own width and ends
-	// at the card's inner edge (220 less its line and padding).
+	// In a narrow card the text box gives the action its room: the two and
+	// the gap take the width the box takes alone, and the action keeps its
+	// own and ends at the card's inner edge (220 less its line and padding).
 	alone := fieldBox(NewTester(t, Fields().SettingsRows().Row("Notifications for every message", TextBox()), 220, 300), 0)
 	tn := NewTester(t, Fields().SettingsRows().Row("Notifications for every message", TextBox()).Action(Button("+")), 220, 300)
 	tb, b := fieldBox(tn, 0), tn.Find(ByLabel("+")).Bounds()
-	if !approx(b.X+b.W, 220-1-space(3)) || tb.W >= alone.W || tb.X < find(t, tn.Tester, "Notifications for every message").X+space(3) || !approx(b.X, tb.X+tb.W+space(3)) {
+	if !approx(b.X+b.W, 220-1-space(3)) || !approx(tb.X, alone.X) || !approx(b.X, tb.X+tb.W+space(3)) {
 		t.Errorf("in a narrow card: the text box %v and the button %v, the box alone %v", tb, b, alone)
 	}
 	if wide := NewTester(t, Fields().SettingsRows().Row("A", Button("+")), 400, 300).Find(ByLabel("+")).Bounds(); !approx(b.W, wide.W) {

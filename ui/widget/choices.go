@@ -714,6 +714,7 @@ func (c *ComboBoxWidget) buildEditable(ctx *ui.Context) ui.Element {
 			t := ctx.Theme()
 			return style.Of(style.Grow(1), style.Padding(t.Space(1.5), t.Space(3)), style.BorderWidth(0), style.Background(style.Color{}))
 		}))
+		cb.Input.ContentWidth(inputWidth)
 		cb.Input.OnChange(typed)
 		win := windowOf(ctx)
 		cb.Input.OnSubmit(func() { // Enter clicks the form's accept button
