@@ -400,7 +400,10 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, ba
 	switch {
 	case f.regex:
 		// Empty matches and those left out don't count toward the limit:
-		// look at twice as many while they fill it.
+		// look at twice as many while they fill it, up to four times it.
+		// shortcut: past 400k matches, empty ones included, the rest of
+		// the range is not searched; scan from a moving position if real
+		// matches after that many empty ones matter.
 		seen := 0
 		for n := maxMatches; ; n *= 2 {
 			ms := re.FindAllStringSubmatchIndex(seg, n)
@@ -417,7 +420,7 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, ba
 					return false
 				}
 			}
-			if len(ms) < n {
+			if len(ms) < n || n >= 4*maxMatches {
 				return true
 			}
 			seen = len(ms)
