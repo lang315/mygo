@@ -6,16 +6,6 @@ import (
 	"testing"
 )
 
-func TestAPanicInBindSetIsReported(t *testing.T) {
-	got := reports(t)
-	tb := Bind(TextBox(), func() string { return "" }, func(string) { panic("set") })
-	tt := tester(t, tb)
-	typeInto(t, tt, 1, "x")
-	if r := received(t, got); r.v != "set" {
-		t.Fatalf("reported %v", r.v)
-	}
-}
-
 // A callback that runs under the package lock and panics must not leave it
 // held: the next frame and every setter would wait for it for ever.
 func TestAPanicUnderTheLockLeavesItFreeUnported(t *testing.T) {

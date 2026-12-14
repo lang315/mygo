@@ -42,21 +42,6 @@ func inspected(t *testing.T, tt *Tester, label string) (size float32, weight int
 	return size, weight
 }
 
-// A dialog's title whose own text size is XL keeps it under a skin's Title,
-// and takes the role's weight, which it does not set.
-func TestOwnTextSizeWinsOverRole(t *testing.T) {
-	tk := useSkin(t)
-	tk.Title = skinhook.Type{Size: 23.5, Weight: 700}
-	d := NewDialog(nil, "Dialog title", "", 500, 400, Label("body"))
-	d.title.TextSize(XL)
-	tt := TestForm(t, d.Form)
-	tt.Frame()
-	size, weight := inspected(t, tt, "Dialog title")
-	if want := ui.LightTheme().FontSize * sizeScale[XL]; math.Abs(float64(size-want)) > 0.06 || weight != 700 {
-		t.Errorf("the title is %v and %d, want the app's XL, %v, and the role's 700", size, weight, want)
-	}
-}
-
 // skinToolForm is a form with a tool strip of three buttons, a separator
 // between the second and the third, an SVG icon button and a PNG one, red
 // and blue.
@@ -493,5 +478,20 @@ func TestSkinDomainUpDown(t *testing.T) {
 	tt.Frame()
 	if h := height("dom"); !sameSize(h, plain) {
 		t.Errorf("after the skin, the domain up-down is %v, want its plain %v", h, plain)
+	}
+}
+
+// A dialog's title whose own text size is XL keeps it under a skin's Title,
+// and takes the role's weight, which it does not set.
+func TestOwnTextSizeWinsOverRole(t *testing.T) {
+	tk := useSkin(t)
+	tk.Title = skinhook.Type{Size: 23.5, Weight: 700}
+	d := NewDialog(nil, "Dialog title", "", 500, 400, Label("body"))
+	d.title.TextSize(XL)
+	tt := TestForm(t, d.Form)
+	tt.Frame()
+	size, weight := inspected(t, tt, "Dialog title")
+	if want := ui.LightTheme().FontSize * sizeScale[XL]; math.Abs(float64(size-want)) > 0.06 || weight != 700 {
+		t.Errorf("the title is %v and %d, want the app's XL, %v, and the role's 700", size, weight, want)
 	}
 }

@@ -4,10 +4,7 @@ package widget
 
 import (
 	"fmt"
-	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestTesterFormDrawsTheStatusStrip(t *testing.T) {
@@ -28,41 +25,5 @@ func TestTesterClicksANodeScrolledOutOfViewAfterScrollingToIt(t *testing.T) {
 	tt.Find(ByLabel("row 15")).Click()
 	if len(clicked) != 1 || clicked[0] != 15 {
 		t.Fatalf("clicked %v, want only row 15", clicked)
-	}
-}
-
-func TestTesterFocusDoesNotActivateAndFocusedTellsIt(t *testing.T) {
-	box, other := CheckBox("Agree"), TextBox()
-	tt := NewTester(t, VBox(4).Add(box, other), 0, 0)
-	n := tt.Find(ByLabel("Agree"))
-	if n.Focused() {
-		t.Fatal("focused before Focus")
-	}
-	n.Focus()
-	if box.Checked() || !n.Focused() {
-		t.Fatalf("checked %v, focused %v after Focus", box.Checked(), n.Focused())
-	}
-	tt.Find(ByRole(ui.RoleTextField)).Focus()
-	if n.Focused() {
-		t.Fatal("the check box kept the focus")
-	}
-}
-
-func TestTesterTypeAppendsToTheEndOfExistingText(t *testing.T) {
-	box := TextBox().SetText("0123456789012345678901234567890123456789")
-	tt := NewTester(t, box, 0, 0)
-	tt.Find(ByRole(ui.RoleTextField)).Type("X")
-	if got := box.Text(); got != "0123456789012345678901234567890123456789X" {
-		t.Fatalf("text %q", got)
-	}
-}
-
-func TestTesterFocusFailsOnAnElementThatCannotTakeIt(t *testing.T) {
-	name := TextBox()
-	tt := NewTester(t, VBox(4).Add(Label("Name"), name), 0, 0)
-	tt.Find(ByRole(ui.RoleTextField)).Focus()
-	msg := failure(func(tb *fakeTB) { tt.tb = tb; tt.Find(ByLabel("Name")).Type("Ada") })
-	if !strings.Contains(msg, "cannot take the keyboard focus") || name.Text() != "" {
-		t.Fatalf("message %q, field %q: typing into a label went to the field that had the focus", msg, name.Text())
 	}
 }

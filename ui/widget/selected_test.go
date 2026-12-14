@@ -65,4 +65,13 @@ func TestSelectedNeverOnPlainControls(t *testing.T) {
 		t.Errorf("a pressed Button paints %d pixels of the Selected green", n)
 	}
 	tt.Release(ui.Point{X: x, Y: y})
+
+	tb := TextBox().SetText("text").Apply(selectedStyle())
+	tt = tester(t, tb)
+	tb.Focus()
+	tt.Frame()
+	tt.Frame()
+	if n := pixelsOf(tt, selGreen); n > 0 {
+		t.Errorf("a focused TextBox paints %d pixels of the Selected green", n)
+	}
 }

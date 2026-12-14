@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import "github.com/egoist/mygo/internal/l10n"

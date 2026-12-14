@@ -232,3 +232,13 @@ func TestAPanicUnderTheLockLeavesItFree(t *testing.T) {
 		t.Run(name, func(t *testing.T) { unlocked(t) })
 	}
 }
+
+func TestAPanicInBindSetIsReported(t *testing.T) {
+	got := reports(t)
+	tb := Bind(TextBox(), func() string { return "" }, func(string) { panic("set") })
+	tt := tester(t, tb)
+	typeInto(t, tt, 1, "x")
+	if r := received(t, got); r.v != "set" {
+		t.Fatalf("reported %v", r.v)
+	}
+}

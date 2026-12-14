@@ -128,3 +128,64 @@ func TestLabelAndButtonSharingAMnemonicCycleTargets(t *testing.T) {
 		t.Error("second Alt+N did not focus the button")
 	}
 }
+
+func TestFieldsLabelMnemonicFocusesItsControl(t *testing.T) {
+	withMac(t, false)
+	// A fresh form for each key: a focused text box takes Alt+letter itself on
+	// the macOS this may run on, where mnemonics are off anyway.
+	for _, c := range []struct {
+		key  ui.Key
+		want int
+	}{{ui.KeyN, 0}, {ui.KeyM, 1}} {
+		f := NewForm("m", 400, 200)
+		f.SetContent(Fields().Row("&Name", TextBox()).Row("E&mail", TextBox()))
+		tt := TestForm(t, f)
+		tt.Settle()
+		tt.Key(ui.Alt, c.key)
+		tt.Settle()
+		if !tt.Find(ByRole(ui.RoleTextField).Nth(c.want)).Focused() {
+			t.Errorf("Alt+key %v did not focus text box %d", c.key, c.want)
+		}
+	}
+}
+
+func TestStackedFieldsLabelMnemonicFocusesItsControl(t *testing.T) {
+	withMac(t, false)
+	f := NewForm("m", 400, 200)
+	f.SetContent(Fields().Stacked().Row("&Name", TextBox()).Row("E&mail", TextBox()))
+	tt := TestForm(t, f)
+	tt.Settle()
+	tt.Key(ui.Alt, ui.KeyM)
+	tt.Settle()
+	if !tt.Find(ByRole(ui.RoleTextField).Nth(1)).Focused() {
+		t.Error("Alt+M did not focus the Email box")
+	}
+}
+
+func TestFieldsMnemonicIsOffOnMac(t *testing.T) {
+	withMac(t, true)
+	f := NewForm("m", 400, 200)
+	f.SetContent(Fields().Row("&Name", TextBox()).Row("E&mail", TextBox()))
+	tt := TestForm(t, f)
+	tt.Settle()
+	if !tt.Has(ByLabel("Name")) {
+		t.Fatalf("labels %q", tt.Texts())
+	}
+	tt.Key(ui.Alt, ui.KeyM)
+	tt.Settle()
+	if tt.Find(ByRole(ui.RoleTextField).Nth(1)).Focused() {
+		t.Error("Alt+M focused a control on macOS")
+	}
+}
+
+// A literal ampersand in a Fields label is not read as a mnemonic twice.
+func TestFieldsLabelWithALiteralAmpersandShowsIt(t *testing.T) {
+	withMac(t, false)
+	f := NewForm("m", 400, 200)
+	f.SetContent(Fields().Row("R&&D", TextBox()))
+	tt := TestForm(t, f)
+	tt.Settle()
+	if !tt.Has(ByLabel("R&D")) {
+		t.Errorf("labels %q", tt.Texts())
+	}
+}

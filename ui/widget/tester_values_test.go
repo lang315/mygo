@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -29,5 +30,53 @@ func TestTesterReadsProgress(t *testing.T) {
 	n := tt.Find(ByRole(ui.RoleProgress))
 	if n.Min() != 0 || n.Max() != 1 && n.Max() != 100 || n.Now() == 0 {
 		t.Fatalf("progress %v..%v at %v", n.Min(), n.Max(), n.Now())
+	}
+}
+
+func TestTesterFocusDoesNotActivateAndFocusedTellsIt(t *testing.T) {
+	box, other := CheckBox("Agree"), TextBox()
+	tt := NewTester(t, VBox(4).Add(box, other), 0, 0)
+	n := tt.Find(ByLabel("Agree"))
+	if n.Focused() {
+		t.Fatal("focused before Focus")
+	}
+	n.Focus()
+	if box.Checked() || !n.Focused() {
+		t.Fatalf("checked %v, focused %v after Focus", box.Checked(), n.Focused())
+	}
+	tt.Find(ByRole(ui.RoleTextField)).Focus()
+	if n.Focused() {
+		t.Fatal("the check box kept the focus")
+	}
+}
+
+func TestTesterTypeAppendsToTheEndOfExistingText(t *testing.T) {
+	box := TextBox().SetText("0123456789012345678901234567890123456789")
+	tt := NewTester(t, box, 0, 0)
+	tt.Find(ByRole(ui.RoleTextField)).Type("X")
+	if got := box.Text(); got != "0123456789012345678901234567890123456789X" {
+		t.Fatalf("text %q", got)
+	}
+}
+
+func TestTesterFocusFailsOnAnElementThatCannotTakeIt(t *testing.T) {
+	name := TextBox()
+	tt := NewTester(t, VBox(4).Add(Label("Name"), name), 0, 0)
+	tt.Find(ByRole(ui.RoleTextField)).Focus()
+	msg := failure(func(tb *fakeTB) { tt.tb = tb; tt.Find(ByLabel("Name")).Type("Ada") })
+	if !strings.Contains(msg, "cannot take the keyboard focus") || name.Text() != "" {
+		t.Fatalf("message %q, field %q: typing into a label went to the field that had the focus", msg, name.Text())
+	}
+}
+
+// The text of a field is not among a tester's Texts; its node holds it.
+func TestTesterTextsLeaveOutFieldValues(t *testing.T) {
+	tt := tester(t, VBox(2).Add(TextBox().SetText("in a field"), Label("a label"), MultilineTextBox().SetText("in an area")))
+	if !tt.HasText("a label") || tt.HasText("in a field") || tt.HasText("in an area") {
+		t.Fatalf("texts %q", tt.Texts())
+	}
+	tw := NewTester(t, TextBox().SetText("in a field"), 300, 100)
+	if got := tw.Find(ByRole(ui.RoleTextField)).Value(); got != "in a field" {
+		t.Fatalf("value %q", got)
 	}
 }

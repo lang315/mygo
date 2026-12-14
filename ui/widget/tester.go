@@ -144,6 +144,9 @@ type TestNode struct {
 	// Scrolls is set on an element inside a scroll area, which
 	// Tester.ScrollIntoView brings into view; Bounds is empty while it is out.
 	Scrolls bool
+	// focusable says that it takes the keyboard focus: ui gives assistive
+	// technology's focus to any element.
+	focusable bool
 }
 
 // Nodes returns the elements of the last frame as assistive technology
@@ -158,7 +161,7 @@ func (t *Tester) Nodes() []TestNode {
 			Min: n.Min, Max: n.Max, Now: n.Now,
 			Disabled: a.Disabled, Checked: a.Checked, Mixed: a.Mixed, Selected: a.Selected,
 			Expanded: a.Expanded, ReadOnly: a.ReadOnly, Focused: a.Focused,
-			Scrolls: n.Actions&platform.ActionScrollIntoView != 0,
+			Scrolls: n.Actions&platform.ActionScrollIntoView != 0, focusable: n.States&platform.AccessFocusable != 0,
 		}
 		// The window's edges clip nothing: what only they cut keeps its box.
 		box := ui.Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)}
@@ -377,6 +380,9 @@ func (n *Node) Focus() *Node {
 	l := n.live()
 	if l.Disabled {
 		n.t.fatalf("cannot focus %s: it is disabled", n)
+	}
+	if !l.Focused && !l.focusable {
+		n.t.fatalf("%s cannot take the keyboard focus", n)
 	}
 	if !l.Focused {
 		n.t.FocusNode(n.id)
