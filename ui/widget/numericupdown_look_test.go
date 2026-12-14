@@ -152,6 +152,62 @@ func TestNumericUpDownArrowHeldStepsAgain(t *testing.T) {
 	}
 }
 
+// An arrow held waits while the pointer is off it, as Windows' spin boxes, and
+// starts as a new press when it comes back: a step, then more after a while.
+func TestNumericUpDownArrowHeldWaitsOffIt(t *testing.T) {
+	n := NumericUpDown(0, 1000, 1)
+	tt := tester(t, n)
+	up, down := find(t, tt, "Increase").Center(), find(t, tt, "Decrease").Center()
+	off := ui.Point{X: up.X - 100, Y: up.Y}
+	want := func(step string, v int) {
+		t.Helper()
+		if n.Int() != v {
+			t.Fatalf("%s: %d, want %d", step, n.Int(), v)
+		}
+	}
+	tt.Press(up, 0)
+	want("pressed", 1)
+	tt.MoveTo(off)
+	tt.Advance(time.Second)
+	want("a second off the arrow", 1)
+	tt.MoveTo(down)
+	tt.Advance(time.Second)
+	want("a second on the other arrow", 1)
+	tt.MoveTo(up)
+	want("back on it", 2)
+	tt.Advance(350 * time.Millisecond)
+	want("350 ms after it came back", 2)
+	tt.Advance(60 * time.Millisecond)
+	want("410 ms after it came back", 3)
+	tt.MoveTo(ui.Point{X: up.X + 1, Y: up.Y})
+	want("moved on it", 3)
+	tt.Release(up)
+	tt.Advance(time.Second)
+	want("let go on it", 3)
+	tt.MoveTo(off)
+	tt.MoveTo(up)
+	want("the pointer passing with nothing pressed", 3)
+	tt.Press(up, 0)
+	tt.MoveTo(off)
+	tt.Release(off)
+	tt.MoveTo(up)
+	tt.Advance(time.Second)
+	want("let go off it, then over it", 4)
+	click(t, tt, "Increase")
+	want("a click", 5)
+}
+
+// A line in the border's color parts the arrows from the text.
+func TestNumericUpDownLineBeforeTheArrows(t *testing.T) {
+	tt := tester(t, HBox(0).Add(NumericUpDown(0, 10, 1)))
+	up := find(t, tt, "Increase")
+	img, y := tt.Image(), int(up.Y+up.H/2)
+	line, fill := img.RGBAAt(int(up.X)-1, y), img.RGBAAt(int(up.X)-4, y)
+	if border := ui.LightTheme().Border; !near(line, border) || near(fill, border) {
+		t.Errorf("before the arrows %v beside %v, want a line in %v", line, fill, border)
+	}
+}
+
 // What a setter gave is the number until the user edits it, even where it
 // has more decimals than the step shows or is out of the range.
 func TestNumericUpDownKeepsTheSettersValue(t *testing.T) {

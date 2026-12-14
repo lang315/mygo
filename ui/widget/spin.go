@@ -253,9 +253,17 @@ func (b *core) spinBox(c *ui.Context, v *ui.Signal[float64], lo, hi, step float6
 	fieldBorder(c, row)
 	return row.Role(ui.RoleGroup).Label(name).Children(func() {
 		input()
-		ui.Column().Style(style.Dynamic(func() style.Attr {
-			return style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.InsetEnd(0), style.Width(c.Theme().Space(5)))
-		})).Children(func() {
+		arrows := ui.Column().Style(style.Dynamic(func() style.Attr {
+			line := style.BorderWidth(0, 0, 0, 1) // between the text and the arrows
+			if c.Direction() == ui.RightToLeft {
+				line = style.BorderWidth(0, 1, 0, 0)
+			}
+			t := c.Theme()
+			return style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.InsetEnd(0), style.Width(t.Space(5)),
+				line, style.BorderColor(t.Border))
+		}))
+		fieldBorder(c, arrows)
+		arrows.Children(func() {
 			for _, d := range []float64{step, -step} { // the up arrow over the down one
 				spinArrow(c, d > 0, disabled(d), named(label[d > 0]), func() { stepBy(d) }, func() { in.Focus() })
 			}
@@ -272,12 +280,15 @@ func btoi(b bool) int {
 
 // spinArrow makes an arrow of a spin box, up or down: a button to assistive
 // technology but no stop of Tab. A press steps at once, and again and again
-// as it is held, and gives the keyboard to the text; a click of assistive
-// technology steps once.
+// as it is held with the pointer on it, starting anew when the pointer comes
+// back, and gives the keyboard to the text; a click of assistive technology
+// steps once.
 func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string, step, focus func()) {
 	var (
 		cancel  func()
 		pressed bool // the press stepped: the click that ends it does not
+		held    bool // the press has not ended
+		over    bool // the pointer is on the arrow it holds
 	)
 	stop := func() {
 		if cancel != nil {
@@ -297,11 +308,16 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 			repeat(80 * time.Millisecond)
 		})
 	}
+	hold := func() {
+		step()
+		repeat(400 * time.Millisecond)
+	}
 	var deg float32
 	if up {
 		deg = 180
 	}
-	ui.Box().Role(ui.RoleButton).Label(label).Disabled(disabled).KeepFocus().
+	arrow := ui.Box()
+	arrow.Role(ui.RoleButton).Label(label).Disabled(disabled).KeepFocus().
 		Style(style.Dynamic(func() style.Attr {
 			t := c.Theme()
 			return style.Of(style.Grow(1), style.Align(style.Center), style.Justify(style.Center),
@@ -309,13 +325,24 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 		})).
 		OnPress(func(down bool) {
 			stop()
-			if down {
+			if held, over = down, down; down {
 				pressed = true
-				step()
+				hold()
 				focus()
-				repeat(400 * time.Millisecond)
 			} else { // after the click, if one ends the press
 				c.Post(func() { pressed = false })
+			}
+		}).
+		OnPointer(func(ev ui.PointerEvent) {
+			b := arrow.Bounds()
+			in := ev.X >= 0 && ev.Y >= 0 && ev.X < b.W && ev.Y < b.H
+			if ev.Kind != ui.PointerMove || !held || in == over {
+				return
+			}
+			if over = in; !in {
+				stop()
+			} else if !disabled() {
+				hold()
 			}
 		}).
 		OnClick(func() {
