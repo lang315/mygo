@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -8,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,9 +38,10 @@ type toastOp struct {
 	close bool
 }
 
-// toastHook builds the toasts of the form w in the view: it hands ui the
-// queue, and gives the toasts the look of the package. The first ShowToast
-// sets it, under mu, so that an app showing none links none of it.
+// toastHook has the view of the form w, being made in the window of c, show the
+// form's toasts: it hands ui the queue as it fills, and gives the toasts the
+// look of the package. The first ShowToast sets it, under mu, so that an app
+// showing none links none of it.
 var toastHook func(c *ui.Context, w *Form)
 
 // lastToast numbers the toasts of made-up IDs.
@@ -55,7 +55,10 @@ func (w *Form) ShowToast(t Toast) string {
 		t.ID = "widget-toast-" + strconv.FormatUint(lastToast.Add(1), 10)
 	}
 	w.change(func() {
-		toastHook = buildToasts
+		if toastHook == nil {
+			toastHook = buildToasts
+			stateChanged() // the toasts of ui code get the look in every form
+		}
 		w.toasts = queueToast(w.toasts, t)
 	})
 	return t.ID
@@ -84,8 +87,8 @@ func (w *Form) CloseToast(id string) {
 	})
 }
 
-// postedToast returns fn run on the event goroutine, nil for nil: ui calls
-// a toast's callbacks while the view builds, under mu.
+// postedToast returns fn run on the event goroutine, nil for nil, as the
+// handlers of the controls are.
 func postedToast(fn func()) func() {
 	if fn == nil {
 		return nil
@@ -93,79 +96,89 @@ func postedToast(fn func()) func() {
 	return func() { Post(fn) }
 }
 
-// buildToasts is toastHook: it hands ui the toasts queued since the last
-// frame, then builds those showing. A measure leaves them to the frame.
-// Under mu.
+// buildToasts is toastHook.
 func buildToasts(c *ui.Context, w *Form) {
-	if c.Measuring() {
-		return
-	}
-	for _, op := range w.toasts {
-		if op.close {
-			c.CloseToast(op.t.ID)
-			continue
-		}
-		t := op.t
-		timeout := t.Timeout
-		if timeout == 0 && t.Action != "" {
-			timeout = 8 * time.Second
-		}
-		c.AddToast(ui.Toast{ID: t.ID, Title: t.Title, Description: t.Message, Type: t.Status.String(),
-			Timeout: timeout, Action: t.Action, OnAction: postedToast(t.OnAction), OnClose: postedToast(t.OnClose), Data: t.Status})
-	}
-	clear(w.toasts)
-	w.toasts = w.toasts[:0]
-	th := c.Theme()
-	width, _ := c.Size()
-	width = min(400, width-2*th.Space(4))
-	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
-		viewport.Bottom(th.Space(6)).AlignItems(ui.Center).Gap(th.Space(2))
-		for _, t := range toasts {
-			buildToast(c, t, width)
+	toasts := map[ui.Element]bool{}
+	ui.ToastViewportBase(func(viewport ui.Element) {
+		// Across the window, at its bottom: only the toasts take the pointer, which
+		// stops their time.
+		viewport.HitTest(func(x, y float32, _ ui.Rect) bool {
+			for e := range toasts {
+				if b := e.Bounds(); x >= b.X && x < b.X+b.W && y >= b.Y && y < b.Y+b.H {
+					return true
+				}
+			}
+			return false
+		}).Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Align(style.Center), style.Bottom(func() float32 { return c.Theme().Space(6) }),
+			style.Gap(func() float32 { return c.Theme().Space(2) }))
+	}, func(t ui.ToastParts) {
+		toasts[t.Root] = true
+		ui.OnCleanup(func() { delete(toasts, t.Root) })
+		buildToast(c, t)
+	})
+	ui.Watch(w.follow(c).ver.Get, func(int, int) {
+		mu.Lock()
+		ops := w.toasts
+		w.toasts = nil
+		mu.Unlock()
+		for _, op := range ops {
+			if op.close {
+				c.CloseToast(op.t.ID)
+				continue
+			}
+			t := op.t
+			timeout := t.Timeout
+			if timeout == 0 && t.Action != "" {
+				timeout = 8 * time.Second
+			}
+			c.AddToast(ui.Toast{ID: t.ID, Title: t.Title, Description: t.Message, Type: t.Status.String(),
+				Timeout: timeout, Action: t.Action, OnAction: postedToast(t.OnAction), OnClose: postedToast(t.OnClose)})
 		}
 	})
 }
 
-// buildToast builds t, at most width wide: the icon of its status, its
-// title and message, its action and a close button, on the status's fill
-// over Surface, opaque. A toast of ui code, of no Status, is neutral.
-func buildToast(c *ui.Context, t ui.Toast, width float32) {
-	th := c.Theme()
-	scale := c.Preferences().TextScale
-	s, _ := t.Data.(Status)
-	fill, text, border, base := statusColors(c, s)
-	p := ui.ToastBase(c, t)
-	card := p.Root.Row().AlignItems(ui.Start).Gap(th.Space(3)).Padding(th.Space(3)).MaxWidth(width).Radius(th.Radius).
-		Background(fill.Over(th.Surface)).TextColor(text).Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.25)).Opacity(p.Fade())
-	if s == StatusWarning || s == StatusDanger {
-		card.Role(ui.RoleAlert)
+// statusNamed returns the status whose String is s, StatusNone for another, as
+// the Type of a toast of ui code may be.
+func statusNamed(s string) Status {
+	for st := StatusNone; st <= StatusDanger; st++ {
+		if st.String() == s {
+			return st
+		}
 	}
-	if border.A != 0 {
-		card.Border(1, border)
+	return StatusNone
+}
+
+// buildToast fills t, narrower than the window: the icon of its status, its
+// title and message, its action and a close button, on the status's fill over
+// Surface, opaque. A toast of ui code, of no Status, is neutral.
+func buildToast(c *ui.Context, t ui.ToastParts) {
+	s, skin := statusNamed(t.Type), windowOf(c).skin
+	t.Root.Label("") // the title in it says it
+	if s.alert() {
+		t.Root.Role(ui.RoleAlert)
 	}
-	icon := statusIcon(s, base, glyphOn(c, s, base))
-	card.Children(func() {
-		side := 20 * scale
-		ui.Image(c, icon).Size(side, side).Shrink(0)
-		ui.Column(c).Grow(1).Shrink(1).Gap(th.Space(0.5)).Children(func() {
-			if t.Title != "" {
-				ui.Text(c, t.Title).FontWeight(600)
-			}
-			if t.Description != "" {
-				ui.Text(c, t.Description)
-			}
+	t.Root.Style(style.Direction(style.Horizontal), style.Opacity(t.Fade()), style.Dynamic(func() style.Attr {
+		skin.Get()
+		th := c.Theme()
+		fill, _, _, _ := statusColors(c, s)
+		width := c.Size().Get().Width
+		return style.Of(style.MaxWidth(min(400, width-2*th.Space(4))), style.Background(fill.Over(th.Surface)))
+	}), style.Shadow(style.BoxShadow{Y: 6, Blur: 20, Color: style.RGBA(0, 0, 0, 0.25)}))
+	statusFace(c, t.Root, func() Status { return s }, func() string { return t.Title }, func() string { return t.Description })
+	button := func(b ui.Element, attrs func(th *ui.Theme, text style.Color) style.Attr) ui.Element {
+		return b.Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+			skin.Get()
+			_, text, _, _ := statusColors(c, s)
+			return style.Of(style.Radius(c.Theme().Radius), style.Hover(style.Background(text.Alpha(0.12))), attrs(c.Theme(), text))
+		}))
+	}
+	if t.Action != "" {
+		button(t.ActionButton(), func(th *ui.Theme, text style.Color) style.Attr {
+			return style.Of(style.Padding(th.Space(1), th.Space(2.5)), style.BorderWidth(1), style.BorderColor(text.Alpha(0.4)), style.FontWeight(style.Semibold))
+		}).Children(func() { ui.Text(t.Action) })
+	}
+	button(t.CloseButton(), func(th *ui.Theme, _ style.Color) style.Attr { return style.Padding(th.Space(1)) }).Label(l10n.Close()).
+		Children(func() {
+			ui.Icon(closeIcon).Style(style.FontSize(func() float32 { return 16 * c.Preferences().TextScale }))
 		})
-		if t.Action != "" {
-			b := p.ActionButton().Shrink(0).Padding(th.Space(1), th.Space(2.5)).Radius(th.Radius).Border(1, text.Alpha(0.4)).FontWeight(600)
-			if b.Hovered() {
-				b.Background(text.Alpha(0.12))
-			}
-			b.Children(func() { ui.Text(c, t.Action) })
-		}
-		b := p.CloseButton().Shrink(0).Label(l10n.Close()).Padding(th.Space(1)).Radius(th.Radius)
-		if b.Hovered() {
-			b.Background(text.Alpha(0.12))
-		}
-		b.Children(func() { ui.Icon(c, closeIcon).FontSize(16 * scale) })
-	})
 }

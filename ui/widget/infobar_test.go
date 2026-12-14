@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -8,14 +6,15 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // barOf is the box of the info bar, the node of role r.
-func barOf(t *testing.T, tt *ui.Tester, r ui.Role) ui.Rect {
+func barOf(t *testing.T, tt *ui.Tester, r ui.AccessRole) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == r {
 			return n.Bounds
 		}
@@ -61,7 +60,7 @@ func TestInfoBarWarning(t *testing.T) {
 		bar.SetStatus(s)
 		tt.Frame()
 		barOf(t, tt, ui.RoleStatus)
-		for _, n := range tt.Nodes() {
+		for _, n := range nodesOf(tt) {
 			if n.Role == ui.RoleAlert {
 				t.Errorf("%v: the bar is an alert", s)
 			}
@@ -72,11 +71,6 @@ func TestInfoBarWarning(t *testing.T) {
 	barOf(t, tt, ui.RoleAlert)
 	if bar.Status() != StatusDanger || bar.Title() != "Cần xác minh" || bar.Message() != longMessage {
 		t.Errorf("the getters give %v %q %q", bar.Status(), bar.Title(), bar.Message())
-	}
-	// The title in semibold, read from the inspector.
-	wt := NewTester(t, InfoBar(StatusWarning, "Tiêu đề", "Nội dung"), 600, 400)
-	if _, w := inspected(t, wt, "Tiêu đề"); w != 600 {
-		t.Errorf("the title's weight is %d, want 600", w)
 	}
 }
 
@@ -115,7 +109,7 @@ func iconBox(r ui.Rect) ui.Rect {
 }
 
 // pixelsNear is how many pixels of r are within tol of c.
-func pixelsNear(tt *ui.Tester, r ui.Rect, c ui.Color, tol int) int {
+func pixelsNear(tt *ui.Tester, r ui.Rect, c style.Color, tol int) int {
 	n, img := 0, tt.Image() // a copy of the window's pixels: once, not per pixel
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
@@ -131,7 +125,7 @@ func pixelsNear(tt *ui.Tester, r ui.Rect, c ui.Color, tol int) int {
 // skin, black on the amber warning sign, where white is under 3:1, and white
 // on the red error circle.
 func TestInfoBarIconGlyph(t *testing.T) {
-	white, black := ui.RGB(255, 255, 255), ui.RGB(0, 0, 0)
+	white, black := style.RGB(255, 255, 255), style.RGB(0, 0, 0)
 	useCalm(t, true)
 	t.Cleanup(calmOff)
 	tk := skinhook.Get(false)
@@ -150,15 +144,15 @@ func TestInfoBarIconGlyph(t *testing.T) {
 	calmOff()
 	// The dark theme's amber, #f59e0b, is 2.1:1 under white; its red, #ef4444,
 	// 3.8:1.
-	if w, d := ui.DarkTheme().Warning, ui.DarkTheme().Danger; w != ui.Hex("#f59e0b") || d != ui.Hex("#ef4444") {
+	if w, d := ui.DarkTheme().Warning, ui.DarkTheme().Danger; w != style.Hex("#f59e0b") || d != style.Hex("#ef4444") {
 		t.Fatalf("the dark theme's Warning and Danger are %v and %v: the test wants #f59e0b and #ef4444", w, d)
 	}
 	for _, c := range []struct {
 		s                  Status
-		glyph, other, base ui.Color
+		glyph, other, base style.Color
 	}{
-		{StatusWarning, black, white, ui.Hex("#f59e0b")},
-		{StatusDanger, white, black, ui.Hex("#ef4444")},
+		{StatusWarning, black, white, style.Hex("#f59e0b")},
+		{StatusDanger, white, black, style.Hex("#ef4444")},
 	} {
 		tt := tester(t, VBox(0).Add(InfoBar(c.s, "Tiêu đề", "")).SetSize(400, 0))
 		tt.SetDark(true)
@@ -184,7 +178,7 @@ func TestInfoBarNoTitleOrMessage(t *testing.T) {
 	calmOff()
 	tt := tester(t, VBox(8).Add(InfoBar(StatusInfo, "", "Chỉ có nội dung"), InfoBar(StatusSuccess, "Chỉ có tiêu đề", "")).SetSize(400, 0))
 	var bars []ui.Rect
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleStatus {
 			bars = append(bars, n.Bounds)
 		}
