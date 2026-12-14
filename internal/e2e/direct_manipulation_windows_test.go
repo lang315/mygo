@@ -21,7 +21,7 @@ import (
 func TestContentWindowDirectManipulationScroll(t *testing.T) {
 	var frames, precise, notches atomic.Int32
 	var began, ends, unbalanced atomic.Int32 // the phases of the touchpad's gestures
-	var content ui.Element // main thread only
+	var content ui.Element                   // main thread only
 	w := newWindow(t, mygo.WindowOptions{
 		Title: "DirectManipulation", Width: 400, Height: 400,
 		Content: ui.View(func() {
