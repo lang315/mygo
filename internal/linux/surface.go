@@ -1522,7 +1522,7 @@ func initSurfaceCallbacks() {
 		return s.again
 	})
 	cbPlaceLater = purego.NewCallback(func(data ptr) int32 {
-		if s := b().surfaceOf(data); s != nil && s.placeLater {
+		if s := b().surfaceOf(data); webViewBuilt && s != nil && s.placeLater {
 			s.placeLater = false
 			s.placeWebViews()
 		}

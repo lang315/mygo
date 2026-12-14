@@ -149,7 +149,7 @@ func (s *surface) makeLayers() {
 // them, in its paint order under the surface, and hides the others.
 func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 	host := s.w
-	if host.closed || s.layers == 0 {
+	if !webViewBuilt || host.closed || s.layers == 0 {
 		return
 	}
 	s.placed = append(s.placed[:0], views...)
