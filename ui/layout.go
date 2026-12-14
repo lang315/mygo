@@ -460,6 +460,12 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		}
 	}
 	sx, sy := m.flags&lmScrollX != 0, m.flags&lmScrollY != 0
+	down := sy // its children are as high as they like
+	if sy && x != nil && x.widget != nil {
+		if f, ok := x.widget.(viewFiller); ok && f.fillsView(iw, ih) {
+			down = false
+		}
+	}
 	prevClip, prevClipped := e.layClip, e.layClipped
 	if n.flags&(flagPosed|flagMoving) != 0 {
 		e.layClipped = false
@@ -509,7 +515,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 			e.updateFlowIndex(id, false, false)
 		}
 		needNoteOverflow = true
-	} else if ew, eh, sp, os, ov, ok := e.flexFast(id, m, iw, ih, rtl, sx, sy, l, t); ok {
+	} else if ew, eh, sp, os, ov, ok := e.flexFast(id, m, iw, ih, rtl, sx, down, l, t); ok {
 		extentW, extentH, span = ew, eh, sp
 		oofStart = os
 		inlineOver = ov
@@ -517,7 +523,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	} else {
 		prevWI, prevHI := e.layWIndep, e.layHIndep
 		e.layWIndep, e.layHIndep = false, false
-		extentW, extentH, span, hasOutOfFlow = e.flex(id, s, iw, ih, true, sx, sy, l, t)
+		extentW, extentH, span, hasOutOfFlow = e.flex(id, s, iw, ih, true, sx, down, l, t)
 		e.layWIndep, e.layHIndep = prevWI, prevHI
 		needNoteOverflow = true
 	}

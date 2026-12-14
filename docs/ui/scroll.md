@@ -15,6 +15,16 @@ ui.ScrollView().Style(s.Grow(1), s.Padding(16), s.Gap(12)).Children(func() {
 })
 ```
 
+`FillViewport` lays the content out at least as high as the view, as CSS's
+`min-height: 100%`: what grows (`s.Grow`), or sits at the end of a short
+content, takes the room, and a long content scrolls:
+
+```go
+ui.ScrollView().FillViewport().Style(s.Grow(1)).Children(func() {
+	ui.Column().Style(s.Grow(1)).Children(page)
+})
+```
+
 To scroll horizontally or in both directions, set `s.Overflow(s.ScrollX)`
 or `s.Overflow(s.ScrollBoth)` on a `ui.Row`, `ui.Column` or `ui.Box`:
 
