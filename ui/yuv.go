@@ -75,6 +75,7 @@ func (b *Bitmap) UpdateYUV(img *YUVImage) {
 	if b.img.Scene != nil {
 		return // an effect's layer, which the engine draws
 	}
+	linkVideo()
 	s := img.surface(&b.chroma)
 	w, h := img.Width, img.Height
 	b.showPicture(media.Picture{Surface: s, W: w, H: h, RGBA: func(dst []byte) []byte { return s.RGBA(dst, w, h) }})

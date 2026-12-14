@@ -21,3 +21,7 @@ func newGPURenderer(n platform.SurfaceNative) (gpuRenderer, error) {
 	}
 	return d3d11.New(n.HWND)
 }
+
+// linkVideoRenderers links the renderer's code for frames of video, which an
+// app links once it makes one (linkVideo).
+func linkVideoRenderers() { d3d11.LinkVideo() }

@@ -72,3 +72,7 @@ func (r *windowRenderer) Attach(n platform.SurfaceNative) error {
 	}
 	return r.w.Attach(n.Window)
 }
+
+// linkVideoRenderers links the renderer's code for frames of video, which an
+// app links once it makes one (linkVideo).
+func linkVideoRenderers() { gl.LinkVideo() }

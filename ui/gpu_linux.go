@@ -35,3 +35,7 @@ func newGPURenderer(n platform.SurfaceNative) (gpuRenderer, error) {
 	}
 	return r, err
 }
+
+// linkVideoRenderers has nothing to link: the Vulkan renderer draws frames
+// of video with the code it has for any image.
+func linkVideoRenderers() {}

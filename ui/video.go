@@ -236,6 +236,7 @@ func NewVideoPlayer(d VideoDecoder) (*VideoPlayer, error) {
 // plays it, unless paused. It is exported for ui/video only, as media is
 // internal: apps open videos with ui/video.
 func NewEngineVideoPlayer(e media.Engine) *VideoPlayer {
+	linkVideo()
 	p := newVideoPlayer(&Bitmap{img: scene.NewImageRGBA(0, 0, nil)})
 	p.eng, p.held = e, true
 	w := weak.Make(p)

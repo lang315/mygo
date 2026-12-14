@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"sync/atomic"
 	"weak"
 
@@ -23,6 +24,9 @@ var textureOn atomic.Pointer[textureFuncs]
 type textureHook struct{}
 
 func (textureHook) EnableFrames() {
+	if runtime.GOOS == "windows" {
+		linkVideo() // the shared textures of Direct3D draw as frames of video do
+	}
 	textureOn.Store(&textureFuncs{size: textureSize, paint: paintTexture})
 }
 
