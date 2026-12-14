@@ -6,8 +6,11 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/internal/fake"
+	"github.com/egoist/mygo/internal/platform"
 	_ "github.com/egoist/mygo/locales/vi"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -171,4 +174,36 @@ func dist(c color.RGBA, u style.Color) int {
 		return d * d
 	}
 	return a(c.R, u.R) + a(c.G, u.G) + a(c.B, u.B)
+}
+
+// settleFake draws the frames fw's view asks for.
+func settleFake(fw *fake.Window) {
+	mygo.RunOnMain(func() {
+		for range 10 {
+			if !fw.FakeSurface().Frame() {
+				return
+			}
+		}
+	})
+}
+
+// pressFake presses and releases the first button at x, y in fw's view.
+func pressFake(fw *fake.Window, x, y float32) {
+	mygo.RunOnMain(func() {
+		s := fw.FakeSurface()
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(x), Y: float64(y)})
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(x), Y: float64(y)})
+		s.Frame()
+	})
+}
+
+// countNodes counts the nodes of role r labelled label.
+func countNodes(tt *ui.Tester, r ui.AccessRole, label string) int {
+	n := 0
+	for _, x := range nodesOf(tt) {
+		if x.Role == r && x.Label == label {
+			n++
+		}
+	}
+	return n
 }

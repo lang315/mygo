@@ -44,17 +44,18 @@ type Form struct {
 	bars          []*barView    // the MenuBars shown, where the form answers their keys
 	focused       *core         // the control with an OnFocusOut that has the keyboard focus
 	shortcuts     []formShortcut
-	accept        *ButtonWidget // Enter clicks it
-	cancel        *ButtonWidget // Escape clicks it
-	fit           bool          // a dialog of height 0: Show measures its content
-	fitScroll     bool          // the content is higher than the screen: it scrolls
-	refit         int           // SetSize(width, 0) on a shown form: the width to fit the height at, on the next frame
-	sizes         uint64        // SetSize calls so far: a refit measured before a later one does not resize
-	tester        *Tester       // TestForm's: a refit resizes its viewport
-	announce      string        // a validation message for the view to announce
-	toasts        []toastOp     // ShowToast and CloseToast since the window last took its changes, to hand to ui
-	wait          *waitText     // ShowWait's, nil when not waiting
-	onShown       func()        // SplashScreen.CloseWhenShown's: run once, when the window next shows
+	accept        *ButtonWidget     // Enter clicks it
+	cancel        *ButtonWidget     // Escape clicks it
+	fit           bool              // a dialog of height 0: Show measures its content
+	fitScroll     bool              // the content is higher than the screen: it scrolls
+	refit         int               // SetSize(width, 0) on a shown form: the width to fit the height at, on the next frame
+	sizes         uint64            // SetSize calls so far: a refit measured before a later one does not resize
+	tester        *Tester           // TestForm's: a refit resizes its viewport
+	announce      string            // a validation message for the view to announce
+	toasts        []toastOp         // ShowToast and CloseToast since the window last took its changes, to hand to ui
+	wait          *waitText         // ShowWait's, nil when not waiting
+	titleTabs     *TabControlWidget // SetTitleTabs's: the header bar shows its tabs (tabform.go)
+	onShown       func()            // SplashScreen.CloseWhenShown's: run once, when the window next shows
 }
 
 // quit quits the app; tests replace it.
@@ -612,9 +613,7 @@ func (h *HeaderBarWidget) build(c *ui.Context) ui.Element {
 				}
 				return style.Px(max(b.Left-b.Right, 0))
 			})).Children(func() {
-			ui.For(read(&h.core, items), func(w *Control) int { return (*w).base().id }, func(w *Control) {
-				render(*w, horizontal, nil)
-			})
+			h.items(items)
 		})
 	}
 	// A minimum, not a fixed height: a subtitle or a child taller than the bar
@@ -628,23 +627,37 @@ func (h *HeaderBarWidget) build(c *ui.Context) ui.Element {
 		return look
 	}))
 	return row.Children(func() {
-		side(true, style.Start, func() []*Control { return boxedAll(h.start) })
-		// Padding here, not on the row: only the title and subtitle grow the
-		// bar by it. One line each, so a long title or subtitle cannot grow the bar
-		// (a measure has no title bar, so a wrapped bar would cut a fitted window).
-		ui.Column().Style(style.Align(style.Center), style.PaddingY(space(1))).Children(func() {
-			ui.Text(read(&h.win.core, func() string { return h.win.title })).Style(style.FontWeight(style.Bold), style.MaxLines(1))
-			ui.Show(read(&h.core, func() bool { return h.subtitle != "" }), func() {
-				ui.Text(read(&h.core, func() string { return h.subtitle })).
-					Style(style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
+		ui.DynamicOn(read(&h.win.core, func() *TabControlWidget { return h.win.titleTabs }), func(n *TabControlWidget) {
+			if n != nil {
+				mu.Lock()
+				tabs := headerTabs
+				mu.Unlock()
+				tabs(c, h, n)
+				return
+			}
+			side(true, style.Start, func() []*Control { return boxedAll(h.start) })
+			// Padding here, not on the row: only the title and subtitle grow the
+			// bar by it. One line each, so a long title or subtitle cannot grow the bar
+			// (a measure has no title bar, so a wrapped bar would cut a fitted window).
+			ui.Column().Style(style.Align(style.Center), style.PaddingY(space(1))).Children(func() {
+				ui.Text(read(&h.win.core, func() string { return h.win.title })).Style(style.FontWeight(style.Bold), style.MaxLines(1))
+				ui.Show(read(&h.core, func() bool { return h.subtitle != "" }), func() {
+					ui.Text(read(&h.core, func() string { return h.subtitle })).
+						Style(style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
+				})
+			})
+			side(false, style.End, func() []*Control {
+				end := boxedAll(h.end)
+				slices.Reverse(end)
+				return end
 			})
 		})
-		side(false, style.End, func() []*Control {
-			end := boxedAll(h.end)
-			slices.Reverse(end)
-			return end
-		})
 	})
+}
+
+// items makes the widgets get returns in the bar's row.
+func (h *HeaderBarWidget) items(get func() []*Control) {
+	ui.For(read(&h.core, get), func(w *Control) int { return (*w).base().id }, func(w *Control) { render(*w, horizontal, nil) })
 }
 
 // boxedAll returns ws for the rows of a container (boxed). Under mu.

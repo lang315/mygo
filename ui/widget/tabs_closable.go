@@ -76,18 +76,6 @@ type closableTabs struct {
 }
 
 func newClosableTabs(n *TabControlWidget) *closableTabs {
-	step := func(d int) {
-		var switched func()
-		n.change(func() {
-			if l := len(n.pages); l > 1 {
-				n.page.set((n.shownIndex() + d + l) % l)
-				switched = n.onSwitch
-			}
-		})
-		if switched != nil {
-			Post(switched)
-		}
-	}
 	return &closableTabs{
 		key: func(k ui.KeyEvent) bool {
 			switch {
@@ -99,9 +87,9 @@ func newClosableTabs(n *TabControlWidget) *closableTabs {
 					n.askClose(shown)
 				}
 			case k.Mods == ui.Ctrl && k.Key == ui.KeyTab:
-				step(1)
+				n.step(1)
 			case k.Mods == ui.Ctrl|ui.Shift && k.Key == ui.KeyTab:
-				step(-1)
+				n.step(-1)
 			default:
 				return false
 			}

@@ -25,8 +25,11 @@ type focusState struct {
 	// to have it back unless the focus moved after backTurn.
 	back     ui.Element
 	backTurn int
-	giving   bool // giveFocus is moving it
-	moved    bool // it moves, and has its turn (leaves)
+	// tabs is the TabControl whose strip is made anew, from the cleanup of the
+	// one that had the focus until ui gives it to the new one.
+	tabs   *TabControlWidget
+	giving bool // giveFocus is moving it
+	moved  bool // it moves, and has its turn (leaves)
 }
 
 // focusIn is where the focus is to an element: in it, and on itself.

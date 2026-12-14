@@ -54,6 +54,8 @@ type window struct {
 	// measuring says that the view is made to be measured, in no window: it
 	// does nothing that a window is to do once.
 	measuring bool
+	// titled is the strip of tabs its title bar shows, nil for none.
+	titled *ui.Signal[*titleStrip]
 
 	// When the last take ended, when the streak of takes it is in began, and
 	// how many that has (come), on the window's thread alone.
@@ -108,7 +110,7 @@ func enterWindow(c *ui.Context) *window {
 	mu.Lock()
 	w := windows[c]
 	if w == nil {
-		w = &window{c: c, owner: reactive.NewDetached(), skin: ui.NewSignal(0), state: ui.NewSignal(0)}
+		w = &window{c: c, owner: reactive.NewDetached(), skin: ui.NewSignal(0), state: ui.NewSignal(0), titled: ui.NewSignal[*titleStrip](nil)}
 		windows[c] = w
 	}
 	w.views++

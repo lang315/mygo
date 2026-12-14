@@ -527,19 +527,52 @@ type listFrame[T any, K comparable] struct {
 type listShape struct {
 	made, skin int
 	scale      float32 // the OS's text scale, which sizes the rows and the images
+	boxed      bool
+}
+
+func (l *ListBoxWidget[T, K]) remake(c *ui.Context, place func()) {
+	shape := read(&l.core, func() listShape { return listShape{made: l.made, boxed: l.overlays > 0} })
+	win := windowOf(c)
+	ui.DynamicOn(func() listShape {
+		s := shape()
+		s.skin, s.scale = win.skin.Get(), c.Preferences().TextScale
+		return s
+	}, func(listShape) { place() })
 }
 
 func (l *ListBoxWidget[T, K]) build(c *ui.Context) ui.Element {
-	// It fills the room it is given, as DataGridView does.
-	return ui.Column().Style(style.Grow(1)).Children(func() {
-		made := read(&l.core, func() int { return l.made })
-		win := windowOf(c)
-		ui.DynamicOn(func() listShape { return listShape{made(), win.skin.Get(), c.Preferences().TextScale} }, func(listShape) { l.show(c) })
+	mu.Lock()
+	boxed := l.overlays > 0
+	mu.Unlock()
+	// It fills the room it is given, as DataGridView does, unless it has a
+	// height of its own.
+	fill := style.Grow(read(&l.core, func() float32 {
+		if l.style.set&pHeight != 0 {
+			return 0
+		}
+		return 1
+	}))
+	if !boxed {
+		return l.show(c, fill).list.Element
+	}
+	// The list is in a box of its own from its first empty state on, with one
+	// or not: a box that came and went would make the list anew.
+	return ui.Column().Style(fill).Children(func() {
+		f := l.show(c, style.Grow(1))
+		l.takesFocus(f.list.Element)
+		ui.DynamicOn(read(&l.core, func() int { return l.overlays }), func(int) {
+			mu.Lock()
+			over := l.overlay
+			mu.Unlock()
+			if over != nil {
+				over(f)
+			}
+		})
 	})
 }
 
-// show makes the list, and what goes with it.
-func (l *ListBoxWidget[T, K]) show(c *ui.Context) {
+// show makes the list, which grows as grow says, and what goes with it.
+func (l *ListBoxWidget[T, K]) show(c *ui.Context, grow style.Attr) *listFrame[T, K] {
 	f := &listFrame[T, K]{l: l, c: c, moved: ui.NewSignal(0), lines: map[lineKey[K]]*gridLine[T, K]{}, press: pressed(c)}
 	p := l.follow(c)
 	mu.Lock()
@@ -561,10 +594,9 @@ func (l *ListBoxWidget[T, K]) show(c *ui.Context) {
 	if tk, _ := skinOf(c); tk != nil {
 		e.SelectionColor(tk.RowSelected).SelectionTextColor(skinhook.RowText(tk))
 	}
-	e.Style(style.Grow(1))
+	e.Style(grow)
 	l.frameList(c, e.Element)
-	l.takesFocus(e.Element)
-	// The name and the tooltip are the list's, not the box's around it.
+	// The name and the tooltip are the list's, not a box's around it.
 	ui.Watch(read(&l.core, func() string { return l.accName }), func(name, was string) {
 		if name != was {
 			e.Label(name)
@@ -603,14 +635,7 @@ func (l *ListBoxWidget[T, K]) show(c *ui.Context) {
 	}, func(_, _ chosen) { take() })
 	ui.Watch(p.ver.Get, func(_, _ int) { f.update() })
 	keep(l, "place", func() any { return e.Place() }, func(v any) { e.SetPlace(v.(ui.ListPlace)) })
-	ui.DynamicOn(read(&l.core, func() int { return l.overlays }), func(int) {
-		mu.Lock()
-		over := l.overlay
-		mu.Unlock()
-		if over != nil {
-			over(f)
-		}
-	})
+	return f
 }
 
 // update takes the changes made to the list since it last ran: which items it

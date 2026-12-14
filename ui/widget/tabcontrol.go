@@ -22,6 +22,10 @@ type TabControlWidget struct {
 	// OnPageClosing's.
 	closable  *closableTabs
 	onClosing func(page Control) bool
+	// plus is what SetNewPageButton adds, nil without it, and newPage its
+	// function.
+	plus    *plusTabs
+	newPage func()
 }
 
 // pageKey tells the tab of a page apart from the others'. It is not empty:
@@ -140,25 +144,54 @@ func (n *TabControlWidget) shownKey() *pageKey {
 }
 
 func (n *TabControlWidget) build(c *ui.Context) ui.Element {
-	page := n.page.signal(&n.core, "page")
-	if !windowOf(c).measuring { // a measure leaves it to the window
+	page, win := n.page.signal(&n.core, "page"), windowOf(c)
+	if !win.measuring { // a measure leaves it to the window
 		ui.Watch(read(&n.core, func() bool { return n.page.value != n.shownIndex() }), func(off, _ bool) {
 			if off {
 				n.clamp()
 			}
 		})
 	}
-	closable, keyed := read(&n.core, func() *closableTabs { return n.closable }), false
+	// titled is the strip of the window's title bar, where it shows the tabs.
+	titled := func() *titleStrip {
+		if t := win.titled.Get(); t != nil && t.n == n {
+			return t
+		}
+		return nil
+	}
+	keys := read(&n.core, func() tabKeys { return tabKeys{n.closable, n.plus} })
+	var at func() ui.Element // the tab chosen
+	keyed := false
 	col := ui.Column()
-	return col.Style(style.Gap(func() float32 { return c.Theme().Space(2) })).Children(func() {
-		ui.DynamicOn(closable, func(x *closableTabs) {
-			if n.tabs(c, page, x); x != nil && !keyed {
-				keyed = true
-				col.OnKey(func(k ui.KeyEvent) bool {
-					x := closable()
-					return x != nil && x.key(k)
-				})
+	return col.Style(style.Gap(func() float32 {
+		if titled() != nil {
+			return 0
+		}
+		return c.Theme().Space(2)
+	})).Children(func() {
+		// The strip is made anew as its tabs get an x, and goes to the title
+		// bar; what is around it stays, for what follows the focus in it.
+		strip := ui.Column()
+		n.takesFocusAt(strip, func() ui.Element { // Focus (an access key) goes to the tab chosen
+			if t := titled(); t != nil {
+				return t.at()
 			}
+			return at()
+		})
+		strip.Children(func() {
+			ui.DynamicOn(func() stripShape { return stripShape{keys(), titled() != nil} }, func(s stripShape) {
+				if s.titled {
+					return
+				}
+				at = n.strips(c, page, s.tabKeys)
+				if !keyed && s.tabKeys != (tabKeys{}) {
+					keyed = true
+					col.OnKey(func(k ui.KeyEvent) bool {
+						x := keys()
+						return x.closable != nil && x.closable.key(k) || x.plus != nil && x.plus.key(k)
+					})
+				}
+			})
 		})
 		ui.DynamicOn(read(&n.core, n.shownKey), func(k *pageKey) {
 			mu.Lock()
@@ -172,6 +205,34 @@ func (n *TabControlWidget) build(c *ui.Context) ui.Element {
 			}
 		})
 	})
+}
+
+// tabKeys is what the user may ask of the tabs besides to show one.
+type tabKeys struct {
+	closable *closableTabs
+	plus     *plusTabs
+}
+
+type stripShape struct {
+	tabKeys
+	titled bool
+}
+
+// titleStrip is the strip of the tabs of n in the title bar of a window
+// (Form.SetTitleTabs), and at the tab chosen.
+type titleStrip struct {
+	n  *TabControlWidget
+	at func() ui.Element
+}
+
+// strips makes the strip of tabs, and the "+" after it, and returns what says
+// which tab is the one chosen.
+func (n *TabControlWidget) strips(c *ui.Context, page *ui.Signal[int], x tabKeys) (at func() ui.Element) {
+	if x.plus == nil {
+		return n.tabs(c, page, x)
+	}
+	x.plus.row(c, func() { at = n.tabs(c, page, x) })
+	return at
 }
 
 // clamp brings the page chosen, which is none of the pages, to the one shown,
@@ -190,17 +251,13 @@ func (n *TabControlWidget) clamp() {
 }
 
 // tabs makes the strip of tabs, of which page holds the index of the one
-// chosen, and which close with x, not nil.
-func (n *TabControlWidget) tabs(c *ui.Context, page *ui.Signal[int], x *closableTabs) ui.Element {
+// chosen, with what x adds to each, and returns what says which tab that
+// is.
+func (n *TabControlWidget) tabs(c *ui.Context, page *ui.Signal[int], x tabKeys) (at func() ui.Element) {
 	tabs := ui.TabsBase(page)
 	tabs.List.OnChange(edited(&n.core, &n.page, page, &n.onSwitch))
 	n.stripLook(c, tabs.List)
 	els, press := map[*pageKey]ui.Element{}, pressed(c)
-	n.takesFocusAt(tabs.List, func() ui.Element { // Focus (an access key) goes to the tab chosen
-		mu.Lock()
-		defer mu.Unlock()
-		return els[n.shownKey()]
-	})
 	focus := &windowOf(c).focus
 	tabs.List.Children(func() {
 		ui.For(read(&n.core, func() []*pageKey { return slices.Clone(n.keys) }), func(k *pageKey) *pageKey { return k }, func(k *pageKey) {
@@ -220,13 +277,17 @@ func (n *TabControlWidget) tabs(c *ui.Context, page *ui.Signal[int], x *closable
 				}
 				mu.Lock()
 				next, gone := els[n.shownKey()], !slices.Contains(n.keys, k)
+				anew := !gone && x != (tabKeys{n.closable, n.plus})
 				mu.Unlock()
-				if gone { // its page was removed: the tab now chosen takes the focus
+				switch {
+				case gone: // its page was removed: the tab now chosen takes the focus
 					focus.back, focus.backTurn = next, focus.turn
+				case anew: // the strip is made anew, and ui gives the tab in it the focus
+					focus.tabs = n
 				}
 			})
 			on, disabled := read(&n.core, func() bool { return n.shownKey() == k }), read(&n.core, func() bool { return n.disabled })
-			if x != nil {
+			if x := x.closable; x != nil {
 				x.look(c, tab, on, disabled)
 				x.tab(c, k, tab, label)
 				return
@@ -242,7 +303,25 @@ func (n *TabControlWidget) tabs(c *ui.Context, page *ui.Signal[int], x *closable
 			tab.Focus()
 		}
 	})
-	return tabs.List
+	return func() ui.Element {
+		mu.Lock()
+		defer mu.Unlock()
+		return els[n.shownKey()]
+	}
+}
+
+// step shows the page d after the one shown, round the ends, as the user did.
+func (n *TabControlWidget) step(d int) {
+	var switched func()
+	n.change(func() {
+		if l := len(n.pages); l > 1 {
+			n.page.set((n.shownIndex() + d + l) % l)
+			switched = n.onSwitch
+		}
+	})
+	if switched != nil {
+		Post(switched)
+	}
 }
 
 // stripLook styles the strip of tabs: the skin's chrome and its look of strips,

@@ -364,8 +364,15 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 		if p.focusAt != nil { // the focus is in the field, not on it
 			has.scope.Run(func() {
 				ui.Watch(has.field.FocusWithin, func(on, was bool) {
-					if f := p.win.focus; !on && f.back != (ui.Element{}) && f.back == p.focusAt() {
+					f := &p.win.focus
+					if !on && f.back != (ui.Element{}) && f.back == p.focusAt() {
 						return // the one that had it went, and the field has it back
+					}
+					if f.tabs != nil && &f.tabs.core == b {
+						if on { // ui gave it to the strip made anew
+							f.tabs = nil
+						}
+						return
 					}
 					if on != was {
 						moved(on)
