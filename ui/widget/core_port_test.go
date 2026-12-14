@@ -362,3 +362,99 @@ func TestSkinReachesAWindowWhoseFirstViewWent(t *testing.T) {
 		t.Errorf("a view made under the skin: background %v", got)
 	}
 }
+
+// focused returns the label of what has the keyboard focus, "" for nothing.
+func focused(tt *ui.Tester) string {
+	for _, n := range nodesOf(tt) {
+		if n.Focused {
+			return n.Label
+		}
+	}
+	return ""
+}
+
+// Focus asked while the control cannot take it waits until it can.
+func TestFocusWaitsUntilTheControlCanTakeIt(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		off  func(b *ButtonWidget, p *BoxWidget, off bool)
+	}{
+		{"hidden", func(b *ButtonWidget, _ *BoxWidget, off bool) { b.SetVisible(!off) }},
+		{"in a hidden box", func(_ *ButtonWidget, p *BoxWidget, off bool) { p.SetVisible(!off) }},
+		{"disabled", func(b *ButtonWidget, _ *BoxWidget, off bool) { b.SetDisabled(off) }},
+		{"in a disabled box", func(_ *ButtonWidget, p *BoxWidget, off bool) { p.SetDisabled(off) }},
+		{"in no box", func(b *ButtonWidget, p *BoxWidget, off bool) {
+			if off {
+				p.Remove(b)
+			} else {
+				p.Add(b)
+			}
+		}},
+	} {
+		for _, when := range []string{"mounted so", "frames between", "no frame between"} {
+			t.Run(tc.name+", "+when, func(t *testing.T) {
+				a, b := Button("A"), Button("B")
+				p := VBox(0).Add(b)
+				if when == "mounted so" {
+					tc.off(b, p, true)
+					b.Focus()
+				}
+				tt := tester(t, VBox(0).Add(a, p))
+				if when != "mounted so" {
+					a.Focus()
+					tc.off(b, p, true)
+					tt.Frame()
+					b.Focus()
+				}
+				if when != "no frame between" {
+					tt.Frame()
+					tt.Frame()
+					if got := focused(tt); got == "B" {
+						t.Fatal("B has the focus already")
+					}
+				}
+				tc.off(b, p, false)
+				tt.Frame()
+				tt.Frame()
+				if got := focused(tt); got != "B" {
+					t.Errorf("focus on %q, want B", got)
+				}
+			})
+		}
+	}
+}
+
+// What moves the focus after Focus was asked for cancels it, so that the
+// control does not take it from the user as it shows.
+func TestALaterFocusCancelsOneThatWaits(t *testing.T) {
+	for name, move := range map[string]func(tt *ui.Tester, a *ButtonWidget){
+		"Focus elsewhere": func(_ *ui.Tester, a *ButtonWidget) { a.Focus() },
+		"the Tab key":     func(tt *ui.Tester, _ *ButtonWidget) { tt.Key(0, ui.KeyTab) },
+		"into a field a Custom holds": func(tt *ui.Tester, _ *ButtonWidget) {
+			if err := tt.Focus("field"); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, b := Button("A"), Button("B").SetVisible(false)
+			tt := tester(t, VBox(0).Add(a, b, Custom(func(*ui.Context) ui.Element {
+				return ui.Column().Children(func() { ui.TextInput(ui.NewSignal("")).Label("field") })
+			})))
+			b.Focus()
+			tt.Frame()
+			move(tt, a)
+			tt.Frame()
+			want := focused(tt)
+			if want == "" || want == "B" {
+				t.Fatalf("the focus is on %q", want)
+			}
+			b.SetVisible(true)
+			tt.Frame()
+			tt.Frame()
+			if got := focused(tt); got != want {
+				t.Errorf("focus on %q, want it to stay on %q", got, want)
+			}
+		})
+	}
+}

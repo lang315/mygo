@@ -80,6 +80,7 @@ type PictureBoxWidget struct {
 func PictureBox(data []byte, w, h float32) *PictureBoxWidget {
 	i := &PictureBoxWidget{bmp: decodeImage(data), w: w, h: h}
 	i.init(i)
+	i.still = true
 	return i
 }
 

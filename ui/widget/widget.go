@@ -42,7 +42,8 @@ type core struct {
 	views     map[*ui.Context]*place
 	hidden    bool
 	disabled  bool
-	wantFocus bool // Focus asked for the keyboard focus
+	wantFocus int  // Focus asked for the keyboard focus: the focusTurn then, 0 for no (focus.go)
+	still     bool // it takes no focus but where it has a click: no window follows its focus
 	names     bool // its build names the element, accName first
 	control   bool // at least the skin's ControlHeight high (controlHeight)
 	tooltip   string
@@ -95,8 +96,10 @@ func (c *common[W]) SetVisible(v bool) *W {
 // widget. Buttons have their own OnClick.
 func (c *common[W]) OnClick(fn func()) *W { c.change(func() { c.click = fn }); return c.self }
 
-// Focus moves the keyboard focus to the widget when it next draws.
-func (c *common[W]) Focus() *W { c.change(func() { c.wantFocus = true }); return c.self }
+// Focus moves the keyboard focus to the widget when it next draws, or once it
+// can take it: shown, enabled, and in a window. The user moving the focus, or a
+// Focus of another widget, cancels one that waits.
+func (c *common[W]) Focus() *W { c.change(c.askFocus); return c.self }
 
 func (b *core) base() *core { return b }
 
@@ -207,39 +210,44 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction) {
 	// What an element takes whole, and not by a binding, it takes as the
 	// widget first asks for it: an element with a click is a control, and one
 	// asked for its focus has to take it.
-	var named, clicks, tracks bool
-	ui.Watch(p.ver.Get, func(int, int) { b.late(e, &named, &clicks, &tracks) })
-	b.late(e, &named, &clicks, &tracks)
+	var has lateParts
+	ui.Watch(p.ver.Get, func(int, int) { b.late(p, e, &has) })
 }
 
-// late gives e the name, the click and the focus the widget was asked for;
-// the flags say what e has already.
-func (b *core) late(e ui.Element, named, clicks, tracks *bool) {
+// lateParts says what an element has already of what late gives it.
+type lateParts struct{ name, click, focusOut, follow bool }
+
+// late gives e the name, the click and the focus the widget was asked for.
+func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	mu.Lock()
-	name := !*named && !b.names && b.accName != ""
-	click := !*clicks && b.click != nil
-	track := !*tracks && b.onFocusOut != nil
-	focus := b.wantFocus
-	b.wantFocus = false
+	name := !has.name && !b.names && b.accName != ""
+	click := !has.click && b.click != nil
+	track := !has.focusOut && b.onFocusOut != nil
+	follow := !has.follow && (!b.still || b.click != nil || b.wantFocus != 0)
+	focus := b.wantFocus != 0
 	mu.Unlock()
 	if name {
-		*named = true
+		has.name = true
 		e.Label(read(b, func() string { return b.accName })) // "" is the name of what it shows
 	}
 	if click {
-		*clicks = true
+		has.click = true
 		e.OnClick(func() { b.postHandler(&b.click) })
 	}
 	if track {
-		*tracks = true
+		has.focusOut = true
 		e.OnFocus(func(on bool) {
 			if !on {
 				b.postHandler(&b.onFocusOut)
 			}
 		})
 	}
+	if follow {
+		has.follow = true
+		p.win.followFocus(b, e)
+	}
 	if focus {
-		e.Focus()
+		p.win.want(b, e)
 	}
 }
 

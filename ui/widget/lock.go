@@ -41,6 +41,7 @@ type window struct {
 	// builds counts the builds of Custom controls running, one inside another:
 	// the outermost holds customMu. The window's thread alone reads it.
 	builds int
+	focus  focusState
 
 	// What changed since the window last took its changes: posted says that it
 	// was asked to. Under mu.
@@ -165,6 +166,8 @@ func (w *window) take() {
 	for _, p := range dirty {
 		bump(p.ver)
 	}
+	ui.Flush() // what they show is done: the focus goes by it
+	w.giveFocus()
 }
 
 // bump moves a signal that counts changes on, on its window's thread.

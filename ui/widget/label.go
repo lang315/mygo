@@ -20,6 +20,7 @@ type LabelWidget struct {
 func Label(s string) *LabelWidget {
 	l := &LabelWidget{text: s}
 	l.init(l)
+	l.still = true
 	return l
 }
 

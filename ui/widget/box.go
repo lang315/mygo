@@ -39,7 +39,7 @@ func ButtonBox() *BoxWidget {
 func newBox(d direction, spacing int) *BoxWidget {
 	b := &BoxWidget{dir: d, spacing: float32(spacing)}
 	b.init(b)
-	b.fillsAsHeld = true
+	b.fillsAsHeld, b.still = true, true
 	return b
 }
 
