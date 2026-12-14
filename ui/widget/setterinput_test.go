@@ -3,6 +3,8 @@ package widget
 import (
 	"fmt"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -131,5 +133,50 @@ func TestInputAfterASetterRunsOnChangeOnce(t *testing.T) {
 	Update(func() {})
 	if len(seen) != 1 || !slices.Equal(seen[0], []string{"x", "y"}) {
 		t.Errorf("OnChange saw %q, want [x y] once", seen)
+	}
+}
+
+// Setters in other goroutines while the user types, steps and picks: run under
+// -race. Once all is done the window shows the widgets' values.
+func TestInputWhileSettersRun(t *testing.T) {
+	n, b, k := NumericUpDown(0, 1000, 1), TextBox(), TokenEdit().SetTokens("a")
+	tt := NewTester(t, VBox(0).Add(n, b, k), 400, 300)
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				n.SetValue(float64(i % 500))
+				b.SetText(strconv.Itoa(i))
+				k.SetTokens("t"+strconv.Itoa(i), "last")
+			}
+		}
+	})
+	for range 10 {
+		tt.Key(0, ui.KeyTab)
+		tt.Tester.Key(0, ui.KeyUp)
+		tt.Tester.Type("7")
+		tt.Tester.Key(0, ui.KeyBackspace)
+		if err := tt.Tester.Click("Increase"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(stop)
+	wg.Wait()
+	tt.Settle()
+	fields := tt.FindAll(ByRole(ui.RoleTextField))
+	if v := fields[0].Value(); v != strconv.Itoa(n.Int()) {
+		t.Errorf("the number shows %s, its value is %v", v, n.Value())
+	}
+	if v := fields[1].Value(); v != b.Text() {
+		t.Errorf("the box shows %q, its text is %q", v, b.Text())
+	}
+	for _, tok := range k.Tokens() {
+		if !tt.Has(ByLabel("Remove " + tok)) {
+			t.Errorf("no chip shows %s of %q", tok, k.Tokens())
+		}
 	}
 }
