@@ -211,12 +211,16 @@ func Analyze(fs *token.FileSet, files []*ast.File, pkg *types.Package, info *typ
 			case *ast.CallExpr:
 				a.checkCall(n)
 				a.checkAttrs(n)
-				twClasses(n, info, func(pos token.Pos, msg string) { a.report(pos, "%s", msg) })
+				// Every bad class of an argument is reported at it, so
+				// these skip report's one finding a position.
+				twClasses(n, info, func(pos token.Pos, msg string) {
+					a.out = append(a.out, Diagnostic{a.fs.Position(pos), msg})
+				})
 			}
 			return true
 		})
 	}
-	sort.Slice(a.out, func(i, j int) bool {
+	sort.SliceStable(a.out, func(i, j int) bool {
 		x, y := a.out[i].Position, a.out[j].Position
 		if x.Filename != y.Filename {
 			return x.Filename < y.Filename
