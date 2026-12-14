@@ -56,6 +56,10 @@ type core struct {
 	skinKind  uint8   // 1 + the skinhook.Kind of the skin's look the control takes, 0 for none (lookAs)
 	status    Status  // the status a Badge or an InfoBar shows, which the status roles resolve to (styling)
 	place     layout
+	// selected says whether the control shows the Selected variant of its styles,
+	// under mu, as a toggle that is on does: the family of one sets it, from what
+	// it keeps itself, and nil is never.
+	selected func() bool
 	// fills is whether the control stretches across the box that holds it
 	// (setFills), which a container with fillsAsHeld does while one of the
 	// fillers it holds does. holders are the containers holding it, weakly: a
@@ -225,8 +229,12 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 		t, hc := c.Theme(), c.Preferences().HighContrast
 		own := ownEdges{e.BorderWidths(), e.Radii()}
 		mu.Lock()
+		focused := b.shows(vFocused)
+		mu.Unlock()
+		focused = focused && e.Focused() // followed only where it shows
+		mu.Lock()
 		defer mu.Unlock()
-		return style.Of(append(b.place.attrs(d), b.styleAttrs(t, hc, own))...)
+		return style.Of(append(b.place.attrs(d), b.styleAttrs(t, hc, own, focused))...)
 	}))
 	if grows != nil {
 		e.Style(style.Dynamic(func() style.Attr { return growths[grows()] }))

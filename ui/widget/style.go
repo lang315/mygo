@@ -228,18 +228,24 @@ func (p *props) attrs(t *ui.Theme, highContrast bool, own ownEdges) []style.Attr
 	return out
 }
 
+// shows reports whether a style of the control, or the skin's look of it, has
+// the variant k. Under mu.
+func (b *core) shows(k variant) bool {
+	look := b.lookStyle()
+	return look != nil && look.v[k] != nil || b.style.v[k] != nil
+}
+
 // styleAttrs returns the control's look, its skin's under its own styles,
-// as attributes: the state at rest, and a variant for each state, which ui
-// resolves as it paints. Each variant carries what the control shows in that
-// state. Hover and Pressed carry
-// all of it, so that a background the control sets at rest wins over the
-// builder's own hover. Under mu.
+// as attributes: the state at rest, and one for each state ui resolves as it
+// paints, which carries all the control shows in that state: a background the
+// control sets at rest wins over the builder's own hover, and a variant setting
+// one side of a border has the others of the control's own. Under mu.
 //
-// ui merges the states in the order Hover, Pressed, Focused, Disabled,
-// Checked, not effective's (Hover, Selected, Focused, Pressed, Disabled).
-// Focused, Disabled and Selected carry only their variants, so a control
-// both selected and pressed shows the selected look.
-func (b *core) styleAttrs(t *ui.Theme, highContrast bool, e ownEdges) style.Attr {
+// ui merges its states in the order Hover, Pressed, Focused, Disabled, Checked,
+// which is not effective's (Hover, Selected, Focused, Pressed, Disabled). So
+// Focused and Selected are no states of ui here: focused and the widget's
+// selected say whether they hold, and those ui resolves go over them.
+func (b *core) styleAttrs(t *ui.Theme, highContrast bool, e ownEdges, focused bool) style.Attr {
 	look := b.lookStyle()
 	if look == nil && !b.styled {
 		return style.Attr{}
@@ -247,47 +253,22 @@ func (b *core) styleAttrs(t *ui.Theme, highContrast bool, e ownEdges) style.Attr
 	outer := styling
 	styling = b.status // the status roles resolve to the control's own
 	defer func() { styling = outer }()
-	dark := t.Dark
-	state := func(hover, selected, focused, pressed, disabled bool) props {
-		if look == nil {
-			return b.style.effective(dark, hover, selected, focused, pressed, disabled)
+	selected := b.selected != nil && b.selected()
+	state := func(hover, pressed, disabled bool) []style.Attr {
+		var p props
+		if look != nil {
+			p = look.effective(t.Dark, hover, selected, focused, pressed, disabled)
 		}
-		p := look.effective(dark, hover, selected, focused, pressed, disabled)
 		if b.styled {
-			own := b.style.effective(dark, hover, selected, focused, pressed, disabled)
+			own := b.style.effective(t.Dark, hover, selected, focused, pressed, disabled)
 			p.over(&own)
 		}
-		return p
+		return p.attrs(t, highContrast, e)
 	}
-	only := func(k variant) (props, bool) {
-		var p props
-		has := false
-		for _, s := range [...]*Style{look, &b.style} {
-			if s == nil || s.v[k] == nil {
-				continue
-			}
-			has = true
-			p.over(&s.v[k].props)
-			if dark && s.v[k].v[vDark] != nil {
-				p.over(&s.v[k].v[vDark].props)
-			}
-		}
-		return p, has
-	}
-	rest := state(false, false, false, false, false)
-	out := rest.attrs(t, highContrast, e)
-	hover := state(true, false, false, false, false)
-	out = append(out, style.Hover(hover.attrs(t, highContrast, e)...))
-	pressed := state(true, false, false, true, false)
-	out = append(out, style.Pressed(pressed.attrs(t, highContrast, e)...))
-	if p, ok := only(vFocused); ok {
-		out = append(out, style.Focused(p.attrs(t, highContrast, e)...))
-	}
-	if p, ok := only(vDisabled); ok {
-		out = append(out, style.Disabled(p.attrs(t, highContrast, e)...))
-	}
-	if p, ok := only(vSelected); ok {
-		out = append(out, style.Checked(p.attrs(t, highContrast, e)...))
+	out := append(state(false, false, false),
+		style.Hover(state(true, false, false)...), style.Pressed(state(true, true, false)...))
+	if b.shows(vDisabled) {
+		out = append(out, style.Disabled(state(false, false, true)...))
 	}
 	return style.Of(out...)
 }

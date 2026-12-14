@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"image/color"
 	"strconv"
 	"testing"
 	"time"
@@ -606,5 +607,82 @@ func TestFocusComesBackOnlyWhereNothingTookIt(t *testing.T) {
 	other.Frame()
 	if got := focused(other); got != "" {
 		t.Errorf("focus on %q in another window", got)
+	}
+}
+
+// A state's variant goes over what the control's own styles show at rest, and
+// ui's base only under both, side by side and corner by corner.
+func TestVariantsGoOverTheControlsOwnRest(t *testing.T) {
+	left := func(tt *ui.Tester, s string, dx float32) color.RGBA {
+		b := find(t, tt, s)
+		return tt.Image().RGBAAt(int(b.X+dx), int(b.Y+b.H/2))
+	}
+	// dimmed reports whether c is a disabled control's want over the page.
+	dimmed := func(c color.RGBA, want color.RGBA) bool { return near(c, style.RGB(want.R, want.G, want.B)) }
+	redDim, greenDim := color.RGBA{238, 128, 128, 255}, color.RGBA{64, 184, 64, 255}
+
+	l := Label("one side").Apply(NewStyle().Padding(5).BorderWidth(6).BorderColor(Fixed(red)).Disabled(NewStyle().BorderBottom(8)))
+	tt := tester(t, VBox(0).Add(l))
+	l.SetDisabled(true)
+	tt.Frame()
+	if c := left(tt, "one side", 4); !dimmed(c, redDim) {
+		t.Errorf("a disabled label setting its bottom border alone has a left border %v, want its own red, dimmed", c)
+	}
+
+	l = Label("width").Apply(NewStyle().Padding(5).BorderWidth(4).BorderColor(Fixed(red)).Disabled(NewStyle().BorderWidth(5)))
+	tt = tester(t, VBox(0).Add(l))
+	l.SetDisabled(true)
+	tt.Frame()
+	if c := left(tt, "width", 2); !dimmed(c, redDim) {
+		t.Errorf("a disabled label setting its border's width alone has a border %v, want its own red, dimmed", c)
+	}
+
+	b := Button("fill").Suggested().Apply(NewStyle().Disabled(NewStyle().Background(Fixed(green))))
+	tt = tester(t, VBox(0).Add(b))
+	b.SetDisabled(true)
+	tt.Frame()
+	if c := left(tt, "fill", 0); !dimmed(c, greenDim) {
+		t.Errorf("a disabled suggested button filled green has a border %v, want %v", c, greenDim)
+	}
+
+	f := Button("focus").Apply(NewStyle().Padding(3).BorderWidth(4).BorderColor(Fixed(red)).Focused(NewStyle().BorderLeft(6)))
+	tt = tester(t, VBox(0).Add(f))
+	f.Focus()
+	tt.Frame()
+	if c := left(tt, "focus", 5); !near(c, red) {
+		t.Errorf("a focused button with a wider left border has it %v, want its own red", c)
+	}
+}
+
+// Of the states, the later in Hover, Selected, Focused, Pressed, Disabled wins.
+func TestVariantsInOrder(t *testing.T) {
+	yellow, gray := style.RGB(200, 200, 0), style.RGB(90, 90, 90)
+	fill := func(c style.Color) Style { return NewStyle().Background(Fixed(c)) }
+	selected := false
+	b := Button("b").Apply(NewStyle().Padding(3).Background(Fixed(red)).
+		Focused(fill(blue)).Pressed(fill(green)).Selected(fill(yellow)).Disabled(fill(gray)))
+	b.change(func() { b.selected = func() bool { return selected } })
+	tt := tester(t, VBox(0).Add(b, Button("other")))
+	check := func(what string, want style.Color) {
+		t.Helper()
+		if c := pixelLeft(t, tt, "b"); !near(c, want) {
+			t.Errorf("%s: fill %v, want %v", what, c, want)
+		}
+	}
+	check("at rest", red)
+	b.change(func() { selected = true })
+	tt.Frame()
+	check("selected", yellow)
+	b.Focus()
+	tt.Frame()
+	check("selected and focused", blue)
+	x, y := centerOf(t, tt, "b")
+	tt.Press(point(x, y), 0)
+	check("selected, focused and pressed", green)
+	tt.Release(point(x, y))
+	b.SetDisabled(true)
+	tt.Frame()
+	if c := pixelLeft(t, tt, "b"); !near(c, mix(gray, page(tt), 0.5)) {
+		t.Errorf("selected and disabled: fill %v, want gray, dimmed", c)
 	}
 }
