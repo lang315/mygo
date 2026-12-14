@@ -276,7 +276,9 @@ func (msgs Messages) Search() string {
 // in the language the app shows.
 //
 // Labels the choice of the column a data table searches.
-func Column() string { return In(i18n.Locale()).Column() }
+func Column() string {
+	return i18n.Say(func(l string) string { return In(l).Column() })
+}
 
 // Column says "Column"
 // in the language of msgs.
@@ -290,7 +292,9 @@ func (msgs Messages) Column() string {
 // in the language the app shows.
 //
 // How many rows a data table shows, in its footer.
-func DataTableRows(n int) string { return In(i18n.Locale()).DataTableRows(n) }
+func DataTableRows(n int) string {
+	return i18n.Say(func(l string) string { return In(l).DataTableRows(n) })
+}
 
 // DataTableRows says "{n, plural, one {# row} other {# rows}}"
 // in the language of msgs.
@@ -304,7 +308,9 @@ func (msgs Messages) DataTableRows(n int) string {
 // in the language the app shows.
 //
 // How many rows of a data table are checked, in its footer after the rows.
-func DataTableChecked(n int) string { return In(i18n.Locale()).DataTableChecked(n) }
+func DataTableChecked(n int) string {
+	return i18n.Say(func(l string) string { return In(l).DataTableChecked(n) })
+}
 
 // DataTableChecked says "{n} checked"
 // in the language of msgs.
@@ -2642,7 +2648,9 @@ func (msgs Messages) UntitledNumbered(n int) string {
 // in the language the app shows.
 //
 // The title of the font dialog (widget.FontDialog).
-func FontDialogTitle() string { return In(i18n.Locale()).FontDialogTitle() }
+func FontDialogTitle() string {
+	return i18n.Say(func(l string) string { return In(l).FontDialogTitle() })
+}
 
 // FontDialogTitle says "Font"
 // in the language of msgs.
@@ -2656,7 +2664,9 @@ func (msgs Messages) FontDialogTitle() string {
 // in the language the app shows.
 //
 // The label of the list of font families in the font dialog.
-func FontFamily() string { return In(i18n.Locale()).FontFamily() }
+func FontFamily() string {
+	return i18n.Say(func(l string) string { return In(l).FontFamily() })
+}
 
 // FontFamily says "Font"
 // in the language of msgs.
@@ -2670,7 +2680,9 @@ func (msgs Messages) FontFamily() string {
 // in the language the app shows.
 //
 // The label of the list of font styles in the font dialog.
-func FontStyle() string { return In(i18n.Locale()).FontStyle() }
+func FontStyle() string {
+	return i18n.Say(func(l string) string { return In(l).FontStyle() })
+}
 
 // FontStyle says "Style"
 // in the language of msgs.
@@ -2684,7 +2696,9 @@ func (msgs Messages) FontStyle() string {
 // in the language the app shows.
 //
 // The label of the font size in the font dialog.
-func FontSize() string { return In(i18n.Locale()).FontSize() }
+func FontSize() string {
+	return i18n.Say(func(l string) string { return In(l).FontSize() })
+}
 
 // FontSize says "Size"
 // in the language of msgs.
@@ -2698,7 +2712,9 @@ func (msgs Messages) FontSize() string {
 // in the language the app shows.
 //
 // A font style of the font dialog: neither bold nor italic.
-func FontRegular() string { return In(i18n.Locale()).FontRegular() }
+func FontRegular() string {
+	return i18n.Say(func(l string) string { return In(l).FontRegular() })
+}
 
 // FontRegular says "Regular"
 // in the language of msgs.
@@ -2712,7 +2728,9 @@ func (msgs Messages) FontRegular() string {
 // in the language the app shows.
 //
 // A font style of the font dialog.
-func FontBold() string { return In(i18n.Locale()).FontBold() }
+func FontBold() string {
+	return i18n.Say(func(l string) string { return In(l).FontBold() })
+}
 
 // FontBold says "Bold"
 // in the language of msgs.
@@ -2726,7 +2744,9 @@ func (msgs Messages) FontBold() string {
 // in the language the app shows.
 //
 // A font style of the font dialog.
-func FontItalic() string { return In(i18n.Locale()).FontItalic() }
+func FontItalic() string {
+	return i18n.Say(func(l string) string { return In(l).FontItalic() })
+}
 
 // FontItalic says "Italic"
 // in the language of msgs.
@@ -2740,7 +2760,9 @@ func (msgs Messages) FontItalic() string {
 // in the language the app shows.
 //
 // A font style of the font dialog: bold and italic.
-func FontBoldItalic() string { return In(i18n.Locale()).FontBoldItalic() }
+func FontBoldItalic() string {
+	return i18n.Say(func(l string) string { return In(l).FontBoldItalic() })
+}
 
 // FontBoldItalic says "Bold Italic"
 // in the language of msgs.
@@ -2754,7 +2776,9 @@ func (msgs Messages) FontBoldItalic() string {
 // in the language the app shows.
 //
 // The count of rows under a table (DataGridView's bottom panel).
-func TableRows(n int) string { return In(i18n.Locale()).TableRows(n) }
+func TableRows(n int) string {
+	return i18n.Say(func(l string) string { return In(l).TableRows(n) })
+}
 
 // TableRows says "Rows: {n, number, ::group-off}"
 // in the language of msgs.
@@ -2768,7 +2792,9 @@ func (msgs Messages) TableRows(n int) string {
 // in the language the app shows.
 //
 // The count of selected rows under a table.
-func TableSelected(n int) string { return In(i18n.Locale()).TableSelected(n) }
+func TableSelected(n int) string {
+	return i18n.Say(func(l string) string { return In(l).TableSelected(n) })
+}
 
 // TableSelected says "Selected: {n, number, ::group-off}"
 // in the language of msgs.
@@ -2782,7 +2808,9 @@ func (msgs Messages) TableSelected(n int) string {
 // in the language the app shows.
 //
 // The count of checked rows under a table.
-func TableChecked(n int) string { return In(i18n.Locale()).TableChecked(n) }
+func TableChecked(n int) string {
+	return i18n.Say(func(l string) string { return In(l).TableChecked(n) })
+}
 
 // TableChecked says "Checked: {n, number, ::group-off}"
 // in the language of msgs.
@@ -2796,7 +2824,9 @@ func (msgs Messages) TableChecked(n int) string {
 // in the language the app shows.
 //
 // The button of a table's search panel.
-func TableSearch() string { return In(i18n.Locale()).TableSearch() }
+func TableSearch() string {
+	return i18n.Say(func(l string) string { return In(l).TableSearch() })
+}
 
 // TableSearch says "Search"
 // in the language of msgs.
@@ -2810,7 +2840,9 @@ func (msgs Messages) TableSearch() string {
 // in the language the app shows.
 //
 // The placeholder of a table's search panel.
-func TableKeyword() string { return In(i18n.Locale()).TableKeyword() }
+func TableKeyword() string {
+	return i18n.Say(func(l string) string { return In(l).TableKeyword() })
+}
 
 // TableKeyword says "Keyword"
 // in the language of msgs.
@@ -2824,7 +2856,9 @@ func (msgs Messages) TableKeyword() string {
 // in the language the app shows.
 //
 // The row of a tree node whose children load.
-func Loading() string { return In(i18n.Locale()).Loading() }
+func Loading() string {
+	return i18n.Say(func(l string) string { return In(l).Loading() })
+}
 
 // Loading says "Loading…"
 // in the language of msgs.
@@ -2838,7 +2872,9 @@ func (msgs Messages) Loading() string {
 // in the language the app shows.
 //
 // The title of the color dialog (widget.ColorDialog).
-func ColorDialogTitle() string { return In(i18n.Locale()).ColorDialogTitle() }
+func ColorDialogTitle() string {
+	return i18n.Say(func(l string) string { return In(l).ColorDialogTitle() })
+}
 
 // ColorDialogTitle says "Color"
 // in the language of msgs.
@@ -3394,7 +3430,9 @@ func (msgs Messages) ColorName(color string) string {
 // in the language the app shows.
 //
 // The button of a question dialog that agrees.
-func Yes() string { return In(i18n.Locale()).Yes() }
+func Yes() string {
+	return i18n.Say(func(l string) string { return In(l).Yes() })
+}
 
 // Yes says "Yes"
 // in the language of msgs.
@@ -3408,7 +3446,9 @@ func (msgs Messages) Yes() string {
 // in the language the app shows.
 //
 // The button of a question dialog that declines; it is the default.
-func No() string { return In(i18n.Locale()).No() }
+func No() string {
+	return i18n.Say(func(l string) string { return In(l).No() })
+}
 
 // No says "No"
 // in the language of msgs.
@@ -4005,7 +4045,9 @@ func (msgs Messages) GuideDragHint() string {
 //
 // Labels the box of the skin picker (skin.Picker) that chooses the app's
 // look, as Calm or Classic.
-func SkinPickerSkin() string { return In(i18n.Locale()).SkinPickerSkin() }
+func SkinPickerSkin() string {
+	return i18n.Say(func(l string) string { return In(l).SkinPickerSkin() })
+}
 
 // SkinPickerSkin says "Skin"
 // in the language of msgs.
@@ -4021,7 +4063,9 @@ func (msgs Messages) SkinPickerSkin() string {
 //
 // Labels the box of the skin picker that chooses the skin's accent colors,
 // as Blue or Teal.
-func SkinPickerPalette() string { return In(i18n.Locale()).SkinPickerPalette() }
+func SkinPickerPalette() string {
+	return i18n.Say(func(l string) string { return In(l).SkinPickerPalette() })
+}
 
 // SkinPickerPalette says "Palette"
 // in the language of msgs.
@@ -4037,7 +4081,9 @@ func (msgs Messages) SkinPickerPalette() string {
 //
 // Labels the box of the skin picker that chooses how tight the controls are
 // set: standardDensity or compactDensity.
-func SkinPickerDensity() string { return In(i18n.Locale()).SkinPickerDensity() }
+func SkinPickerDensity() string {
+	return i18n.Say(func(l string) string { return In(l).SkinPickerDensity() })
+}
 
 // SkinPickerDensity says "Density"
 // in the language of msgs.
@@ -4052,7 +4098,9 @@ func (msgs Messages) SkinPickerDensity() string {
 // in the language the app shows.
 //
 // An option of the skin picker's Density box: the skin's own sizes.
-func StandardDensity() string { return In(i18n.Locale()).StandardDensity() }
+func StandardDensity() string {
+	return i18n.Say(func(l string) string { return In(l).StandardDensity() })
+}
 
 // StandardDensity says "Standard"
 // in the language of msgs.
@@ -4067,7 +4115,9 @@ func (msgs Messages) StandardDensity() string {
 //
 // An option of the skin picker's Density box: controls and rows set lower,
 // for screens full of data.
-func CompactDensity() string { return In(i18n.Locale()).CompactDensity() }
+func CompactDensity() string {
+	return i18n.Say(func(l string) string { return In(l).CompactDensity() })
+}
 
 // CompactDensity says "Compact"
 // in the language of msgs.
@@ -4083,7 +4133,9 @@ func (msgs Messages) CompactDensity() string {
 //
 // The item of a ribbon command's context menu that puts the command in the
 // Quick Access Toolbar, the row of small buttons above the ribbon's tabs.
-func AddToQuickAccess() string { return In(i18n.Locale()).AddToQuickAccess() }
+func AddToQuickAccess() string {
+	return i18n.Say(func(l string) string { return In(l).AddToQuickAccess() })
+}
 
 // AddToQuickAccess says "Add to Quick Access Toolbar"
 // in the language of msgs.
@@ -4099,7 +4151,9 @@ func (msgs Messages) AddToQuickAccess() string {
 //
 // The item of a Quick Access Toolbar button's context menu that takes it
 // out of the toolbar.
-func RemoveFromQuickAccess() string { return In(i18n.Locale()).RemoveFromQuickAccess() }
+func RemoveFromQuickAccess() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveFromQuickAccess() })
+}
 
 // RemoveFromQuickAccess says "Remove from Quick Access Toolbar"
 // in the language of msgs.
@@ -4115,7 +4169,9 @@ func (msgs Messages) RemoveFromQuickAccess() string {
 //
 // A checkable item of a Quick Access Toolbar button's context menu:
 // checked, the toolbar shows below the ribbon instead of above its tabs.
-func ShowBelowRibbon() string { return In(i18n.Locale()).ShowBelowRibbon() }
+func ShowBelowRibbon() string {
+	return i18n.Say(func(l string) string { return In(l).ShowBelowRibbon() })
+}
 
 // ShowBelowRibbon says "Show below the ribbon"
 // in the language of msgs.
