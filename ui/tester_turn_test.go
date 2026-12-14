@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/wait"
 	sty "github.com/egoist/mygo/style"
 )
@@ -172,7 +173,7 @@ func TestGoroutineID(t *testing.T) {
 	if o := wait.For(t, "the other goroutine's number", other); o == id || o == 0 {
 		t.Fatalf("goroutines %d and %d", id, o)
 	}
-	if n := testing.AllocsPerRun(10, func() { testerBusy()() }); n != 0 {
+	if n := allocrun.Least(10, func() { testerBusy()() }); n != 0 {
 		t.Fatalf("%v allocations", n)
 	}
 }

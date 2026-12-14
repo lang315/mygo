@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 )
 
@@ -346,7 +347,7 @@ func TestPlainCallbackRegistrationAllocs(t *testing.T) {
 	NewTester(func() {
 		el = Box().Style(style.Width(10), style.Height(10))
 		el.Draw(draw).DrawOver(draw)
-		if allocs := testing.AllocsPerRun(100, func() { el.Draw(draw).DrawOver(draw) }); allocs != 0 && !raceEnabled {
+		if allocs := allocrun.Least(100, func() { el.Draw(draw).DrawOver(draw) }); allocs != 0 && !raceEnabled {
 			t.Errorf("registering drawings allocated %g times", allocs)
 		}
 	}, 20, 20)

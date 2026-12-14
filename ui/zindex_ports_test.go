@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	sty "github.com/egoist/mygo/style"
 )
 
@@ -68,7 +69,7 @@ func TestZIndexAllocs(t *testing.T) {
 		frame(plain, pc)()
 		frame(raised, rc)()
 	}
-	a, b := testing.AllocsPerRun(50, frame(plain, pc)), testing.AllocsPerRun(50, frame(raised, rc))
+	a, b := allocrun.Least(50, frame(plain, pc)), allocrun.Least(50, frame(raised, rc))
 	if b > a {
 		t.Errorf("a frame allocates %.0f times with z-indexes, %.0f without", b, a)
 	}

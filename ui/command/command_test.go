@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/platform"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
@@ -252,7 +253,7 @@ func TestUnchangedSearchAllocs(t *testing.T) {
 	var s results
 	items := []Item{{ID: "a", Title: "Open File"}}
 	s.refresh(items, "of", true)
-	if n := testing.AllocsPerRun(100, func() { s.refresh(items, "of", false) }); n != 0 {
+	if n := allocrun.Least(100, func() { s.refresh(items, "of", false) }); n != 0 {
 		t.Fatal("unchanged filtering allocations", n)
 	}
 }

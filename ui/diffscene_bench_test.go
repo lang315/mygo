@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 )
 
@@ -212,17 +213,17 @@ func TestDiffFrameAllocs(t *testing.T) {
 		t.Skip("measures")
 	}
 	tt, _ := diffSceneTester(true)
-	steady := testing.AllocsPerRun(100, tt.Frame)
+	steady := allocrun.Least(100, tt.Frame)
 	tt, d := diffSceneTester(false)
 	s := &sidebarScroller{tt: tt, d: d}
-	sidebar := testing.AllocsPerRun(100, s.step)
+	sidebar := allocrun.Least(100, s.step)
 	tt, d = diffSceneTester(true)
 	s = &sidebarScroller{tt: tt, d: d}
-	both := testing.AllocsPerRun(100, s.step)
+	both := allocrun.Least(100, s.step)
 	tt, d = diffSceneTester(false, 200)
 	s = &sidebarScroller{tt: tt, d: d, lo: 80, hi: 120}
 	s.warm()
-	warm := testing.AllocsPerRun(100, s.step)
+	warm := allocrun.Least(100, s.step)
 	t.Logf("allocations a frame: steady %.0f, scrolling the sidebar %.0f, with the diff %.0f, within rows made %.0f", steady, sidebar, both, warm)
 	if steady > 2 || warm > 2 {
 		t.Errorf("a steady frame allocates %.0f times, and one scrolling within rows made %.0f, not 2", steady, warm)

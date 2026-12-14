@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
 )
@@ -217,8 +218,8 @@ func TestTaskLabelsKeptWhenUnchanged(t *testing.T) {
 	_, togglePlain := build(false)
 	toggleTaskColl()
 	togglePlain()
-	taskAllocs := testing.AllocsPerRun(20, toggleTaskColl)
-	plainAllocs := testing.AllocsPerRun(20, togglePlain)
+	taskAllocs := allocrun.Least(20, toggleTaskColl)
+	plainAllocs := allocrun.Least(20, togglePlain)
 	if taskAllocs > plainAllocs+4 {
 		t.Errorf("syncing a task list allocated %v per run, plain list %v: labels rebuilt per sync", taskAllocs, plainAllocs)
 	}

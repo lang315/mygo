@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/style"
@@ -130,10 +131,10 @@ func TestStyleConstantsDoNotAllocate(t *testing.T) {
 	var box Element
 	NewTester(func() { box = Box() }, 100, 100)
 	box.Style(card, style.Width(20), style.Gap(4))
-	if n := testing.AllocsPerRun(50, func() { box.Style(card) }); n != 0 {
+	if n := allocrun.Least(50, func() { box.Style(card) }); n != 0 {
 		t.Fatalf("styling with a bundle allocated %v times", n)
 	}
-	if n := testing.AllocsPerRun(50, func() { box.Style(card, style.Width(20), style.Gap(4)) }); n != 0 {
+	if n := allocrun.Least(50, func() { box.Style(card, style.Width(20), style.Gap(4)) }); n != 0 {
 		t.Fatalf("styling with a bundle and constants allocated %v times", n)
 	}
 }

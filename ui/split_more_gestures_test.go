@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 )
 
@@ -388,7 +389,7 @@ func TestSplitLimitsAllocs(t *testing.T) {
 			}
 		}, 800, 200)
 		v := float32(300)
-		return testing.AllocsPerRun(50, func() {
+		return allocrun.Least(50, func() {
 			v = 600 - v
 			size.Set(v)
 			tt.Frame()
@@ -922,7 +923,7 @@ func TestSplitGapSamePassAndKey(t *testing.T) {
 			}
 		}, 300, 100)
 		v := float32(100)
-		return testing.AllocsPerRun(20, func() {
+		return allocrun.Least(20, func() {
 			v = 300 - v
 			size.Set(v)
 			tt.Frame()

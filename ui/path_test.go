@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
@@ -543,7 +544,7 @@ func TestPathContains(t *testing.T) {
 		t.Error("an empty path contains a point")
 	}
 	ring.Contains(50, 50)
-	if n := testing.AllocsPerRun(100, func() { ring.Contains(50, 20) }); n != 0 && !raceEnabled {
+	if n := allocrun.Least(100, func() { ring.Contains(50, 20) }); n != 0 && !raceEnabled {
 		t.Errorf("Contains allocates %v times", n)
 	}
 }

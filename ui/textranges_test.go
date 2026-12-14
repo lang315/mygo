@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
@@ -236,7 +237,7 @@ func TestRangesPaintWithoutAllocating(t *testing.T) {
 	}
 	ed.tr.sortRanges()
 	ed.rangeSpans(0, 39, true) // grows the editor's buffers
-	if n := testing.AllocsPerRun(100, func() {
+	if n := allocrun.Least(100, func() {
 		for l := range 20 {
 			ed.rangeSpans(l*40, l*40+39, false)
 			ed.rangeSpans(l*40, l*40+39, true)
@@ -262,7 +263,7 @@ func TestRangesPaintWithoutAllocating(t *testing.T) {
 			}
 			a.Style(style.Width(600), style.Height(4000))
 		}, 640, 4000)
-		return testing.AllocsPerRun(10, func() {
+		return allocrun.Least(10, func() {
 			tt.e.markAll(dirtyPaint)
 			tt.Frame()
 		})

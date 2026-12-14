@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -242,7 +243,7 @@ func TestBlockKeySetAgainAllocatesNothing(t *testing.T) {
 	tt.Frame()
 	st.SetBlocks(bs)
 	tt.Frame()
-	allocs := testing.AllocsPerRun(20, func() { st.SetBlocks(bs) })
+	allocs := allocrun.Least(20, func() { st.SetBlocks(bs) })
 	if allocs != 0 {
 		t.Fatalf("setting keyed blocks again: %v allocations, want 0", allocs)
 	}

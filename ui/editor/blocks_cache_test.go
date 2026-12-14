@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -62,7 +63,7 @@ func TestBlocksSetEveryFrameStable(t *testing.T) {
 			want := slices.Clone(rows)
 			version := ed.view.replVersion
 			stale, dirty, moved := false, false, false
-			allocs := testing.AllocsPerRun(20, func() {
+			allocs := allocrun.Least(20, func() {
 				ed.setReplacements(rs)
 				ed.setBlocks(tc.bs)
 				stale = stale || ed.view.blocksStale

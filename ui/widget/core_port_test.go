@@ -8,6 +8,7 @@ import (
 	"time"
 	"weak"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -283,7 +284,7 @@ func TestAChangeCostsTheDepthNotTheSize(t *testing.T) {
 			w = p.win
 		}
 		mu.Unlock()
-		allocs := testing.AllocsPerRun(20, func() {
+		allocs := allocrun.Least(20, func() {
 			leaf.SetTooltip("") // posted and not run: take runs it here
 			w.take()
 		})

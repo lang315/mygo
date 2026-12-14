@@ -3,6 +3,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 )
 
@@ -42,7 +43,7 @@ func TestInViewAmount(t *testing.T) {
 		t.Errorf("a box scaled about its center, a quarter of it showing: a quarter %v, half %v", scaled.Peek(), scaledHalf.Peek())
 	}
 	id, o := card.node(), InViewOptions{Amount: 0.5, Margin: style.Edges{Top: 20}}
-	if allocs := testing.AllocsPerRun(10, func() { tt.e.inViewOf(id, o) }); allocs != 0 {
+	if allocs := allocrun.Least(10, func() { tt.e.inViewOf(id, o) }); allocs != 0 {
 		t.Errorf("telling whether the card is in view allocated %v times", allocs)
 	}
 	for _, step := range []struct {

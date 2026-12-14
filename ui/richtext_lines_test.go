@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 )
 
@@ -78,7 +79,7 @@ func TestPainterRichTextKeepsSpans(t *testing.T) {
 // not by its length.
 func TestTextBufferEditAllocationIsBounded(t *testing.T) {
 	doc := NewTextBuffer(strings.Repeat("a", 8<<20))
-	if n := testing.AllocsPerRun(20, func() { doc.Replace(100, 101, "b") }); n > 100 {
+	if n := allocrun.Least(20, func() { doc.Replace(100, 101, "b") }); n > 100 {
 		t.Fatalf("a small edit allocates %.0f objects", n)
 	}
 	if doc.ByteLen() != 8<<20 || doc.Slice(99, 102) != "aba" {

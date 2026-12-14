@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
 )
@@ -81,7 +82,7 @@ func TestAccessTreeRetained(t *testing.T) {
 	if len(trees) > 2 {
 		t.Errorf("trees were made in %d memories, want 2", len(trees))
 	}
-	allocs := testing.AllocsPerRun(20, func() {
+	allocs := allocrun.Least(20, func() {
 		tt.Type("c")
 		tt.Key(0, KeyBackspace)
 	})

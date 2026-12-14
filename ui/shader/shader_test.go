@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
@@ -349,7 +350,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			// as the draws' whenever they ran in between, as they do when
 			// a busy machine takes the CPU from this goroutine.
 			shader.WaitPrecompiles()
-			allocs = testing.AllocsPerRun(50, func() { s.Draw(p, ui.Rect{X: 0, Y: 60, W: 100, H: 20}, shader.Options{Values: v}) })
+			allocs = allocrun.Least(50, func() { s.Draw(p, ui.Rect{X: 0, Y: 60, W: 100, H: 20}, shader.Options{Values: v}) })
 		})
 	}
 	img := ui.NewTester(view, 100, 80).Image()

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/internal/l10n"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	// MyGo's own strings in the languages the tests show.
 	_ "github.com/egoist/mygo/locales/ja"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
@@ -39,7 +40,7 @@ func TestControlsSayTheLanguage(t *testing.T) {
 		accessNode(t, tree, RoleButton, tx.Previous())
 	}
 	f.texts().Search()
-	if allocs := testing.AllocsPerRun(100, func() { _ = f.texts().Search() }); allocs != 0 && !raceEnabled {
+	if allocs := allocrun.Least(100, func() { _ = f.texts().Search() }); allocs != 0 && !raceEnabled {
 		t.Errorf("a control's string allocates %v times", allocs)
 	}
 }

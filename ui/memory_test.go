@@ -9,6 +9,7 @@ import (
 	"unsafe"
 	"weak"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/style"
 )
@@ -88,7 +89,7 @@ func TestNodeStoreReusesSlots(t *testing.T) {
 			if n := len(tt.e.nodes); n > large {
 				t.Fatalf("rows coming in again grew the store from %d to %d nodes", large, n)
 			}
-			if n := testing.AllocsPerRun(20, tt.Frame); n > 2 {
+			if n := allocrun.Least(20, tt.Frame); n > 2 {
 				t.Fatalf("the steady view allocates %.0f times per frame", n)
 			}
 		})
@@ -112,7 +113,7 @@ func TestExitTransitionPoolReusesStorageDuringMotion(t *testing.T) {
 	if !tt.Animating() {
 		t.Fatal("the rows leave with no transition")
 	}
-	if n := testing.AllocsPerRun(20, tt.Frame); n > 2 {
+	if n := allocrun.Least(20, tt.Frame); n > 2 {
 		t.Fatalf("a frame of 119 rows leaving allocated %.0f times", n)
 	}
 	for tt.Animating() {

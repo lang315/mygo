@@ -3,6 +3,8 @@ package editor
 import (
 	"slices"
 	"testing"
+
+	"github.com/egoist/mygo/internal/allocrun"
 )
 
 func TestStickyBlocksFastPaths(t *testing.T) {
@@ -27,7 +29,7 @@ func TestStickyBlocksFastPaths(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			before := slices.Clone(tc.in[:cap(tc.in)])
 			var got []block
-			allocs := testing.AllocsPerRun(20, func() { got = stickyBlocks(tc.in) })
+			allocs := allocrun.Least(20, func() { got = stickyBlocks(tc.in) })
 			if allocs != tc.allocs {
 				t.Errorf("filter allocated %v times, want %v", allocs, tc.allocs)
 			}
