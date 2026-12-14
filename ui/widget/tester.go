@@ -139,7 +139,7 @@ type TestNode struct {
 	Bounds ui.Rect
 	// Min, Max and Now are the range and value of a slider or progress.
 	Min, Max, Now float64
-	// The states of the element.
+	// The states of the element. The tab chosen is Checked, and Selected.
 	Disabled, Checked, Mixed, Selected, Expanded, ReadOnly, Focused bool
 	// Scrolls is set on an element inside a scroll area, which
 	// Tester.ScrollIntoView brings into view; Bounds is empty while it is out.
@@ -159,7 +159,7 @@ func (t *Tester) Nodes() []TestNode {
 		out[i] = TestNode{
 			ID: n.ID, Role: n.Role, Label: n.Label, Value: n.Value, Bounds: a.Bounds,
 			Min: n.Min, Max: n.Max, Now: n.Now,
-			Disabled: a.Disabled, Checked: a.Checked, Mixed: a.Mixed, Selected: a.Selected,
+			Disabled: a.Disabled, Checked: a.Checked || n.Role == ui.RoleTab && a.Selected, Mixed: a.Mixed, Selected: a.Selected,
 			Expanded: a.Expanded, ReadOnly: a.ReadOnly, Focused: a.Focused,
 			Scrolls: n.Actions&platform.ActionScrollIntoView != 0, focusable: n.States&platform.AccessFocusable != 0,
 		}

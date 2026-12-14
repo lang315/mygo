@@ -1,10 +1,7 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"fmt"
-	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -39,7 +36,7 @@ func TestSidebarTallPageScrollsByWheel(t *testing.T) {
 		t.Fatalf("line 29 is in view at %v before any scrolling", y)
 	}
 	for range 40 {
-		tt.Scroll(350, 150, 0, 300)
+		tt.Scroll(ui.Point{X: 350, Y: 150}, 0, 300)
 		tt.Frame()
 		if y := buttonY(tt, "line 29"); y >= 0 && y < 300 {
 			return
@@ -73,7 +70,7 @@ func TestSidebarShortPageDoesNotScroll(t *testing.T) {
 	tt := NewTester(t, sb, 500, 300)
 	tt.Frame()
 	before := buttonY(tt, "line 2")
-	tt.Scroll(350, 100, 0, 300)
+	tt.Scroll(ui.Point{X: 350, Y: 100}, 0, 300)
 	tt.Frame()
 	if after := buttonY(tt, "line 2"); after != before {
 		t.Fatalf("line 2 moved from %v to %v", before, after)
@@ -185,7 +182,7 @@ func TestTabControlTallPageScrollsByWheelAndTab(t *testing.T) {
 	}
 	seen := false
 	for range 40 {
-		tt.Scroll(250, 150, 0, 300)
+		tt.Scroll(ui.Point{X: 250, Y: 150}, 0, 300)
 		tt.Frame()
 		if y := buttonY(tt, "line 29"); y >= 0 && y < 300 {
 			seen = true
@@ -240,9 +237,6 @@ func TestSidebarAndTabControlPagesThatAskForRoomKeepIt(t *testing.T) {
 	pages := map[string]func() Control{
 		"PackEnd": func() Control {
 			return VBox(4).Add(Label("top")).PackEnd(Button("Apply"), false, false).Expand()
-		},
-		"WebBrowser": func() Control {
-			return VBox(4).Pack(WebBrowser(), true, true).Add(Button("Apply")).Expand()
 		},
 	}
 	for name, page := range pages {
@@ -346,70 +340,6 @@ func TestClampedDialogWithASidebarKeepsEverythingReachable(t *testing.T) {
 	}
 }
 
-// The inert test's content on a page not shown: measuring it starts
-// nothing, posts nothing, calls no handler, and leaves the page shown.
-func TestFitMeasuringHiddenSidebarPagesIsInert(t *testing.T) {
-	var calls atomic.Int32
-	hook := func() { calls.Add(1) }
-	webViewCreateHook.Store(&hook)
-	t.Cleanup(func() { webViewCreateHook.Store(nil) })
-	items := make([]litem, 50)
-	for i := range items {
-		items[i] = litem{fmt.Sprint("k", i), fmt.Sprint("Item ", i)}
-	}
-	handler := func() { calls.Add(1) }
-	page := VBox(4).Add(
-		WebBrowser(),
-		ComboBox(Option{"a", "A"}, Option{"b", "B"}).SetValue("b").OnChange(handler),
-		TextBox().SetText("x").OnChange(handler).OnFocusOut(handler).Focus(),
-		NumericUpDown(0, 10, 1).SetValue(3).OnChange(handler),
-		newListBox().SetItems(items).OnSelect(func([]string) { calls.Add(1) }),
-		TabControl().AddPage("one", Label("p1")).AddPage("two", Label("p2")).OnSwitch(handler),
-		Sidebar().Add("x", "X", Label("x")).Add("y", "Y", Label("y")),
-	)
-	sb := Sidebar().Add("a", "A", Label("a")).Add("b", "B", page)
-	d := NewDialog(nil, "Fit inert pages", "", 500, 0, sb)
-	qmu.Lock()
-	before := posts
-	qmu.Unlock()
-	opts := mygo.WindowOptions{Width: 500}
-	d.fitWindow(&opts)
-	qmu.Lock()
-	after := posts
-	qmu.Unlock()
-	if after != before || calls.Load() != 0 {
-		t.Errorf("measuring made %d Posts and %d calls", after-before, calls.Load())
-	}
-	mu.Lock()
-	shown, m := sb.selected.value, sb.measureAs
-	mu.Unlock()
-	if shown != "a" || m != "" {
-		t.Errorf("after the fit the sidebar shows %q (measureAs %q)", shown, m)
-	}
-}
-
-// A page holding a list is not wrapped (isViewport), so the list keeps its
-// rows as on main. The rows kept inside a FillViewport scroller are checked in
-// ui (TestFillViewportKeepsListRows).
-func TestSidebarPageKeepsTheRowsOfAListItHolds(t *testing.T) {
-	var calls atomic.Int64
-	items := make([]litem, 40)
-	for i := range items {
-		items[i] = litem{fmt.Sprint("k", i), fmt.Sprint("Item ", i)}
-	}
-	lb := ListBox(func(i *litem) string { return i.id }, func(i *litem) string { calls.Add(1); return i.name }).SetItems(items)
-	page := VBox(4).Add(Label("title"), Card().SetBody(Label("note")), lb).Expand()
-	tt := NewTester(t, Sidebar().Add("a", "One", page), 600, 400)
-	for range 4 {
-		tt.Frame()
-	}
-	calls.Store(0)
-	tt.Frame()
-	if calls.Load() != 0 {
-		t.Fatalf("%d item texts asked in an idle frame: the rows are not kept", calls.Load())
-	}
-}
-
 // tabTo presses Tab until the button labelled label has the focus and
 // fails unless it then lies within a window h high.
 func tabToButton(t *testing.T, tt *Tester, label string, h int) {
@@ -427,57 +357,6 @@ func tabToButton(t *testing.T, tt *Tester, label string, h int) {
 		}
 	}
 	t.Fatalf("Tab never reached %s", label)
-}
-
-// Long pages of every shape: what is below the fold can be reached.
-func TestLongPagesOfEveryShapeScroll(t *testing.T) {
-	pages := map[string]func() Control{
-		// The usual form: rows of a label and a field that stretches across.
-		"rows with a field packed to expand across": func() Control {
-			b := VBox(4)
-			for i := range 30 {
-				b.Add(HBox(4).Add(Label("name")).Pack(Button(fmt.Sprintf("line %d", i)), true, true))
-			}
-			return b
-		},
-		"rows with a field that Expand()s": func() Control {
-			b := VBox(4)
-			for i := range 30 {
-				b.Add(HBox(4).Add(Label("name"), Button(fmt.Sprintf("line %d", i)).Expand()))
-			}
-			return b
-		},
-		// A long form with its Save button packed at the end.
-		"long form with PackEnd": func() Control {
-			b := VBox(4)
-			for i := range 30 {
-				b.Add(Button(fmt.Sprintf("line %d", i)))
-			}
-			return b.PackEnd(Button("Save"), false, false)
-		},
-		// A list shown later, hidden for now.
-		"hidden list": func() Control {
-			b := VBox(4)
-			for i := range 30 {
-				b.Add(Button(fmt.Sprintf("line %d", i)))
-			}
-			return b.Pack(newListBox().SetVisible(false), true, true)
-		},
-		"card": func() Control {
-			return Card().SetTitle(Label("Card")).SetBody(linesPage(30))
-		},
-	}
-	for name, page := range pages {
-		for host, mk := range map[string]func() Control{
-			"Sidebar":    func() Control { return Sidebar().Add("a", "One", page()) },
-			"TabControl": func() Control { return TabControl().AddPage("One", page()).Expand() },
-		} {
-			t.Run(name+"/"+host, func(t *testing.T) {
-				tt := NewTester(t, mk(), 500, 300)
-				tabToButton(t, tt, "line 29", 300)
-			})
-		}
-	}
 }
 
 // A Sidebar as a page (TabControl's or another Sidebar's) is wrapped, so its

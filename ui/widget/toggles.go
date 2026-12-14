@@ -207,11 +207,11 @@ func (g *CheckBoxGroupWidget) OnChange(fn func()) *CheckBoxGroupWidget {
 }
 
 func (g *CheckBoxGroupWidget) build(c *ui.Context) ui.Element {
-	e := ui.Column()
+	line := ui.Column
 	if g.dir == horizontal {
-		e = ui.Row()
+		line = ui.Row
 	}
-	return e.Style(style.Gap(func() float32 { return c.Theme().Space(3) })).Children(func() {
+	return line().Style(style.Gap(func() float32 { return c.Theme().Space(3) })).Children(func() {
 		for i, o := range g.opts {
 			s := g.on[i].signal(&g.core, "on"+strconv.Itoa(i))
 			ui.Checkbox(s, o.Text).OnChange(toggled(&g.core, &g.on[i], s, &g.onChange))

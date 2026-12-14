@@ -80,6 +80,9 @@ type place struct {
 	// field is what takesFocus gave in the build of the widget's element, which
 	// bind takes, on the window's thread.
 	field ui.Element
+	// focusAt is what takesFocusAt gave, nil for a widget with one element that
+	// takes the focus, on the window's thread.
+	focusAt func() ui.Element
 }
 
 // building holds customMu until the function it returns runs, for a build of a

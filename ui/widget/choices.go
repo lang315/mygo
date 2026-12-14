@@ -436,7 +436,7 @@ func applyShows(c *ComboBoxWidget, always bool) {
 			on = on || ok && p.ctl == s.ctl && p.value == o.Value
 		}
 		if b := s.ctl.base(); b.hidden == on {
-			b.hidden = !on // SetVisible's, under the lock held
+			b.setHidden(!on) // SetVisible's, under the lock held
 			b.changed()
 		}
 	}

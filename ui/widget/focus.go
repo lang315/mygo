@@ -40,6 +40,15 @@ func (b *core) takesFocus(field ui.Element) {
 	b.views[ui.Current()].field = field
 }
 
+// takesFocusAt is takesFocus for group, whose elements take the focus and not
+// itself, as a strip of tabs: at says which is to take it now.
+func (b *core) takesFocusAt(group ui.Element, at func() ui.Element) {
+	mu.Lock()
+	defer mu.Unlock()
+	p := b.views[ui.Current()]
+	p.field, p.focusAt = group, at
+}
+
 // followFocus has the window know whether the focus is in e, the element of the
 // widget at one of its places, for as long as it is there.
 func (p *place) followFocus(e ui.Element) {
@@ -154,6 +163,9 @@ func (w *window) giveFocus() {
 		given := false
 		if waits && p != nil {
 			for _, e := range slices.Backward(slices.Clone(p.at)) {
+				if p.focusAt != nil {
+					e = p.focusAt()
+				}
 				if given = f.give(e); given {
 					break
 				}

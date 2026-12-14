@@ -1,8 +1,9 @@
-//go:build widget_unported
-
 package widget
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // SplitContainerWidget shows two panes side by side, or one above the
 // other, with a divider between them that the user drags, or moves with
@@ -23,6 +24,8 @@ func SplitContainer(first, second Control) *SplitContainerWidget {
 	s := &SplitContainerWidget{first: first, second: second, inPercent: true}
 	s.pos.set(50)
 	s.init(s)
+	s.still = true
+	s.setFills(true)
 	adopt(&s.core, first)
 	adopt(&s.core, second)
 	return s
@@ -80,39 +83,36 @@ func (s *SplitContainerWidget) OnSplitterMoved(fn func()) *SplitContainerWidget 
 }
 
 func (s *SplitContainerWidget) build(c *ui.Context) ui.Element {
-	p, changed := s.pos.bind()
+	mu.Lock()
+	stacked, percent := s.stacked, s.inPercent
+	mu.Unlock()
+	pos := s.pos.signal(&s.core, "pos")
 	pane := func(w Control) func() {
 		return func() {
-			outer := axis
-			axis = vertical
-			defer func() { axis = outer }()
 			if w != nil {
-				render(c, w).Grow(1)
+				render(w, vertical, func() grow { return always })
 			}
 		}
 	}
-	first, second := pane(s.first), pane(s.second)
-	var e ui.Element
+	split := ui.Split
 	switch {
-	case s.inPercent && s.stacked:
-		e = ui.SplitVerticalPercent(c, p, first, second)
-	case s.inPercent:
-		e = ui.SplitPercent(c, p, first, second)
-	case s.stacked:
-		e = ui.SplitVertical(c, p, first, second)
-	default:
-		e = ui.Split(c, p, first, second)
+	case percent && stacked:
+		split = ui.SplitVerticalPercent
+	case percent:
+		split = ui.SplitPercent
+	case stacked:
+		split = ui.SplitVertical
 	}
-	if e.Changed() {
-		s.pos.value, s.pos.dirty = s.pos.shown, false
-		changed = true
-	}
-	if changed && s.onMoved != nil {
-		Post(s.onMoved)
-	}
-	return e.Grow(1)
+	e := split(pos, pane(s.first), pane(s.second))
+	e.OnChange(edited(&s.core, &s.pos, pos, &s.onMoved))
+	return e.Style(style.Grow(1))
 }
 
-func (s *SplitContainerWidget) fillsAcross() bool { return true }
+// remake makes the container anew as it is stacked, and as its divider goes by
+// the other unit, which an element of ui's is made for.
+func (s *SplitContainerWidget) remake(_ *ui.Context, place func()) {
+	type kind struct{ stacked, percent bool }
+	ui.DynamicOn(read(&s.core, func() kind { return kind{s.stacked, s.inPercent} }), func(kind) { place() })
+}
 
 func (s *SplitContainerWidget) children() []Control { return []Control{s.first, s.second} }

@@ -699,7 +699,28 @@ func (w *Form) measureFit(width int, over *mygo.Window) (h int, scroll bool) {
 	if over != nil {
 		disp = mygo.Screen.DisplayMatching(over.Bounds())
 	}
-	h = int(math.Ceil(float64(ui.View(w.measured).MeasureHeight(float32(width), float32(disp.ScaleFactor)))))
+	measure := func() int {
+		return int(math.Ceil(float64(ui.View(w.measured).MeasureHeight(float32(width), float32(disp.ScaleFactor)))))
+	}
+	h = measure()
+	// A sidebar's dialog fits its tallest page, not the one shown first: the
+	// others are measured, built headless once, each in its turn.
+	mu.Lock()
+	sidebars := w.sidebars()
+	mu.Unlock()
+	for _, sb := range sidebars {
+		mu.Lock()
+		pages := sb.pagesToMeasure()
+		mu.Unlock()
+		for _, name := range append(pages, "") {
+			mu.Lock()
+			sb.measurePage(name)
+			mu.Unlock()
+			if name != "" {
+				h = max(h, measure())
+			}
+		}
+	}
 	if limit := disp.WorkArea.Height - fitMargin; limit > 0 && h > limit {
 		h, scroll = limit, true
 	}
@@ -707,7 +728,74 @@ func (w *Form) measureFit(width int, over *mygo.Window) (h int, scroll bool) {
 	defer mu.Unlock()
 	// The window is no lower than its minimum (SetMinimumSize).
 	h = max(h, w.minH)
+	// A sidebar that is the whole content scrolls its pages inside it, and the
+	// sidebar's list stays in view: the dialog does not scroll as a whole,
+	// unless a page is a viewport and so does not scroll itself.
+	if sb := soleSidebar(w.root); sb != nil && scroll {
+		scroll = !sb.scrollsPages()
+	}
 	return h, scroll
+}
+
+// sidebar is what a form asks of a Sidebar, which an app without one does not
+// link. Its methods run under mu.
+type sidebar interface {
+	Control
+	// pagesToMeasure returns the names of the pages but the one shown, and
+	// measurePage has a measure show one, "" the one shown.
+	pagesToMeasure() []string
+	measurePage(name string)
+	// scrollsPages reports whether each of its pages scrolls inside it.
+	scrollsPages() bool
+}
+
+// sidebars returns the sidebars of the form's controls, hidden ones too.
+// Under mu.
+func (w *Form) sidebars() []sidebar {
+	var out []sidebar
+	seen := map[*core]bool{}
+	var walk func(Control)
+	walk = func(c Control) {
+		if c == nil || seen[c.base()] {
+			return
+		}
+		seen[c.base()] = true
+		if sb, ok := c.(sidebar); ok {
+			out = append(out, sb)
+		}
+		if h, ok := c.(interface{ children() []Control }); ok {
+			for _, k := range h.children() {
+				walk(k)
+			}
+		}
+	}
+	walk(w.root) // the header, tool strip and status strip hold no sidebars
+	return out
+}
+
+// soleSidebar returns the sidebar that is the content of root: root itself, or
+// the one thing but labels in a box (a dialog's title, subtitle and content).
+// Under mu.
+func soleSidebar(root Control) sidebar {
+	if sb, ok := root.(sidebar); ok {
+		return sb
+	}
+	b, ok := root.(*BoxWidget)
+	if !ok {
+		return nil
+	}
+	var found sidebar
+	for _, it := range b.items {
+		if _, ok := it.w.(*LabelWidget); ok {
+			continue
+		}
+		sb, ok := it.w.(sidebar)
+		if !ok || found != nil {
+			return nil
+		}
+		found = sb
+	}
+	return found
 }
 
 func (h *HeaderBarWidget) children() []Control { return append(slices.Clone(h.start), h.end...) }

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -81,9 +79,9 @@ func TestSplitContainerDragMovesTheDivider(t *testing.T) {
 	tt := splitTester(t, s)
 	d := tt.Find(ByRole(ui.RoleSplitter)).Bounds()
 	x, y := d.X+d.W/2, d.Y+d.H/2
-	tt.Press(x, y)
-	tt.Move(x+100, y)
-	tt.Release(x+100, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 100, Y: y})
+	tt.Release(ui.Point{X: x + 100, Y: y})
 	tt.Settle()
 	if got := s.SplitterDistance(); math.Abs(float64(got)-400) > 8 {
 		t.Fatalf("after dragging 100 DIPs right from 300, SplitterDistance is %v", got)
@@ -157,12 +155,12 @@ func TestSplitContainerReportsEveryFrameOfADrag(t *testing.T) {
 	tt := splitTester(t, s)
 	d := tt.Find(ByRole(ui.RoleSplitter)).Bounds()
 	x, y := d.X+d.W/2, d.Y+d.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 5; i++ {
-		tt.Move(x+float32(i*10), y)
+		tt.MoveTo(ui.Point{X: x + float32(i*10), Y: y})
 		tt.Settle()
 	}
-	tt.Release(x+50, y)
+	tt.Release(ui.Point{X: x + 50, Y: y})
 	tt.Settle()
 	if got := n.Load(); got < 3 {
 		t.Fatalf("OnSplitterMoved ran %d times in a drag of 5 frames: the docs say it runs for every frame", got)

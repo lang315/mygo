@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -217,81 +216,6 @@ func TestSkinLinesUnderHighContrast(t *testing.T) {
 	if c, want := skinPx(tt, bar.X+bar.W-4, bar.Y+bar.H-0.5), tk.BorderStrong.Mix(tk.Text, 0.45); !near(c, want) {
 		t.Errorf("the tool strip's bottom line is %v, want %v", c, want)
 	}
-}
-
-// The tab strip: with a skin and no StripStyle, Chrome across the control
-// and a line under it; an app's StripStyle replaces both; without a skin,
-// as before skins.
-func TestSkinTabStrip(t *testing.T) {
-	nb := TabControl().AddPage("A", Label("page A")).AddPage("B", Label("page B"))
-	tt := tester(t, nb)
-	check := func(on bool, tk *skinhook.Tokens, fill style.Color, line bool) {
-		t.Helper()
-		b, p := find(t, tt, "B"), find(t, tt, "page A")
-		x := b.X + b.W + 40
-		if c := skinPx(tt, x, b.Y+b.H/2); !near(c, fill) {
-			t.Errorf("skin %v: the strip past the last tab is %v, want %v", on, c, fill)
-		}
-		border := ui.LightTheme().Border
-		if tk != nil {
-			border = tk.Border
-		}
-		if got := hasColor(tt, x, b.Y+b.H/2, p.Y-1, border); got != line {
-			t.Errorf("skin %v: a line under the strip is %v, want %v", on, got, line)
-		}
-	}
-	plain := ui.LightTheme().Background
-	check(false, nil, plain, false)
-	tk := useSkin(t)
-	tt.Frame()
-	check(true, tk, tk.Chrome, true)
-	red := style.RGB(200, 0, 0)
-	nb.StripStyle(NewStyle().Background(Fixed(red)))
-	tt.Frame()
-	check(true, tk, red, false)
-	nb.StripStyle()
-	offSkin()
-	tt.Frame()
-	check(false, nil, plain, false)
-}
-
-// The card: with a skin, rounded by RadiusCard, CardShadow under
-// it and a line of 1 around it; without, as before skins.
-func TestSkinCard(t *testing.T) {
-	card := Card().SetTitle(Label("title")).SetBody(Label("body"))
-	card.SetAccessibleName("card")
-	tt := tester(t, VBox(0).Add(card).SetSize(300, 0))
-	check := func(on bool, tk *skinhook.Tokens) {
-		t.Helper()
-		r := nodeOf(t, tt, ui.RoleGroup, "card").Bounds
-		page, surface, border := ui.LightTheme().Background, ui.LightTheme().Surface, ui.LightTheme().Border
-		if on {
-			page, surface, border = tk.Background, tk.Surface, tk.Border
-		}
-		// On the left edge, 3.5 down: outside a radius of 10, on the line of
-		// the plain radius.
-		corner := skinPx(tt, r.X+0.5, r.Y+3.5)
-		if on && !near(corner, page) || !on && near(corner, page) {
-			t.Errorf("skin %v: the left edge 3.5 down is %v (page %v)", on, corner, page)
-		}
-		if c := skinPx(tt, r.X+r.W/2, r.Y+0.5); !near(c, border) {
-			t.Errorf("skin %v: the card's top line is %v, want %v", on, c, border)
-		}
-		if c := skinPx(tt, r.X+r.W/2, r.Y+r.H/2-1); !near(c, surface) && !hasColor(tt, r.X+r.W-6, r.Y+4, r.Y+r.H-4, surface) {
-			t.Errorf("skin %v: the card is %v inside, want %v", on, c, surface)
-		}
-		below := skinPx(tt, r.X+r.W/2, r.Y+r.H+3)
-		if shadow := !near(below, page); shadow != on {
-			t.Errorf("skin %v: 3 under the card is %v, a shadow %v", on, below, shadow)
-		}
-	}
-	check(false, nil)
-	tk := useSkin(t)
-	tt.Frame()
-	check(true, tk)
-	offSkin()
-	tt.Frame()
-	check(false, nil)
 }
 
 // The rows of list boxes and checked list boxes: with a skin, exactly

@@ -72,17 +72,23 @@ type core struct {
 	// control that lives on does not keep those the program dropped.
 	fills, fillsAsHeld bool
 	fillers            int
-	holders            []weak.Pointer[core]
-	kept               map[keptKey]*kept // by part and window, on the windows' thread (keep)
-	onFocusOut         func()
-	click              func()
-	menu               []MenuItem // ContextMenu's
-	errMsg             string     // ErrorProvider's
-	errBy              *ErrorProviderWidget
-	validating         func() bool // OnValidating's
-	rules              *ruleList   // Rule's
-	bound              binding     // Bind's
-	group              *radioGroup // the radio buttons added to the widget, a container
+	// viewport is whether the control scrolls or virtualizes itself though it
+	// does not fill (scrolls), and so is not put in a scroller as a page: a
+	// container with viewsAsHeld is one while viewports of those it holds that
+	// show are.
+	viewport, viewsAsHeld bool
+	viewports             int
+	holders               []weak.Pointer[core]
+	kept                  map[keptKey]*kept // by part and window, on the windows' thread (keep)
+	onFocusOut            func()
+	click                 func()
+	menu                  []MenuItem // ContextMenu's
+	errMsg                string     // ErrorProvider's
+	errBy                 *ErrorProviderWidget
+	validating            func() bool // OnValidating's
+	rules                 *ruleList   // Rule's
+	bound                 binding     // Bind's
+	group                 *radioGroup // the radio buttons added to the widget, a container
 	// after styles e, the element of the widget, once the styles of every widget
 	// are on it, as a text box makes room for its icon beside the padding they
 	// set. Set when made.
@@ -111,7 +117,7 @@ func (b *core) restyle() {
 // caret, selection and scroll position; an open popup closes, and hiding
 // it takes its keyboard focus.
 func (c *common[W]) SetVisible(v bool) *W {
-	c.change(func() { c.hidden = !v })
+	c.change(func() { c.setHidden(!v) })
 	return c.self
 }
 
@@ -340,10 +346,7 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	}
 	if track {
 		has.focusOut = true
-		if has.field.Focused() { // the handler came after the focus
-			b.focusMoved(p.win, true)
-		}
-		has.field.WatchFocus(func(on bool) { // beside the element's own OnFocus
+		moved := func(on bool) {
 			if !on {
 				p.win.leaves()
 				mu.Lock()
@@ -357,7 +360,24 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 				}
 			}
 			b.focusMoved(p.win, on)
-		})
+		}
+		if p.focusAt != nil { // the focus is in the field, not on it
+			has.scope.Run(func() {
+				ui.Watch(has.field.FocusWithin, func(on, was bool) {
+					if f := p.win.focus; !on && f.back != (ui.Element{}) && f.back == p.focusAt() {
+						return // the one that had it went, and the field has it back
+					}
+					if on != was {
+						moved(on)
+					}
+				})
+			})
+		} else {
+			if has.field.Focused() { // the handler came after the focus
+				b.focusMoved(p.win, true)
+			}
+			has.field.WatchFocus(moved) // beside the element's own OnFocus
+		}
 	}
 	if follow {
 		has.follow = true
