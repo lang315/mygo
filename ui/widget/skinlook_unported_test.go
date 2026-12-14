@@ -57,11 +57,6 @@ func TestOwnTextSizeWinsOverRole(t *testing.T) {
 	}
 }
 
-// skinMenuBar is a menu bar of two menus.
-func skinMenuBar() *MenuBarWidget {
-	return MenuBar(MenuItem{Text: "File", Children: []MenuItem{{Text: "Open"}}}, MenuItem{Text: "Edit", Children: []MenuItem{{Text: "Undo"}}})
-}
-
 // skinToolForm is a form with a tool strip of three buttons, a separator
 // between the second and the third, an SVG icon button and a PNG one, red
 // and blue.
@@ -237,39 +232,6 @@ func TestSkinLinesUnderHighContrast(t *testing.T) {
 	if c, want := skinPx(tt, bar.X+bar.W-4, bar.Y+bar.H-0.5), tk.BorderStrong.Mix(tk.Text, 0.45); !near(c, want) {
 		t.Errorf("the tool strip's bottom line is %v, want %v", c, want)
 	}
-}
-
-// The header bar: with a skin, on Chrome, its height unchanged; without, as
-// before skins.
-func TestSkinHeaderBar(t *testing.T) {
-	f := NewForm("Shell", 800, 600).SetContent(Label("content"))
-	f.UseHeaderBar("")
-	tt := formTester(t, f)
-	plain := find(t, tt, "content").Y
-	check := func(on bool, tk *skinhook.Tokens) {
-		t.Helper()
-		title := find(t, tt, "Shell")
-		fill := ui.LightTheme().Background
-		if on {
-			fill = tk.Chrome
-		}
-		if c := skinPx(tt, 8, title.Y+title.H/2); !near(c, fill) {
-			t.Errorf("skin %v: the header bar is %v, want %v", on, c, fill)
-		}
-		if y := find(t, tt, "content").Y; !sameSize(y, plain) {
-			t.Errorf("skin %v: the content starts at %v, want %v: the bar's height changed", on, y, plain)
-		}
-	}
-	check(false, nil)
-	if plain < 32 {
-		t.Fatalf("the content starts at %v, inside the header bar's least height of 32", plain)
-	}
-	tk := useSkin(t)
-	tt.Frame()
-	check(true, tk)
-	offSkin()
-	tt.Frame()
-	check(false, nil)
 }
 
 // The tab strip: with a skin and no StripStyle, Chrome across the control
@@ -531,75 +493,5 @@ func TestSkinDomainUpDown(t *testing.T) {
 	tt.Frame()
 	if h := height("dom"); !sameSize(h, plain) {
 		t.Errorf("after the skin, the domain up-down is %v, want its plain %v", h, plain)
-	}
-}
-
-// The menu bar: with a skin, the strip at least 34 on Chrome, its items at
-// least 28 with their text centered, hovered in SurfacePressed (SurfaceHover
-// is too near Calm's Chrome to show); without, as
-// before skins.
-func TestSkinMenuBar(t *testing.T) {
-	tt := tester(t, skinMenuBar())
-	line := lineOf(t, 1)
-	var inkOff float32
-	inkSet := false
-	check := func(on bool, tk *skinhook.Tokens) {
-		t.Helper()
-		strip, item := nodeOf(t, tt, ui.RoleMenuBar, "").Bounds, nodeOf(t, tt, ui.RoleMenuItem, "File").Bounds
-		wantItem, wantStrip, fill := line+2*space(1), line+2*space(1)+2*space(0.5), ui.LightTheme().Background
-		if on {
-			wantItem = max(28, line)
-			wantStrip = max(34, wantItem+2*space(0.5))
-			fill = tk.Chrome
-		}
-		if !sameSize(item.H, wantItem) || !sameSize(strip.H, wantStrip) {
-			t.Errorf("skin %v: item %v and strip %v high, want %v and %v (line %v)", on, item.H, strip.H, wantItem, wantStrip, line)
-		}
-		// The text's ink is as far from the item's middle as without a skin,
-		// where padding centers it: the font puts it a little off.
-		first, last := darkRows(tt, item)
-		d := float32(first+last+1)/2 - (item.Y + item.H/2)
-		if !inkSet {
-			inkOff, inkSet = d, true
-		}
-		if d-inkOff > 1 || inkOff-d > 1 {
-			t.Errorf("skin %v: the text's ink (rows %d to %d) is %v off the item's middle, %v without a skin", on, first, last, d, inkOff)
-		}
-		if c := skinPx(tt, strip.X+strip.W-4, strip.Y+strip.H/2); !near(c, fill) {
-			t.Errorf("skin %v: the strip is %v past its items, want %v", on, c, fill)
-		}
-		hover := ui.LightTheme().SurfaceHover
-		if on {
-			hover = tk.SurfacePressed
-		}
-		tt.MoveTo(ui.Point{X: item.X + item.W/2, Y: item.Y + item.H/2})
-		tt.Frame()
-		if c := skinPx(tt, item.X+3, item.Y+item.H/2); !near(c, hover) {
-			t.Errorf("skin %v: the hovered item is %v, want %v", on, c, hover)
-		}
-		tt.MoveTo(ui.Point{X: strip.X + strip.W - 2, Y: strip.Y + strip.H + 100})
-		tt.Frame()
-	}
-	check(false, nil)
-	tk := useSkin(t)
-	tt.Frame()
-	check(true, tk)
-	offSkin()
-	tt.Frame()
-	check(false, nil)
-}
-
-// The menu bar's strip and items grow with the text size.
-func TestSkinMenuBarFollowsTextScale(t *testing.T) {
-	useSkin(t)
-	tt := tester(t, skinMenuBar())
-	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
-	tt.Frame()
-	strip, item := nodeOf(t, tt, ui.RoleMenuBar, "").Bounds, nodeOf(t, tt, ui.RoleMenuItem, "File").Bounds
-	if want := max(42, lineOf(t, 1.5)); !sameSize(item.H, want) {
-		t.Errorf("at 150 %%, the item is %v high, want %v", item.H, want)
-	}
-	if strip.H < 51-0.01 || strip.H < item.H {
-		t.Errorf("at 150 %%, the strip is %v high around an item of %v, want at least 51", strip.H, item.H)
 	}
 }

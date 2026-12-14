@@ -215,3 +215,20 @@ func TestInvokeFromManyGoroutines(t *testing.T) {
 		t.Fatalf("reported %v", r.v)
 	}
 }
+
+// A callback that runs under the package lock and panics must not leave it
+// held: the next frame and every setter would wait for it for ever. (Rows of
+// RowSource: TestAPanicUnderTheLockLeavesItFreeUnported.)
+func TestAPanicUnderTheLockLeavesItFree(t *testing.T) {
+	for name, trigger := range map[string]func(){
+		"a control's change":   func() { Label("x").change(func() { panic("in change") }) },
+		"a form's change":      func() { NewForm("t", 10, 10).change(func() { panic("in change") }) },
+		"the package's change": func() { change(func() { panic("in change") }) },
+	} {
+		func() {
+			defer func() { recover() }()
+			trigger()
+		}()
+		t.Run(name, func(t *testing.T) { unlocked(t) })
+	}
+}

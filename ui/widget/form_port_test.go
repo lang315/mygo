@@ -336,11 +336,3 @@ func TestFormPartsChangeAroundTheContent(t *testing.T) {
 		t.Error("SetContent(nil) left the content")
 	}
 }
-
-func TestAPanicInAFormsChangeLeavesTheLockFree(t *testing.T) {
-	func() {
-		defer func() { recover() }()
-		NewForm("t", 10, 10).change(func() { panic("in change") })
-	}()
-	unlocked(t)
-}
