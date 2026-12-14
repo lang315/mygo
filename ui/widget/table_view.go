@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"unsafe"
 
 	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/reactive"
@@ -33,12 +34,16 @@ type gridFrame[T any, K comparable] struct {
 	shape gridShape // what it was made for
 
 	// rows are the source's, and order the lines: the place in rows of a row,
-	// or -1-g for the header of the group g of groups. ui holds order, so the
-	// next ones are made in spare; moved wakes it.
-	rows         []T
-	order, spare []int
-	groups       ui.TableGroups
-	moved        *ui.Signal[int]
+	// or -1-g for the header of the group g of groups. moved wakes ui, which
+	// reads the order before until then. Without groups order is the view's
+	// own, lent: held are it and the one before. With them it is mine, and the
+	// next is made in spare, the one before.
+	rows        []T
+	order       []int
+	held        [2]*gridOrder
+	mine, spare []int
+	groups      ui.TableGroups
+	moved       *ui.Signal[int]
 	// version and removed are the view's version and the source's removedSeq
 	// the lines are of.
 	version, removed uint64
@@ -443,11 +448,14 @@ func (f *gridFrame[T, K]) take() bool {
 		return false
 	}
 	f.made, f.version, f.removed, f.filtered = true, v.Version(), s.removedSeq, f.t.filter != nil
-	next := slices.Grow(f.spare[:0], v.Places())
 	f.groups = append(f.groups[:0], v.Groups()...)
 	if len(f.groups) == 0 {
-		next = v.AppendRows(next, 0, v.Len())
+		f.hold(f.t.lend())
+		f.order = f.held[0].rows
+		return true
 	}
+	f.hold(nil)
+	next := slices.Grow(f.spare[:0], v.Places())
 	for g, group := range f.groups {
 		if f.titles[group.Title] == 0 {
 			f.titles[group.Title] = int32(len(f.titles) + 1)
@@ -455,8 +463,41 @@ func (f *gridFrame[T, K]) take() bool {
 		next = append(next, -1-g)
 		next = v.AppendRows(next, group.Start, group.Start+group.Len)
 	}
-	f.order, f.spare = next, f.order
+	f.order, f.mine, f.spare = next, next, f.mine
 	return true
+}
+
+// gridOrder is an order the grid's view lent to the windows that show it, which
+// nobody writes while one holds it.
+type gridOrder struct {
+	rows []int
+	held int // by how many windows
+}
+
+// lend returns the view's order as it is now. Under mu.
+func (t *DataGridViewWidget[T, K]) lend() *gridOrder {
+	rows := t.view.Lend()
+	if t.lent == nil || len(rows) != len(t.lent.rows) || unsafe.SliceData(rows) != unsafe.SliceData(t.lent.rows) {
+		t.lent = &gridOrder{rows: rows}
+	}
+	return t.lent
+}
+
+// hold has f hold o, nil for none, and the order before it, and gives the view
+// back the one before that once no window holds it. A window that closes gives
+// nothing back: the view makes another. Under mu.
+func (f *gridFrame[T, K]) hold(o *gridOrder) {
+	if o != nil {
+		o.held++
+	}
+	last := f.held[1]
+	f.held = [2]*gridOrder{o, f.held[0]}
+	if last == nil {
+		return
+	}
+	if last.held--; last.held == 0 && last != f.t.lent {
+		f.t.view.GiveBack(last.rows)
+	}
 }
 
 // keyOf is ui's key of a line.

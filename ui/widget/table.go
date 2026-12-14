@@ -112,6 +112,7 @@ type DataGridViewWidget[T any, K comparable] struct {
 	columns []ui.TableColumn // the cols shown, after the index column if any
 	visCols []int            // the indexes in cols of the columns shown: never changed, replaced
 	view    *ui.TableView[T]
+	lent    *gridOrder    // the view's order as a window took it last
 	filter  func(*T) bool // the view's, nil for none: the search's and the columns' filters (refilter)
 	search  func(*T) bool // the bottom panel's search, nil for none
 	// frame is the grid as the window showing it does, the last to have made it.
