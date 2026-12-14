@@ -298,6 +298,7 @@ func TestPrepareMakesTheDevice(t *testing.T) {
 // DirectComposition is, waits for that device and takes it, rather than
 // make another at the same time (#3162).
 func TestRendererWaitsForPrepare(t *testing.T) {
+	emptyPool(t) // a pooled device counts as made
 	devices.Lock()
 	none := devices.current == nil
 	devices.Unlock()
@@ -363,7 +364,7 @@ func TestRendererWaitsForPrepare(t *testing.T) {
 	releaseDevice(d)
 	devices.Lock()
 	defer devices.Unlock()
-	if devices.current != nil || d.device != 0 {
-		t.Error("the device Prepare made outlived the last renderer")
+	if devices.current != nil || d.device != 0 && devices.parked != d {
+		t.Error("the device Prepare made outlived the last renderer, out of the pool")
 	}
 }
