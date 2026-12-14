@@ -55,5 +55,5 @@ func Change(fn func()) {
 		defer customMu.Unlock()
 		fn()
 	}()
-	tellWindows(func(w *window) { bump(w.state) })
+	locked(stateChanged)
 }

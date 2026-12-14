@@ -36,11 +36,8 @@ type Control interface {
 // core is the state every widget has. Its fields are guarded by mu.
 type core struct {
 	id int
-	// ver moves on the threads of the windows showing the widget as it
-	// changes (change): the bindings reading the widget follow it.
-	ver *ui.Signal[int]
-	// views counts the places the widget shows in, by window.
-	views      map[*ui.Context]int
+	// views are the windows that show the widget or read it.
+	views      map[*ui.Context]*place
 	hidden     bool
 	disabled   bool
 	wantFocus  bool // Focus asked for the keyboard focus
@@ -61,7 +58,6 @@ type core struct {
 
 func (c *common[W]) init(self *W) {
 	c.self, c.id = self, newID()
-	c.ver = ui.NewSignal(0)
 }
 
 // restyle merges the control's styles, its own last. Under mu.
@@ -167,22 +163,10 @@ type remaker interface {
 func render(w Control, d direction, over ...style.Attr) {
 	b := w.base()
 	c := ui.Current()
-	mu.Lock()
-	if b.views == nil {
-		b.views = map[*ui.Context]int{}
-	}
-	b.views[c]++
-	mu.Unlock()
-	ui.OnCleanup(func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if b.views[c]--; b.views[c] == 0 {
-			delete(b.views, c)
-		}
-	})
+	p := b.follow(c)
 	place := func() {
 		if e := w.build(c); e != (ui.Element{}) {
-			b.bind(c, w, e, d)
+			b.bind(c, p, w, e, d)
 			e.Style(over...)
 		}
 	}
@@ -194,23 +178,22 @@ func render(w Control, d direction, over ...style.Attr) {
 }
 
 // bind binds on e, the element of w, what every widget has.
-func (b *core) bind(c *ui.Context, w Control, e ui.Element, d direction) {
+func (b *core) bind(c *ui.Context, p *place, w Control, e ui.Element, d direction) {
 	e.Hidden(read(b, func() bool { return b.hidden }))
 	e.Disabled(read(b, func() bool { return b.disabled }))
 	e.Tooltip(read(b, func() string { return b.tooltip }))
 	if b.control {
-		e.Style(style.Dynamic(func() style.Attr { return b.controlHeight(c) }))
+		e.Style(style.Dynamic(func() style.Attr { p.ver.Get(); return b.controlHeight(c) }))
 	}
 	e.Style(style.Dynamic(func() style.Attr {
-		if fillsAcross(w) {
+		if fillsAcross(c, w) {
 			return style.AlignSelf(style.Stretch) // under the widget's own alignment, which wins
 		}
 		return style.Attr{}
 	}))
-	win := windowOf(c)
 	e.Style(style.Dynamic(func() style.Attr {
-		b.ver.Get()
-		win.skin.Get()
+		p.ver.Get()
+		p.win.skin.Get()
 		t, hc := c.Theme(), c.Preferences().HighContrast
 		own := ownEdges{e.BorderWidths(), e.Radii()}
 		mu.Lock()
@@ -221,7 +204,7 @@ func (b *core) bind(c *ui.Context, w Control, e ui.Element, d direction) {
 	// widget first asks for it: an element with a click is a control, and one
 	// asked for its focus has to take it.
 	var named, clicks, tracks bool
-	ui.Watch(b.ver.Get, func(int, int) { b.late(e, &named, &clicks, &tracks) })
+	ui.Watch(p.ver.Get, func(int, int) { b.late(e, &named, &clicks, &tracks) })
 	b.late(e, &named, &clicks, &tracks)
 }
 
@@ -276,7 +259,7 @@ func View(w Control) func() {
 }
 
 // acrossFiller is a control that may stretch across the box that holds it.
-type acrossFiller interface{ fillsAcross() bool }
+type acrossFiller interface{ fillsAcross(c *ui.Context) bool }
 
 // fillsAcross reports whether w stretches across the box that holds it: the
 // controls that scroll or virtualize their rows (viewports: a list, table,
@@ -286,11 +269,11 @@ type acrossFiller interface{ fillsAcross() bool }
 // stays centred and a box with a list passes the height down to it. The
 // widget's own Align and VAlign still win (bind). A binding that asks follows
 // w, and what it holds.
-func fillsAcross(w Control) bool {
+func fillsAcross(c *ui.Context, w Control) bool {
 	f, ok := w.(acrossFiller)
 	if !ok {
 		return false
 	}
-	w.base().ver.Get()
-	return f.fillsAcross()
+	w.base().follow(c).ver.Get()
+	return f.fillsAcross(c)
 }

@@ -182,6 +182,7 @@ func (b *BoxWidget) baseStyle() style.Attr {
 }
 
 func (b *BoxWidget) item(it boxItem) {
+	c := ui.Current()
 	switch {
 	case it == boxSpacer:
 		ui.Spacer()
@@ -198,7 +199,7 @@ func (b *BoxWidget) item(it boxItem) {
 		}
 		room.Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center),
 			style.Dynamic(func() style.Attr {
-				if fillsAcross(it.w) {
+				if fillsAcross(c, it.w) {
 					return style.AlignSelf(style.Stretch)
 				}
 				return style.Attr{}
@@ -216,11 +217,11 @@ func (b *BoxWidget) item(it boxItem) {
 }
 
 // fillsAcross: a box fills across when something it holds does (fillsAcross).
-func (b *BoxWidget) fillsAcross() bool {
+func (b *BoxWidget) fillsAcross(c *ui.Context) bool {
 	mu.Lock()
 	held := b.children()
 	mu.Unlock()
-	return slices.ContainsFunc(held, fillsAcross)
+	return slices.ContainsFunc(held, func(w Control) bool { return fillsAcross(c, w) })
 }
 
 func (b *BoxWidget) children() []Control {

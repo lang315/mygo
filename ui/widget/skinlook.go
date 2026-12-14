@@ -7,7 +7,14 @@ import (
 )
 
 func init() {
-	skinhook.OnChange(func() { tellWindows(func(w *window) { bump(w.skin) }) })
+	skinhook.OnChange(func() {
+		locked(func() {
+			for _, w := range windows {
+				w.skinMoved = true
+				w.mark()
+			}
+		})
+	})
 }
 
 // followSkin gives c the themes of the active skin, now and as the skin or
@@ -133,11 +140,10 @@ func skinChecked(c *ui.Context, on bool) style.Attr {
 }
 
 // controlHeight is a control's least height under the skin, its
-// ControlHeight at the text scale, for a Dynamic style. A height or a least
+// ControlHeight at the text scale, for a Dynamic style that follows the control. A height or a least
 // height the control sets itself, or the skin's look for it, wins in either
 // direction.
 func (b *core) controlHeight(c *ui.Context) style.Attr {
-	b.ver.Get()
 	tk, scale := skinOf(c)
 	mu.Lock()
 	set := b.style.set

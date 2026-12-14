@@ -28,14 +28,32 @@ var lastID atomic.Int64
 func newID() int { return int(lastID.Add(1)) }
 
 // window is a window with views of the package in it. Its signals are
-// written on its thread alone.
+// written on its thread alone, in take.
 type window struct {
+	c     *ui.Context
 	views int
 	skin  *ui.Signal[int] // moves as the skin changes: the looks read it
 	state *ui.Signal[int] // moves at a change that is no widget's (Change)
 	// builds counts the builds of Custom controls running, one inside another:
 	// the outermost holds customMu. The window's thread alone reads it.
 	builds int
+
+	// What changed since the window last took its changes: posted says that it
+	// was asked to. Under mu.
+	posted                bool
+	skinMoved, stateMoved bool
+	dirty                 []*place
+}
+
+// place is a widget in a window that shows it or reads it: however many
+// changes a window takes at once, what reads the widget there runs once.
+type place struct {
+	win *window
+	// ver moves on the window's thread as the widget changed: the bindings
+	// reading the widget follow it.
+	ver   *ui.Signal[int]
+	uses  int  // the views and bindings that follow it, under mu
+	moved bool // it is in win.dirty, under mu
 }
 
 // building holds customMu until the function it returns runs, for a build of a
@@ -61,7 +79,7 @@ func enterWindow(c *ui.Context) *window {
 	mu.Lock()
 	w := windows[c]
 	if w == nil {
-		w = &window{skin: ui.NewSignal(0), state: ui.NewSignal(0)}
+		w = &window{c: c, skin: ui.NewSignal(0), state: ui.NewSignal(0)}
 		windows[c] = w
 	}
 	w.views++
@@ -87,16 +105,56 @@ func windowOf(c *ui.Context) *window {
 	return windows[c]
 }
 
-// tellWindows runs fn for each window on its thread.
-func tellWindows(fn func(w *window)) {
+// marked are the windows that changed and were not asked yet to take their
+// changes, which locked does as it lets mu go. Under mu.
+var marked []*window
+
+// mark notes that w has changes to take. Under mu.
+func (w *window) mark() {
+	if !w.posted {
+		w.posted = true
+		marked = append(marked, w)
+	}
+}
+
+// locked runs fn under mu, then asks the windows fn marked to take their
+// changes, each on its own thread: one that was asked and did not come to it
+// yet takes them all at once.
+//
+// fn may panic, as a callback of the program's does (UpdateRow's, a key
+// func): the lock is released all the same, and nothing is told.
+func locked(fn func()) {
+	ws := func() []*window {
+		mu.Lock()
+		defer mu.Unlock()
+		fn()
+		ws := marked
+		marked = nil
+		return ws
+	}()
+	for _, w := range ws {
+		w.c.Post(w.take)
+	}
+}
+
+// take has what follows the changes made so far run, on w's thread. It
+// forgets them before anything reads: a setter called meanwhile marks w again.
+func (w *window) take() {
 	mu.Lock()
-	ws := make(map[*ui.Context]*window, len(windows))
-	for c, w := range windows {
-		ws[c] = w
+	skin, state, dirty := w.skinMoved, w.stateMoved, w.dirty
+	w.posted, w.skinMoved, w.stateMoved, w.dirty = false, false, false, nil
+	for _, p := range dirty {
+		p.moved = false
 	}
 	mu.Unlock()
-	for c, w := range ws {
-		c.Post(func() { fn(w) })
+	if skin {
+		bump(w.skin)
+	}
+	if state {
+		bump(w.state)
+	}
+	for _, p := range dirty {
+		bump(p.ver)
 	}
 }
 
@@ -104,44 +162,63 @@ func tellWindows(fn func(w *window)) {
 func bump(s *ui.Signal[int]) { s.Set(s.Peek() + 1) }
 
 // change runs fn under mu, then tells every window: for a change that is no
-// widget's, as the state a Custom control's build reads.
-//
-// fn may panic, as a callback of the program's does (UpdateRow's, a key
-// func): the lock is released all the same, and nothing is told.
-func change(fn func()) {
-	func() {
-		mu.Lock()
-		defer mu.Unlock()
-		fn()
-	}()
-	tellWindows(func(w *window) { bump(w.state) })
-}
+// widget's.
+func change(fn func()) { locked(func() { fn(); stateChanged() }) }
 
-// change runs fn under mu, then tells the windows showing the widget: each
-// moves the widget's version on, on its own thread, and the bindings that
-// read it run again. A widget no window shows yet is read whole when one
-// mounts it.
-func (b *core) change(fn func()) {
-	views := func() []*ui.Context {
-		mu.Lock()
-		defer mu.Unlock()
-		fn()
-		views := make([]*ui.Context, 0, len(b.views))
-		for c := range b.views {
-			views = append(views, c)
-		}
-		return views
-	}()
-	for _, c := range views {
-		c.Post(func() { bump(b.ver) })
+// stateChanged tells every window of a change that is no widget's. Under mu.
+func stateChanged() {
+	for _, w := range windows {
+		w.stateMoved = true
+		w.mark()
 	}
 }
 
-// read returns what f reads of the widget, for a binding: it follows the
-// widget's version, and reads under mu.
+// change runs fn under mu, then tells the windows showing the widget, whose
+// bindings that read it run again. A widget no window shows yet is read whole
+// when one mounts it.
+func (b *core) change(fn func()) { locked(func() { fn(); b.changed() }) }
+
+// changed tells the windows showing the widget that it changed. Under mu.
+func (b *core) changed() {
+	for _, p := range b.views {
+		if !p.moved {
+			p.moved = true
+			p.win.dirty = append(p.win.dirty, p)
+			p.win.mark()
+		}
+	}
+}
+
+// follow returns the place of the widget in the window of c, whose version
+// what is made in the current scope may read until it goes.
+func (b *core) follow(c *ui.Context) *place {
+	mu.Lock()
+	p := b.views[c]
+	if p == nil {
+		p = &place{win: windows[c], ver: ui.NewSignal(0)}
+		if b.views == nil {
+			b.views = map[*ui.Context]*place{}
+		}
+		b.views[c] = p
+	}
+	p.uses++
+	mu.Unlock()
+	ui.OnCleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if p.uses--; p.uses == 0 {
+			delete(b.views, c)
+		}
+	})
+	return p
+}
+
+// read returns what f reads of the widget, for a binding made in the current
+// view: it follows the widget's version, and reads under mu.
 func read[T any](b *core, f func() T) func() T {
+	p := b.follow(ui.Current())
 	return func() T {
-		b.ver.Get()
+		p.ver.Get()
 		mu.Lock()
 		defer mu.Unlock()
 		return f()

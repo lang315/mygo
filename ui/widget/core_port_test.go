@@ -112,3 +112,89 @@ func TestCustomBuildSeesAWholeChange(t *testing.T) {
 		t.Fatalf("%d builds saw half a change; texts %q, want 300", torn, tt.Texts())
 	}
 }
+
+func TestAThousandChangesBuildACustomOnce(t *testing.T) {
+	n, builds := 0, 0
+	tt := tester(t, Custom(func(*ui.Context) ui.Element {
+		builds++
+		return ui.Text(strconv.Itoa(n))
+	}))
+	builds = 0
+	for range 1000 {
+		Change(func() { n++ })
+	}
+	tt.Frame()
+	if builds != 1 || !tt.HasText("1000") {
+		t.Fatalf("%d builds, texts %q; want one build of 1000", builds, tt.Texts())
+	}
+}
+
+// counting shows w and a Custom that reads it: runs counts the times the
+// binding ran, once for each time the window took changes of w.
+func counting(w Control, runs *int) Control {
+	return VBox(0).Add(w, Custom(func(*ui.Context) ui.Element {
+		return ui.Text(read(w.base(), func() string { *runs++; return "" }))
+	}))
+}
+
+// Each window runs the bindings of its own once, whatever the number of
+// windows and of changes before its frame.
+func TestAChangeRunsABindingOncePerWindow(t *testing.T) {
+	l, runs := Label("0"), 0
+	view := counting(l, &runs)
+	var tts []*ui.Tester
+	for range 5 {
+		tts = append(tts, tester(t, view))
+	}
+	for _, sets := range []int{1, 1000} {
+		runs = 0
+		for i := range sets {
+			l.SetText(strconv.Itoa(i + 1))
+		}
+		for _, tt := range tts {
+			tt.Frame()
+		}
+		if runs != len(tts) {
+			t.Errorf("%d changes ran the bindings of %d windows %d times", sets, len(tts), runs)
+		}
+		for _, tt := range tts {
+			if !tt.HasText(strconv.Itoa(sets)) {
+				t.Errorf("texts %q, want %d", tt.Texts(), sets)
+			}
+		}
+	}
+}
+
+// A setter that comes while the window takes the changes before it, after the
+// binding it concerns ran, is not taken for one of them.
+func TestASetterWhileChangesAreTakenIsNotLost(t *testing.T) {
+	l, again := Label("a"), false
+	tt := tester(t, VBox(0).Add(l, Custom(func(*ui.Context) ui.Element {
+		if again {
+			l.SetText("c")
+		}
+		return ui.Text("custom")
+	})))
+	l.SetText("b")
+	Change(func() { again = true })
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("c") {
+		t.Fatalf("texts %q, want c", tt.Texts())
+	}
+}
+
+// A box walks all it holds each time a window takes its changes: once for all
+// those made between two frames, so that adding is linear.
+func TestAddingToAMountedBoxOneByOneIsLinear(t *testing.T) {
+	box, runs := VBox(0), 0
+	tt := tester(t, counting(box, &runs))
+	runs = 0
+	for i := range 4000 {
+		box.Add(Label(strconv.Itoa(i)))
+	}
+	tt.Frame()
+	if n := len(tt.Texts()); runs != 1 || n != 4001 {
+		t.Fatalf("the box was walked %d times for %d texts, want once for 4001", runs, n)
+	}
+}
