@@ -270,7 +270,7 @@ func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
 	} else if a, b := ed.sel(); a != b {
 		ed.editSelection("", editComposing)
 	}
-	ed.setComposing(ed.clean(s))
+	ed.setComposing(ed.markedRoom(ed.clean(s)))
 	if ed.composing == "" && !ed.txStep {
 		// Given up having changed nothing: no step.
 		ed.tx = false

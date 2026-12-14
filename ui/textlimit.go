@@ -1,12 +1,14 @@
 package ui
 
+import "unicode/utf8"
+
 // MaxLength keeps the user from making the input's text longer than n,
 // counted as HTML's maxlength counts it, in UTF-16 code units: text
 // typed, pasted or committed by an input method is cut to what
 // fits at the caret, and replacing a selection takes what fits in its
 // place. A value the app sets is not cut. n <= 0 means no limit.
 func (t *TextInputElement) MaxLength(n int) *TextInputElement {
-	t.ed.maxLen = n
+	t.ed.maxLen, t.ed.runeLimit = n, false
 	return t
 }
 
@@ -40,12 +42,15 @@ func (t *TextAreaElement) OnPaste(fn func(text string) bool) *TextAreaElement {
 
 // fit returns what of s the user may put in place of the runes from a to
 // b under MaxLength: as much as fits, in UTF-16 units, without splitting
-// a surrogate pair, as a browser cuts a paste.
+// a grapheme, as a browser cuts a paste; in runes under MaxRunes.
 func (ed *textEdit) fit(a, b int, s string) string {
+	if ed.runeLimit {
+		return toRoom(s, ed.maxLen-ed.n()+b-a)
+	}
 	d := ed.doc
 	room := ed.maxLen - d.UTF16(d.Len()) + d.UTF16(ed.byteOf(b)) - d.UTF16(ed.byteOf(a))
 	if room <= 0 {
 		return ""
 	}
-	return s[:UTF16ByteOffset(s, room)]
+	return toRoom(s, utf8.RuneCountInString(s[:UTF16ByteOffset(s, room)]))
 }

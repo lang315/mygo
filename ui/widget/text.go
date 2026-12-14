@@ -204,7 +204,7 @@ func (e *TextBoxWidget) build(c *ui.Context) ui.Element {
 	el.Placeholder(read(&e.core, func() string { return e.placeholder }))
 	el.Password(read(&e.core, func() bool { return e.password }))
 	el.ReadOnly(read(&e.core, func() bool { return e.readOnly }))
-	ui.Watch(read(&e.core, func() int { return e.maxLen }), func(n, _ int) { el.MaxLength(n) })
+	ui.Watch(read(&e.core, func() int { return e.maxLen }), func(n, _ int) { el.MaxRunes(n) })
 	placeholderColor(c, el.Element)
 	fieldBorder(c, el.Element)
 	selectAllOnce(&e.core, &e.selectAll, s, el.SetTextSelection)

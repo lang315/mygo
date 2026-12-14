@@ -194,6 +194,7 @@ func (ed *textEdit) SetMarkedText(r *TextInputRange, s string, selected TextInpu
 			ed.caret, ed.anchor = a, a
 		}
 	}
+	s = ed.markedRoom(s)
 	selected = platform.NormalizeTextRange(selected)
 	n := UTF16Len(s)
 	selected.Start, selected.End = min(selected.Start, n), min(selected.End, n)

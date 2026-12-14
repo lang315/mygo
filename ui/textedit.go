@@ -130,8 +130,10 @@ type textEdit struct {
 	submit       func()
 	readOnly     bool
 	// maxLen is the most UTF-16 units the user may make the text
-	// (MaxLength), none when <= 0; onPaste sees a paste first (OnPaste).
-	maxLen int
+	// (MaxLength), none when <= 0, or runes under MaxRunes (runeLimit);
+	// onPaste sees a paste first (OnPaste).
+	maxLen    int
+	runeLimit bool
 	// insetEnd keeps the text short of the end of the box (TextInsetEnd).
 	insetEnd float32
 	onPaste  func(text string) bool
