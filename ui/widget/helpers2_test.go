@@ -164,3 +164,11 @@ func followItems(from, n int) []litem {
 	}
 	return items
 }
+
+func dist(c color.RGBA, u style.Color) int {
+	a := func(x, y uint8) int {
+		d := int(x) - int(y)
+		return d * d
+	}
+	return a(c.R, u.R) + a(c.G, u.G) + a(c.B, u.B)
+}

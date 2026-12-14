@@ -17,6 +17,11 @@ type TabControlWidget struct {
 	page     mirror[int]
 	onSwitch func()
 	strip    Style // StripStyle's, merged
+
+	// closable is what SetClosable adds, nil without it, and onClosing
+	// OnPageClosing's.
+	closable  *closableTabs
+	onClosing func(page Control) bool
 }
 
 // pageKey tells the tab of a page apart from the others'. It is not empty:
@@ -143,8 +148,18 @@ func (n *TabControlWidget) build(c *ui.Context) ui.Element {
 			}
 		})
 	}
-	return ui.Column().Style(style.Gap(func() float32 { return c.Theme().Space(2) })).Children(func() {
-		n.tabs(c, page)
+	closable, keyed := read(&n.core, func() *closableTabs { return n.closable }), false
+	col := ui.Column()
+	return col.Style(style.Gap(func() float32 { return c.Theme().Space(2) })).Children(func() {
+		ui.DynamicOn(closable, func(x *closableTabs) {
+			if n.tabs(c, page, x); x != nil && !keyed {
+				keyed = true
+				col.OnKey(func(k ui.KeyEvent) bool {
+					x := closable()
+					return x != nil && x.key(k)
+				})
+			}
+		})
 		ui.DynamicOn(read(&n.core, n.shownKey), func(k *pageKey) {
 			mu.Lock()
 			var w Control
@@ -175,8 +190,8 @@ func (n *TabControlWidget) clamp() {
 }
 
 // tabs makes the strip of tabs, of which page holds the index of the one
-// chosen.
-func (n *TabControlWidget) tabs(c *ui.Context, page *ui.Signal[int]) ui.Element {
+// chosen, and which close with x, not nil.
+func (n *TabControlWidget) tabs(c *ui.Context, page *ui.Signal[int], x *closableTabs) ui.Element {
 	tabs := ui.TabsBase(page)
 	tabs.List.OnChange(edited(&n.core, &n.page, page, &n.onSwitch))
 	n.stripLook(c, tabs.List)
@@ -210,7 +225,13 @@ func (n *TabControlWidget) tabs(c *ui.Context, page *ui.Signal[int]) ui.Element 
 					focus.back, focus.backTurn = next, focus.turn
 				}
 			})
-			headerTab(c, tab, read(&n.core, func() bool { return n.shownKey() == k }), read(&n.core, func() bool { return n.disabled }))
+			on, disabled := read(&n.core, func() bool { return n.shownKey() == k }), read(&n.core, func() bool { return n.disabled })
+			if x != nil {
+				x.look(c, tab, on, disabled)
+				x.tab(c, k, tab, label)
+				return
+			}
+			headerTab(c, tab, on, disabled)
 			tab.Children(func() { ui.Text(label).Style(style.SingleLine(true)) })
 		})
 	})
