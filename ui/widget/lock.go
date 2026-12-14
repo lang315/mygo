@@ -4,6 +4,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,6 +33,9 @@ func newID() int { return int(lastID.Add(1)) }
 type window struct {
 	c     *ui.Context
 	views int
+	// owner owns what follows the skin: the window's, as the view that came
+	// first may go before the others.
+	owner *reactive.Owner
 	skin  *ui.Signal[int] // moves as the skin changes: the looks read it
 	state *ui.Signal[int] // moves at a change that is no widget's (Change)
 	// builds counts the builds of Custom controls running, one inside another:
@@ -79,7 +83,7 @@ func enterWindow(c *ui.Context) *window {
 	mu.Lock()
 	w := windows[c]
 	if w == nil {
-		w = &window{c: c, skin: ui.NewSignal(0), state: ui.NewSignal(0)}
+		w = &window{c: c, owner: reactive.NewDetached(), skin: ui.NewSignal(0), state: ui.NewSignal(0)}
 		windows[c] = w
 	}
 	w.views++
@@ -87,13 +91,18 @@ func enterWindow(c *ui.Context) *window {
 	mu.Unlock()
 	ui.OnCleanup(func() {
 		mu.Lock()
-		defer mu.Unlock()
-		if w.views--; w.views == 0 {
+		w.views--
+		last := w.views == 0
+		if last {
 			delete(windows, c)
+		}
+		mu.Unlock()
+		if last {
+			w.owner.Dispose()
 		}
 	})
 	if first {
-		followSkin(c, w)
+		w.owner.Run(func() { followSkin(c, w) })
 	}
 	return w
 }

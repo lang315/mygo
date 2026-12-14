@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // The behavior of the core the port to ui 1.0 has to keep: what builds read,
@@ -321,5 +322,43 @@ func TestBoxesStretchAsWhatTheyHoldDoes(t *testing.T) {
 	inner.Clear()
 	if got, y := fills(), top(); got != [2]bool{} || y != centred {
 		t.Errorf("without a list: fills %v, top at %v; want neither and %v", got, y, centred)
+	}
+}
+
+// The skin is the window's, whichever of its views goes first.
+func TestSkinReachesAWindowWhoseFirstViewWent(t *testing.T) {
+	first, second := ui.NewSignal(true), ui.NewSignal(true)
+	var c *ui.Context
+	tt := ui.NewTester(func() {
+		c = ui.Current()
+		ui.Show(first, View(Label("one")))
+		ui.Show(second, View(Label("two")))
+	}, 400, 400)
+	tt.Frame()
+	plain := c.Theme().Background
+	skin := ui.LightTheme()
+	skin.Background = style.Hex("#123456")
+	use := func(th *ui.Theme) {
+		skinhook.SetThemes(th, th)
+		skinhook.Changed()
+		tt.Frame()
+	}
+	defer use(nil)
+	set := func(s *ui.Signal[bool], on bool) { s.Set(on); tt.Frame() }
+
+	set(first, false)
+	use(skin)
+	if got := c.Theme().Background; got != skin.Background {
+		t.Errorf("with the first view gone, the skin's background is %v", got)
+	}
+	use(nil)
+	if got := c.Theme().Background; got != plain {
+		t.Errorf("after the skin, the background is %v, want %v", got, plain)
+	}
+	set(second, false) // no view is left: a new one follows the skin anew
+	use(skin)
+	set(first, true)
+	if got := c.Theme().Background; got != skin.Background {
+		t.Errorf("a view made under the skin: background %v", got)
 	}
 }
