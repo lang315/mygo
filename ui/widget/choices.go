@@ -481,17 +481,18 @@ func (c *ComboBoxWidget) build(ctx *ui.Context) ui.Element {
 	s := c.value.signal(&c.core, "value")
 	sel := ui.SelectBase(s).TabKeepsOpen()
 	sel.Trigger.OnChange(c.committed(&c.value, s))
-	comboTrigger(ctx, sel.Trigger, read(&c.core, c.textOf))
+	comboTrigger(ctx, sel.Trigger, read(&c.core, c.textOf)).Value(read(&c.core, c.boundValue))
+	press := pressed(ctx)
 	sel.Popup(func(panel ui.Element) {
 		comboPanel(ctx, panel)
 		c.options(ctx, func(s comboSection, i int) {
 			if s.value != "" {
-				comboOption(ctx, sel.Item(s.value).Label(s.title), func() { sectionTitle(ctx, s, false) })
+				comboOption(ctx, sel.Item(s.value).Label(s.title).OnPress(press), func() { sectionTitle(ctx, s, false) })
 			} else if s.title != "" {
 				sectionHeader(ctx, s)
 			}
 			for _, o := range s.opts {
-				comboOption(ctx, sel.Item(o.Value).Label(o.Text), func() { ui.Text(o.Text).Style(style.SingleLine(true)) })
+				comboOption(ctx, sel.Item(o.Value).Label(o.Text).OnPress(press), func() { ui.Text(o.Text).Style(style.SingleLine(true)) })
 			}
 		})
 	}, comboPlace)
@@ -657,7 +658,7 @@ func (c *ComboBoxWidget) buildMenu(ctx *ui.Context) ui.Element {
 	s := c.value.signal(&c.core, "value")
 	pick := c.committed(&c.value, s)
 	m := ui.MenuBase(ui.NewSignal(false))
-	comboTrigger(ctx, m.Trigger, read(&c.core, c.textOf))
+	comboTrigger(ctx, m.Trigger, read(&c.core, c.textOf)).Value(read(&c.core, c.boundValue))
 	option := func(m *ui.MenuParts, o Option, fn func()) {
 		comboOption(ctx, m.RadioItem(s, o.Value).Label(o.Text).OnClick(func() { s.Set(o.Value); pick() }), fn)
 	}
@@ -713,6 +714,7 @@ func (c *ComboBoxWidget) buildEditable(ctx *ui.Context) ui.Element {
 			t := ctx.Theme()
 			return style.Of(style.Grow(1), style.Padding(t.Space(1.5), t.Space(3)), style.BorderWidth(0), style.Background(style.Color{}))
 		}))
+		cb.Input.ContentWidth(inputWidth)
 		cb.Input.OnChange(typed)
 		win := windowOf(ctx)
 		cb.Input.OnSubmit(func() { // Enter clicks the form's accept button

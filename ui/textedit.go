@@ -136,6 +136,8 @@ type textEdit struct {
 	runeLimit bool
 	// insetEnd keeps the text short of the end of the box (TextInsetEnd).
 	insetEnd float32
+	// contentW is the width the text asks for (ContentWidth).
+	contentW float32
 	onPaste  func(text string) bool
 	// keys takes the keys first, for a widget built on the input, as the
 	// arrows and Enter of its suggestions.
@@ -605,7 +607,7 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 		// back to fonts whose lines may be taller, as Noto Nastaliq
 		// Urdu's beside a Latin font's: they show whole (#2016).
 		ed.lineMeasured = ed.lineHeight(lh)
-		return 0, ed.lineMeasured
+		return min(ed.contentW, maxW), ed.lineMeasured
 	}
 	if maxW < inf {
 		// The width its lines wrap at, which its first baseline reads.
@@ -614,7 +616,7 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	if ed.lines[1] <= 0 {
 		// A line for each paragraph, three at least, however they wrap
 		// at that width: the text wrapping past it scrolls.
-		return 0, lh * float32(max(len(ed.paras), 3))
+		return min(ed.contentW, maxW), lh * float32(max(len(ed.paras), 3))
 	}
 	ed.setWidth(caretRoom(maxW, tst.caretWidth()))
 	limit := maxH
@@ -639,7 +641,7 @@ func (ed *textEdit) measureContent(maxW, maxH float32) (float32, float32) {
 	if hi > 0 {
 		h = min(max(ed.height(), lo), hi)
 	}
-	return 0, h
+	return min(ed.contentW, maxW), h
 }
 
 // lineHeight returns the height of a single-line input's line, at least

@@ -213,17 +213,17 @@ func TestTokenEditOnlyFiltersPastes(t *testing.T) {
 	wantRuns(t, n, 1)
 }
 
-// A token of the app that is not a suggestion survives the user's edit
-// committed after a setter of the same frame, as
+// A token of the app that is not a suggestion survives the user's edit after
+// its setter, with no frame between, as
 // TestTokenEditEditBeatsASetterOfTheSameFrame.
 func TestTokenEditOnlyEditBeatsASetterOfTheSameFrame(t *testing.T) {
 	te := TokenEdit("Apple").SetSuggestionsOnly(true).SetTokens("kiwi")
 	tt := NewTester(t, te, 400, 300)
 	tokenInput(t, tt).Type("apple")
 	te.SetTokens("bar")           // after the frame that showed [kiwi]
-	tt.Tester.Key(0, ui.KeyEnter) // the user adds apple to what ui shows
+	tt.Tester.Key(0, ui.KeyEnter) // the user adds apple
 	tt.Settle()
-	wantTokens(t, te, "kiwi", "Apple")
+	wantTokens(t, te, "bar", "Apple")
 }
 
 // Case 13: run under -race.

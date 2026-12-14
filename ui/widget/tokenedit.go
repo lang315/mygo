@@ -84,9 +84,9 @@ type shownTokens struct {
 }
 
 // commit takes the tokens the user changed, in ui's OnChange callback, and
-// posts OnChange, then the binding's write. The user wins over a setter that
-// the window did not take yet, as mirror.commit: the tokens become what it
-// shows.
+// posts OnChange, then the binding's write. Where a setter changed the tokens
+// since the window took them, as before a click on a chip it still showed, what
+// the user added and took out is done to the setter's.
 func (f *shownTokens) commit() {
 	t, shown := f.t, f.s.Peek()
 	var (
@@ -98,6 +98,15 @@ func (f *shownTokens) commit() {
 	locked(func() {
 		if t.only {
 			shown = t.keepSuggestions(f.given, shown)
+		}
+		if !slices.Equal(t.tokens, f.given) {
+			was := shown
+			shown = slices.DeleteFunc(slices.Clone(t.tokens), func(s string) bool { return slices.Contains(f.given, s) && !slices.Contains(was, s) })
+			for _, s := range was {
+				if !slices.Contains(f.given, s) && !slices.Contains(shown, s) {
+					shown = append(shown, s)
+				}
+			}
 		}
 		if changed = !slices.Equal(t.tokens, shown); changed {
 			t.tokens = slices.Clone(shown)
@@ -175,7 +184,7 @@ func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
 		mu.Unlock()
 		f.s.Set(f.given)
 	})
-	el := ui.TokenField(f.s, read(&t.core, func() []string { return t.suggestions })).ListAll()
+	el := ui.TokenField(f.s, read(&t.core, func() []string { return t.suggestions })).ListAll().AddTogether()
 	in := el.Input()
 	ui.Watch(read(&t.core, func() bool { return len(t.suggestions) > 0 }), func(on, _ bool) {
 		if on {
@@ -185,6 +194,7 @@ func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
 		}
 	})
 	t.takesFocus(in.Element)
+	in.ContentWidth(inputWidth - 4) // less its padding
 	// ui shows a placeholder whenever the input is empty, tokens or not.
 	in.Placeholder(read(&t.core, func() string {
 		if len(t.tokens) > 0 {
@@ -195,5 +205,6 @@ func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
 	placeholderColor(c, in.Element)
 	el.OnChange(f.commit)
 	in.OnPaste(f.pasted)
+	in.OnSubmit(func() {}) // Enter with nothing typed is the field's too, not the form's accept button's
 	return el.Element
 }

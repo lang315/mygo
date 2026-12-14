@@ -693,11 +693,6 @@ func (f *FieldsWidget) cells(c *ui.Context, r *fieldRow, gaps func() fieldGaps) 
 				e.Style(style.Dynamic(read(r.w.base(), func() style.Attr {
 					p := r.w.base().place
 					var as []style.Attr
-					if _, text := r.w.(*TextBoxWidget); text && s.settings && r.w.base().style.set&(pWidth|pMinWidth) == 0 {
-						// As wide as a text box alone (80, the least of ui's inputs), it
-						// gives the action its room where there is less.
-						as = append(as, style.Width(80), style.MinWidth(0))
-					}
 					if p.align == 0 && !s.settings {
 						as = append(as, style.Grow(1)) // fills the cell, as the control alone does
 					}

@@ -105,15 +105,18 @@ func (g *TagSelectWidget) repick(i int) {
 // pick under the same lock, so that a getter never sees one without the other.
 func (g *TagSelectWidget) picked(i int, s *ui.Signal[bool]) func() {
 	return func() {
-		s.Set(g.turn(i))
+		s.Set(g.turn(i, false))
 	}
 }
 
 // turn turns option i on or off, as the user did, with its pick, and returns
-// which.
-func (g *TagSelectWidget) turn(i int) (on bool) {
+// which: off alone for a chip's remove button, whose option a setter may have
+// turned off since the chip showed.
+func (g *TagSelectWidget) turn(i int, off bool) (on bool) {
 	locked(func() {
-		on = !g.on[i].value
+		if on = !off && !g.on[i].value; on == g.on[i].value {
+			return
+		}
 		g.on[i].set(on)
 		g.repick(i)
 		g.changed()
@@ -149,7 +152,7 @@ func (g *TagSelectWidget) chip(c *ui.Context, i int) {
 			style.PaddingEnd(t.Space(1)), style.Radius(t.Radius), style.Background(t.SurfacePressed))
 	})).Children(func() {
 		ui.Text(text).Style(style.SingleLine(true))
-		ui.Box().Role(ui.RoleButton).Label(l10n.RemoveToken(text)).KeepFocus().OnClick(func() { g.turn(i) }).
+		ui.Box().Role(ui.RoleButton).Label(l10n.RemoveToken(text)).KeepFocus().OnClick(func() { g.turn(i, true) }).
 			Style(style.Dynamic(func() style.Attr {
 				t := c.Theme()
 				return style.Of(style.Width(t.Space(3.5)), style.Height(t.Space(3.5)), style.Radius(t.Space(1)),

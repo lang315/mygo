@@ -254,10 +254,10 @@ func (g *RadioGroupWidget) OnChange(fn func()) *RadioGroupWidget {
 
 func (g *RadioGroupWidget) build(c *ui.Context) ui.Element {
 	s := g.value.signal(&g.core, "value")
-	cb := edited(&g.core, &g.value, s, &g.onChange)
+	cb, press := edited(&g.core, &g.value, s, &g.onChange), pressed(c)
 	e := ui.RadioGroup(func() {
 		for _, o := range g.opts {
-			ui.Radio(s, o.Value, o.Text).OnChange(cb)
+			ui.Radio(s, o.Value, o.Text).OnChange(cb).OnPress(press)
 		}
 	})
 	if g.dir == horizontal {
@@ -361,7 +361,7 @@ func (r *RadioButtonWidget) OnChange(fn func()) *RadioButtonWidget {
 func (r *RadioButtonWidget) build(c *ui.Context) ui.Element {
 	s := r.on.signal(&r.core, "on")
 	label, key, _ := parseMnemonic(r.text)
-	e := ui.Radio(s, radioOn, label).OnChange(r.edited(s))
+	e := ui.Radio(s, radioOn, label).OnChange(r.edited(s)).OnPress(pressed(c))
 	if key != 0 {
 		registerMnemonic(func() rune { return key }, e, false, func() {
 			e.Focus()

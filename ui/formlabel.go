@@ -4,6 +4,8 @@ package ui
 // FormSays), read as the window is described.
 type rowNames struct {
 	label, says *string
+	// group says that FormLabel made the element the group of its controls.
+	group bool
 }
 
 // FormLabel names the control of el by v, as a Field's label names its
@@ -25,6 +27,7 @@ func (el Element) FormLabel(v func() string) Element {
 		if x := e.ext[id]; x != nil && (x.role != 0 || x.label != "") {
 			return el
 		}
+		e.relOf(id).row.group = true
 		return el.Role(RoleGroup).Label(v)
 	}
 	if r := e.relOf(ctrl); r.row.label == nil && r.label.node() == 0 { // else a form inside el named it
@@ -34,11 +37,22 @@ func (el Element) FormLabel(v func() string) Element {
 }
 
 // FormSays has v describe the control of el to assistive technology in place
-// of its Tooltip, while v is not empty.
+// of its Tooltip, while v is not empty: the group, where FormLabel, called
+// before it, made el one.
 func (el Element) FormSays(v func() string) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
 		ctrl := e.controlOf(id)
+		if r, ok := e.x(id).rel.(*accessRel); ok && r.row.group {
+			ctrl = id
+			bindString(v, func(s string) {
+				el.prop(func(a *accessProps) { // a group with no name is told while it is described
+					if a.has &^= propSays; s != "" {
+						a.has |= propSays
+					}
+				})
+			})
+		}
 		e.bindRow(ctrl, &e.relOf(ctrl).row.says, v)
 	}
 	return el

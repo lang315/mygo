@@ -201,6 +201,7 @@ func (e *TextBoxWidget) build(c *ui.Context) ui.Element {
 	} else {
 		el = ui.TextInput(s)
 	}
+	el.ContentWidth(inputWidth).Style(style.MinWidth(0))
 	el.Placeholder(read(&e.core, func() string { return e.placeholder }))
 	el.Password(read(&e.core, func() bool { return e.password }))
 	el.ReadOnly(read(&e.core, func() bool { return e.readOnly }))
@@ -268,6 +269,10 @@ func (e *TextBoxWidget) iconRoom(c *ui.Context, el ui.Element) {
 		p.Image(r.icon, ui.Rect{X: x, Y: rect.Y + (rect.H-side)/2, W: side, H: side}, ui.Contain)
 	})
 }
+
+// inputWidth is the width a text input asks for, besides its padding and line,
+// where its container gives it none.
+const inputWidth = 200
 
 // inputPad is the padding of the sides of ui's text inputs.
 const inputPad = 10
@@ -372,6 +377,7 @@ func (v *MultilineTextBoxWidget) OnChange(fn func()) *MultilineTextBoxWidget {
 func (v *MultilineTextBoxWidget) build(c *ui.Context) ui.Element {
 	s := v.text.signal(&v.core, "text")
 	el := ui.TextArea(s)
+	el.ContentWidth(inputWidth).Style(style.MinWidth(0))
 	el.Style(style.Grow(1)) // as a table or a list does: it takes the room a box or a page gives
 	el.Placeholder(read(&v.core, func() string { return v.placeholder }))
 	el.ReadOnly(read(&v.core, func() bool { return v.readOnly }))
