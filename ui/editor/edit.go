@@ -11,6 +11,11 @@ import (
 	"github.com/egoist/mygo/internal/text"
 )
 
+// afterEditHook, set by tests, runs in apply once the edit is in the buffer,
+// before the editor follows the buffer: the time in which another goroutine
+// edits it.
+var afterEditHook func()
+
 // apply makes edits to the buffer as one step of undo, and gives the
 // selections after them: after maps each selection, given a function
 // moving offsets through the edits; nil moves them as the text around
@@ -48,6 +53,9 @@ func (ed *editor) applyEnds(edits []Edit, ends func(lineEnds) []string, kind edi
 	changes := b.editEnds(edits, codes, kind, ed, before)
 	made, madeText := b.version, b.text
 	b.mu.Unlock()
+	if afterEditHook != nil {
+		afterEditHook()
+	}
 	if changes == nil {
 		// The edits change nothing, as pasting the text selected over
 		// it: the selections still go where the edits put them, as the
