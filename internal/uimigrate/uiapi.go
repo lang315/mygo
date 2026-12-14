@@ -252,7 +252,7 @@ var uiMethods = set(
 	"TooltipFollowsPointer", "TooltipPlacement", "TooltipTruncated", "TrackLines",
 	"TrackScroll", "Transitioning", "TruncateMiddle", "TruncateStart", "Truncated",
 	"TypeToEdit", "Unselectable", "Valid", "Validate", "Value", "VirtualColumns", "Visible",
-	"WindowToLocal",
+	"WatchFocus", "WindowToLocal",
 )
 
 // elementReaders are Element's methods taking nothing and returning a value that is not an element.
