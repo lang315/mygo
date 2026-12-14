@@ -101,6 +101,7 @@ const (
 	propRowIndex
 	propColumnIndex
 	propPlace
+	propSays // FormSays describes it
 )
 
 func (a *accessProps) describe(n *platform.AccessNode) {
