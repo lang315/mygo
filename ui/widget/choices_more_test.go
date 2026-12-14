@@ -3,6 +3,7 @@ package widget
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -275,5 +276,14 @@ func TestRangeSpinValues(t *testing.T) {
 	}
 	if lo, hi := r.Ints(); lo != 2 || hi != 30 {
 		t.Fatalf("Ints %d %d", lo, hi)
+	}
+}
+
+func TestTagSelect(t *testing.T) {
+	g := TagSelect(Option{"a", "Alpha"}, Option{"b", "Beta"})
+	tt := tester(t, g)
+	click(t, tt, "Beta")
+	if got := g.Values(); !slices.Equal(got, []string{"b"}) {
+		t.Fatalf("Values %v", got)
 	}
 }

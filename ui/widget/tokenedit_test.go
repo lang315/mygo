@@ -23,12 +23,6 @@ func tokenInput(t *testing.T, tt *Tester) *Node {
 	return tt.Find(ByRole(ui.RoleTextField))
 }
 
-// counted returns fn for OnChange and the number of times it ran.
-func counted() (fn func(), n *int) {
-	n = new(int)
-	return func() { *n++ }, n
-}
-
 func wantTokens(t *testing.T, te *TokenEditWidget, want ...string) {
 	t.Helper()
 	if got := te.Tokens(); !slices.Equal(got, want) || len(got) != len(want) {

@@ -1,17 +1,12 @@
-//go:build widget_unported
-
 package widget
 
-// TEMPORARY: goes back into choices.go as each of these is ported.
-
 import (
-	"math"
 	"slices"
-	"strings"
+	"strconv"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // TagSelectWidget is a choice of several options shown as chips.
@@ -106,70 +101,61 @@ func (g *TagSelectWidget) repick(i int) {
 	}
 }
 
-// picked is ui's OnChange of toggle i while ordered: mirror.commit, with
-// the pick under the same lock, so that a getter never sees one without
-// the other. The user wins over a setter since the last build.
-func (g *TagSelectWidget) picked(i int) func() {
+// picked is toggled for toggle i while ordered, whose signal is s, with the
+// pick under the same lock, so that a getter never sees one without the other.
+func (g *TagSelectWidget) picked(i int, s *ui.Signal[bool]) func() {
 	return func() {
-		mu.Lock()
-		m := &g.on[i]
-		changed := m.value != m.shown
-		m.value, m.dirty = m.shown, false
-		g.repick(i)
-		h := g.onChange
-		mu.Unlock()
-		if changed && h != nil {
-			Post(h)
-		}
+		s.Set(g.turn(i))
 	}
+}
+
+// turn turns option i on or off, as the user did, with its pick, and returns
+// which.
+func (g *TagSelectWidget) turn(i int) (on bool) {
+	locked(func() {
+		on = !g.on[i].value
+		g.on[i].set(on)
+		g.repick(i)
+		g.changed()
+		if g.onChange != nil {
+			Post(g.onChange)
+		}
+	})
+	return on
 }
 
 // buildOrdered is build while ordered: the chosen options as chips, in
 // pick order, each with a remove button as ui's TokenField's, above the
-// toggles; no row of chips while none is chosen. Under mu.
+// toggles; no row of chips while none is chosen.
 func (g *TagSelectWidget) buildOrdered(c *ui.Context) ui.Element {
-	t := c.Theme()
-	g.reorder()
-	return ui.Column(c).Gap(t.Space(1.5)).Children(func() {
-		removed := -1
-		if len(g.picks) > 0 {
-			ui.Row(c.Key("chips")).Wrap().Gap(t.Space(1)).Children(func() {
-				for _, i := range g.picks {
-					text := g.opts[i].Text
-					ui.Row(c.Key(i)).AlignItems(ui.Center).Gap(t.Space(1)).Padding(t.Space(0.25), 0).PaddingStart(t.Space(2)).PaddingEnd(t.Space(1)).
-						Radius(t.Radius).Background(t.SurfacePressed).Children(func() {
-						ui.Text(c, text).SingleLine()
-						x := ui.ButtonBase(c).Unfocusable().Role(ui.RoleButton).Size(t.Space(3.5), t.Space(3.5)).Radius(t.Space(1)).Label(l10n.RemoveToken(text))
-						if x.Hovered() {
-							x.Background(t.Text.Alpha(0.12))
-						}
-						x.Children(func() { ui.Icon(c, closeIcon).FontSize(t.Space(2.5)) })
-						if x.Clicked() {
-							removed = i
-						}
-					})
-				}
+	picks := read(&g.core, func() []int { g.reorder(); return slices.Clone(g.picks) })
+	gap := func(n float32) func() float32 { return func() float32 { return c.Theme().Space(n) } }
+	return ui.Column().Style(style.Gap(gap(1.5))).Children(func() {
+		ui.Show(func() bool { return len(picks()) > 0 }, func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(gap(1))).Children(func() {
+				ui.For(picks, func(i int) int { return i }, func(i int) { g.chip(c, i) })
 			})
-		}
-		if removed >= 0 { // a user's edit, as a toggle's: before the toggles bind
-			g.on[removed].set(false)
-			g.repick(removed)
-			if g.onChange != nil {
-				Post(g.onChange)
-			}
-		}
-		ui.Row(c.Key("toggles")).Wrap().Gap(t.Space(1.5)).Children(func() {
-			for i, o := range g.opts {
-				p, changed := g.on[i].bind()
-				skinChecked(c, ui.Toggle(c.Key(i), p, o.Text).OnChange(g.picked(i)), *p)
-				if changed {
-					g.repick(i)
-					if g.onChange != nil {
-						Post(g.onChange)
-					}
-				}
-			}
 		})
+		g.toggles(c, g.picked)
+	})
+}
+
+// chip shows option i, chosen, with its remove button, which Tab passes by.
+func (g *TagSelectWidget) chip(c *ui.Context, i int) {
+	text := g.opts[i].Text
+	ui.Row().Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		return style.Of(style.Align(style.Center), style.Gap(t.Space(1)), style.Padding(t.Space(0.25), 0), style.PaddingStart(t.Space(2)),
+			style.PaddingEnd(t.Space(1)), style.Radius(t.Radius), style.Background(t.SurfacePressed))
+	})).Children(func() {
+		ui.Text(text).Style(style.SingleLine(true))
+		ui.Box().Role(ui.RoleButton).Label(l10n.RemoveToken(text)).KeepFocus().OnClick(func() { g.turn(i) }).
+			Style(style.Dynamic(func() style.Attr {
+				t := c.Theme()
+				return style.Of(style.Width(t.Space(3.5)), style.Height(t.Space(3.5)), style.Radius(t.Space(1)),
+					style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(t.Text.Alpha(0.12))))
+			})).
+			Children(func() { ui.Icon(closeIcon).Style(style.FontSize(func() float32 { return c.Theme().Space(2.5) })) })
 	})
 }
 
@@ -178,17 +164,28 @@ func (g *TagSelectWidget) OnChange(fn func()) *TagSelectWidget {
 	return g
 }
 
+// remake makes the options anew as SetOrdered changes how they show.
+func (g *TagSelectWidget) remake(c *ui.Context, place func()) {
+	ui.DynamicOn(read(&g.core, func() bool { return g.ordered != nil }), func(bool) { place() })
+}
+
 func (g *TagSelectWidget) build(c *ui.Context) ui.Element {
-	if g.ordered != nil {
-		return g.ordered(c)
+	mu.Lock()
+	ordered := g.ordered
+	mu.Unlock()
+	if ordered != nil {
+		return ordered(c)
 	}
-	return ui.Row(c).Wrap().Gap(c.Theme().Space(1.5)).Children(func() {
+	return g.toggles(c, func(i int, s *ui.Signal[bool]) func() { return toggled(&g.core, &g.on[i], s, &g.onChange) })
+}
+
+// toggles makes a toggle per option, each running what changed gives as the
+// user turns it.
+func (g *TagSelectWidget) toggles(c *ui.Context, changed func(i int, s *ui.Signal[bool]) func()) ui.Element {
+	return ui.Row().Style(style.Wrap(true), style.Gap(func() float32 { return c.Theme().Space(1.5) })).Children(func() {
 		for i, o := range g.opts {
-			p, changed := g.on[i].bind()
-			skinChecked(c, ui.Toggle(c.Key(i), p, o.Text).OnChange(onChange(&g.on[i], g.onChange)), *p)
-			if changed && g.onChange != nil {
-				Post(g.onChange)
-			}
+			s := g.on[i].signal(&g.core, "on"+strconv.Itoa(i))
+			ui.Toggle(s, o.Text).OnChange(changed(i, s)).Style(style.Dynamic(func() style.Attr { return skinChecked(c, s.Get()) }))
 		}
 	})
 }

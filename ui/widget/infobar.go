@@ -35,9 +35,6 @@ func InfoBar(s Status, title, message string) *InfoBarWidget {
 	return i
 }
 
-// closeIcon is an info bar's close button's: Lucide's x.
-var closeIcon = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
-
 // SetStatus sets the status, which colors the bar and picks its icon.
 func (i *InfoBarWidget) SetStatus(s Status) *InfoBarWidget {
 	i.change(func() { i.status = s })
