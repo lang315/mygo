@@ -68,7 +68,7 @@ type core struct {
 	fills, fillsAsHeld bool
 	fillers            int
 	holders            []weak.Pointer[core]
-	kept               map[string]*kept // by part, on the window's thread (keep)
+	kept               map[keptKey]*kept // by part and window, on the windows' thread (keep)
 	onFocusOut         func()
 	click              func()
 	menu               []MenuItem // ContextMenu's

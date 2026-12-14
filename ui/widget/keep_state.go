@@ -30,9 +30,10 @@ import (
 // widget noted as it changed, and returns nil for nothing to keep. restore gets
 // that on the window's thread at the next place the widget shows in the same
 // window, once all the changes the window was told are done and before it
-// draws; a window that closes forgets all of it. Both run without mu and may
-// call ui. Nothing is kept for another window, nor from the first of two places
-// while the second still shows.
+// draws: what was kept in a window waits there while the widget shows in
+// another, and a window that closes forgets all of it. Both run without mu and
+// may call ui. Nothing is kept for another window, nor from the first of two
+// places while the second still shows.
 //
 // What is not handed over is lost, as the caret of a text input without the
 // focus.
@@ -41,8 +42,15 @@ import (
 // as it closes: what is kept, as an editor with its text and the place of the
 // focus, holds on to all of the window, and the widget may live on.
 type kept struct {
-	win weak.Pointer[window]
+	b   *core
+	key keptKey
 	v   any
+}
+
+// keptKey is what a widget keeps by: the part, and the window it was kept in.
+type keptKey struct {
+	part string
+	win  weak.Pointer[window]
 }
 
 // keeps notes k, for the window to empty as it closes. It holds k weakly: a
@@ -55,10 +63,14 @@ func (w *window) keeps(k *kept) {
 	w.kept = append(w.kept, weak.Make(k))
 }
 
-// forget empties what the window's widgets kept, as it closes.
+// forget empties what the window's widgets kept, as it closes, and takes it
+// from them.
 func (w *window) forget() {
 	for _, k := range w.kept {
 		if k := k.Value(); k != nil {
+			if k.b.kept[k.key] == k {
+				delete(k.b.kept, k.key)
+			}
 			k.v = nil
 		}
 	}
@@ -90,10 +102,10 @@ func keep(w Control, part string, save func() any, restore func(any)) {
 			return
 		}
 		if b.kept == nil {
-			b.kept = map[string]*kept{}
+			b.kept = map[keptKey]*kept{}
 		}
-		k := &kept{weak.Make(win), v}
-		b.kept[part] = k
+		k := &kept{b, keptKey{part, weak.Make(win)}, v}
+		b.kept[k.key] = k
 		win.keeps(k)
 	})
 }
@@ -106,13 +118,12 @@ func (w *window) restoreKept() {
 		if a.b == nil {
 			continue
 		}
-		k, ok := a.b.kept[a.part]
+		key := keptKey{a.part, weak.Make(w)}
+		k, ok := a.b.kept[key]
 		if !ok {
 			continue
 		}
-		delete(a.b.kept, a.part)
-		if k.win.Value() == w {
-			a.restore(k.v)
-		}
+		delete(a.b.kept, key)
+		a.restore(k.v)
 	}
 }

@@ -1038,3 +1038,58 @@ func TestOnFocusOutKeepsTheElementsOnFocus(t *testing.T) {
 		tt.Close()
 	}
 }
+
+// What a control keeps in a window waits there while it shows, focused, in
+// another, and the other closing takes only what was kept in it: typing goes
+// on where the caret was as it comes back.
+func TestKeptStateWaitsInItsWindow(t *testing.T) {
+	for _, closeB := range []bool{false, true} {
+		text := ui.NewSignal("hello")
+		var field *CustomWidget
+		field = Custom(func(*ui.Context) ui.Element {
+			in := ui.TextInput(text)
+			keep(field, "caret", func() any {
+				start, end := in.TextSelection()
+				return [2]int{start, end}
+			}, func(v any) { in.SetTextSelection(v.([2]int)[0], v.([2]int)[1]) })
+			return in.Label("field")
+		})
+		frames := func(tt *ui.Tester) { tt.Frame(); tt.Frame() }
+		boxA, boxB := VBox(0).Add(field, Button("a")), VBox(0).Add(Button("b"))
+		ta := tester(t, boxA)
+		if err := ta.Focus("field"); err != nil {
+			t.Fatal(err)
+		}
+		ta.Key(0, ui.KeyHome)
+		ta.Type("X")
+		boxA.Remove(field)
+		frames(ta)
+		tb := tester(t, boxB)
+		boxB.Add(field)
+		frames(tb)
+		if err := tb.Focus("field"); err != nil {
+			t.Fatal(err)
+		}
+		tb.Key(0, ui.KeyEnd)
+		if closeB {
+			tb.Close()
+		}
+		boxB.Remove(field)
+		if !closeB {
+			frames(tb)
+		}
+		boxA.Add(field)
+		frames(ta)
+		ta.Type("Y")
+		if got := text.Peek(); got != "XYhello" {
+			t.Errorf("B closed %v: typing in A went on as %q, want XYhello", closeB, got)
+		}
+		ta.Close()
+		if !closeB {
+			tb.Close()
+		}
+		if n := len(field.kept); n != 0 { // the window's thread: this one
+			t.Errorf("B closed %v: the control holds %d parts kept in windows that closed", closeB, n)
+		}
+	}
+}
