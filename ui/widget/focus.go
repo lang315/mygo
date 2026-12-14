@@ -112,10 +112,12 @@ func (w *window) giveFocus() {
 	}
 	mu.Unlock()
 	if waits {
-		f.giving = true
-		f.element.Focus()
-		ui.Flush() // followFocus hears of it
-		f.giving = false
+		func() {
+			f.giving = true
+			defer func() { f.giving = false }() // also where a handler panics
+			f.element.Focus()
+			ui.Flush() // followFocus hears of it
+		}()
 		if !f.element.Focused() {
 			return
 		}

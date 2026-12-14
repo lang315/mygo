@@ -140,9 +140,9 @@ func skinChecked(c *ui.Context, on bool) style.Attr {
 }
 
 // controlHeight is a control's least height under the skin, its
-// ControlHeight at the text scale, for a Dynamic style that follows the control. A height or a least
-// height the control sets itself, or the skin's look for it, wins in either
-// direction.
+// ControlHeight at the text scale, for a Dynamic style that follows the
+// control. A height or a least height the control sets itself, or the skin's
+// look for it, wins in either direction.
 func (b *core) controlHeight(c *ui.Context) style.Attr {
 	tk, scale := skinOf(c)
 	mu.Lock()

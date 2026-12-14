@@ -15,10 +15,10 @@ type CustomWidget struct {
 // Custom makes a control that build draws with ui: once as it shows, and
 // again at each Change and as a signal build read changes, which makes its
 // elements anew: the keyboard focus stays in the same place of them, while a
-// press or a scroll offset is lost. build runs on the thread that draws frames, and never while
-// a Change runs its function: read the control's own state there. It may call
-// the methods of any control, and show one (View), a Custom too, but not call
-// Change, which would wait for the build forever.
+// press or a scroll offset is lost. build runs on the thread that draws
+// frames, and never while a Change runs its function: read the control's own
+// state there. It may call the methods of any control, and show one (View), a
+// Custom too, but not call Change, which would wait for the build forever.
 //
 // A function build gives ui, as a binding, runs again later, on the same
 // thread but with nothing holding a Change back: have it read controls, whose
