@@ -206,40 +206,43 @@ func (e *TextBoxWidget) build(c *ui.Context) ui.Element {
 	el.ReadOnly(read(&e.core, func() bool { return e.readOnly }))
 	ui.Watch(read(&e.core, func() int { return e.maxLen }), func(n, _ int) { el.MaxLength(n) })
 	placeholderColor(c, el.Element)
+	fieldBorder(c, el.Element)
 	selectAllOnce(&e.core, &e.selectAll, s, el.SetTextSelection)
 	keepCaret(e, el.TextSelection, el.SetTextSelection)
 	win := windowOf(c)
+	ui.Watch(read(&e.core, func() bool { return e.errMsg != "" }), func(failed, _ bool) {
+		var room float32
+		if failed { // the error mark sits at the end: the text stops before it
+			room = errorMarkSize + errorMarkInset + 2
+		}
+		el.TextInsetEnd(room)
+	})
 	el.OnSubmit(func() { e.submitted(win, s) })
 	el.OnChange(edited(&e.core, &e.text, s, &e.onChange))
 	return el.Element
 }
 
 // iconRoom draws the box's icon, while it has one, in the start padding, which
-// it widens; the error mark, while there is one, sits at the end, where the
-// text stops before it. The room is added to the padding a style of the
+// it widens. The room is added to the padding a style of the
 // widget's sets, or to the input's own.
 func (e *TextBoxWidget) iconRoom(c *ui.Context, el ui.Element) {
 	type room struct {
-		start, end float32
-		icon       *ui.Bitmap
-		failed     bool
+		start float32
+		icon  *ui.Bitmap
 	}
 	at := read(&e.core, func() room {
 		t, rtl := c.Theme(), c.Direction() == ui.RightToLeft
-		start, end := 3, 1 // the sides of props.pad: left, right
+		start := 3 // the side of props.pad: left, or right right to left
 		if rtl {
-			start, end = end, start
+			start = 1
 		}
-		r := room{inputPad, inputPad, e.icon, e.errMsg != ""}
+		r := room{inputPad, e.icon}
 		for _, s := range [...]*Style{e.lookStyle(), &e.style} { // the widget's own last
 			if s == nil {
 				continue
 			}
 			if s.padSet&(1<<start) != 0 {
 				r.start = t.Space(s.pad[start])
-			}
-			if s.padSet&(1<<end) != 0 {
-				r.end = t.Space(s.pad[end])
 			}
 		}
 		return r
@@ -250,12 +253,9 @@ func (e *TextBoxWidget) iconRoom(c *ui.Context, el ui.Element) {
 		if r.icon != nil {
 			a = append(a, style.PaddingStart(r.start+iconSide(c)+c.Theme().Space(1.5)))
 		}
-		if r.failed {
-			a = append(a, style.PaddingEnd(r.end+errorMarkSize+errorMarkInset+2))
-		}
 		return style.Of(a...)
 	}))
-	el.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+	drawOver(el, func(p *ui.Painter, rect ui.Rect) {
 		r := at()
 		if r.icon == nil {
 			return
@@ -277,6 +277,18 @@ func placeholderColor(c *ui.Context, el ui.Element) {
 	el.Style(style.Dynamic(func() style.Attr {
 		if tk, _ := skinOf(c); tk != nil {
 			return style.PlaceholderColor(tk.TextPlaceholder)
+		}
+		return style.Attr{}
+	}))
+}
+
+// fieldBorder gives el, a field, the outline SetControlBorder set, if any.
+func fieldBorder(c *ui.Context, el ui.Element) {
+	win := windowOf(c)
+	el.Style(style.Dynamic(func() style.Attr {
+		win.skin.Get() // SetControlBorder tells the windows as a skin does
+		if cb := controlBorder(c.Theme().Dark); cb.IsSet() {
+			return style.BorderColor(cb)
 		}
 		return style.Attr{}
 	}))
@@ -364,6 +376,7 @@ func (v *MultilineTextBoxWidget) build(c *ui.Context) ui.Element {
 	el.Placeholder(read(&v.core, func() string { return v.placeholder }))
 	el.ReadOnly(read(&v.core, func() bool { return v.readOnly }))
 	placeholderColor(c, el.Element)
+	fieldBorder(c, el.Element)
 	if windowOf(c).measuring {
 		el.Lines(1, 8) // a window fitted to its content counts a few lines
 	}

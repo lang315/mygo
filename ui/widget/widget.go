@@ -17,6 +17,7 @@
 package widget
 
 import (
+	"slices"
 	"weak"
 
 	"github.com/egoist/mygo/internal/reactive"
@@ -404,4 +405,28 @@ func (b *core) stretch() style.Attr {
 		return style.AlignSelf(style.Stretch)
 	}
 	return style.Attr{}
+}
+
+// overs are what draws over each element of the widgets that more than one part
+// draws over, as a text box's icon and the error mark: ui's DrawOver takes one
+// function. On the windows' threads.
+var overs = map[ui.Element][]*func(*ui.Painter, ui.Rect){}
+
+// drawOver has fn draw over e after what drew over it before, until the scope
+// being made goes.
+func drawOver(e ui.Element, fn func(*ui.Painter, ui.Rect)) {
+	f := &fn
+	overs[e] = append(overs[e], f)
+	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		for _, f := range overs[e] {
+			(*f)(p, r)
+		}
+	})
+	ui.OnCleanup(func() {
+		if left := slices.DeleteFunc(overs[e], func(o *func(*ui.Painter, ui.Rect)) bool { return o == f }); len(left) > 0 {
+			overs[e] = left
+		} else {
+			delete(overs, e)
+		}
+	})
 }

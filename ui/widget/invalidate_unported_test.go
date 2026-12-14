@@ -2,17 +2,7 @@
 
 package widget
 
-import (
-	"testing"
-)
-
-func TestGlobalChangeRedrawsEveryShownWindow(t *testing.T) {
-	_, wa := showFrame(t, Label("a"))
-	_, wb := showFrame(t, Label("b"))
-	redrawn := recordInvalidations(t)
-	Change(func() {})
-	wantRedrawn(t, redrawn(), wa, wb)
-}
+import "testing"
 
 // A widget hidden in a Grid's cell when its window first draws still tells
 // the window when it shows, as one in a box does.

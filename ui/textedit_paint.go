@@ -234,8 +234,10 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 	l, t, rr, b := st.edges()
 	x0, y0 := r.X+l, r.Y+t
 	w, h := max(r.W-l-rr, 0), max(r.H-t-b, 0)
-	ed.viewW, ed.viewH = w, h
 	bw := st.BorderWidth
+	clip := Rect{r.X + bw, r.Y + bw, max(r.W-2*bw, 0), max(r.H-2*bw, 0)}
+	x0, w, clip = ed.insetBox(x0, w, clip)
+	ed.viewW, ed.viewH = w, h
 	ed.padT, ed.padB = max(t-bw, 0), max(b-bw, 0)
 	ts := e.textStyleOf(ed.id)
 	caretW := ts.caretWidth()
@@ -254,7 +256,7 @@ func (ed *textEdit) draw(p *Painter, r Rect) {
 		placeholder = ts.placeholder
 	}
 	last := ed.top
-	p.Clip(Rect{r.X + bw, r.Y + bw, max(r.W-2*bw, 0), max(r.H-2*bw, 0)}, max(st.Radius-bw, 0), func() {
+	p.Clip(clip, max(st.Radius-bw, 0), func() {
 		ox, oy := x0-ed.scrollX, y0-ed.scrollY
 		if ed.n() == 0 && ed.composing == "" && ed.placeholder != "" {
 			pp, px, py := ed.params(ed.placeholder), ox, oy

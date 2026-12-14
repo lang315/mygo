@@ -280,7 +280,7 @@ func showErrorMark(b *core, p *place, e ui.Element) {
 	failed := read(b, func() bool { return b.errMsg != "" })
 	e.Invalid(failed)
 	c, marked := ui.Current(), false
-	e.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+	drawOver(e, func(pt *ui.Painter, r ui.Rect) {
 		if marked {
 			paintErrorMark(pt, r, c.Direction() == ui.RightToLeft, pt.Theme().Danger)
 		}

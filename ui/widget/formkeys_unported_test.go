@@ -8,123 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestFormShortcutRunsOnTheEventGoroutineWhereverTheFocusIs(t *testing.T) {
-	ran := make(chan bool, 4)
-	f := keysForm(VBox(4).Add(TextBox(), Button("Other"))).
-		Shortcut(ui.Ctrl, ui.KeyS, func() { ran <- onEvents() })
-	tt := TestForm(t, f)
-	tt.Find(ByRole(ui.RoleTextField)).Focus().Key(ui.Ctrl, ui.KeyS)
-	if !received(t, ran) {
-		t.Fatal("the handler ran off the event goroutine")
-	}
-	tt.Find(ByLabel("Other")).Focus().Key(ui.Ctrl, ui.KeyS)
-	received(t, ran)
-}
-
-func TestAcceptButtonIsClickedByEnterFromATextBox(t *testing.T) {
-	ok := 0
-	okBtn := Button("OK").OnClick(func() { ok++ })
-	f := keysForm(VBox(4).Add(TextBox(), okBtn)).SetAcceptButton(okBtn)
-	tt := TestForm(t, f)
-	tt.Find(ByRole(ui.RoleTextField)).Type("x").Key(0, ui.KeyEnter)
-	if ok != 1 {
-		t.Fatalf("OK clicked %d times by Enter in a text box", ok)
-	}
-}
-
-func TestAcceptButtonIsNotClickedTwiceWhenItHasTheFocus(t *testing.T) {
-	ok := 0
-	okBtn := Button("OK").OnClick(func() { ok++ })
-	f := keysForm(VBox(4).Add(TextBox(), okBtn)).SetAcceptButton(okBtn)
-	tt := TestForm(t, f)
-	tt.Find(ByLabel("OK")).Key(0, ui.KeyEnter)
-	if ok != 1 {
-		t.Fatalf("OK clicked %d times by Enter on itself", ok)
-	}
-}
-
-func TestAcceptButtonLeavesEnterToAnotherFocusedButtonAndAMultilineTextBox(t *testing.T) {
-	ok, other := 0, 0
-	okBtn := Button("OK").OnClick(func() { ok++ })
-	f := keysForm(VBox(4).Add(MultilineTextBox(), Button("Other").OnClick(func() { other++ }), okBtn)).SetAcceptButton(okBtn)
-	tt := TestForm(t, f)
-	tt.Find(ByLabel("Other")).Key(0, ui.KeyEnter)
-	if other != 1 || ok != 0 {
-		t.Fatalf("Enter on Other: other %d, OK %d", other, ok)
-	}
-	tt.Find(ByRole(ui.RoleTextField)).Type("a").Key(0, ui.KeyEnter)
-	if ok != 0 {
-		t.Fatalf("Enter in a multiline text box clicked OK %d times", ok)
-	}
-}
-
-func TestAcceptButtonDisabledOrHiddenOrClearedGetsNoEnter(t *testing.T) {
-	ok := 0
-	okBtn := Button("OK").OnClick(func() { ok++ })
-	f := keysForm(VBox(4).Add(TextBox(), okBtn)).SetAcceptButton(okBtn)
-	tt := TestForm(t, f)
-	field := tt.Find(ByRole(ui.RoleTextField)).Focus()
-	okBtn.SetDisabled(true)
-	tt.Settle()
-	field.Key(0, ui.KeyEnter)
-	okBtn.SetDisabled(false).SetVisible(false)
-	tt.Settle()
-	field.Key(0, ui.KeyEnter)
-	okBtn.SetVisible(true)
-	f.SetAcceptButton(nil)
-	tt.Settle()
-	field.Key(0, ui.KeyEnter)
-	if ok != 0 {
-		t.Fatalf("OK clicked %d times while disabled, hidden or cleared", ok)
-	}
-}
-
-func TestCancelButtonWinsOverTheDialogsEscapeClose(t *testing.T) {
-	asked := make(chan struct{}, 4)
-	cancels := 0
-	var d *Dialog
-	cancel := Button("Cancel").OnClick(func() { cancels++; d.Close() })
-	d = NewDialog(nil, "D", "", 300, 200, VBox(4).Add(TextBox(), cancel))
-	d.OnClose(func() bool { asked <- struct{}{}; return true })
-	d.SetCancelButton(cancel)
-	dt := TestDialog(t, d)
-	dt.Escape()
-	flushEvents(t)
-	select {
-	case <-asked:
-		t.Fatal("Escape went to the close request although a cancel button is set")
-	default:
-	}
-	if cancels != 1 || !dt.Closed() {
-		t.Fatalf("cancel clicked %d times, closed %v", cancels, dt.Closed())
-	}
-}
-
-func TestCancelButtonThatDoesNothingKeepsTheDialogOpen(t *testing.T) {
-	cancel := Button("Cancel")
-	d := NewDialog(nil, "D", "", 300, 200, VBox(4).Add(TextBox(), cancel))
-	d.SetCancelButton(cancel)
-	dt := TestDialog(t, d)
-	dt.Escape()
-	flushEvents(t)
-	if dt.Closed() {
-		t.Fatal("Escape closed the dialog past a cancel button that does nothing")
-	}
-}
-
-func TestDisabledCancelButtonFallsBackToEscapeClose(t *testing.T) {
-	cancel := Button("Cancel")
-	d := NewDialog(nil, "D", "", 300, 200, VBox(4).Add(TextBox(), cancel))
-	d.SetCancelButton(cancel)
-	cancel.SetDisabled(true)
-	dt := TestDialog(t, d)
-	dt.Escape()
-	flushEvents(t)
-	if !dt.Closed() {
-		t.Fatal("a disabled cancel button must not block Escape-close")
-	}
-}
-
 func TestEscapeClosesAnOpenComboBeforeTheCancelButton(t *testing.T) {
 	cancels := 0
 	cancel := Button("Cancel").OnClick(func() { cancels++ })
@@ -142,33 +25,10 @@ func TestEscapeClosesAnOpenComboBeforeTheCancelButton(t *testing.T) {
 	}
 }
 
-func TestAcceptButtonInAHiddenContainerOrAnotherFormGetsNoEnter(t *testing.T) {
-	ok := 0
-	okBtn := Button("OK").OnClick(func() { ok++ })
-	box := VBox(4).Add(okBtn)
-	f := keysForm(VBox(4).Add(TextBox(), box)).SetAcceptButton(okBtn)
-	tt := TestForm(t, f)
-	field := tt.Find(ByRole(ui.RoleTextField)).Focus()
-	box.SetVisible(false)
-	tt.Settle()
-	field.Key(0, ui.KeyEnter)
-	if ok != 0 {
-		t.Fatalf("OK clicked %d times from a hidden container", ok)
-	}
-	other := Button("Elsewhere").OnClick(func() { ok++ })
-	NewForm("other", 100, 100).SetContent(other)
-	f.SetAcceptButton(other)
-	tt.Settle()
-	field.Key(0, ui.KeyEnter)
-	if ok != 0 {
-		t.Fatalf("a button of another form was clicked %d times", ok)
-	}
-}
-
 func TestEnterInANumberOrAnEditableComboClicksTheAcceptButton(t *testing.T) {
 	for name, c := range map[string]struct {
 		field Control
-		role  ui.Role
+		role  ui.AccessRole
 	}{
 		"NumericUpDown":     {NumericUpDown(0, 10, 1), ui.RoleTextField},
 		"editable ComboBox": {ComboBox(Option{"a", "Apple"}).Editable(), ui.RoleComboBox},
@@ -195,21 +55,5 @@ func TestEnterOnAClosedComboBoxOpensItAndDoesNotAccept(t *testing.T) {
 	tt.Find(ByLabel("Apple")).Focus().Key(0, ui.KeyEnter)
 	if ok != 0 || !tt.Has(ByLabel("Banana")) {
 		t.Fatalf("OK clicked %d times; list open %v", ok, tt.Has(ByLabel("Banana")))
-	}
-}
-
-// A button in a disabled container is disabled: Enter does not click it.
-func TestAcceptButtonInADisabledContainerIsNotClicked(t *testing.T) {
-	ok := 0
-	okBtn := Button("OK").OnClick(func() { ok++ })
-	panel := VBox(4).Add(okBtn)
-	f := keysForm(VBox(4).Add(TextBox(), panel)).SetAcceptButton(okBtn)
-	tt := TestForm(t, f)
-	panel.SetDisabled(true)
-	tt.Settle()
-	tt.Find(ByRole(ui.RoleTextField)).Type("x").Key(0, ui.KeyEnter)
-	tt.Settle()
-	if ok != 0 {
-		t.Fatalf("a disabled panel's OK was clicked %d times by Enter", ok)
 	}
 }

@@ -39,7 +39,8 @@ func TestSetThemeAndIsDark(t *testing.T) {
 // SetControlBorder sets the outline of the controls in each appearance, with no
 // control touched, and a window that follows the appearance keeps it.
 func TestSetControlBorderColorsTheOutlines(t *testing.T) {
-	controlBorderColors(t, Button("B"), ui.RoleButton)
+	t.Run("TextBox", func(t *testing.T) { controlBorderColors(t, TextBox(), ui.RoleTextField) })
+	t.Run("Button", func(t *testing.T) { controlBorderColors(t, Button("B"), ui.RoleButton) })
 }
 
 func controlBorderColors(t *testing.T, w Control, role ui.AccessRole) {

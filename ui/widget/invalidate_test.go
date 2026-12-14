@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"runtime"
 	"sync"
 	"testing"
 
@@ -18,7 +19,16 @@ func recordInvalidations(t *testing.T) (redrawn func() map[*mygo.Window]int) {
 		defer prev(win)
 		// Telling a window may wait for the main thread, where a binding
 		// reads a widget under mu: change tells once mu is released.
-		if !mu.TryLock() {
+		// Another window's thread may hold mu for a moment; one who told
+		// under it never lets go while this spins.
+		locked := false
+		for range 1_000_000 {
+			if locked = mu.TryLock(); locked {
+				break
+			}
+			runtime.Gosched()
+		}
+		if !locked {
 			t.Error("told under mu")
 			return
 		}
