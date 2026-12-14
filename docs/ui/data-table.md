@@ -98,3 +98,20 @@ order shown, and `Copy` returns the text of them for Cmd+C (Ctrl+C on Linux
 and Windows). Both get pointers into your slice, valid during the call. By
 default Copy is the `Text` of each column but `#`, tab-separated, a line a
 row.
+
+## A grid of your own on it
+
+`ui.Table` has what a grid needs whose rows another store holds, as package
+widget's `DataGridView` does. Most are set before the table shows:
+
+- `KeepRows(placed)` keeps a row's elements when the item of its key changes,
+  for cells that follow the store themselves, and `SetRowName` renames a row.
+- `CurrentCell(col, edit, moved)` keeps a current cell, which the arrows move,
+  and asks `edit` on Enter, F2 and a double click.
+- `RowLook`, `RowCell`, `LeastHeights` and `HeaderHeight` style and size rows,
+  cells and the header; `RowMenu` gives the rows a context menu.
+- `Totals` makes a row of cells under the columns, and `SectionCells` cells on
+  the headers of sections; both follow the columns as they move and resize.
+- `FitColumns(ids...)`, `SetColumnWidth`, `ColumnsMovable`, `FollowsEnd`, and
+  `Place` with `SetPlace`, which carries the scroll offset and the keys' row to
+  a table made in another's place, work while it shows.

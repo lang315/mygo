@@ -144,6 +144,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	filterHead, filterStrip := t.filterHead, t.filterStrip
 	f.tallHead = t.tallHead
 	headMenu, hints, handDrag := t.headMenu, t.hints, t.handDrag
+	hinted := hints || slices.ContainsFunc(t.cols, func(cl Column[T]) bool { return cl.Hint != nil })
 	f.drag = shape.drag
 	still, follows := t.fixedCols, t.follows
 	height, grid := t.rowHeight, t.grid
@@ -233,7 +234,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 			}
 		})
 	}
-	if hints || slices.ContainsFunc(t.cols, func(cl Column[T]) bool { return cl.Hint != nil }) {
+	if hinted {
 		tb.RowCell(func(cell ui.Element, col int) { f.hint(cell, col, hints) })
 	}
 	if headMenu != nil {

@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,15 +25,47 @@ import (
 // a span unescaped shows whole: "<nil>", the "<" of "x<y" (a tag Pango does
 // not know) and an unknown entity.
 func ParseMarkup(s string) []ui.Span {
+	var spans []ui.Span
+	for _, sp := range parseMarkup(s) {
+		var attrs []style.Attr
+		if sp.Color != (style.Color{}) {
+			attrs = append(attrs, style.TextColor(sp.Color))
+		}
+		if sp.Background != (style.Color{}) {
+			attrs = append(attrs, style.Background(sp.Background))
+		}
+		if sp.Weight != 0 {
+			attrs = append(attrs, style.FontWeight(sp.Weight))
+		}
+		if sp.Italic {
+			attrs = append(attrs, style.Italic(true))
+		}
+		if sp.Underline {
+			attrs = append(attrs, style.Underline(true))
+		}
+		spans = append(spans, ui.Span{Text: sp.Text, Style: style.Of(attrs...)})
+	}
+	return spans
+}
+
+// markupSpan is a run of text of one look; what is zero is not set.
+type markupSpan struct {
+	Text              string
+	Color, Background style.Color
+	Weight            int
+	Italic, Underline bool
+}
+
+func parseMarkup(s string) []markupSpan {
 	var (
-		spans []ui.Span
+		spans []markupSpan
 		text  strings.Builder
-		style ui.Span
+		look  markupSpan
 		stack []markupFrame
 	)
 	flush := func() {
 		if text.Len() > 0 {
-			sp := style
+			sp := look
 			sp.Text = text.String()
 			spans = append(spans, sp)
 			text.Reset()
@@ -54,7 +85,7 @@ func ParseMarkup(s string) []ui.Span {
 			if closing {
 				for k := len(stack) - 1; k >= 0; k-- {
 					if stack[k].name == name {
-						style = stack[k].before
+						look = stack[k].before
 						stack = stack[:k]
 						break
 					}
@@ -63,21 +94,21 @@ func ParseMarkup(s string) []ui.Span {
 			}
 			selfClosing := strings.HasSuffix(tag, "/")
 			_, attrs := splitTag(strings.TrimSuffix(tag, "/"))
-			frame := markupFrame{name: name, before: style}
+			frame := markupFrame{name: name, before: look}
 			switch name {
 			case "b":
-				style.Weight = 700
+				look.Weight = 700
 			case "i":
-				style.Italic = true
+				look.Italic = true
 			case "u":
-				style.Underline = true
+				look.Underline = true
 			case "span":
-				applySpanAttrs(&style, attrs)
+				applySpanAttrs(&look, attrs)
 			}
 			if !selfClosing {
 				stack = append(stack, frame)
 			} else {
-				style = frame.before
+				look = frame.before
 			}
 		case c == '&':
 			if r, n := entity(s[i:]); n > 0 {
@@ -98,7 +129,7 @@ func ParseMarkup(s string) []ui.Span {
 
 type markupFrame struct {
 	name   string
-	before ui.Span // the style outside the tag
+	before markupSpan // the style outside the tag
 }
 
 // markupTags are the tags Pango knows; the ones this does not style
@@ -165,7 +196,7 @@ func splitTag(tag string) (name string, attrs map[string]string) {
 	}
 }
 
-func applySpanAttrs(s *ui.Span, attrs map[string]string) {
+func applySpanAttrs(s *markupSpan, attrs map[string]string) {
 	for k, v := range attrs {
 		switch k {
 		case "foreground", "fgcolor", "color":
@@ -195,21 +226,21 @@ func markupWeight(v string) (int, bool) {
 }
 
 // markupColors are X11's colors, which Pango's names are.
-var markupColors = map[string]ui.Color{
-	"black": ui.RGB(0, 0, 0), "white": ui.RGB(255, 255, 255), "red": ui.RGB(255, 0, 0), "green": ui.RGB(0, 255, 0),
-	"blue": ui.RGB(0, 0, 255), "yellow": ui.RGB(255, 255, 0), "gray": ui.RGB(190, 190, 190), "grey": ui.RGB(190, 190, 190),
-	"orange": ui.RGB(255, 165, 0), "purple": ui.RGB(160, 32, 240), "cyan": ui.RGB(0, 255, 255),
-	"magenta": ui.RGB(255, 0, 255), "pink": ui.RGB(255, 192, 203), "brown": ui.RGB(165, 42, 42),
+var markupColors = map[string]style.Color{
+	"black": style.RGB(0, 0, 0), "white": style.RGB(255, 255, 255), "red": style.RGB(255, 0, 0), "green": style.RGB(0, 255, 0),
+	"blue": style.RGB(0, 0, 255), "yellow": style.RGB(255, 255, 0), "gray": style.RGB(190, 190, 190), "grey": style.RGB(190, 190, 190),
+	"orange": style.RGB(255, 165, 0), "purple": style.RGB(160, 32, 240), "cyan": style.RGB(0, 255, 255),
+	"magenta": style.RGB(255, 0, 255), "pink": style.RGB(255, 192, 203), "brown": style.RGB(165, 42, 42),
 }
 
-func markupColor(v string) (c ui.Color, ok bool) {
+func markupColor(v string) (c style.Color, ok bool) {
 	if strings.HasPrefix(v, "#") {
-		defer func() { // ui.Hex panics on what it cannot read
+		defer func() { // style.Hex panics on what it cannot read
 			if recover() != nil {
-				c, ok = ui.Color{}, false
+				c, ok = style.Color{}, false
 			}
 		}()
-		return ui.Hex(v), true
+		return style.Hex(v), true
 	}
 	c, ok = markupColors[strings.ToLower(v)]
 	return c, ok

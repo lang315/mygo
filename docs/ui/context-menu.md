@@ -86,6 +86,25 @@ ui.TextInput(query).ContextMenu(func(m *ui.Menu) {
 })
 ```
 
+Items the app has yet to read, from a database say, come with `m.Later()`.
+A build that adds no items shows nothing; the function `Later` returned,
+called from any goroutine, opens the menu where the user asked for it, and
+the same build fills it, `Later` then returning nil. It does nothing if the
+user has gone on to something else since:
+
+```go
+var plans []string
+row.ContextMenu(func(m *ui.Menu) {
+	if open := m.Later(); open != nil {
+		go func() { plans = load(note); open() }()
+		return
+	}
+	for _, p := range plans {
+		m.Item(p).OnClick(func() { choose(p) })
+	}
+})
+```
+
 In a drawn menu, pressing the pointer, moving to an item and releasing
 chooses it, as the system's menus do; the pointer heading for an open
 submenu across other items keeps it open on the way.
