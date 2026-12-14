@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -227,9 +225,8 @@ func TestBindTokensRepeatCallsSetOnce(t *testing.T) {
 	typeEnter(t, tt, "x")
 	typeEnter(t, tt, "x")
 	wantSets(t, s, []string{"x"})
-	// ui drops the repeat before it commits; a commit of the same tokens, as
-	// ui's OnChange with nothing changed, calls no set either.
-	te.commit()
+	// ui drops the repeat before it commits, one ended by a comma too.
+	tokenInput(t, tt).Type("x,")
 	tt.Settle()
 	wantSets(t, s, []string{"x"})
 }
@@ -263,13 +260,12 @@ func TestBindTokensSetMayCallGetters(t *testing.T) {
 }
 
 // set gets the tokens as the edit committed them, not a SetTokens that ran
-// after the commit, before set. The harness cannot interleave a setter there,
-// so the test does what ui does: it changes the shown tokens and commits.
+// after the commit, before set.
 func TestBindTokensSetGetsTheCommittedTokens(t *testing.T) {
 	te, s := bound("a")
 	tt := NewTester(t, te, 400, 300)
-	te.shown = append(te.shown, "c") // the user adds c to what ui shows
-	te.commit()                      // posts set, not run yet
+	tokenInput(t, tt).Type("c")
+	tt.Tester.Key(0, ui.KeyEnter) // posts set
 	te.SetTokens("bar")
 	tt.Settle()
 	wantSets(t, s, []string{"a", "c"})
@@ -286,7 +282,7 @@ func TestBindTokensRace(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for i := 0; ; i++ {
+		for i := range 2000 { // ends by itself: a Tester's frame runs what is posted until nothing is
 			select {
 			case <-stop:
 				return

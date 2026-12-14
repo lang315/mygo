@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -15,19 +13,12 @@ import (
 // what was typed, and Backspace while it is empty takes out the last.
 type TokenEditWidget struct {
 	common[TokenEditWidget]
-	// tokens is the widget's, under mu; shown is the copy ui edits, which only
-	// the drawing thread touches. They never share an array: ui appends to
-	// shown and deletes from it in place. given is what shown held as ui got
-	// it, which tells what the user added: it shares tokens' array, which is
-	// replaced, never written.
-	tokens, shown, given []string
-	dirty                bool // a setter changed tokens since the last build
-	only                 bool // SetSuggestionsOnly
-	suggestions          []string
-	placeholder          string
-	onChange             func()
-	edit                 func()            // commit, made once
-	paste                func(string) bool // pasted, made once
+	tokens      []string // replaced, never written: a window may read the old one
+	sets        int      // counts the changes of tokens, which the windows follow
+	suggestions []string
+	only        bool // SetSuggestionsOnly
+	placeholder string
+	onChange    func()
 }
 
 // TokenEdit makes an empty token field; the suggestions containing what is
@@ -55,7 +46,7 @@ func (t *TokenEditWidget) SetTokens(tokens ...string) *TokenEditWidget {
 			v = append(v, s)
 		}
 	}
-	t.change(func() { t.tokens, t.dirty = v, true })
+	t.change(func() { t.tokens = v; t.sets++ })
 	return t
 }
 
@@ -83,26 +74,45 @@ func (t *TokenEditWidget) OnChange(fn func()) *TokenEditWidget {
 	return t
 }
 
+// shownTokens is the field in a window: the tokens its ui edits, and given,
+// what they were as ui got them, which tells what the user added. On the
+// window's thread.
+type shownTokens struct {
+	t     *TokenEditWidget
+	s     *ui.Signal[[]string]
+	given []string
+}
+
 // commit takes the tokens the user changed, in ui's OnChange callback, and
 // posts OnChange, then the binding's write. The user wins over a setter that
-// ran since the last build, as mirror.commit: tokens become what ui shows,
-// and a build still to apply the setter copies them back.
-func (t *TokenEditWidget) commit() {
-	mu.Lock()
-	if t.only {
-		t.keepSuggestions()
+// the window did not take yet, as mirror.commit: the tokens become what it
+// shows.
+func (f *shownTokens) commit() {
+	t, shown := f.t, f.s.Peek()
+	var (
+		h     func()
+		write func(any)
+		v     []string
+	)
+	changed := false
+	locked(func() {
+		if t.only {
+			shown = t.keepSuggestions(f.given, shown)
+		}
+		if changed = !slices.Equal(t.tokens, shown); changed {
+			t.tokens = slices.Clone(shown)
+			t.sets++
+			t.changed()
+		}
+		h, write = t.onChange, t.bound.write
+		if changed && write != nil {
+			v = slices.Clone(t.tokens) // set's own
+		}
+	})
+	f.given = shown
+	if !slices.Equal(shown, f.s.Peek()) {
+		f.s.Set(shown)
 	}
-	changed := !slices.Equal(t.tokens, t.shown)
-	if changed {
-		t.tokens = slices.Clone(t.shown)
-	}
-	t.given = t.tokens
-	h, write := t.onChange, t.bound.write
-	var v []string
-	if changed && write != nil {
-		v = slices.Clone(t.tokens) // set's own: tokens' array is given's too
-	}
-	mu.Unlock()
 	if !changed || (h == nil && write == nil) {
 		return
 	}
@@ -116,14 +126,14 @@ func (t *TokenEditWidget) commit() {
 	})
 }
 
-// keepSuggestions turns what the user added to shown (what given has not)
-// into the suggestion it equals, in its spelling, the very spelling first,
-// then ignoring case, and drops what is none or then a repeat. In place, on
-// the drawing thread, under mu.
-func (t *TokenEditWidget) keepSuggestions() {
-	out := t.shown[:0]
-	for _, s := range t.shown {
-		if !slices.Contains(t.given, s) {
+// keepSuggestions returns shown with what the user added to it (what given
+// has not) turned into the suggestion it equals, in its spelling, the very
+// spelling first, then ignoring case, and without what is none or then a
+// repeat. Under mu.
+func (t *TokenEditWidget) keepSuggestions(given, shown []string) []string {
+	out := make([]string, 0, len(shown))
+	for _, s := range shown {
+		if !slices.Contains(given, s) {
 			i := slices.Index(t.suggestions, s)
 			if i < 0 {
 				i = slices.IndexFunc(t.suggestions, func(g string) bool { return strings.EqualFold(g, s) })
@@ -135,44 +145,55 @@ func (t *TokenEditWidget) keepSuggestions() {
 		}
 		out = append(out, s)
 	}
-	t.shown = out
+	return out
 }
 
 // pasted takes a paste of several lines, as a list of IDs, as a token a line,
-// in ui's OnPaste, on the drawing thread: each line trimmed, blanks and
-// repeats left out. A paste of one line is text, as typed.
-func (t *TokenEditWidget) pasted(s string) bool {
+// in ui's OnPaste: each line trimmed, blanks and repeats left out. A paste of
+// one line is text, as typed.
+func (f *shownTokens) pasted(s string) bool {
 	s = strings.ReplaceAll(s, "\r", "\n") // CRLF too: the empty line it leaves is dropped
 	if !strings.Contains(s, "\n") {
 		return false
 	}
+	shown := slices.Clone(f.s.Peek())
 	for line := range strings.SplitSeq(s, "\n") {
-		if line = strings.TrimSpace(line); line != "" && !slices.Contains(t.shown, line) {
-			t.shown = append(t.shown, line)
+		if line = strings.TrimSpace(line); line != "" && !slices.Contains(shown, line) {
+			shown = append(shown, line)
 		}
 	}
-	t.commit()
+	f.s.Set(shown)
+	f.commit()
 	return true
 }
 
 func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
-	if t.dirty {
-		t.shown, t.given, t.dirty = slices.Clone(t.tokens), t.tokens, false
-	}
-	el := ui.TokenField(c, &t.shown, t.suggestions)
-	// ui shows a placeholder whenever the input is empty, tokens or not.
-	if len(t.shown) == 0 && t.placeholder != "" {
-		el.Placeholder(t.placeholder)
-		if tk, _ := skinOf(c); tk != nil {
-			el.PlaceholderColor(tk.TextPlaceholder)
+	f := &shownTokens{t: t, s: ui.NewSignalFunc([]string(nil), slices.Equal)}
+	ui.Watch(read(&t.core, func() int { return t.sets }), func(int, int) {
+		mu.Lock()
+		f.given = t.tokens
+		mu.Unlock()
+		f.s.Set(f.given)
+	})
+	el := ui.TokenField(f.s, read(&t.core, func() []string { return t.suggestions })).ListAll()
+	in := el.Input()
+	ui.Watch(read(&t.core, func() bool { return len(t.suggestions) > 0 }), func(on, _ bool) {
+		if on {
+			in.Role(ui.RoleComboBox)
+		} else { // nothing to suggest: a text field to assistive technology
+			in.Role(ui.RoleTextField)
 		}
-	} else {
-		el.Placeholder("")
-	}
-	if t.edit == nil {
-		t.edit, t.paste = t.commit, t.pasted
-	}
-	el.OnChange(t.edit)
-	el.OnPaste(t.paste)
-	return el
+	})
+	t.takesFocus(in.Element)
+	// ui shows a placeholder whenever the input is empty, tokens or not.
+	in.Placeholder(read(&t.core, func() string {
+		if len(t.tokens) > 0 {
+			return ""
+		}
+		return t.placeholder
+	}))
+	placeholderColor(c, in.Element)
+	el.OnChange(f.commit)
+	in.OnPaste(f.pasted)
+	return el.Element
 }

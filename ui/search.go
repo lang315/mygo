@@ -174,6 +174,9 @@ type TokenFieldElement struct {
 	text  *Signal[string]
 	// given says that the app matches the suggestions itself (Query).
 	given *Signal[bool]
+	// all says that Down lists the suggestions with nothing typed (ListAll).
+	all bool
+	cb  *ComboboxParts
 }
 
 // Label names the field's input, which assistive technology sees.
@@ -324,6 +327,7 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 	clearText := func() { ed.replaceAll("") }
 	cb := newCombobox(c, text, input)
 	cb.anchorTo(field)
+	t.cb = cb
 	if list, ok := any(suggestions).([]string); ok && len(list) == 0 {
 		input.Role(RoleTextField)
 	}
@@ -365,7 +369,7 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 	})
 	cb.themedOptions(func() []string {
 		v := cb.Filter()
-		if strings.TrimSpace(v) == "" {
+		if strings.TrimSpace(v) == "" && !t.all {
 			return nil
 		}
 		all := readListNow[string](suggestions)

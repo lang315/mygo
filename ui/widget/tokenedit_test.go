@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -9,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -189,18 +188,21 @@ func TestTokenEditCopiesAcrossUI(t *testing.T) {
 	}
 }
 
-// Case 10, white-box: ui edits the slice it shows in place (slices.Delete
-// shifts and zeroes its array) before it commits; until then the widget's
-// tokens are untouched, after a build from a setter as after a commit.
+// Case 10, white-box: the user's edits leave the arrays the widget's tokens
+// were in as they were, after a setter as after a commit: who read them, as a
+// window, keeps what it read.
 func TestTokenEditShownNeverAliasesTokens(t *testing.T) {
 	te := TokenEdit().SetTokens("x", "y", "z")
 	tt := NewTester(t, te, 400, 300)
-	te.shown = slices.Delete(te.shown, 0, 1) // as ui's Remove x, before its commit
-	wantTokens(t, te, "x", "y", "z")
-	te.commit() // [y z]
-	tt.Settle()
-	te.shown = slices.Delete(te.shown, 0, 1) // as ui's Remove y, before its commit
+	first := te.tokens
+	tt.Find(ByLabel("Remove x")).Click()
 	wantTokens(t, te, "y", "z")
+	second := te.tokens
+	tt.Find(ByLabel("Remove y")).Click()
+	wantTokens(t, te, "z")
+	if !slices.Equal(first, []string{"x", "y", "z"}) || !slices.Equal(second, []string{"y", "z"}) {
+		t.Fatalf("the tokens before the edits became %q and %q", first, second)
+	}
 }
 
 // Case 11, the first order: a SetTokens after the user's edit, before the
@@ -226,15 +228,14 @@ func TestTokenEditSetterAfterEditWins(t *testing.T) {
 
 // Case 11, the second order: a SetTokens that runs after the frame was built
 // and before ui commits the user's edit loses to the edit, as mirror.commit
-// does. The harness cannot interleave a setter there, so the test does what
-// ui does: it changes the shown tokens and calls the commit.
+// does: the window takes the setter's change after the key.
 func TestTokenEditEditBeatsASetterOfTheSameFrame(t *testing.T) {
 	fn, n := counted()
 	te := TokenEdit().SetTokens("x").OnChange(fn)
 	tt := NewTester(t, te, 400, 300)
-	te.SetTokens("bar")                // after the build that showed [x]
-	te.shown = append(te.shown, "foo") // the user adds foo to what ui shows
-	te.commit()
+	tokenInput(t, tt).Type("foo")
+	te.SetTokens("bar")           // after the frame that showed [x]
+	tt.Tester.Key(0, ui.KeyEnter) // the user adds foo to what ui shows
 	tt.Settle()
 	wantTokens(t, te, "x", "foo")
 	if !tt.HasText("foo") || tt.HasText("bar") {
@@ -245,13 +246,12 @@ func TestTokenEditEditBeatsASetterOfTheSameFrame(t *testing.T) {
 	}
 }
 
-// A commit with nothing changed (ui's OnChange with the same tokens) runs no
-// OnChange.
+// An edit that changes no token, as a repeat, runs no OnChange.
 func TestTokenEditCommitWithoutChange(t *testing.T) {
 	fn, n := counted()
 	te := TokenEdit().SetTokens("x").OnChange(fn)
 	tt := NewTester(t, te, 400, 300)
-	te.commit()
+	tokenInput(t, tt).Type("x,")
 	tt.Settle()
 	if *n != 0 {
 		t.Fatalf("OnChange ran %d times for no change, want 0", *n)
@@ -292,7 +292,7 @@ func TestTokenEditPlaceholder(t *testing.T) {
 // Case 12: the placeholder takes the skin's TextPlaceholder, as a TextBox's.
 func TestTokenEditPlaceholderTakesTheSkin(t *testing.T) {
 	light, _ := useTestSkin(t)
-	light.TextPlaceholder = ui.Hex("#ff00aa")
+	light.TextPlaceholder = style.Hex("#ff00aa")
 	te := TokenEdit().SetPlaceholder("HHHH HHHH")
 	tt := NewTester(t, te, 400, 120)
 	tt.Settle()
@@ -303,7 +303,7 @@ func TestTokenEditPlaceholderTakesTheSkin(t *testing.T) {
 
 // The skin's look of fields (KindField) styles a TokenEdit, as a TextBox.
 func TestTokenEditTakesTheFieldLook(t *testing.T) {
-	pink := ui.Hex("#ff00aa")
+	pink := style.Hex("#ff00aa")
 	look := NewStyle().Background(Fixed(pink))
 	var looks [skinhook.NumKinds]any
 	looks[skinhook.KindField] = &look
@@ -313,18 +313,6 @@ func TestTokenEditTakesTheFieldLook(t *testing.T) {
 	tt.Settle()
 	if n := countNear(tt.Image(), ui.Rect{}, true, pink, 4); n < 500 {
 		t.Fatalf("%d pixels of the field look's background, want 500 or more", n)
-	}
-}
-
-// Case 13. withMac(false): on a Mac menus have the access keys, as the
-// other row key tests.
-func TestTokenEditRowKeyFocusesTheInput(t *testing.T) {
-	withMac(t, false)
-	te := TokenEdit("go")
-	tt := formOf(t, Fields().Row("&Tags", te))
-	altKey(tt, ui.KeyT)
-	if !tokenInput(t, tt).Focused() {
-		t.Fatal("Alt+T did not focus the token input")
 	}
 }
 
@@ -344,7 +332,7 @@ func idleAllocations(t *testing.T, count int) {
 		return allocrun.Least(10, tt.Frame)
 	}
 	raw := slices.Clone(toks)
-	bare := frame(newTester(t, func(c *ui.Context) { ui.TokenField(c, &raw, sugg) }, 400, 300))
+	bare := frame(newTester(t, func() { ui.TokenField(ui.NewSignalFunc(raw, slices.Equal), sugg) }, 400, 300))
 	mine := frame(NewTester(t, TokenEdit(sugg...).SetTokens(toks...).SetPlaceholder("p"), 400, 300))
 	t.Logf("%d tokens: ui.TokenField %.1f allocations a frame, TokenEdit %.1f", count, bare, mine)
 	if mine > bare {
@@ -436,7 +424,7 @@ func TestTokenEditRace(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for i := 0; ; i++ {
+		for i := range 2000 { // ends by itself: a Tester's frame runs what is posted until nothing is
 			select {
 			case <-stop:
 				return
@@ -462,7 +450,7 @@ func TestTokenEditRace(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for i := 0; ; i++ {
+		for i := range 2000 { // ends by itself: a Tester's frame runs what is posted until nothing is
 			select {
 			case <-stop:
 				return

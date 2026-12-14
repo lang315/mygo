@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -69,7 +68,7 @@ func TestTokenEditOnlyDropsOtherText(t *testing.T) {
 	wantTokens(t, te)
 	wantRuns(t, n, 0)
 	tt.Frame()
-	if tt.Has(ByLabel("Remove kiwi")) || slices.Contains(te.shown, "kiwi") {
+	if tt.Has(ByLabel("Remove kiwi")) || slices.Contains(tt.Texts(), "kiwi") {
 		t.Fatalf("kiwi shows as a chip: %q", tt.Texts())
 	}
 }
@@ -185,7 +184,13 @@ func TestTokenEditOnlyRepeatInAnotherCase(t *testing.T) {
 	wantTokens(t, te, "Apple")
 	wantRuns(t, n, 1)
 	tt.Frame()
-	if got := te.shown; !slices.Equal(got, []string{"Apple"}) {
+	var got []string // the chips, by their remove buttons
+	for _, n := range tt.Tester.AccessAll() {
+		if s, ok := strings.CutPrefix(n.Name, "Remove "); ok {
+			got = append(got, s)
+		}
+	}
+	if !slices.Equal(got, []string{"Apple"}) {
 		t.Fatalf("ui shows %q, want [Apple]", got)
 	}
 }
@@ -214,9 +219,9 @@ func TestTokenEditOnlyFiltersPastes(t *testing.T) {
 func TestTokenEditOnlyEditBeatsASetterOfTheSameFrame(t *testing.T) {
 	te := TokenEdit("Apple").SetSuggestionsOnly(true).SetTokens("kiwi")
 	tt := NewTester(t, te, 400, 300)
-	te.SetTokens("bar")                  // after the build that showed [kiwi]
-	te.shown = append(te.shown, "apple") // the user adds apple to what ui shows
-	te.commit()
+	tokenInput(t, tt).Type("apple")
+	te.SetTokens("bar")           // after the frame that showed [kiwi]
+	tt.Tester.Key(0, ui.KeyEnter) // the user adds apple to what ui shows
 	tt.Settle()
 	wantTokens(t, te, "kiwi", "Apple")
 }
@@ -230,7 +235,7 @@ func TestTokenEditOnlyRace(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		for i := 0; ; i++ {
+		for i := range 300 { // ends by itself: a Tester's frame runs what is posted until nothing is
 			select {
 			case <-stop:
 				return

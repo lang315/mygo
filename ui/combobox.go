@@ -32,8 +32,11 @@ type ComboboxParts struct {
 	// options next show: 1 the first, -1 the last, 0 none.
 	first bool
 	start int
-	l     layer
-	panel nodeID
+	// listsFirst has Down show the options with none highlighted
+	// (TokenFieldElement.ListAll).
+	listsFirst bool
+	l          layer
+	panel      nodeID
 	// quiet is the text the combobox set itself, which opens nothing.
 	quiet *string
 	// For the widgets built on it: chose runs as an option is chosen, in
@@ -430,6 +433,9 @@ func (cb *ComboboxParts) key(k KeyEvent) bool {
 				return true
 			}
 			cb.start = dir
+			if cb.listsFirst {
+				cb.start = 0
+			}
 			cb.typed.Set(false)
 			cb.open.Set(true)
 			return true
