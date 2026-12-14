@@ -205,6 +205,7 @@ type MenuButtonWidget struct {
 func MenuButton(text string) *MenuButtonWidget {
 	b := &MenuButtonWidget{text: text}
 	b.init(b)
+	b.control = true
 	return b
 }
 

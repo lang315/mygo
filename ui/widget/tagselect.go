@@ -188,7 +188,7 @@ func (g *TagSelectWidget) toggles(c *ui.Context, changed func(i int, s *ui.Signa
 	return ui.Row().Style(style.Wrap(true), style.Gap(func() float32 { return c.Theme().Space(1.5) })).Children(func() {
 		for i, o := range g.opts {
 			s := g.on[i].signal(&g.core, "on"+strconv.Itoa(i))
-			ui.ToggleFace(s, o.Text).OnChange(changed(i, s)).Style(style.Dynamic(func() style.Attr { return checkedLook(c, s.Get()) }))
+			ui.ToggleFace(s, o.Text).OnChange(changed(i, s)).Style(style.Dynamic(func() style.Attr { return style.Of(partHeight(c), checkedLook(c, s.Get())) }))
 		}
 	})
 }

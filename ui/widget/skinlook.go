@@ -146,20 +146,44 @@ func checkedLook(c *ui.Context, on bool) style.Attr {
 	return style.Of(fill, style.BorderWidth(1), style.BorderColor(tk.Accent.Base), style.Hover(fill), style.Pressed(fill))
 }
 
+// checkSized gives e, a check box or a radio button, the skin's CheckSize at
+// the text scale.
+func checkSized(c *ui.Context, e ui.Element) ui.Element {
+	return e.FaceStyle(style.Dynamic(func() style.Attr {
+		tk, scale := skinOf(c)
+		if tk == nil || tk.CheckSize <= 0 {
+			return style.Attr{}
+		}
+		return style.Of(style.Width(tk.CheckSize*scale), style.Height(tk.CheckSize*scale))
+	}))
+}
+
 // controlHeight is a control's least height under the skin, its
 // ControlHeight at the text scale, for a Dynamic style that follows the
 // control. A height or a least height the control sets itself, or the skin's
-// look for it, wins in either direction.
+// look for it, wins in either direction, over ui's own least height too.
 func (b *core) controlHeight(c *ui.Context) style.Attr {
-	tk, scale := skinOf(c)
 	mu.Lock()
 	set := b.style.set
 	if look := b.lookStyle(); look != nil {
 		set |= look.set
 	}
 	mu.Unlock()
-	own := set&(pHeight|pMinHeight) != 0
-	if tk == nil || own || tk.ControlHeight <= 0 {
+	if set&(pHeight|pMinHeight) == pHeight {
+		return style.MinHeight(0)
+	}
+	if set&pMinHeight != 0 {
+		return style.Attr{}
+	}
+	return partHeight(c)
+}
+
+// partHeight is the least height of a button or a box that is a part of a
+// control, the skin's ControlHeight at the text scale, whatever height the
+// control has.
+func partHeight(c *ui.Context) style.Attr {
+	tk, scale := skinOf(c)
+	if tk == nil || tk.ControlHeight <= 0 {
 		return style.Attr{}
 	}
 	return style.MinHeight(style.Px(tk.ControlHeight * scale))

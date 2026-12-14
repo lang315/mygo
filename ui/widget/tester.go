@@ -168,11 +168,12 @@ func (t *Tester) Nodes() []TestNode {
 			Expanded: a.Expanded, ReadOnly: a.ReadOnly, Focused: a.Focused,
 			Scrolls: n.Actions&platform.ActionScrollIntoView != 0, focusable: n.States&platform.AccessFocusable != 0,
 		}
-		// The window's edges clip nothing: what only they cut keeps its box.
+		// The window's edges clip nothing: what only they cut keeps its box. A
+		// scroll area cuts what it holds, though its edge is the window's.
 		box := ui.Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)}
 		in := t.inWindow(box)
 		gone := in == ui.Rect{} && (a.Bounds.W <= 0 || a.Bounds.H <= 0) && !out[i].Scrolls
-		if gone || in != (ui.Rect{}) && a.Bounds == in {
+		if gone || !out[i].Scrolls && in != (ui.Rect{}) && a.Bounds == in {
 			out[i].Bounds = box
 		}
 	}
