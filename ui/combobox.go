@@ -36,8 +36,11 @@ type ComboboxParts struct {
 	// (TokenFieldElement.ListAll), and listing says that it did, until they
 	// close or the user types.
 	lists, listing bool
-	l              layer
-	panel          nodeID
+	// wide has the options at least as wide as the field
+	// (AutocompleteOptions.MatchWidth).
+	wide  bool
+	l     layer
+	panel nodeID
 	// quiet is the text the combobox set itself, which opens nothing.
 	quiet *string
 	// For the widgets built on it: chose runs as an option is chosen, in

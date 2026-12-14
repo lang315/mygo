@@ -133,6 +133,7 @@ func Autocomplete[V ListValue[string]](value *Signal[string], suggestions V, opt
 	input.AutoComplete(AutoCompleteList)
 	cb := newCombobox(c, value, input)
 	cb.anchorTo(input.Element)
+	cb.wide = o.MatchWidth
 	cb.themedOptions(func() []string {
 		v := cb.Filter()
 		if strings.TrimSpace(v) == "" {
@@ -164,6 +165,9 @@ type AutocompleteOptions struct {
 	// highlighted for a click, the first or the last for Down or Up, and
 	// typing then shows those containing what was typed, as without it.
 	OpenOnClick bool
+	// MatchWidth shows the suggestions at least as wide as the field, as a
+	// combo box's options. Without it they are as wide as they need, as a menu.
+	MatchWidth bool
 }
 
 // TokenFieldElement is a TokenField: the field, which Style lays out and

@@ -32,7 +32,7 @@ var autocomplete func(value *ui.Signal[string], suggestions func() []string) *ui
 
 // suggest makes a text input suggesting what suggestions returns below it.
 func suggest(value *ui.Signal[string], suggestions func() []string) *ui.TextInputElement {
-	return ui.Autocomplete(value, suggestions)
+	return ui.Autocomplete(value, suggestions, ui.AutocompleteOptions{MatchWidth: true})
 }
 
 // SetSuggestions suggests items below the box, those containing what was
