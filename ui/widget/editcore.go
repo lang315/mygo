@@ -39,8 +39,11 @@ type editCore struct {
 }
 
 // editorStyle puts the text of the editor where the cell's was, within its
-// padding and border.
-var editorStyle = style.Of(style.Grow(1), style.MinWidth(40), style.Padding(1, 8), style.Margin(-2, -9), style.Radius(4))
+// padding and border, over those of the cell: it takes no more height than the
+// text did, so that the row keeps its own. Its text is the window's, not that of
+// the row chosen it is in, as its ground is.
+var editorStyle = style.Of(style.Grow(1), style.MinWidth(40), style.MinHeight(24), style.Padding(1, 8), style.Margin(-5, -9),
+	style.Radius(4), style.TextColor(style.Palette.Text))
 
 // build makes the editor of the cell being edited, in place of its text.
 func (e *editCore) build(c *ui.Context, b *core) {
