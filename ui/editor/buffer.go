@@ -1,16 +1,15 @@
 package editor
 
 import (
+	"github.com/egoist/mygo/internal/reactive"
 	"io"
 	"slices"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/internal/diff"
 	"github.com/egoist/mygo/internal/rope"
-	"github.com/egoist/mygo/ui"
 )
 
 // Buffer is the text an editor edits, with its undo history and its
@@ -36,6 +35,10 @@ import (
 // Methods are safe from any goroutine; schedule changes with
 // Window.Update so the window shows them.
 type Buffer struct {
+	// tracked is the version the bindings reading it follow, on the main
+	// thread, made as one does (track): editors set it as they show the
+	// buffer's edits.
+	tracked *reactive.Signal[uint64]
 	mu      sync.Mutex
 	text    rope.Text
 	version uint64
@@ -61,9 +64,9 @@ type Buffer struct {
 	// share them; restartsText is the text they are of.
 	restarts     []int
 	restartsText rope.Text
-	// wake are the windows showing the buffer, which a highlighter
-	// working in the background has draw again.
-	wake []ui.Services
+	// wake are the editors showing the buffer, told of its edits and of
+	// a highlighter working in the background finding more.
+	wake []*watcher
 	// sets counts the times the whole text was set, which an editor reads
 	// to read the text's indentation again: an edit does not change how a
 	// text is written, and a text set does.
@@ -741,6 +744,9 @@ func (b *Buffer) setSelectionsAfter(owner, sel any) {
 // b.mu is held.
 func (b *Buffer) record(changes []change) {
 	b.version++
+	for _, w := range b.wake {
+		w.fn(true)
+	}
 	if len(b.restarts) > 0 {
 		b.restarts = moveRestarts(b.restarts, Snapshot{t: b.restartsText}, Snapshot{t: b.text}, publicChanges(changes))
 		b.restartsText = b.text
@@ -861,35 +867,9 @@ func changesBetween(old, new rope.Text) []change {
 		c := change{oldStart: at(old, h.A0), oldEnd: at(old, h.A1), newStart: at(new, h.B0), newEnd: at(new, h.B1)}
 		c.oldLine, c.oldEndLine = old.LineOf(c.oldStart), old.LineOf(c.oldEnd)
 		c.newLine, c.newEndLine = new.LineOf(c.newStart), new.LineOf(c.newEnd)
-		// The lines changed, but offsets move through only what differs in
-		// them: a caret in a line that had text appended stays where it was.
-		c.trim(old.Slice(c.oldStart, c.oldEnd), new.Slice(c.newStart, c.newEnd))
 		out = append(out, c)
 	}
 	return out
-}
-
-// trim narrows c, a change of whole lines whose old and new text are oldText
-// and newText, to what differs between them: the bytes they share at the
-// start and at the end, to a boundary of a rune, go out of its offsets. The
-// lines it spans are the lines'.
-func (c *change) trim(oldText, newText string) {
-	p := 0
-	for p < len(oldText) && p < len(newText) && oldText[p] == newText[p] {
-		p++
-	}
-	for p > 0 && (p < len(oldText) && !utf8.RuneStart(oldText[p]) || p < len(newText) && !utf8.RuneStart(newText[p])) {
-		p--
-	}
-	q := 0
-	for q < len(oldText)-p && q < len(newText)-p && oldText[len(oldText)-1-q] == newText[len(newText)-1-q] {
-		q++
-	}
-	for q > 0 && (q < len(oldText)-p && !utf8.RuneStart(oldText[len(oldText)-q]) || q < len(newText)-p && !utf8.RuneStart(newText[len(newText)-q])) {
-		q--
-	}
-	c.oldStart, c.oldEnd = c.oldStart+p, c.oldEnd-q
-	c.newStart, c.newEnd = c.newStart+p, c.newEnd-q
 }
 
 func (b *Buffer) entriesSince(since uint64) ([]logEntry, uint64, bool) {
@@ -917,20 +897,26 @@ func (b *Buffer) entriesSinceLocked(since uint64) ([]logEntry, uint64, bool) {
 	return slices.Clone(b.log[i:]), b.version, true
 }
 
-// watch notes a window showing the buffer, for a highlighter working in
-// the background to draw it again.
-func (b *Buffer) watch(s ui.Services) {
+// watcher is an editor showing a buffer: fn is told of the buffer's
+// edits, from any goroutine and with the buffer locked, and of what a
+// highlighter found, edit false. It must not block.
+type watcher struct{ fn func(edit bool) }
+
+// watch notes an editor showing the buffer, until the function it
+// returns is called.
+func (b *Buffer) watch(fn func(edit bool)) (unwatch func()) {
+	w := &watcher{fn}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !slices.Contains(b.wake, s) {
-		b.wake = append(b.wake, s)
-		if len(b.wake) > 8 {
-			b.wake = b.wake[1:]
-		}
+	b.wake = append(b.wake, w)
+	return func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.wake = slices.DeleteFunc(b.wake, func(x *watcher) bool { return x == w })
 	}
 }
 
-// watched reports whether a window showed the buffer, which invalidate
+// watched reports whether an editor shows the buffer, which invalidate
 // draws again.
 func (b *Buffer) watched() bool {
 	b.mu.Lock()
@@ -938,14 +924,14 @@ func (b *Buffer) watched() bool {
 	return len(b.wake) > 0
 }
 
-// invalidate draws the windows showing the buffer again, from any
+// invalidate draws the editors showing the buffer again, from any
 // goroutine.
 func (b *Buffer) invalidate() {
 	b.mu.Lock()
 	wake := slices.Clone(b.wake)
 	b.mu.Unlock()
-	for _, s := range wake {
-		s.Invalidate()
+	for _, w := range wake {
+		w.fn(false)
 	}
 }
 
@@ -1150,36 +1136,27 @@ func mapOffset(off int, changes []change, b bias) int {
 	return c.newEnd
 }
 
-// mapSteps counts the changes mapping looks at, for tests of its cost.
-var mapSteps int
-
 // mapLine moves a line of the text before changes to the text after
 // them; a line the changes replaced goes to where they start, but a
 // change's end line it keeps (keepsEndLine) goes to its newEndLine.
 func mapLine(line int, changes []change) int {
-	// The first change ending at or after the line.
-	i, _ := slices.BinarySearchFunc(changes, line, func(c change, l int) int {
-		mapSteps++
-		if c.oldEndLine < l {
-			return -1
+	delta := 0
+	for _, c := range changes {
+		if line < c.oldLine {
+			break
 		}
-		return 1
-	})
-	if i < len(changes) && changes[i].oldLine <= line {
-		c := changes[i]
-		if line == c.oldEndLine && c.keepsEndLine {
-			return c.newEndLine
+		if line <= c.oldEndLine {
+			if line == c.oldEndLine && c.keepsEndLine {
+				return c.newEndLine
+			}
+			if line == c.oldLine {
+				return c.newLine
+			}
+			return min(c.newLine+(line-c.oldLine), c.newEndLine)
 		}
-		if line == c.oldLine {
-			return c.newLine
-		}
-		return min(c.newLine+(line-c.oldLine), c.newEndLine)
+		delta = c.newEndLine - c.oldEndLine
 	}
-	if i == 0 {
-		return line
-	}
-	c := changes[i-1]
-	return line + c.newEndLine - c.oldEndLine
+	return line + delta
 }
 
 // posOf returns the line and column, in bytes, of byte off of t.
@@ -1271,4 +1248,21 @@ func publicChanges(cs []change) []Change {
 		out[i] = Change{c.oldStart, c.oldEnd, c.newStart, c.newEnd}
 	}
 	return out
+}
+
+// track has a binding follow the buffer's edits, as editors show them.
+// Main thread only.
+func (b *Buffer) track() {
+	if b.tracked == nil {
+		b.tracked = reactive.NewSignal(b.Version()).OwnedWrite()
+	}
+	b.tracked.Get()
+}
+
+// notifyEdits runs the bindings following the buffer if it changed since
+// they last ran. Main thread only.
+func (b *Buffer) notifyEdits() {
+	if b.tracked != nil {
+		b.tracked.Set(b.Version())
+	}
 }

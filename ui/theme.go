@@ -2,188 +2,94 @@ package ui
 
 import (
 	"runtime"
-	"sync/atomic"
 	"time"
+
+	"github.com/egoist/mygo/style"
 )
 
-// Theme holds the colors and metrics widgets use. Change a copy of
-// LightTheme or DarkTheme and set it with Context.SetTheme.
+// Theme holds the colors and metrics of a window. Styles name its colors
+// through style.Palette, so that they follow the theme the window shows;
+// Resolve gives a color as the theme shows it.
 type Theme struct {
 	Dark bool
-	// DisableAutoDimming keeps disabled elements at full opacity. Applications
-	// opting in must provide their own disabled colors; input, focus and
-	// accessibility still use the element's disabled state.
+	// DisableAutoDimming keeps disabled elements at their opacity, which
+	// otherwise show at half of it with what is inside them. An app that
+	// sets it shows being disabled in styles of its own (s.Disabled);
+	// input, focus and accessibility still follow the disabled state.
 	DisableAutoDimming bool
 	// Background fills the window.
-	Background Color
+	Background style.Color
 	// Surface is the face of buttons, inputs and other controls;
 	// SurfaceHover and SurfacePressed while hovered or pressed.
-	// SurfacePressed also fills the chosen rows of a list without the
-	// focus.
-	Surface        Color
-	SurfaceHover   Color
-	SurfacePressed Color
-	// Field is the fill of text inputs and what looks like one: TextBox,
-	// the editable combo box, the number, date and time fields. It is not
-	// Surface, the face of buttons, so that a field is not read as a
-	// button: light, it is the window's own color, and dark darker than
-	// the window. Left zero, as in a Theme written before it, fields take
-	// Surface (FieldFill). A Theme copied from LightTheme or DarkTheme that
-	// changes Surface or Background keeps their Field: set it too, or zero
-	// it for fields to follow Surface.
-	Field Color
-	// Border draws the lines that divide and hold: dividers, grid lines,
-	// the edges of containers and popups.
-	Border Color
-	// ControlBorder is the boundary of an interactive control, which is what
-	// identifies it: the outline of an input, a combo box, a button, a
-	// toggle. It is the one a user must see against the window and the face
-	// of the control (WCAG 1.4.11 asks 3:1), so it is darker than Border.
-	// Left zero, as in a Theme written before it, controls take Border
-	// (Outline). A Theme copied from LightTheme or DarkTheme that changes
-	// only Border keeps their ControlBorder: set it too, or zero it for the
-	// controls to follow Border.
-	ControlBorder Color
-	// Text and TextMuted color text; TextMuted is for secondary text and
-	// placeholders.
-	Text      Color
-	TextMuted Color
+	Surface        style.Color
+	SurfaceHover   style.Color
+	SurfacePressed style.Color
+	// Border outlines controls.
+	Border style.Color
+	// Text and TextMuted color text.
+	Text      style.Color
+	TextMuted style.Color
 	// Accent colors primary buttons, checked controls and focus rings;
 	// AccentText is text on it.
-	Accent        Color
-	AccentHover   Color
-	AccentPressed Color
-	AccentText    Color
-	// InactiveAccent is what the accent fades to in a window that is not
-	// drawn as active (Context.WindowActive), as AppKit fades an inactive
-	// window's: the fill of selected rows, of checked check boxes, radio
-	// buttons and switches, of sliders and progress bars, the line of the
-	// selected tab and the icons of a sidebar, with AccentText on it as on
-	// the accent; primary buttons show as the others there. Left zero, it
-	// is a gray AccentText stands out on; set it to Accent to keep the
-	// accent in every window.
-	InactiveAccent Color
-	Danger         Color
-	// Warning and Success color what calls for attention and what went
-	// well, as a Meter's levels.
-	Warning Color
-	Success Color
-	// Selection highlights selected text.
-	Selection Color
-	// Focus is the ring around the control with the keyboard focus,
-	// FocusRingWidth DIPs wide (2 by default; 0 is 2) and FocusRingOffset
-	// DIPs outside its edge (1 in LightTheme and DarkTheme): 0 puts the
-	// ring on the edge, and a negative offset inside it.
-	// Element.FocusRingOffset and Element.FocusRingColor change them for
-	// one element.
-	Focus           Color
+	Accent        style.Color
+	AccentHover   style.Color
+	AccentPressed style.Color
+	AccentText    style.Color
+	// InactiveAccent is what the accent fades to in a window not drawn
+	// active (Context.WindowActive), as AppKit's controls turn gray:
+	// checked boxes, filled bars and primary buttons, their hover and
+	// press, and selections. The zero color keeps the accent.
+	InactiveAccent style.Color
+	Danger         style.Color
+	Warning        style.Color
+	Success        style.Color
+	// Selection highlights selected text. Focus is the ring around the
+	// control with the keyboard focus, FocusRingWidth DIPs wide (2 by
+	// default; 0 is 2) and FocusRingOffset DIPs outside its edge (1 in
+	// LightTheme and DarkTheme): 0 puts the ring on the edge, and a
+	// negative offset inside it. Element.FocusRingOffset and
+	// Element.FocusRingColor change them for one element.
+	Selection       style.Color
+	Focus           style.Color
 	FocusRingWidth  float32
 	FocusRingOffset float32
-	// Inverse fills tooltips and toasts, the theme turned over so that
-	// they stand out from what they are over: dark in a light theme, light
-	// in a dark one. InverseText is text on it. Left zero, they are Text
-	// and Background.
-	Inverse     Color
-	InverseText Color
-	// ButtonBorder outlines plain buttons, and primary ones in a window not
-	// drawn as active; inputs keep ControlBorder. Left zero, buttons take
-	// Outline.
-	ButtonBorder Color
-	// RowHover fills the row or item of a table, list or tree the pointer
-	// is over; left zero, SurfaceHover. RowSelected fills a chosen row, tree
-	// item, sidebar item, table cell, and the item of a popup menu or the
-	// option of a select or combo box the keys or pointer are on, with
-	// RowSelectedText on it (Text when zero); it stays in a window not drawn
-	// as active. Left zero, they take the accent and AccentText, faded in
-	// such a window (InactiveAccent). The chosen rows and cells of a list
-	// without the focus show in SurfacePressed instead
-	// (ListState.KeepAccent).
-	RowHover        Color
-	RowSelected     Color
-	RowSelectedText Color
-	// Scrollbar colors scroll bar thumbs, ScrollbarWidth DIPs wide (6 by
-	// default; 0 is 6): the defaults of ScrollbarStyle, which overrides
-	// them where it sets a field. It styles their tracks, hover and drag
+	// Scrollbar colors the thumbs of scroll bars, ScrollbarWidth DIPs
+	// wide (0 is 6): the defaults of ScrollbarStyle, which overrides them
+	// where it sets a field. It styles their tracks, hover and drag
 	// colors, the width of their bars and thumbs, their corners and
-	// shortest thumb; a theme that sets neither draws as it always has.
-	Scrollbar      Color
+	// shortest thumb.
+	Scrollbar      style.Color
 	ScrollbarWidth float32
 	ScrollbarStyle ScrollbarStyle
-	// Radius rounds the corners of controls.
-	Radius float32
-	// Spacing is the unit of the room widgets leave inside and between
-	// their parts: their paddings and gaps, and the sizes of check boxes,
-	// switches, sliders and the rows of tables and trees, are multiples
-	// of it. 4 by default: 3 makes widgets compact, 5 roomy; 0 is 4.
-	Spacing float32
-	// Metrics sets the heights of controls and rows in place of those their
-	// paddings and Spacing give; zero fields keep those.
-	Metrics Metrics
-	// FontSize is the size of text, Font its family ("" is the system's).
+	// BorderStrong outlines check boxes and radio buttons, which stand
+	// out more than the borders of fields. The zero color is Border a
+	// quarter of the way to Text.
+	BorderStrong style.Color
+	// Inverse fills tooltips and toasts, the theme turned over so that
+	// they stand out from what they are over: dark in a light theme,
+	// light in a dark one. InverseText is text on it. Left zero, they are
+	// Text and Background.
+	Inverse     style.Color
+	InverseText style.Color
+	// Radius rounds the corners of controls, FontSize sizes text, and Font
+	// is its family ("" is the system's).
+	Radius   float32
 	FontSize float32
 	Font     string
+	// Spacing is the unit of room that Space measures in, to size the
+	// paddings and gaps of an app's own elements in step: 4 by default,
+	// 3 compact, 5 roomy; 0 is 4. The built-in widgets' paddings, gaps
+	// and sizes, made for 4, scale with the window's theme's, as do the
+	// base styles of an app's components (Element.BaseStyle).
+	Spacing float32
 	// TooltipDelay is how long the pointer rests on an element before its
-	// tooltip shows (Tooltip, TooltipBase): 0 is 0.6 seconds, and a
-	// negative delay shows it at once. Within two thirds of it after
-	// another tip goes, as the pointer moves along a toolbar, the next one
-	// shows at once: 0.4 seconds by default.
+	// tooltip shows: 0 is 0.6 seconds, and a negative delay shows it at
+	// once. Within two thirds of it after a tip went, the next one shows
+	// at once.
 	TooltipDelay time.Duration
 
 	// followed is what WithPreferences changed, nil where it has not.
 	followed *followedTheme
-}
-
-// Metrics sets the sizes of controls, in DIPs, in place of those their
-// paddings, Spacing and FontSize give; a zero field keeps that size. Sizes
-// are minimums: larger text grows a control, and an element's own
-// MinHeight takes the place of its metric. WithPreferences scales them with
-// the text size, as FontSize.
-type Metrics struct {
-	ControlHeight float32 // buttons (toolbar ones too), text inputs, combo boxes, selects, number, date and time inputs, segmented controls
-	RowHeight     float32 // rows of tables, lists, trees and outlines; popup menu items; options of selects and combo boxes
-	HeaderHeight  float32 // a table's column headers; zero is the rows'
-	TabHeight     float32 // tab headers
-	CheckSize     float32 // the box of a check box, the dot of a radio button
-	// SwitchWidth and SwitchHeight size a switch's track.
-	SwitchWidth, SwitchHeight float32
-}
-
-// metricOr returns m, a field of Metrics, or def where it is zero.
-func metricOr(m, def float32) float32 {
-	if m > 0 {
-		return m
-	}
-	return def
-}
-
-// buttonBorder returns the outline of plain buttons (ButtonBorder).
-func (t *Theme) buttonBorder() Color {
-	if t.ButtonBorder.A != 0 {
-		return t.ButtonBorder
-	}
-	return t.Outline()
-}
-
-// rowHover returns the fill of a row under the pointer (RowHover).
-func (t *Theme) rowHover() Color {
-	if t.RowHover.A != 0 {
-		return t.RowHover
-	}
-	return t.SurfaceHover
-}
-
-// rowSelected returns the fill of a chosen row and the color of its text
-// (RowSelected, RowSelectedText): t's accent, faded in a window not drawn as
-// active, where t sets none.
-func (c *context) rowSelected(t *Theme) (bg, fg Color) {
-	if t.RowSelected.A == 0 {
-		return c.accent(t), t.AccentText
-	}
-	fg = t.RowSelectedText
-	if fg.A == 0 {
-		fg = t.Text
-	}
-	return t.RowSelected, fg
 }
 
 // followedTheme is a theme before and after following the desktop's
@@ -193,8 +99,134 @@ type followedTheme struct {
 	from, to Theme
 }
 
-// Space returns n units of the theme's Spacing, to size elements of your
-// own in step with the widgets: ui.Column(c).Gap(t.Space(2)).
+// token returns the theme's color of a token.
+func (t *Theme) token(i int) style.Color {
+	switch i {
+	case 1:
+		return t.Background
+	case 2:
+		return t.Surface
+	case 3:
+		return t.SurfaceHover
+	case 4:
+		return t.SurfacePressed
+	case 5:
+		return t.Border
+	case 6:
+		return t.Text
+	case 7:
+		return t.TextMuted
+	case 8:
+		return t.Accent
+	case 9:
+		return t.AccentHover
+	case 10:
+		return t.AccentPressed
+	case 11:
+		return t.AccentText
+	case 12:
+		return t.Danger
+	case 13:
+		return t.Warning
+	case 14:
+		return t.Success
+	case 15:
+		return t.Selection
+	case 16:
+		return t.Focus
+	case 17:
+		return t.Scrollbar
+	case 18:
+		if t.BorderStrong.IsSet() {
+			return t.Resolve(t.BorderStrong)
+		}
+		return t.Resolve(t.Border).Mix(t.Resolve(t.Text), 0.25)
+	case 19:
+		if t.Inverse.IsSet() {
+			return t.Resolve(t.Inverse)
+		}
+		return t.Resolve(t.Text)
+	case 20:
+		if t.InverseText.IsSet() {
+			return t.Resolve(t.InverseText)
+		}
+		return t.Resolve(t.Background)
+	}
+	return style.Color{}
+}
+
+// defaultFontSize is the size of the system's interface text.
+func defaultFontSize() float32 {
+	if runtime.GOOS == "darwin" {
+		return 13
+	}
+	return 14
+}
+
+// LightTheme returns the theme of a light appearance.
+func LightTheme() *Theme {
+	return &Theme{
+		Background:      style.Hex("#ffffff"),
+		Surface:         style.Hex("#f4f4f5"),
+		SurfaceHover:    style.Hex("#e9e9ec"),
+		SurfacePressed:  style.Hex("#dddde1"),
+		Border:          style.Hex("#d9d9de"),
+		Text:            style.Hex("#18181b"),
+		TextMuted:       style.Hex("#71717a"),
+		Accent:          style.Hex("#2563eb"),
+		AccentHover:     style.Hex("#1d4ed8"),
+		AccentPressed:   style.Hex("#1e40af"),
+		AccentText:      style.Hex("#ffffff"),
+		InactiveAccent:  style.Hex("#71717a"),
+		Danger:          style.Hex("#dc2626"),
+		Warning:         style.Hex("#d97706"),
+		Success:         style.Hex("#16a34a"),
+		Selection:       style.RGBA(37, 99, 235, 0.25),
+		Focus:           style.RGBA(37, 99, 235, 0.55),
+		FocusRingWidth:  2,
+		FocusRingOffset: 1,
+		Scrollbar:       style.RGBA(0, 0, 0, 0.32),
+		Radius:          6,
+		FontSize:        defaultFontSize(),
+		Spacing:         4,
+	}
+}
+
+// DarkTheme returns the theme of a dark appearance.
+func DarkTheme() *Theme {
+	return &Theme{
+		Dark:            true,
+		Background:      style.Hex("#18181b"),
+		Surface:         style.Hex("#27272a"),
+		SurfaceHover:    style.Hex("#323236"),
+		SurfacePressed:  style.Hex("#3c3c41"),
+		Border:          style.Hex("#3f3f46"),
+		Text:            style.Hex("#f4f4f5"),
+		TextMuted:       style.Hex("#a1a1aa"),
+		Accent:          style.Hex("#3b82f6"),
+		AccentHover:     style.Hex("#60a5fa"),
+		AccentPressed:   style.Hex("#2563eb"),
+		AccentText:      style.Hex("#ffffff"),
+		InactiveAccent:  style.Hex("#71717a"),
+		Danger:          style.Hex("#ef4444"),
+		Warning:         style.Hex("#f59e0b"),
+		Success:         style.Hex("#22c55e"),
+		Selection:       style.RGBA(59, 130, 246, 0.4),
+		Focus:           style.RGBA(96, 165, 250, 0.6),
+		FocusRingWidth:  2,
+		FocusRingOffset: 1,
+		Scrollbar:       style.RGBA(255, 255, 255, 0.35),
+		Radius:          6,
+		FontSize:        defaultFontSize(),
+		Spacing:         4,
+	}
+}
+
+// Space returns n units of the theme's Spacing, to size an app's own
+// elements in step with one another:
+//
+//	t := ui.Current().Theme()
+//	ui.Column().Style(s.Gap(t.Space(2)), s.Padding(t.Space(4)))
 func (t *Theme) Space(n float32) float32 {
 	s := t.Spacing
 	if s <= 0 {
@@ -203,64 +235,8 @@ func (t *Theme) Space(n float32) float32 {
 	return n * s
 }
 
-// inactiveAccent returns what the accent fades to in a window that is not
-// drawn as active (InactiveAccent).
-func (t *Theme) inactiveAccent() Color {
-	if t.InactiveAccent != Transparent {
-		return t.InactiveAccent
-	}
-	// As far from AccentText as text on it needs, 4.5 times its contrast.
-	far := Color{A: 255}
-	if t.AccentText.gray().R <= 127 {
-		far = Color{R: 255, G: 255, B: 255, A: 255}
-	}
-	return t.AccentText.Mix(far, 0.55)
-}
-
-// inverse returns the fill of tooltips and toasts, and the color of text
-// on it.
-func (t *Theme) inverse() (fill, text Color) {
-	fill, text = t.Inverse, t.InverseText
-	if fill == Transparent {
-		fill = t.Text
-	}
-	if text == Transparent {
-		text = t.Background
-	}
-	return fill, text
-}
-
-// focusRingWidth returns how wide the focus ring is (FocusRingWidth).
-func (t *Theme) focusRingWidth() float32 {
-	if t.FocusRingWidth <= 0 {
-		return 2
-	}
-	return t.FocusRingWidth
-}
-
-func (t *Theme) scrollbarWidth() float32 {
-	if t.ScrollbarWidth <= 0 {
-		return 6
-	}
-	return t.ScrollbarWidth
-}
-
-// tooltipDelay returns how long the pointer rests on an element before its
-// tip shows (TooltipDelay), and how soon after a tip goes the next one
-// shows at once.
-func (t *Theme) tooltipDelay() (delay, warm time.Duration) {
-	switch d := t.TooltipDelay; {
-	case d == 0:
-		return tooltipDelay, tooltipWarm
-	case d < 0:
-		return 0, 0
-	default:
-		return d, d * 2 / 3
-	}
-}
-
-// Rem returns n times the theme's FontSize, as CSS's rem, to size elements
-// with the text.
+// Rem returns n times the theme's FontSize, as CSS's rem, to size
+// elements with the text.
 func (t *Theme) Rem(n float32) float32 {
 	if t.FontSize <= 0 {
 		return n * defaultFontSize()
@@ -268,148 +244,97 @@ func (t *Theme) Rem(n float32) float32 {
 	return n * t.FontSize
 }
 
-func defaultFontSize() float32 {
-	switch runtime.GOOS {
-	case "darwin":
-		return 13
-	case "ios":
-		return 17 // UIFont's body
-	case "android":
-		return 16 // Material's body large
-	}
-	return 14
-}
-
-// LightTheme returns the theme for a light appearance.
-func LightTheme() *Theme {
-	return &Theme{
-		Background:      Hex("#ffffff"),
-		Surface:         Hex("#f4f4f5"),
-		Field:           Hex("#ffffff"), // 1.10:1 against Surface, 3.42:1 against its ControlBorder
-		SurfaceHover:    Hex("#e9e9ec"),
-		SurfacePressed:  Hex("#dddde1"),
-		Border:          Hex("#d9d9de"),
-		ControlBorder:   Hex("#8a8a93"), // 3.42:1 on Background, 3.11:1 on Surface
-		Text:            Hex("#18181b"),
-		TextMuted:       Hex("#71717a"),
-		Accent:          Hex("#2563eb"),
-		AccentHover:     Hex("#1d4ed8"),
-		AccentPressed:   Hex("#1e40af"),
-		AccentText:      Hex("#ffffff"),
-		Danger:          Hex("#dc2626"),
-		Warning:         Hex("#d97706"),
-		Success:         Hex("#16a34a"),
-		Selection:       RGBA(37, 99, 235, 0.25),
-		Focus:           RGBA(37, 99, 235, 0.8), // 3.62:1 on Background
-		FocusRingWidth:  2,
-		FocusRingOffset: 1,
-		Scrollbar:       RGBA(0, 0, 0, 0.32),
-		Radius:          6,
-		Spacing:         4,
-		FontSize:        defaultFontSize(),
-	}
-}
-
-// DarkTheme returns the theme for a dark appearance.
-func DarkTheme() *Theme {
-	return &Theme{
-		Dark:            true,
-		Background:      Hex("#18181b"),
-		Surface:         Hex("#27272a"),
-		Field:           Hex("#101012"), // 1.28:1 against Surface, 3.93:1 against its ControlBorder
-		SurfaceHover:    Hex("#323236"),
-		SurfacePressed:  Hex("#3c3c41"),
-		Border:          Hex("#3f3f46"),
-		ControlBorder:   Hex("#71717a"), // 3.67:1 on Background, 3.08:1 on Surface
-		Text:            Hex("#f4f4f5"),
-		TextMuted:       Hex("#a1a1aa"),
-		Accent:          Hex("#3b82f6"),
-		AccentHover:     Hex("#60a5fa"),
-		AccentPressed:   Hex("#2563eb"),
-		AccentText:      Hex("#ffffff"),
-		Danger:          Hex("#ef4444"),
-		Warning:         Hex("#f59e0b"),
-		Success:         Hex("#22c55e"),
-		Selection:       RGBA(59, 130, 246, 0.4),
-		Focus:           RGBA(96, 165, 250, 0.6),
-		FocusRingWidth:  2,
-		FocusRingOffset: 1,
-		Scrollbar:       RGBA(255, 255, 255, 0.35),
-		Radius:          6,
-		Spacing:         4,
-		FontSize:        defaultFontSize(),
-	}
-}
-
-// FieldFill returns the fill of text inputs: Field, or Surface in a Theme
-// that sets none.
-func (t *Theme) FieldFill() Color {
-	if t.Field.A != 0 {
-		return t.Field
-	}
-	return t.Surface
-}
-
-// Outline returns the color of the boundary of a control: ControlBorder, or
-// Border in a Theme that sets none.
-func (t *Theme) Outline() Color {
-	if t.ControlBorder.A != 0 {
-		return t.ControlBorder
-	}
-	return t.Border
-}
-
-// controlBorder are the colors SetControlBorder set, light then dark, and
-// borderGen counts its calls, which a window takes up as it builds.
-var (
-	controlBorder atomic.Pointer[[2]Color]
-	borderGen     atomic.Uint64
-)
-
-// SetControlBorder sets Theme.ControlBorder of the default theme of each
-// appearance, light and dark: for an app that has no Context to set a Theme
-// with, as one of ui/widget's, which draws the outline of every control in
-// it. A color that is zero leaves the theme's own for that
-// appearance. The windows follow the appearance as before, and a window that
-// is open takes the colors in its next frame. A Theme a view sets itself
-// (Context.SetTheme) is its own: this changes the defaults only. Call it
-// from any goroutine, once at startup as a rule.
+// WithAccent returns a copy of the theme in the accent a, as the default
+// themes take the desktop's: AccentHover, AccentPressed, Selection and
+// Focus are shades of a for the theme's appearance, lighter in the dark,
+// and AccentText is white, or near black on an accent as light as
+// yellow. An unset a keeps the theme's accent.
 //
-//	ui.SetControlBorder(ui.Hex("#6b7280"), ui.Hex("#9ca3af"))
-func SetControlBorder(light, dark Color) {
-	controlBorder.Store(&[2]Color{light, dark})
-	borderGen.Add(1)
+//	c.SetTheme(ui.DarkTheme().WithAccent(c.Preferences().Accent))
+func (t *Theme) WithAccent(a style.Color) *Theme {
+	u := *t
+	if a.IsSet() {
+		u.setAccent(t.Resolve(a))
+	}
+	return &u
 }
 
-// defaultThemes are the themes SetDefaultThemes set, light then dark; its
-// calls count in borderGen too.
-var defaultThemes atomic.Pointer[[2]*Theme]
-
-// SetDefaultThemes sets the theme every window takes in each appearance,
-// light and dark, unless a view sets its own (Context.SetTheme): for an app,
-// or a package of looks, that gives all of its windows one. A nil theme
-// leaves that appearance's default, LightTheme or DarkTheme. The call copies
-// both themes, and a window that is open takes them in its next frame. The
-// desktop's accent color does not replace their accent, selection or focus,
-// while High Contrast and the user's text size still apply; the colors of
-// SetControlBorder still win. Call it from any goroutine.
-//
-//	light, dark := ui.LightTheme(), ui.DarkTheme()
-//	light.Accent, dark.Accent = ui.Hex("#7c3aed"), ui.Hex("#a78bfa")
-//	ui.SetDefaultThemes(light, dark)
-func SetDefaultThemes(light, dark *Theme) {
-	if light == nil && dark == nil {
-		defaultThemes.Store(nil)
+// setAccent sets the accent a and its shades.
+func (t *Theme) setAccent(a style.Color) {
+	a.A = 255
+	black, white := style.RGB(0, 0, 0), style.RGB(255, 255, 255)
+	t.Accent = a
+	if t.Dark {
+		t.AccentHover, t.AccentPressed = a.Mix(white, 0.2), a.Mix(black, 0.15)
+		t.Selection, t.Focus = a.Alpha(0.4), a.Mix(white, 0.2).Alpha(0.6)
 	} else {
-		var ts [2]*Theme
-		for i, t := range []*Theme{light, dark} {
-			if t != nil {
-				u := *t
-				u.followed = nil // taken as the app wrote it, not as following put it back
-				ts[i] = &u
-			}
-		}
-		defaultThemes.Store(&ts)
+		t.AccentHover, t.AccentPressed = a.Mix(black, 0.12), a.Mix(black, 0.25)
+		t.Selection, t.Focus = a.Alpha(0.25), a.Alpha(0.55)
 	}
-	borderGen.Add(1)
+	// Text on the accent is near black where white would not stand out,
+	// as on yellow.
+	t.AccentText = white
+	if l := (299*int(a.R) + 587*int(a.G) + 114*int(a.B)) / 1000; l > 165 {
+		t.AccentText = style.RGB(24, 24, 27)
+	}
+}
+
+// WithPreferences returns a copy of the theme following the desktop's
+// settings p as the default themes do: in p's accent (WithAccent), with
+// borders and secondary text stronger and the focus ring opaque under
+// HighContrast, and FontSize TextScale times larger. A theme that
+// followed them follows them again from what it was: the same settings
+// twice change nothing, and settings turned off go back, keeping what was
+// set since.
+//
+//	c.SetTheme(myTheme.WithPreferences(c.Preferences()))
+func (t *Theme) WithPreferences(p Preferences) *Theme {
+	from := *t
+	if f := from.followed; f != nil {
+		from.unfollow(f)
+		from.followed = nil
+	}
+	u := from.follow(p)
+	u.followed = &followedTheme{from: from, to: *u}
+	return u
+}
+
+// unfollow puts back what following f changed, keeping what was set
+// since. It covers each field follow changes.
+func (t *Theme) unfollow(f *followedTheme) {
+	back := func(c *style.Color, from, to style.Color) {
+		if *c == to {
+			*c = from
+		}
+	}
+	back(&t.Accent, f.from.Accent, f.to.Accent)
+	back(&t.AccentHover, f.from.AccentHover, f.to.AccentHover)
+	back(&t.AccentPressed, f.from.AccentPressed, f.to.AccentPressed)
+	back(&t.AccentText, f.from.AccentText, f.to.AccentText)
+	back(&t.Selection, f.from.Selection, f.to.Selection)
+	back(&t.Focus, f.from.Focus, f.to.Focus)
+	back(&t.Border, f.from.Border, f.to.Border)
+	back(&t.BorderStrong, f.from.BorderStrong, f.to.BorderStrong)
+	back(&t.TextMuted, f.from.TextMuted, f.to.TextMuted)
+	back(&t.Scrollbar, f.from.Scrollbar, f.to.Scrollbar)
+	if t.FontSize == f.to.FontSize {
+		t.FontSize = f.from.FontSize
+	}
+}
+
+// follow returns a copy of the theme following p.
+func (t *Theme) follow(p Preferences) *Theme {
+	u := t.WithAccent(p.Accent)
+	if p.HighContrast {
+		text := t.Resolve(t.Text)
+		u.Border = t.Resolve(t.Border).Mix(text, 0.45)
+		u.BorderStrong = t.Resolve(style.Palette.BorderStrong).Mix(text, 0.45)
+		u.TextMuted = t.Resolve(t.TextMuted).Mix(text, 0.4)
+		u.Focus.A = 255
+		u.Scrollbar = t.Resolve(t.Scrollbar).Alpha(1.6)
+	}
+	if s := p.TextScale; s > 0 && s != 1 {
+		u.FontSize *= s
+	}
+	return u
 }

@@ -555,9 +555,33 @@ func pumpInputMessages(stopMsg uint32) (stopped, gotQuit bool) {
 	}
 }
 
+// awaitShown waits for a window to show before the system's input goes to
+// it, as a user clicks what shows. A window of native UI is cloaked until a
+// frame shows in it (reveal): one shown before its first frame is active,
+// focused and ready to show (OnReadyToShow) before it uncloaks, once DWM
+// composed the frame. And Windows routes a press that comes a millisecond
+// or two after a window uncloaked as though the window were not there yet:
+// to the window under it, on GitHub's runners the desktop, whose
+// activation takes the foreground from the app, while the window gets
+// neither the press nor the release. So awaitShown handles the messages
+// that come until the window uncloaked, then waits for DWM to compose what
+// windows uncloaked since it last waited.
+func awaitShown(w *window) {
+	for deadline := time.Now().Add(10 * time.Second); w.surf() != nil && w.surf().cloaked && !w.closed && w.IsVisible() && time.Now().Before(deadline); {
+		procMsgWaitForMultipleObjectsEx.Call(0, 0, 100, qsAllInput, mwmoInputAvailable)
+		if _, gotQuit := pumpInputMessages(0); gotQuit {
+			return
+		}
+	}
+	if w.b.uncloaked {
+		w.b.uncloaked = false
+		awaitComposition()
+	}
+}
+
 // TestInputClick clicks a point of a window with the system's input, as a
-// mouse does: the window it lands on activates as for the user. For native
-// UI, the system delivers the click later, through the thread's queue:
+// mouse does: the window it lands on activates as for the user. It waits
+// for the window to show first (awaitShown). For native UI, the system delivers the click later, through the thread's queue:
 // TestInputClick handles the messages that come until the release reaches a
 // window of the app, so that the app handled the click when it returns. For
 // a window showing a web page, WebView2 handles the click in its own
@@ -596,6 +620,10 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 	w := theBackend.windows[hwnd]
 	lastClick = ""
 	if w == nil {
+		return false, "", 0, ""
+	}
+	awaitShown(w)
+	if w.closed {
 		return false, "", 0, ""
 	}
 	if w.sf == nil {
@@ -1001,12 +1029,14 @@ type guiThreadInfo struct {
 	caretLeft, caretTop, caretRight, caretBottom       int32
 }
 
-// TestInputMove moves the system pointer to (x, y) DIPs in hwnd's content.
+// TestInputMove moves the system pointer to (x, y) DIPs in hwnd's content,
+// once the window shows (awaitShown).
 func TestInputMove(hwnd uintptr, x, y float64) bool {
 	w := theBackend.windows[hwnd]
 	if w == nil {
 		return false
 	}
+	awaitShown(w)
 	pt := screenPointForInput(w, x, y)
 	setCursor := user32.NewProc("SetCursorPos")
 	setCursor.Call(uintptr(pt.X-10), uintptr(pt.Y))
@@ -1018,12 +1048,13 @@ func TestInputMove(hwnd uintptr, x, y float64) bool {
 }
 
 // TestInputWheel turns the mouse wheel a notch down at (x, y) DIPs in
-// hwnd's content using system input.
+// hwnd's content using system input, once the window shows (awaitShown).
 func TestInputWheel(hwnd uintptr, x, y float64) bool {
 	w := theBackend.windows[hwnd]
 	if w == nil {
 		return false
 	}
+	awaitShown(w)
 	pt := screenPointForInput(w, x, y)
 	user32.NewProc("SetCursorPos").Call(uintptr(pt.X), uintptr(pt.Y))
 	const mouseWheel = 0x0800

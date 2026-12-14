@@ -27,7 +27,6 @@ type finder struct {
 	// The matches of the last search, and the text and options it was of;
 	// subs are a regular expression's submatches, as found in the text.
 	matches  []diffRange
-	spare    []diffRange // the array of the matches before searchLines, for the next
 	subs     [][]int
 	dirty    []lineSpan // lines edits changed, to search again
 	current  int
@@ -274,31 +273,18 @@ func (f *finder) scanShown(ed *editor, text, lower string, re *regexp.Regexp, ba
 	}
 	switch {
 	case f.regex:
-		// Empty matches and those left out don't count toward the limit:
-		// look at twice as many while they fill it, up to four times it.
-		// shortcut: past 400k matches, empty ones included, the rest of
-		// the range is not searched; scan from a moving position if real
-		// matches after that many empty ones matter.
-		seen := 0
-		for n := maxMatches; ; n *= 2 {
-			ms := re.FindAllStringSubmatchIndex(seg, n)
-			for _, m := range ms[seen:] {
-				if m[1] == m[0] || !keep(m[0], m[1]) {
-					continue
-				}
-				for j := range m {
-					if m[j] >= 0 {
-						m[j] += from
-					}
-				}
-				if !found(diffRange{m[0], m[1]}, m) {
-					return false
+		for _, m := range re.FindAllStringSubmatchIndex(seg, maxMatches) {
+			if m[1] == m[0] || !keep(m[0], m[1]) {
+				continue
+			}
+			for j := range m {
+				if m[j] >= 0 {
+					m[j] += from
 				}
 			}
-			if len(ms) < n || n >= 4*maxMatches {
-				return true
+			if !found(diffRange{m[0], m[1]}, m) {
+				return false
 			}
-			seen = len(ms)
 		}
 	case f.caseSens || isASCII(f.query):
 		q, in := f.query, seg
@@ -337,16 +323,14 @@ func (f *finder) moved(cs []change) {
 	}
 	out := f.matches[:0]
 	for _, m := range f.matches {
-		// The first change ending at or after the match, the changes being
-		// in order and apart.
-		i, _ := slices.BinarySearchFunc(cs, m.start, func(c change, off int) int {
-			mapSteps++
-			if c.oldEnd < off {
-				return -1
+		touched := false
+		for _, c := range cs {
+			if m.start <= c.oldEnd && m.end >= c.oldStart {
+				touched = true
+				break
 			}
-			return 1
-		})
-		if i == len(cs) || cs[i].oldStart > m.end {
+		}
+		if !touched {
 			out = append(out, diffRange{mapOffset(m.start, cs, biasRight), mapOffset(m.end, cs, biasLeft)})
 		}
 	}
@@ -359,39 +343,24 @@ func (f *finder) moved(cs []change) {
 	}
 }
 
-// searchSteps counts the matches searchLines looks at or adds, for tests
-// of its cost.
-var searchSteps int
-
 // searchLines searches the lines edits changed again, as moved left them.
 func (f *finder) searchLines(ed *editor) {
 	r := &ed.view.text
 	n := r.LineCount()
-	// Clamped before merging, the spans are apart and in order: one pass
-	// keeps the matches before each, drops those in it and adds its own.
-	for i, sp := range f.dirty {
-		f.dirty[i] = lineSpan{min(sp.from, n-1), min(sp.to, n-1)}
-	}
 	spans := mergeSpans(f.dirty)
 	f.dirty = nil
-	old, j := f.matches, 0
-	f.matches = f.spare[:0]
 	for _, sp := range spans {
-		a, z := r.LineStart(sp.from), r.LineEnd(sp.to)
-		for ; j < len(old) && old[j].start <= z; j++ {
-			searchSteps++
-			if old[j].start < a {
-				f.matches = append(f.matches, old[j])
-			}
-		}
+		from, to := min(sp.from, n-1), min(sp.to, n-1)
+		a, z := r.LineStart(from), r.LineEnd(to)
+		f.matches = slices.DeleteFunc(f.matches, func(m diffRange) bool { return m.start >= a && m.start <= z })
+		i, _ := slices.BinarySearchFunc(f.matches, a, func(m diffRange, off int) int { return m.start - off })
+		var found []diffRange
 		f.scan(ed, r.Slice(a, z), "", a, func(m diffRange, _ []int) bool {
-			searchSteps++
-			f.matches = append(f.matches, m)
+			found = append(found, m)
 			return true
 		})
+		f.matches = slices.Insert(f.matches, i, found...)
 	}
-	f.matches = append(f.matches, old[j:]...)
-	f.spare = old
 	if len(f.matches) > maxMatches {
 		f.matches = f.matches[:maxMatches]
 	}

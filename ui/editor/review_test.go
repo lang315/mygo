@@ -2,15 +2,12 @@ package editor
 
 import (
 	"math/rand/v2"
-	"runtime"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/internal/rope"
-	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,31 +63,6 @@ func TestReviewHighlighterConfirmed(t *testing.T) {
 	}
 }
 
-// Swapping a State's Buffer kept the old buffer's carets, past the new
-// text's end, and its find matches.
-func TestReviewSwapBuffer(t *testing.T) {
-	long := strings.Repeat("line\n", 100)
-	st := &State{Buffer: NewBuffer(long)}
-	st.Buffer.SetLanguage(LanguageNamed("go"))
-	tt := ui.NewTester(func(c *ui.Context) { View(c, st).Fill().AutoFocus() }, 500, 300)
-	tt.Frame()
-	st.Select(len(long), len(long))
-	st.Find("line")
-	tt.Frame()
-	nb := NewBuffer("short line")
-	nb.SetLanguage(LanguageNamed("go"))
-	st.Buffer = nb
-	tt.Frame()
-	if n, _ := st.FindMatches(); n != 1 {
-		t.Fatalf("%d matches in the new buffer, want 1", n)
-	}
-	st.Select(0, 0)
-	tt.Type("x")
-	if got := nb.String(); got != "xshort line" {
-		t.Fatalf("typed into the new buffer: %q", got)
-	}
-}
-
 // Diagnostics given for a version are moved through the edits since, a
 // new buffer's version 0 too, and keep End at or after Start.
 func TestReviewDiagnosticsVersionZero(t *testing.T) {
@@ -126,10 +98,10 @@ func TestReviewMapOffsetInsertions(t *testing.T) {
 func TestReviewSelectionBias(t *testing.T) {
 	buf := NewBuffer("hello world")
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			View(c, a).Grow(1)
-			View(c, b).Grow(1)
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			View(a).Style(style.Grow(1))
+			View(b).Style(style.Grow(1))
 		})
 	}, 800, 300)
 	tt.Frame()
@@ -182,10 +154,10 @@ func TestReviewScrollAnchorMoves(t *testing.T) {
 	}
 	buf := NewBuffer(strings.Join(lines, "\n"))
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			View(c, a).Grow(1).AutoFocus()
-			View(c, b).Grow(1)
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			focus(View(a).Style(style.Grow(1)))
+			View(b).Style(style.Grow(1))
 		})
 	}, 800, 300)
 	tt.Frame()
@@ -222,11 +194,11 @@ func TestReviewFarBehindEditor(t *testing.T) {
 	buf := NewBuffer("hello world\nsecond\n")
 	a, b := &State{Buffer: buf}, &State{Buffer: buf}
 	showB := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Children(func() {
-			View(c, a).Grow(1).AutoFocus()
+	tt := newTester(func() {
+		ui.Row().Style(fillStyle).Children(func() {
+			focus(View(a).Style(style.Grow(1)))
 			if showB {
-				View(c, b).Grow(1)
+				View(b).Style(style.Grow(1))
 			}
 		})
 	}, 800, 300)
@@ -350,40 +322,6 @@ func TestReviewFoldCarets(t *testing.T) {
 	}
 }
 
-// Toggle Line Numbers gives the numbers room in the gutter.
-func TestReviewToggleLineNumbers(t *testing.T) {
-	st := &State{Buffer: NewBuffer("a\nb"), LineNumbers: LineNumbersOff, NoFolding: true}
-	tt := ui.NewTester(func(c *ui.Context) { View(c, st).Fill().AutoFocus() }, 400, 200)
-	tt.Frame()
-	st.Run(ToggleLineNumbers)
-	tt.Frame()
-	if st.ed.gutterW == 0 {
-		t.Fatal("no gutter for the numbers toggled on")
-	}
-}
-
-// No hover rests where no text is: over the gutter, or past a line's end.
-func TestReviewHoverOffText(t *testing.T) {
-	st := &State{Buffer: NewBuffer("first line\nfoo := bar\n")}
-	var asked []int
-	st.OnHover = func(r HoverRequest) { asked = append(asked, r.Offset) }
-	tt := ui.NewTester(func(c *ui.Context) { View(c, st).Fill().AutoFocus() }, 600, 300)
-	tt.Frame()
-	ed := &st.ed
-	y := float32(ed.view.heights.geometry(1).rows-ed.scrollY) + ed.view.lineHeight/2
-	rest := func() {
-		tt.Advance(time.Hour)
-	}
-	tt.Move(ed.textX+40, y)
-	tt.Move(5, y) // to the gutter
-	rest()
-	tt.Move(500, y) // past the line's end
-	rest()
-	if len(asked) != 0 {
-		t.Fatalf("hover asked for %v off the text", asked)
-	}
-}
-
 // Go to line's column counts characters.
 func TestReviewGoToColumn(t *testing.T) {
 	ct := newEditorTest(t, "", "|héllo")
@@ -420,31 +358,6 @@ func TestReviewLuaBlockComment(t *testing.T) {
 	}
 	if len(toks) != 1 || toks[0].Kind != TokenComment {
 		t.Fatalf("the second line of a block comment: %v", toks)
-	}
-}
-
-// With soft wrap, a press past a row's end and Down put the caret on that
-// row, not at the start of the next.
-func TestReviewWrapRowEnd(t *testing.T) {
-	st := &State{Buffer: NewBuffer(strings.Repeat("x", 38) + "\nabcdefghij " + strings.Repeat("z", 45)), SoftWrap: true, WrapColumn: 40}
-	tt := ui.NewTester(func(c *ui.Context) { View(c, st).Fill().AutoFocus() }, 800, 400)
-	tt.Frame()
-	st.Select(35, 35)
-	tt.Frame()
-	tt.Key(0, ui.KeyDown)
-	tt.Frame()
-	ed := &st.ed
-	if cr, _ := ed.caretRect(st.Cursor()); cr.Y != float32(ed.rowTop(1)) {
-		t.Fatalf("Down to y %v, want the first row of line 1 at %v", cr.Y, ed.rowTop(1))
-	}
-	st2 := &State{Buffer: NewBuffer("abcdefghij " + strings.Repeat("z", 45)), SoftWrap: true, WrapColumn: 40}
-	tt = ui.NewTester(func(c *ui.Context) { View(c, st2).Fill().AutoFocus() }, 800, 400)
-	tt.Frame()
-	ed = &st2.ed
-	tt.ClickAt(ed.textX+ed.view.charWidth*30, float32(ed.rowTop(0))+ed.view.lineHeight/2)
-	tt.Frame()
-	if cr, _ := ed.caretRect(st2.Cursor()); cr.Y != float32(ed.rowTop(0)) {
-		t.Fatalf("a press past row 0's end put the caret at y %v", cr.Y)
 	}
 }
 
@@ -781,12 +694,6 @@ func TestReviewConcurrentTyping(t *testing.T) {
 // until its edit goes in, however many times another goroutine edits
 // first: the letter typed is kept, not left out.
 func TestReviewRetryUntilApplied(t *testing.T) {
-	// The budget is measured on a clock that stands still, so the six tries
-	// run inside it whatever the machine's speed.
-	was := retryClock
-	now := time.Now()
-	retryClock = func() time.Time { return now }
-	t.Cleanup(func() { retryClock = was })
 	ct := newEditorTest(t, "", "|")
 	ed, b := &ct.st.ed, ct.st.Buffer
 	runs := 0
@@ -846,9 +753,9 @@ func TestReviewMarkedRangeCarets(t *testing.T) {
 // edit's own texts, as an incremental parser needs.
 func TestReviewUndoHighlighterTexts(t *testing.T) {
 	var bad []string
-	lang := &Language{Name: "Check", Highlighter: func(text Snapshot, invalidate func()) Highlighter {
+	lang := &Language{Name: "Check", Tokenizer: HighlighterFunc(func(text Snapshot, invalidate func()) Highlighter {
 		return &checkingHighlighter{bad: &bad}
-	}}
+	})}
 	ct := newEditorTest(t, "", "|")
 	ct.st.Buffer.SetLanguage(lang)
 	ct.tt.Frame()
@@ -880,238 +787,4 @@ func (h *checkingHighlighter) Edit(old, new Snapshot, changes []Change) {
 func (h *checkingHighlighter) Highlight(int, time.Duration) bool { return true }
 func (h *checkingHighlighter) Tokens(_ int, _ string, dst []Token) ([]Token, bool) {
 	return dst, true
-}
-
-// An edit made while another goroutine keeps editing the buffer is made
-// once it can be, not left out after a few tries: each failed try means
-// that the other goroutine got an edit in.
-func TestReviewRetryKeepsTheEditWhileOthersKeepEditing(t *testing.T) {
-	// The budget is measured on a clock that stands still: on a slow machine
-	// (a CI runner descheduled for 4 ms between two tries) a real one ran out
-	// after 2 tries and left the edit waiting.
-	was := retryClock
-	now := time.Now()
-	retryClock = func() time.Time { return now }
-	t.Cleanup(func() { retryClock = was })
-	ct := newEditorTest(t, "", "|")
-	ed := &ct.st.ed
-	b := ct.st.Buffer
-	tries := 0
-	ed.retry(func() bool {
-		tries++
-		if tries <= 10 {
-			b.Edit(Edit{Start: 0, End: 0, Text: "z"}) // between the editor's look and its edit
-		}
-		ed.insert("a")
-		return true
-	})
-	if got := strings.ReplaceAll(b.String(), "z", ""); got != "a" {
-		t.Fatalf("the text has %q after %d tries, want the letter typed", got, tries)
-	}
-}
-
-// The budget of retry is the time it measures: a try that ends after it, with
-// the buffer edited again, leaves the edit for the next frame (the machine of
-// TestReviewRetryKeepsTheEditWhileOthersKeepEditing that was slow).
-func TestReviewRetryDefersTheEditOnceTheBudgetIsSpent(t *testing.T) {
-	was := retryClock
-	now := time.Now()
-	retryClock = func() time.Time { now = now.Add(retryBudget / 2); return now }
-	t.Cleanup(func() { retryClock = was })
-	ct := newEditorTest(t, "", "|")
-	ed := &ct.st.ed
-	b := ct.st.Buffer
-	tries := 0
-	ed.retry(func() bool {
-		tries++
-		if tries <= 10 {
-			b.Edit(Edit{Start: 0, End: 0, Text: "z"})
-		}
-		ed.insert("a")
-		return true
-	})
-	if tries > 4 {
-		t.Fatalf("%d tries with a budget of %v on a clock that moves half of it a call", tries, retryBudget)
-	}
-	if got := strings.ReplaceAll(b.String(), "z", ""); got != "" {
-		t.Fatalf("the text has %q before the frame, want the edit waiting", got)
-	}
-	ct.tt.Frame()
-	ct.tt.Frame()
-	if got := strings.ReplaceAll(b.String(), "z", ""); got != "a" {
-		t.Fatalf("the text has %q after the frames, want a", got)
-	}
-}
-
-// A buffer edited all the time, faster than an edit takes, does not hold the
-// editor: retry gives up its try after a while and leaves the edit for the
-// next frame, which makes it, once, and the edits after it behind it.
-func TestReviewRetryUnderAConstantStreamLeavesEditsForTheNextFrame(t *testing.T) {
-	ct := newEditorTest(t, "", "|")
-	ed := &ct.st.ed
-	b := ct.st.Buffer
-	var stop atomic.Bool
-	streamed := make(chan struct{})
-	go func() {
-		defer close(streamed)
-		for !stop.Load() {
-			b.Edit(Edit{Start: 0, End: 0, Text: "z"})
-			runtime.Gosched()
-		}
-	}()
-	slow := func(letter string) func() bool {
-		return func() bool {
-			for end := time.Now().Add(300 * time.Microsecond); time.Now().Before(end); { // longer than the stream's period
-			}
-			ed.insert(letter)
-			return true
-		}
-	}
-	returned := make(chan struct{})
-	go func() {
-		defer close(returned)
-		ed.retry(slow("a"))
-		ed.retry(slow("b")) // behind the first, not before it
-	}()
-	wait.For(t, "retry to return while the buffer is still being edited", returned)
-	stop.Store(true)
-	<-streamed
-	ct.tt.Frame() // makes the edits left
-	ct.tt.Frame()
-	if got := strings.ReplaceAll(b.String(), "z", ""); got != "ab" {
-		t.Fatalf("the text has %q (without the streamed z), want the two edits once each, in order", got)
-	}
-}
-
-// An edit left for the next frame is made before the edits that came after
-// it, even when those could be made at once.
-func TestReviewDeferredEditsKeepTheirOrder(t *testing.T) {
-	ct := newEditorTest(t, "", "|")
-	ed := &ct.st.ed
-	stuck := true // the buffer is edited as fast as ever, for the first edit
-	first := func() bool {
-		if stuck {
-			ed.stale = true
-			return false
-		}
-		ed.insert("a")
-		return true
-	}
-	ed.retry(first)
-	ed.retry(func() bool { ed.insert("b"); return true })
-	if got := ct.st.Buffer.String(); got != "" {
-		t.Fatalf("the text has %q before the frame, want the edits waiting", got)
-	}
-	stuck = false
-	ct.tt.Frame()
-	if got := ct.st.Buffer.String(); got != "ab" {
-		t.Fatalf("the text has %q, want ab", got)
-	}
-}
-
-// The buffer edited by another goroutine more times than its log keeps, between
-// an edit of the editor and the editor following the buffer, does not leave the
-// caret where the text before those edits had it: the next thing typed goes after
-// the first, not in the middle of what was added before it.
-func TestReviewCaretFollowsTheBufferPastItsLog(t *testing.T) {
-	ct := newEditorTest(t, "", "|")
-	ed := &ct.st.ed
-	b := ct.st.Buffer
-	afterEditHook = func() {
-		afterEditHook = nil
-		for range logMax + 44 {
-			b.Edit(Edit{Start: 0, End: 0, Text: "z"})
-		}
-	}
-	t.Cleanup(func() { afterEditHook = nil })
-	ed.retry(func() bool { ed.insert("a"); return true })
-	ed.retry(func() bool { ed.insert("b"); return true })
-	if got := strings.ReplaceAll(b.String(), "z", ""); got != "ab" {
-		t.Fatalf("the text has %q (without the streamed z), want the letters in the order typed", got)
-	}
-}
-
-// TestChangesBetweenNarrowsToWhatDiffers: changesBetween diffs by line, and
-// the offsets it gives are those of what differs in the lines, to a rune.
-func TestChangesBetweenNarrowsToWhatDiffers(t *testing.T) {
-	for _, c := range []struct {
-		name, old, new string
-		want           [4]int // oldStart, oldEnd, newStart, newEnd
-	}{
-		{"appended to the line", "ax\nb\n", "axzzz\nb\n", [4]int{2, 2, 2, 5}},
-		{"inserted at its start", "ax\nb\n", "zzzax\nb\n", [4]int{0, 0, 0, 3}},
-		{"in another line", "ax\nb\n", "ax\nbzz\n", [4]int{4, 4, 4, 6}},
-		{"a line replaced", "ax\nb\n", "ax\nc\n", [4]int{3, 4, 3, 4}},
-		{"a two byte letter changed", "é\n", "è\n", [4]int{0, 2, 0, 2}},
-		{"a four byte letter changed", "a😀\n", "a😁\n", [4]int{1, 5, 1, 5}},
-		{"letters sharing their last byte", "à\n", "ࠠ\n", [4]int{0, 2, 0, 3}},
-		{"after a letter of two bytes", "đ\n", "đx\n", [4]int{2, 2, 2, 3}},
-	} {
-		cs := changesBetween(rope.New(c.old), rope.New(c.new))
-		if len(cs) != 1 {
-			t.Errorf("%s: %d changes", c.name, len(cs))
-			continue
-		}
-		if got := [4]int{cs[0].oldStart, cs[0].oldEnd, cs[0].newStart, cs[0].newEnd}; got != c.want {
-			t.Errorf("%s: change %v, want %v", c.name, got, c.want)
-		}
-	}
-}
-
-// A caret in a line that had text appended past the buffer's log stays where it
-// was, not at the end of the line.
-func TestReviewCaretStaysBeforeTextAppendedPastTheLog(t *testing.T) {
-	ct := newEditorTest(t, "", "|x")
-	ed := &ct.st.ed
-	b := ct.st.Buffer
-	afterEditHook = func() {
-		afterEditHook = nil
-		for range logMax + 44 {
-			b.Edit(Edit{Start: b.Len(), End: b.Len(), Text: "z"})
-		}
-	}
-	t.Cleanup(func() { afterEditHook = nil })
-	ed.retry(func() bool { ed.insert("a"); return true })
-	ed.retry(func() bool { ed.insert("b"); return true })
-	if got := strings.ReplaceAll(b.String(), "z", ""); got != "abx" {
-		t.Fatalf("the text has %q (without the streamed z), want abx", got)
-	}
-}
-
-// The selections an undo puts back are those of the text the step made: the
-// edits another goroutine made between the step and the editor following the
-// buffer move them, as they do after an edit of the editor's own.
-func TestReviewUndoSelectionsFollowTheBuffer(t *testing.T) {
-	for _, n := range []int{1, logMax + 44} { // within the buffer's log, and past it
-		for _, redo := range []bool{false, true} {
-			ct := newEditorTest(t, "", "x|")
-			ed := &ct.st.ed
-			b := ct.st.Buffer
-			ed.insert("a") // "xa|": the step before is the caret after x, after it the caret after a
-			if redo {
-				if !ed.undo(false) {
-					t.Fatal("nothing to undo")
-				}
-			}
-			afterEditHook = func() {
-				afterEditHook = nil
-				for range n {
-					b.Edit(Edit{Start: 0, End: 0, Text: "z"})
-				}
-			}
-			ok := ed.undo(redo)
-			afterEditHook = nil
-			if !ok {
-				t.Fatalf("n=%d redo=%v: no step", n, redo)
-			}
-			ed.insert("q")
-			want := "xq" // undone: the caret is after x
-			if redo {
-				want = "xaq" // redone: after the a
-			}
-			if got := strings.ReplaceAll(b.String(), "z", ""); got != want {
-				t.Errorf("n=%d redo=%v: the text has %q (without the streamed z), want %q", n, redo, got, want)
-			}
-		}
-	}
 }

@@ -62,10 +62,6 @@ func (r *windowRenderer) Release() {
 	r.w.Release()
 }
 
-// linkVideoRenderers links the renderer's code for frames of video, which an
-// app that plays none does not carry.
-func linkVideoRenderers() { gl.LinkVideo() }
-
 var _ renewableRenderer = (*windowRenderer)(nil)
 
 func (r *windowRenderer) Detach() { r.w.Detach() }

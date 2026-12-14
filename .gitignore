@@ -51,6 +51,7 @@ docs/superpowers/
 /skin-studio
 /wind
 benchmarks/*/target/
+benchmarks/dashboard/*/target
 
 # What Zig 0.16 fetches into the packages of native libraries.
 zig-pkg/

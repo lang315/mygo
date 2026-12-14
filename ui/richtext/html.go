@@ -1,14 +1,17 @@
 package richtext
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"html"
+	"image"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -50,9 +53,9 @@ func writeBlocks(b *strings.Builder, paras []Paragraph) {
 		}
 		align := ""
 		switch st.Align {
-		case ui.Center:
+		case AlignCenter:
 			align = ` style="text-align:center"`
-		case ui.End:
+		case AlignEnd:
 			align = ` style="text-align:right"`
 		}
 		switch {
@@ -165,20 +168,14 @@ func side(v float32) float32 {
 	return v
 }
 
-// pastedPixels is how many pixels the pictures of one paste may have in
-// all, so that many pictures, each under ui.MaxImagePixels, take no
-// gigabytes to decode: those past it keep their URL, as one too large.
-const pastedPixels = 2 * ui.MaxImagePixels
+// maxImagePixels is how many pixels a pasted picture may have, so a small
+// file that claims a huge size takes no gigabytes to decode.
+const maxImagePixels = 1 << 25
 
-// imagePixels returns how many pixels the picture of data has, 0 for one
-// that cannot be decoded or is larger than ui.MaxImagePixels.
-func imagePixels(data []byte) int64 {
-	c, err := ui.DecodeBitmapConfig(data) // names the import of a decoder the program lacks
-	n := int64(c.Width) * int64(c.Height)
-	if err != nil || c.Width <= 0 || c.Height <= 0 || n > ui.MaxImagePixels {
-		return 0
-	}
-	return n
+// smallImage reports whether the picture of data is small enough to decode.
+func smallImage(data []byte) bool {
+	c, _, err := image.DecodeConfig(bytes.NewReader(data))
+	return err == nil && c.Width > 0 && c.Height > 0 && int64(c.Width)*int64(c.Height) <= maxImagePixels
 }
 
 // safeLink returns a link's URL, or "" for one that runs a script where a
@@ -283,7 +280,7 @@ func writeRun(b *strings.Builder, r Run) {
 }
 
 // cssColor returns c as CSS.
-func cssColor(c ui.Color) string {
+func cssColor(c style.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}
@@ -299,10 +296,10 @@ func cssFamily(f string) string {
 }
 
 // parseCSSColor reads a CSS color: #rgb, #rrggbb, rgb() and rgba().
-func parseCSSColor(s string) (ui.Color, bool) {
+func parseCSSColor(s string) (style.Color, bool) {
 	s = strings.TrimSpace(strings.ToLower(s))
 	if s == "" || s == "transparent" || s == "inherit" || s == "initial" {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	if strings.HasPrefix(s, "#") {
 		h := s[1:]
@@ -310,16 +307,16 @@ func parseCSSColor(s string) (ui.Color, bool) {
 			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
 		}
 		if len(h) != 6 && len(h) != 8 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		v, err := strconv.ParseUint(h, 16, 32)
 		if err != nil {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		if len(h) == 8 {
-			return ui.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}, true
+			return style.Color{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}, true
 		}
-		return ui.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
+		return style.RGB(uint8(v>>16), uint8(v>>8), uint8(v)), true
 	}
 	if inner, ok := strings.CutPrefix(s, "rgba("); ok {
 		s = "rgb(" + inner
@@ -328,14 +325,14 @@ func parseCSSColor(s string) (ui.Color, bool) {
 		inner = strings.TrimSuffix(inner, ")")
 		parts := strings.FieldsFunc(inner, func(r rune) bool { return r == ',' || r == ' ' || r == '/' })
 		if len(parts) < 3 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 		var c [4]float64
 		c[3] = 1
 		for i, p := range parts[:min(len(parts), 4)] {
 			f, err := strconv.ParseFloat(strings.TrimSuffix(p, "%"), 64)
 			if err != nil {
-				return ui.Color{}, false
+				return style.Color{}, false
 			}
 			if strings.HasSuffix(p, "%") {
 				f = f / 100 * 255
@@ -346,11 +343,11 @@ func parseCSSColor(s string) (ui.Color, bool) {
 			c[i] = f
 		}
 		if c[3] <= 0 {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
-		return ui.RGBA(uint8(min(c[0], 255)), uint8(min(c[1], 255)), uint8(min(c[2], 255)), float32(min(c[3], 1))), true
+		return style.RGBA(uint8(min(c[0], 255)), uint8(min(c[1], 255)), uint8(min(c[2], 255)), float32(min(c[3], 1))), true
 	}
-	return ui.Color{}, false
+	return style.Color{}, false
 }
 
 // htmlBuilder builds a Text from the nodes of an HTML document.
@@ -372,9 +369,6 @@ type htmlBuilder struct {
 	items []openItem
 	style ParagraphStyle
 	pre   int
-	// pixels are those of the pictures decoded or tried so far (see
-	// pastedPixels).
-	pixels int64
 }
 
 type openItem struct {
@@ -527,15 +521,10 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 		at.Width, at.Height = imageSide(attr(n, "width")), imageSide(attr(n, "height"))
 		if data, ok := strings.CutPrefix(src, "data:"); ok {
 			if _, enc, ok := strings.Cut(data, ";base64,"); ok {
-				if raw, err := base64.StdEncoding.DecodeString(enc); err == nil {
-					// A picture that fails to decode takes its share too: it
-					// may fail only once its pixels are allocated.
-					if n := imagePixels(raw); n > 0 && b.pixels+n <= pastedPixels {
-						b.pixels += n
-						if bm, err := ui.DecodeBitmap(raw); err == nil {
-							at.Image = bm
-							at.URL = ""
-						}
+				if raw, err := base64.StdEncoding.DecodeString(enc); err == nil && smallImage(raw) {
+					if bm, err := ui.DecodeBitmap(raw); err == nil {
+						at.Image = bm
+						at.URL = ""
 					}
 				}
 			}
@@ -626,9 +615,9 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 	if block {
 		switch strings.ToLower(attr(n, "align")) {
 		case "center":
-			b.style.Align = ui.Center
+			b.style.Align = AlignCenter
 		case "right":
-			b.style.Align = ui.End
+			b.style.Align = AlignEnd
 		}
 	}
 	paras := len(b.paras)
@@ -689,11 +678,11 @@ func applyCSS(style string, a Attributes, ps *ParagraphStyle, block bool) Attrib
 			if block {
 				switch value {
 				case "center":
-					ps.Align = ui.Center
+					ps.Align = AlignCenter
 				case "right", "end":
-					ps.Align = ui.End
+					ps.Align = AlignEnd
 				case "left", "start", "justify":
-					ps.Align = ui.Start
+					ps.Align = AlignStart
 				}
 			}
 		}

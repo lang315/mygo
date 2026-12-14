@@ -457,7 +457,18 @@ func TestUncappedResizeWhileDWMStalls(t *testing.T) {
 func inFlightFlush() <-chan struct{} {
 	dwmFlush.Lock()
 	defer dwmFlush.Unlock()
-	return dwmFlush.done
+	if !dwmFlush.busy {
+		return nil
+	}
+	ev := newEvent(false)
+	dwmFlush.waiters = append(dwmFlush.waiters, ev)
+	done := make(chan struct{})
+	go func() {
+		waitHandle(ev, waitInfinite)
+		closeHandle(ev)
+		close(done)
+	}()
+	return done
 }
 
 func resizeWhileDWMStalls(t *testing.T, r *Renderer, shown *atomic.Int32, onMain *int) {

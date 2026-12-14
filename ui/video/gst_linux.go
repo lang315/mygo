@@ -132,13 +132,6 @@ const (
 	gstBufferPTSOffset = 72
 )
 
-// libgstpbutils's functions, nil when it is absent: then a missing plugin
-// is told by its error only.
-var (
-	gstIsMissingPlugin          func(msg uintptr) bool
-	gstMissingPluginDescription func(msg uintptr) uintptr
-)
-
 // Asked for a download's buffering, as a buffering message of one may be
 // stale (downloadBuffering).
 var (
@@ -238,10 +231,6 @@ func loadGStreamer() error {
 		purego.RegisterLibFunc(&gErrorFree, glib, "g_error_free")
 		purego.RegisterLibFunc(&gFree, glib, "g_free")
 		gstInit(0, 0)
-		if pb, err := purego.Dlopen("libgstpbutils-1.0.so.0", purego.RTLD_NOW|purego.RTLD_GLOBAL); err == nil {
-			purego.RegisterLibFunc(&gstIsMissingPlugin, pb, "gst_is_missing_plugin_message")
-			purego.RegisterLibFunc(&gstMissingPluginDescription, pb, "gst_missing_plugin_message_get_description")
-		}
 	})
 	return gstErr
 }
@@ -325,7 +314,6 @@ type gstEngine struct {
 	// goes is dropped by matroskademux reading a stream (HTTP, in push
 	// mode), and as the pipeline's ASYNC_DONE tells neither which it ends.
 	prerolled bool
-	missing   string // the description of a plugin the pipeline lacks
 	seeking   bool
 	changing  bool
 	// playing is whether the pipeline was last asked to play.
@@ -592,36 +580,16 @@ func (e *gstEngine) messages() {
 	}
 }
 
-// missingError is the error of a video that needs a plugin the system
-// lacks. It is not ErrUnsupported, which says there is no engine at all.
-func missingError(what string) error {
-	return fmt.Errorf("video: GStreamer has no decoder for this video: missing %s (install gst-libav)", what)
-}
-
 func (e *gstEngine) handle(msg uintptr, kind uint32) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	switch kind {
 	case gstMessageElement:
-		// A missing decoder of video, whose sound may play without it,
-		// fails the video once it prerolled (gstMessageAsyncDone).
-		if t := missingDecoder(msg); strings.HasPrefix(t, "video/") {
-			e.noDecoder = t
+		t := missingDecoder(msg)
+		if !strings.HasPrefix(t, "video/") {
+			return // another element's message, or a missing decoder of sound, which plays without
 		}
-		// A missing plugin is posted before the error it causes, or
-		// beside it: either way the error names the plugin.
-		if gstIsMissingPlugin == nil || !gstIsMissingPlugin(msg) {
-			break
-		}
-		d := gstMissingPluginDescription(msg)
-		if d == 0 {
-			break
-		}
-		e.missing = goString((*byte)(cptr(d)))
-		gFree(d)
-		if e.state == media.Failed {
-			e.err = missingError(e.missing)
-		}
+		e.noDecoder = t
 	case gstMessageAsyncDone:
 		// Prerolled, after loading or a seek: a seek the pipeline did
 		// not take yet goes now, the last of those asked for meanwhile.
@@ -630,9 +598,6 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		if first && e.noDecoder != "" && e.videoStreams() == 0 {
 			// The sound plays, and no picture comes.
 			e.state, e.err = media.Failed, errors.New("video: GStreamer has no decoder for "+e.noDecoder)
-			if e.missing != "" {
-				e.err = missingError(e.missing) // names the plugin, as an error does
-			}
 			gstElementSetState(e.pipe, gstStatePaused)
 			break
 		}
@@ -671,9 +636,6 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		}
 		e.state, e.err = media.Failed, errors.New("video: "+text)
 		e.seeking, e.changing = false, false
-		if e.missing != "" {
-			e.err = missingError(e.missing)
-		}
 	case gstMessageBuffering:
 		var percent int32
 		gstMessageParseBuffering(msg, &percent)

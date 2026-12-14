@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // BenchmarkOutput measures how fast the terminal takes a program's output:
@@ -47,7 +45,7 @@ func benchFrame(b *testing.B, skip bool) {
 		b.Fatal(err)
 	}
 	defer term.Close()
-	tt := ui.NewTester(func(c *ui.Context) { View(c, term).Fill() }, 1600, 1000)
+	tt := newTester(func() { View(term).Style(fill) }, 1600, 1000)
 	tt.SetScale(2)
 	tt.SkipRaster(skip)
 	i := 0
@@ -75,7 +73,7 @@ func BenchmarkScroll(b *testing.B) {
 				b.Fatal(err)
 			}
 			defer term.Close()
-			tt := ui.NewTester(func(c *ui.Context) { View(c, term).Fill() }, 1600, 1000)
+			tt := newTester(func() { View(term).Style(fill) }, 1600, 1000)
 			tt.SetScale(2)
 			i := 0
 			line := func() []byte {

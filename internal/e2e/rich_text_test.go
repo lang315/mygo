@@ -26,11 +26,10 @@ func TestRichTextEditor(t *testing.T) {
 	}))
 	doc := richtext.NewDocument(richtext.NewText("Hello "))
 	var frames atomic.Int32
-	// No AutoFocus: the editor gets the caret from the click, which on Linux
-	// may arrive late, and would end the composition if it came during it.
-	view := func(c *ui.Context) {
-		richtext.Editor(c, doc, richtext.EditorOptions{Label: "Note"}).Fill()
-		frames.Add(1)
+	view := func() {
+		ui.Box().Style(fill).Draw(countFrames(&frames)).Children(func() {
+			richtext.Editor(doc, richtext.EditorOptions{Label: "Note"}).Style(fill).Focus()
+		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Rich text", Width: 420, Height: 220, UseContentSize: true, Content: ui.View(view)})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })

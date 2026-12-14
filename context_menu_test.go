@@ -9,10 +9,9 @@ import (
 
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/ui"
 )
 
-// webViewMenu is a context menu of the web view's: Back, Reload, a
-// separator, and a Copy item, all numbered, with a submenu of Speech.
 func webViewMenu() []*platform.MenuItem {
 	return []*platform.MenuItem{
 		{Native: 1, Name: ContextMenuBack, Label: "Back", Enabled: true, Visible: true},
@@ -30,8 +29,6 @@ func askContextMenu(fw *fake.Window, m *platform.ContextMenu) platform.ContextMe
 	return onMainValue(func() platform.ContextMenuResponse { return fw.H.ContextMenu(m) })
 }
 
-// natives lists the numbers of a menu's items, 0 for the app's, -1 for
-// those hidden, with their submenus' after them.
 func natives(items []*platform.MenuItem) []int {
 	var out []int
 	for _, it := range items {
@@ -59,8 +56,6 @@ func sameInts(a, b []int) bool {
 	return true
 }
 
-// Without a listener the web view shows its menu, and the backend need not
-// describe it.
 func TestContextMenuDefault(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	handles := func() bool { return onMainValue(fw.H.HandlesContextMenu) }
@@ -84,8 +79,6 @@ func TestContextMenuDefault(t *testing.T) {
 	}
 }
 
-// A listener hears what was clicked and the web view's items with their
-// IDs, and the menu it makes of them is what shows.
 func TestContextMenuChanged(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	var got *ContextMenuEvent
@@ -138,8 +131,6 @@ func TestContextMenuChanged(t *testing.T) {
 	}
 }
 
-// A listener's Click on a web view's item runs in its place: the item is
-// the app's then.
 func TestContextMenuNativeClick(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	copied := 0
@@ -160,8 +151,6 @@ func TestContextMenuNativeClick(t *testing.T) {
 	}
 }
 
-// PreventDefault, and a nil Menu, show no menu; a menu of the app's shows
-// in place of the web view's; a web view's item shows once.
 func TestContextMenuReplaced(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	var listen func(e *ContextMenuEvent)
@@ -190,9 +179,6 @@ func TestContextMenuReplaced(t *testing.T) {
 	}
 }
 
-// What the page's contextmenu event recorded fills in what the backend
-// does not tell, for the menu it opened: at the same point, and the page's
-// zoom.
 func TestContextMenuRecord(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	var got ContextMenuEvent
@@ -249,7 +235,6 @@ func TestContextMenuRecord(t *testing.T) {
 	}
 }
 
-// Without a listener the page's records are not kept.
 func TestContextMenuRecordUnheard(t *testing.T) {
 	w, fw := testWindow(t, WindowOptions{})
 	page(fw, `{"t":"context-menu","x":1,"y":1,"s":"old"}`)
@@ -261,30 +246,6 @@ func TestContextMenuRecordUnheard(t *testing.T) {
 	}
 }
 
-// The app's items of a web view's page in native UI tell its window.
-func TestWebViewContextMenu(t *testing.T) {
-	show := true
-	w, v, _, fv := webViewWindow(t, &show)
-	clicked := make(chan *Window, 1)
-	v.Page().OnContextMenu(func(e *ContextMenuEvent) {
-		e.Menu.Append(&MenuItem{Label: "Mine", Click: func(_ *MenuItem, w *Window) { clicked <- w }})
-	})
-	r := askContextMenu(fv.Window, &platform.ContextMenu{Items: webViewMenu()})
-	if r.Menu == nil {
-		t.Fatalf("answer = %+v", r)
-	}
-	onMain(func() { fv.H.MenuItemClicked(r.Menu.Items[len(r.Menu.Items)-1].ID) })
-	select {
-	case cw := <-clicked:
-		if cw != w {
-			t.Errorf("Click got %v, want the web view's window", cw)
-		}
-	default:
-		t.Error("the app's item chosen ran no Click")
-	}
-}
-
-// Menu.Remove removes items by ID from a menu and its submenus.
 func TestMenuRemove(t *testing.T) {
 	m := NewMenu([]*MenuItem{
 		{ID: "a", Label: "A"},
@@ -300,8 +261,6 @@ func TestMenuRemove(t *testing.T) {
 	}
 }
 
-// TestTidySeparators drops the separators that would start or end a menu
-// shown, or follow another, hidden items between them aside.
 func TestTidySeparators(t *testing.T) {
 	sep := func() *platform.MenuItem { return &platform.MenuItem{Type: platform.MenuItemSeparator, Visible: true} }
 	item := func(label string, visible bool) *platform.MenuItem {
@@ -351,5 +310,28 @@ func TestContextMenuStyleOnlyIsAChange(t *testing.T) {
 				t.Fatalf("answer = %+v, want the changed menu", r)
 			}
 		})
+	}
+}
+
+// The app's items of a web view's page in native UI tell its window.
+func TestWebViewContextMenu(t *testing.T) {
+	show := ui.NewSignal(true)
+	w, v, _, fv := webViewWindow(t, show)
+	clicked := make(chan *Window, 1)
+	v.Page().OnContextMenu(func(e *ContextMenuEvent) {
+		e.Menu.Append(&MenuItem{Label: "Mine", Click: func(_ *MenuItem, w *Window) { clicked <- w }})
+	})
+	r := askContextMenu(fv.Window, &platform.ContextMenu{Items: webViewMenu()})
+	if r.Menu == nil {
+		t.Fatalf("answer = %+v", r)
+	}
+	onMain(func() { fv.H.MenuItemClicked(r.Menu.Items[len(r.Menu.Items)-1].ID) })
+	select {
+	case cw := <-clicked:
+		if cw != w {
+			t.Errorf("Click got %v, want the web view's window", cw)
+		}
+	default:
+		t.Error("the app's item chosen ran no Click")
 	}
 }

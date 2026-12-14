@@ -258,14 +258,13 @@ type mfEngine struct {
 	pictured, reseek bool
 	resought         int
 
-	mu      sync.Mutex
-	wake    func()
-	state   media.State
-	err     error
-	loop    bool
-	seekTo  time.Duration
-	seeking bool // a seek Position reports, until seeked and the engine seeks no longer
-	seeked  bool // an eventSeeked came since the seek, maybe an earlier seek's
+	mu        sync.Mutex
+	wake      func()
+	state     media.State
+	err       error
+	loop      bool
+	seekTo    time.Duration
+	seekSince time.Time // a seek not landed yet, until eventSeeked
 	// landed tells a seek landed (eventSeeked) with no picture since
 	// it, for Frame to step to the picture there if the engine has none.
 	landed bool
@@ -426,7 +425,8 @@ func (e *mfEngine) event(event uint32, param1 uintptr, param2 uint32) {
 			e.state = media.Ready
 		}
 	case eventSeeked:
-		e.seeked, e.landed = true, true
+		e.seekSince = time.Time{}
+		e.landed = true
 	case eventFrameStepCompleted:
 		e.stepped = true
 	case eventLoadedData:
@@ -677,18 +677,13 @@ func (e *mfEngine) Duration() time.Duration {
 }
 
 func (e *mfEngine) Position() time.Duration {
-	if e.seeking {
-		e.mu.Lock()
-		seeked := e.seeked
+	e.mu.Lock()
+	if !e.seekSince.IsZero() {
+		d := e.seekTo
 		e.mu.Unlock()
-		// The eventSeeked of the seek before may come after this one
-		// began, as its picture came first; the engine's time is not
-		// this seek's until it seeks no longer.
-		if !seeked || call(e.engine, engineIsSeeking) != 0 {
-			return e.seekTo
-		}
-		e.seeking = false
+		return d
 	}
+	e.mu.Unlock()
 	d := callGetDouble(e.engine, engineGetCurrentTime)
 	if math.IsNaN(d) || d < 0 {
 		return 0
@@ -717,9 +712,8 @@ func (e *mfEngine) seek(d time.Duration) {
 	if e.state == media.Ended {
 		e.state = media.Ready
 	}
-	e.seeked, e.landed = false, false
+	e.seekTo, e.seekSince, e.landed = d, time.Now(), false
 	e.mu.Unlock()
-	e.seekTo, e.seeking = d, true
 	e.pictured = false
 	callSetDouble(e.engine, engineSetCurrentTime, d.Seconds())
 }

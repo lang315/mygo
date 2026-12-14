@@ -5,11 +5,12 @@ import (
 	"image"
 	"image/color"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/internal/gpu/gputest"
 	"github.com/egoist/mygo/internal/scene"
+
+	"github.com/egoist/mygo/style"
 )
 
 // yuvFrames returns a w×h picture of gputest's bars in NV12, and the same
@@ -43,8 +44,8 @@ func TestBitmapUpdateYUV(t *testing.T) {
 	nv12, i420 := yuvFrames(w, h, BT709)
 	want := gputest.NV12Frame(w, h, scene.BT709).Surface.RGBA(nil, w, h)
 	bm := NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1)))
-	tt := coreNewTester(func(c *context) {
-		coreImage(c, bm).Size(w, h)
+	tt := NewTester(func() {
+		Image(bm).Style(style.Width(w), style.Height(h))
 	}, w, h)
 	shows := func(what string) {
 		t.Helper()
@@ -164,23 +165,5 @@ func BenchmarkUpdateYUV(b *testing.B) {
 				bm.UpdateYUV(img)
 			}
 		})
-	}
-}
-
-// TestUpdateYUVLinksVideo shows a frame in NV12 in an app that made no
-// video player: UpdateYUV links the drawing of such frames itself
-// (linkVideo). Without it the GPU renderers, whose NV12 code is linked
-// only then, draw nothing for the frame; the CPU rasterizer would convert
-// it anyway, so the link is what the test checks. The Once is reset, as
-// videolink_test.go does, for the test not to depend on one before it.
-func TestUpdateYUVLinksVideo(t *testing.T) {
-	videoOnce, sweepVideosFn, releaseVideosFn = sync.Once{}, nil, nil
-	const w, h = 16, 8
-	frame := &YUVImage{Format: NV12, Width: w, Height: h, Matrix: BT709,
-		Planes: [3][]byte{make([]byte, w*h), make([]byte, w*h/2)}, Strides: [3]int{w, w}}
-	bm := NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1)))
-	bm.UpdateYUV(frame)
-	if sweepVideosFn == nil || releaseVideosFn == nil {
-		t.Error("UpdateYUV did not link the video path the renderers draw NV12 with")
 	}
 }
