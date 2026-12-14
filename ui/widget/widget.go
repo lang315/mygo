@@ -326,6 +326,15 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 		e.WatchFocus(func(on bool) { // beside the element's own OnFocus
 			if !on {
 				p.win.leaves()
+				mu.Lock()
+				own := b.hidden || b.disabled
+				mu.Unlock()
+				if !own && !e.Available() {
+					// It went with what holds it, hidden or disabled: the user did
+					// not leave it, and a form that closes tells it still. One
+					// hidden itself left it, as on the fork.
+					return
+				}
 			}
 			b.focusMoved(p.win, on)
 		})

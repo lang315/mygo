@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -18,7 +16,16 @@ func TestDialogCloseRunsFocusOutBeforeRunReturns(t *testing.T) {
 	tb := TextBox().SetText("k1").Focus()
 	tb.OnFocusOut(func() { outs = append(outs, tb.Text()) })
 	d := NewDialog(nil, "Leave", "", 300, 200, VBox(4).Add(tb, Button("Done")))
-	focused := func() bool { mu.Lock(); defer mu.Unlock(); return tb.focusIn != noView }
+	focused := func() bool { // a form's window heard that the field has the focus
+		mu.Lock()
+		defer mu.Unlock()
+		for _, w := range windows {
+			if w.form != nil && w.form.focused == &tb.core {
+				return true
+			}
+		}
+		return false
+	}
 
 	ran := runAsync(func() []string { d.Run(); return slices.Clone(outs) })
 	fw := waitFake(t, "Leave")
