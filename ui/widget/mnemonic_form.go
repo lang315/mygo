@@ -65,7 +65,15 @@ func mnemonicFace(c *ui.Context, text string) (label string, at int) {
 func (w *Form) leavesMnemonic(r rune, k ui.Key) bool {
 	mu.Lock()
 	defer mu.Unlock()
-	return w.shortcut(ui.Alt, k) == nil && w.shortcut(ui.Alt|ui.Shift, k) == nil && !w.menuBarKeys()[r]
+	return !w.ownsAlt(k) && !w.menuBarKeys()[r]
+}
+
+// takesAlt reports whether a Shortcut of the form takes Alt and k.
+func (w *Form) takesAlt(k ui.Key) bool { mu.Lock(); defer mu.Unlock(); return w.ownsAlt(k) }
+
+// ownsAlt is takesAlt, under mu.
+func (w *Form) ownsAlt(k ui.Key) bool {
+	return w.shortcut(ui.Alt, k) != nil || w.shortcut(ui.Alt|ui.Shift, k) != nil
 }
 
 // answerMnemonic runs what the enabled control that asked for the key does;
@@ -104,10 +112,10 @@ func (win *window) answerMnemonic(key rune) {
 	}
 }
 
-// menuBarKeys returns the access keys of the form's menu bar: the top items
-// whose text marks one with "&". The bar is the system's (Windows, Linux), and
-// those keys open its menus: a control that asked for the same key does not
-// answer it. Under mu.
+// menuBarKeys returns the access keys of the form's menu bars: the top items
+// whose text marks one with "&", of the system's bar (Windows, Linux), and of
+// the MenuBars it shows. Those keys open their menus: a control that asked for
+// the same key does not answer it. Under mu.
 func (w *Form) menuBarKeys() map[rune]bool {
 	keys := map[rune]bool{}
 	for _, it := range w.menu {
@@ -118,6 +126,17 @@ func (w *Form) menuBarKeys() map[rune]bool {
 	if w.strip != nil && w.strip.menu != nil {
 		for _, it := range w.strip.menu.Items() {
 			if _, k, _ := parseMnemonic(it.Label); k != 0 {
+				keys[k] = true
+			}
+		}
+	}
+	for _, v := range w.bars {
+		// shortcut: the keys of a bar in a hidden container stay its own, so a control with the same key does not answer; ask v.el.Available() out of mu when an app swaps bars by hiding what holds them.
+		if v.b.hidden || v.b.disabled {
+			continue
+		}
+		for _, it := range v.b.menus {
+			if k := barKey(it); k != 0 {
 				keys[k] = true
 			}
 		}

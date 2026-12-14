@@ -56,6 +56,9 @@ type Menu struct {
 	itemStyled bool
 	sepStyle   style.Attr
 	sepStyled  bool
+	// startFirst and across are StartOnFirst's and OnAcross's.
+	startFirst bool
+	across     func(dir int)
 	// e and owner are the window and the element the menu opened on, for
 	// EditItems.
 	e     *engine
@@ -914,7 +917,7 @@ func (dm *drawnMenu) show(keys bool) {
 		dm.build()
 	})
 	switch {
-	case keys:
+	case keys || dm.m.startFirst:
 		dm.setHi(dm.step(-1, 1), true)
 	case dm.hi.Peek() >= 0:
 		dm.setHi(dm.hi.Peek(), true)
@@ -1660,10 +1663,14 @@ func (dm *drawnMenu) key(k KeyEvent) bool {
 	case dm.c.e.lineKey(dm.panel.id, k.Key) == KeyRight:
 		if hi >= 0 && dm.m.items[hi].sub != nil {
 			dm.activate(hi, true)
+		} else {
+			dm.goAcross(1)
 		}
 	case dm.c.e.lineKey(dm.panel.id, k.Key) == KeyLeft:
 		if dm.parent != nil {
 			dm.close()
+		} else {
+			dm.goAcross(-1)
 		}
 	case k.Key == KeyEnter || k.Key == KeySpace && dm.typed == "":
 		dm.activate(hi, true)

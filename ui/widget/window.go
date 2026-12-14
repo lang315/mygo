@@ -40,6 +40,7 @@ type Form struct {
 	done          chan struct{} // closed when the shown window closes
 	headless      chan struct{} // a DialogTester's: closed by Close, instead of a window
 	focusOut      chan struct{} // closed once the last OnFocusOut its view posted ran
+	bars          []*barView    // the MenuBars shown, where the form answers their keys
 	focused       *core         // the control with an OnFocusOut that has the keyboard focus
 	shortcuts     []formShortcut
 	accept        *ButtonWidget // Enter clicks it

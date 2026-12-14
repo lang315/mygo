@@ -8,8 +8,6 @@ package widget
 // The fields of Form:
 //
 //	qatRibbon *RibbonWidget     // the ribbon whose Quick Access Toolbar the header bar draws (ribbon_qat.go)
-//	menuBar   *MenuBarWidget    // the first menu bar the view drew, which F10 takes the keyboard to
-//	modeBar   *MenuBarWidget    // the menu bar in its keyboard mode, nil for none
 //	toasts    []toastOp         // ShowToast and CloseToast since the last frame, for it to hand to ui
 //	wait      *waitText         // ShowWait's, nil when not waiting
 //	titleTabs *TabControlWidget // SetTitleTabs's: the header bar draws its tabs (tabform.go)

@@ -49,6 +49,20 @@ func (el Element) Precedes(other Element) bool {
 	return false
 }
 
+// FocusedElement returns the element with the keyboard focus, the zero Element
+// for none: to give the focus back to it, once what takes it for a while, as
+// the titles of a menu bar, is done. It tracks nothing.
+func (c *Context) FocusedElement() Element {
+	e := c.e
+	if e.focused == 0 {
+		return Element{}
+	}
+	return Element{c: c, id: e.focused, gen: e.n(e.focused).gen}
+}
+
+// ClearFocus takes the keyboard focus off the element that has it.
+func (c *Context) ClearFocus() { c.e.setFocus(0, false) }
+
 // Available reports whether the element can be used now: it shows, and neither
 // it nor what it is in is disabled.
 func (el Element) Available() bool {
