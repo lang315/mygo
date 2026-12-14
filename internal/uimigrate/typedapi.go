@@ -7,6 +7,7 @@ package uimigrate
 // chain. Each with the functions of ui making those elements.
 var typedMethods = map[string]map[string]bool{
 	"Accept":           set("OneTimeCodeInput"),
+	"AddTogether":      set("TokenField"),
 	"Alphanumeric":     set("OneTimeCodeInput"),
 	"AutoComplete":     set("Autocomplete", "Combobox", "SearchField", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),
 	"Autocorrect":      set("Autocomplete", "Combobox", "SearchField", "TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput", "TextInputBase", "TextInputBuffer", "TextInputBufferBase"),

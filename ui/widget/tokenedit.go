@@ -184,7 +184,7 @@ func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
 		mu.Unlock()
 		f.s.Set(f.given)
 	})
-	el := ui.TokenField(f.s, read(&t.core, func() []string { return t.suggestions })).ListAll()
+	el := ui.TokenField(f.s, read(&t.core, func() []string { return t.suggestions })).ListAll().AddTogether()
 	in := el.Input()
 	ui.Watch(read(&t.core, func() bool { return len(t.suggestions) > 0 }), func(on, _ bool) {
 		if on {
@@ -204,5 +204,6 @@ func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
 	placeholderColor(c, in.Element)
 	el.OnChange(f.commit)
 	in.OnPaste(f.pasted)
+	in.OnSubmit(func() {}) // Enter with nothing typed is the field's too, not the form's accept button's
 	return el.Element
 }

@@ -174,9 +174,9 @@ type TokenFieldElement struct {
 	text  *Signal[string]
 	// given says that the app matches the suggestions itself (Query).
 	given *Signal[bool]
-	// all says that Down lists the suggestions with nothing typed (ListAll).
-	all bool
-	cb  *ComboboxParts
+	// together has tokens added at once run OnChange once (AddTogether).
+	together bool
+	cb       *ComboboxParts
 }
 
 // Label names the field's input, which assistive technology sees.
@@ -291,10 +291,16 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 	given := NewSignal(false).OwnedWrite()
 	field := c.add(kindBox).baseStyle(l.field)
 	t := &TokenFieldElement{Element: field, text: text, given: given}
-	add := func(s string) {
+	put := func(s string) bool {
 		s = strings.TrimSpace(s)
-		if s != "" && !slices.Contains(tokens.Peek(), s) {
-			tokens.Set(append(slices.Clip(tokens.Peek()), s))
+		if s == "" || slices.Contains(tokens.Peek(), s) {
+			return false
+		}
+		tokens.Set(append(slices.Clip(tokens.Peek()), s))
+		return true
+	}
+	add := func(s string) {
+		if put(s) {
 			e.userChanged(field.id)
 		}
 	}
@@ -362,14 +368,22 @@ func TokenField[V ListValue[string]](tokens *Signal[[]string], suggestions V) *T
 			return
 		}
 		parts := strings.Split(v, ",")
+		added := false
 		for _, p := range parts[:len(parts)-1] {
-			add(p)
+			if !t.together {
+				add(p)
+			} else if put(p) {
+				added = true
+			}
+		}
+		if added {
+			e.userChanged(field.id)
 		}
 		ed.replaceAll(parts[len(parts)-1])
 	})
 	cb.themedOptions(func() []string {
 		v := cb.Filter()
-		if strings.TrimSpace(v) == "" && !t.all {
+		if strings.TrimSpace(v) == "" && !cb.listing {
 			return nil
 		}
 		all := readListNow[string](suggestions)

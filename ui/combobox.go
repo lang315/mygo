@@ -32,11 +32,12 @@ type ComboboxParts struct {
 	// options next show: 1 the first, -1 the last, 0 none.
 	first bool
 	start int
-	// listsFirst has Down show the options with none highlighted
-	// (TokenFieldElement.ListAll).
-	listsFirst bool
-	l          layer
-	panel      nodeID
+	// lists has Down in the empty input list them all
+	// (TokenFieldElement.ListAll), and listing says that it did, until they
+	// close or the user types.
+	lists, listing bool
+	l              layer
+	panel          nodeID
 	// quiet is the text the combobox set itself, which opens nothing.
 	quiet *string
 	// For the widgets built on it: chose runs as an option is chosen, in
@@ -116,6 +117,7 @@ func newCombobox(c *Context, text *Signal[string], in *TextInputElement) *Combob
 		if cb.first {
 			cb.start = 1
 		}
+		cb.listing = false
 		cb.typed.Set(true)
 		if !cb.open.Peek() {
 			cb.open.Set(true)
@@ -329,7 +331,7 @@ func (cb *ComboboxParts) Suggest() {
 
 // Close closes the options.
 func (cb *ComboboxParts) Close() {
-	cb.start = 0
+	cb.start, cb.listing = 0, false
 	cb.typed.Set(false)
 	cb.open.Set(false)
 }
@@ -433,8 +435,8 @@ func (cb *ComboboxParts) key(k KeyEvent) bool {
 				return true
 			}
 			cb.start = dir
-			if cb.listsFirst {
-				cb.start = 0
+			if cb.lists {
+				cb.listsAll(dir)
 			}
 			cb.typed.Set(false)
 			cb.open.Set(true)
@@ -452,7 +454,7 @@ func (cb *ComboboxParts) key(k KeyEvent) bool {
 			}
 		}
 		switch {
-		case at < 0 && dir > 0:
+		case at < 0 && (dir > 0 || cb.lists):
 			at = 0
 		case at < 0:
 			at = len(ids) - 1
@@ -510,6 +512,7 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 	l := comboLooksOf()
 	cb.Popup(func(panel Element) {
 		panel.baseStyle(l.panel)
+		cb.fitPanel(panel)
 		For(items, func(s string) string { return s }, func(o string) {
 			cb.Item(o).Label(o).baseStyle(l.option).Children(func() {
 				Text(o).Style(style.SingleLine(true))
