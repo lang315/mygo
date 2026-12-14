@@ -218,7 +218,7 @@ func (ed *textEdit) takeBack(redo bool) {
 	*from = (*from)[:len(*from)-1]
 	*to = append(*to, ed.snapshot())
 	ed.setComposing("")
-	ed.restore(s)
+	ed.restoreByUser(s)
 	ed.hist.last = editOther
 }
 
