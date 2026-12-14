@@ -85,8 +85,8 @@ func (t *ToggleWidget) OnChange(fn func()) *ToggleWidget {
 
 func (t *ToggleWidget) build(c *ui.Context) ui.Element {
 	s := t.on.signal(&t.core, "on")
-	e := ui.Toggle(s, t.text).OnChange(toggled(&t.core, &t.on, s, &t.onChange))
-	return e.Style(style.Dynamic(func() style.Attr { return skinChecked(c, s.Get()) }))
+	e := ui.ToggleFace(s, t.text).OnChange(toggled(&t.core, &t.on, s, &t.onChange))
+	return e.Style(style.Dynamic(func() style.Attr { return checkedLook(c, s.Get()) }))
 }
 
 // CheckBoxWidget is a check box with a label.

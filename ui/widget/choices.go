@@ -640,7 +640,7 @@ func sectionHeader(ctx *ui.Context, s comboSection) {
 // only.
 func sectionTitle(ctx *ui.Context, s comboSection, header bool) {
 	if s.icon != nil {
-		side := iconSide(ctx)
+		side := func() float32 { return iconSide(ctx) }
 		ui.Image(s.icon).Style(style.Width(side), style.Height(side))
 	}
 	e := ui.Text(s.title).Style(style.FontWeight(style.Bold))

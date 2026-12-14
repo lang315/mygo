@@ -36,6 +36,9 @@ ui.Autocomplete(app.city, app.cities, ui.AutocompleteOptions{OpenOnClick: true})
 Suggestions that arrive later, as from a signal an app fills once it has
 loaded them, show as they come while the field is open.
 
+`MatchWidth: true` shows the suggestions at least as wide as the field, as a
+combo box's options; without it they are as wide as they need.
+
 ## Accessibility
 
 Assistive technology sees a combo box named by its `Label`, editable as a

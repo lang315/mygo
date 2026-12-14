@@ -53,6 +53,9 @@ it would expand to all its rows up to 4,096.
   rows in a page that scrolls as a whole, as the blocks of a rich text editor
   as tall as its text. Out of view such a row keeps the height it had when
   last built (or that of those built).
+- `KeepRows()` keeps a row's elements when the item of its key changes, for
+  rows that follow the store themselves, and `list.SetRowName(key, name)`
+  renames a row.
 - `RowStyle(attr)` merges an attribute (several with `s.Of`) over the list's
   default row style. As before 1.0, a row is a plain box as wide as the
   list, stacking what the row function makes, without padding, and the list
@@ -106,6 +109,8 @@ what is around it, as the list's own `OnPointer`, as before 1.0.
   the row there. With `Select` set too, `sel` holds the anchor/lead key.
   `list.ExtendTo(i)` chooses the rows from the one Shift extends from to
   row `i`, as a Shift-click on it does, for keys of the app's own.
+  `ExtendWithCmd()` has Cmd+Shift (Ctrl+Shift on Linux and Windows) with
+  the keys that move extend the selection too, keeping the others chosen.
 - `OnActivate(fn)` runs `fn(item)` on a double click or when Enter is pressed
   on the chosen row.
 - `RowLabel(fn)` names items for assistive technology and enables type-ahead
@@ -199,6 +204,10 @@ start one. Where the desktop asks for less motion the end shows at once.
   frame; a binding reading it follows it.
 - `list.ScrollToEnd()` scrolls to the end, which a list with `FollowEnd`
   follows again.
+- `list.FollowsEnd(on)` starts or stops following the end in a list that
+  may show already.
+- `list.Place()` returns where the list is scrolled, for `SetPlace` of one
+  made in its place, as when a setting makes the list anew.
 - `list.HoldPlace()` keeps the list where it is in its next layout rather
   than following the end, as a fold opening in the last message does, for
   the line clicked to stay under the pointer; it follows again once it

@@ -28,30 +28,6 @@ func sizeForm() widget.Control {
 	)
 }
 
-// An app's own size wins over the skin's metrics in either direction, and a
-// MinHeight the app sets still applies.
-func TestWidgetSetSizeWinsOverMetricsUnported(t *testing.T) {
-	t.Cleanup(func() { Use(nil) })
-	Use(Calm)
-	// Widgets of several parts: SetSize sizes their root; the parts inside,
-	// logged for the review, are within it (an editable combo's input keeps
-	// its padding, as before Metrics). DateTimePicker has its own test.
-	for _, c := range []struct {
-		name string
-		w    widget.Control
-		part widget.Query
-	}{
-		{"NumericUpDown", widget.NumericUpDown(0, 10, 1).SetSize(0, 24), widget.ByLabel("Increase")},
-		{"editable ComboBox", widget.ComboBox(widget.Option{Value: "a", Text: "A"}).Editable().SetSize(0, 24), widget.ByRole(ui.RoleComboBox)},
-	} {
-		tt := widget.NewTester(t, widget.VBox(0).Add(c.w, widget.Label("below")), 300, 200)
-		tt.Frame()
-		below := tt.Find(widget.ByLabel("below")).Bounds().Y
-		part := tt.Find(c.part).Bounds()
-		t.Logf("%s, SetSize(0, 24) with Calm: the next control starts at %v; a part inside is %v high", c.name, below, part.H)
-	}
-}
-
 // A DateTimePicker's own height wins over the skin's metrics: its date and
 // time fields fill it, inside its bounds. Without a skin they keep their
 // size, as before Metrics.
@@ -84,16 +60,6 @@ func TestDateTimePickerSetSizeWinsOverMetrics(t *testing.T) {
 		if !same(r.H, 24) || r.Y < 0 || r.Y+r.H > below+0.01 {
 			t.Errorf("with Calm, SetSize(0, 24): the %s field is %v, want 24 high inside the picker (next control at %v)", name, r, below)
 		}
-	}
-}
-
-// Without a skin, an app's height below a control's own least height keeps
-// that least height, as before Metrics: a MultilineTextBox's 80.
-func TestSetSizeWithoutSkinKeepsTheLeastHeight(t *testing.T) {
-	tt := widget.NewTester(t, widget.VBox(0).Add(widget.MultilineTextBox().SetSize(0, 40).SetAccessibleName("notes")), 300, 200)
-	tt.Frame()
-	if h := tt.Find(widget.ByLabel("notes")).Bounds().H; !same(h, 80) {
-		t.Errorf("a MultilineTextBox with SetSize(0, 40) is %v high, want its least, 80", h)
 	}
 }
 

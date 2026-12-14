@@ -143,7 +143,7 @@ var uiNames = set(
 	"TextLayout", "TextLines", "TextRange", "TextShadow", "TextShape", "TextSnapshot",
 	"TextStroke", "TextUpstream", "Textf", "Theme", "ThemeValue", "Themed", "TimeInput",
 	"Timeline", "TimelineOptions", "TitleBar", "Toast", "ToastParts", "ToastViewport",
-	"ToastViewportBase", "Toggle", "ToggleBase", "ToggleGroup", "TokenField",
+	"ToastViewportBase", "Toggle", "ToggleBase", "ToggleFace", "ToggleGroup", "TokenField",
 	"TokenFieldElement", "Toolbar", "ToolbarOverflow", "TooltipBase", "Touch", "TouchBegan",
 	"TouchCanceled", "TouchEnded", "TouchMoved", "TouchPhase", "Transforms",
 	"TransformsValue", "Transition", "TransitionValue", "Translation", "Tree", "TreeBase",
@@ -286,8 +286,8 @@ var elementFuncs = set(
 	"Stepper", "Switch", "SwitchBase", "TabPanels", "Table", "Tabs", "TabsBase", "Text",
 	"TextArea", "TextAreaBase", "TextAreaBuffer", "TextAreaBufferBase", "TextInput",
 	"TextInputBase", "TextInputBuffer", "TextInputBufferBase", "Textf", "Themed",
-	"TimeInput", "Toggle", "ToggleBase", "ToggleGroup", "TokenField", "Toolbar", "Tree",
-	"TreeBase", "Video", "WebView", "ZStack",
+	"TimeInput", "Toggle", "ToggleBase", "ToggleFace", "ToggleGroup", "TokenField",
+	"Toolbar", "Tree", "TreeBase", "Video", "WebView", "ZStack",
 )
 
 // contextMethods are the methods of *ui.Context.

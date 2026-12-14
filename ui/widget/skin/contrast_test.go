@@ -104,3 +104,162 @@ func strongest(tt *widget.Tester, r ui.Rect, ground style.Color) (style.Color, f
 type contrastRow struct{ ID, Name string }
 
 func rgba(c style.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, 255} }
+
+// A ListBox row selected and focused stands 1.25:1 from a row that is not,
+// and its text 7:1 from it, light and dark. With no skin it keeps the
+// plain theme's accent row.
+func TestCalmSelectedRowShows(t *testing.T) {
+	for _, l := range looks() {
+		t.Run(l.String(), func(t *testing.T) {
+			lb := widget.ListBox(func(r *contrastRow) string { return r.ID }, func(r *contrastRow) string { return r.Name }).
+				SetItems([]contrastRow{{"a", "Alpha"}, {"b", "Beta"}, {"c", "Gamma"}})
+			tt, th := showIn(t, lb, 400, 300, l)
+			item := func(s string) *widget.Node { return tt.Find(widget.ByRole(ui.RoleListItem).Label(s)) }
+			item("Beta").Click()
+			tt.Frame()
+			if !item("Beta").Focused() && !tt.Find(widget.ByRole(ui.RoleList)).Focused() {
+				t.Fatalf("%v: the list does not have the focus", l)
+			}
+			sel, other := item("Beta").Bounds(), item("Gamma").Bounds()
+			// Right of the short labels, in the middle of each row.
+			fill := px(tt, sel.X+sel.W*3/4, sel.Y+sel.H/2)
+			ground := px(tt, other.X+other.W*3/4, other.Y+other.H/2)
+			_, text := strongest(tt, sel, fill)
+			k := contrastOf(fill, ground)
+			t.Logf("%v: selected %v, unselected %v: %.2f:1; text %.2f:1", l, fill, ground, k, text)
+			if l.skin == nil {
+				if !isColor(rgba(fill), th.Accent) {
+					t.Errorf("%v: the selected row is %v, want the plain accent %v", l, fill, th.Accent)
+				}
+				return
+			}
+			if k < 1.25 {
+				t.Errorf("%v: the selected row %v stands %.2f:1 from %v, want 1.25", l, fill, k, ground)
+			}
+			if text < 7 {
+				t.Errorf("%v: its text stands %.2f:1 from it, want 7", l, text)
+			}
+		})
+	}
+}
+
+// The menu bar's File, hovered, stands 1.15:1 from the bar under Calm,
+// light and dark; with no skin it stays as on main: 1.21 and 1.39.
+func TestCalmMenuBarHoverShows(t *testing.T) {
+	for _, l := range looks() {
+		t.Run(l.String(), func(t *testing.T) {
+			bar := widget.MenuBar(widget.MenuItem{Text: "File", Children: []widget.MenuItem{{Text: "Open"}}},
+				widget.MenuItem{Text: "Edit", Children: []widget.MenuItem{{Text: "Undo"}}})
+			tt, _ := showIn(t, bar, 400, 200, l)
+			item := tt.Find(widget.ByRole(ui.RoleMenuItem).Label("File")).Bounds()
+			// In the item's side padding, at mid-height.
+			x, y := item.X+3, item.Y+item.H/2
+			rest := px(tt, x, y)
+			mx, my := mid(item)
+			tt.MoveTo(ui.Point{X: mx, Y: my})
+			tt.Frame()
+			hover := px(tt, x, y)
+			k := contrastOf(hover, rest)
+			t.Logf("%v: hover %v on bar %v: %.2f:1", l, hover, rest, k)
+			switch {
+			case l.skin != nil && k < 1.15:
+				t.Errorf("%v: the hovered item %v stands %.2f:1 from the bar %v, want 1.15", l, hover, k, rest)
+			case l.skin == nil && !l.dark && (k < 1.19 || k > 1.23):
+				t.Errorf("%v: %.2f:1, want main's 1.21", l, k)
+			case l.skin == nil && l.dark && (k < 1.37 || k > 1.41):
+				t.Errorf("%v: %.2f:1, want main's 1.39", l, k)
+			}
+		})
+	}
+}
+
+// A Sidebar's ground stands 1.04:1 from the content beside it in Calm's
+// light; Calm's dark keeps #262a30, and no skin the plain Surface.
+func TestCalmSidebarStandsOut(t *testing.T) {
+	for _, l := range looks() {
+		t.Run(l.String(), func(t *testing.T) {
+			sb := widget.Sidebar().SetMenuWidth(160).
+				Add("a", "Alpha", widget.Label("First page")).
+				Add("b", "Beta", widget.Label("Second page"))
+			tt, th := showIn(t, sb, 600, 400, l)
+			tree := tt.Find(widget.ByRole(ui.RoleTree)).Bounds()
+			// Low in each, below the items and the page's label.
+			side := px(tt, tree.X+tree.W/2, tree.Y+tree.H*3/4)
+			page := px(tt, tree.X+tree.W+(600-tree.X-tree.W)/2, tree.Y+tree.H*3/4)
+			k := contrastOf(side, page)
+			t.Logf("%v: sidebar %v, content %v: %.3f:1", l, side, page, k)
+			switch {
+			case l.skin == nil:
+				if !isColor(rgba(side), th.Surface) {
+					t.Errorf("%v: the sidebar is %v, want the plain Surface %v", l, side, th.Surface)
+				}
+			case l.dark:
+				if l.skin == Calm && !isColor(rgba(side), style.Hex("#262a30")) {
+					t.Errorf("%v: the sidebar is %v, want #262a30", l, side)
+				}
+				if s := l.skin.Tokens(true).Surface; !isColor(rgba(side), s) {
+					t.Errorf("%v: the sidebar is %v, want the skin's Surface %v", l, side, s)
+				}
+			case l.skin.Tokens(false).Chrome == l.skin.Tokens(false).Background:
+				// One ground (HighContrast's): nothing to stand out with but
+				// outlines; the sidebar is that ground.
+				if s := l.skin.Tokens(false).Surface; !isColor(rgba(side), s) {
+					t.Errorf("%v: the sidebar is %v, want the skin's one ground %v", l, side, s)
+				}
+			case k < 1.04:
+				t.Errorf("%v: the sidebar %v stands %.3f:1 from the content %v, want 1.04", l, side, k, page)
+			}
+		})
+	}
+}
+
+// A checked Toggle, and a selected TagSelect chip, stand 1.4:1 from an
+// unchecked one under Calm, light and dark, and carry the accent in their
+// border; with no skin they stay as on main: SurfacePressed on Surface.
+func TestCalmCheckedToggleShows(t *testing.T) {
+	for _, kind := range []string{"Toggle", "TagSelect"} {
+		for _, l := range looks() {
+			t.Run(kind+"/"+l.String(), func(t *testing.T) {
+				var w widget.Control
+				if kind == "Toggle" {
+					w = widget.HBox(8).Add(widget.Toggle("On").SetActive(true), widget.Toggle("Off"))
+				} else {
+					w = widget.TagSelect(widget.Option{Value: "on", Text: "On"}, widget.Option{Value: "off", Text: "Off"}).SetValues("on")
+				}
+				tt, th := showIn(t, w, 400, 200, l)
+				on, off := tt.Find(widget.ByLabel("On")).Bounds(), tt.Find(widget.ByLabel("Off")).Bounds()
+				// The padding left of the text, at mid-height.
+				fillOn, fillOff := px(tt, on.X+5, on.Y+on.H/2), px(tt, off.X+5, off.Y+off.H/2)
+				edge := px(tt, on.X+0.5, on.Y+on.H/2)
+				k := contrastOf(fillOn, fillOff)
+				t.Logf("%v: on %v, off %v: %.2f:1; edge %v", l, fillOn, fillOff, k, edge)
+				if l.skin == nil {
+					if !isColor(rgba(fillOn), th.SurfacePressed) || !isColor(rgba(fillOff), th.Surface) {
+						t.Errorf("%v: on %v and off %v, want main's %v and %v", l, fillOn, fillOff, th.SurfacePressed, th.Surface)
+					}
+					return
+				}
+				if k < 1.4 {
+					t.Errorf("%v: the checked fill %v stands %.2f:1 from the unchecked %v, want 1.4", l, fillOn, k, fillOff)
+				}
+				if !isColor(rgba(edge), th.Accent) {
+					t.Errorf("%v: the checked border is %v, want the accent %v", l, edge, th.Accent)
+				}
+			})
+		}
+	}
+}
+
+// An own Background on a checked Toggle wins over each skin's checked look.
+func TestCalmCheckedToggleKeepsOwnStyle(t *testing.T) {
+	red := style.RGB(255, 0, 0)
+	forEachBuiltin(t, func(t *testing.T, s *Skin) {
+		for _, dark := range []bool{false, true} {
+			tt, _ := showIn(t, widget.Toggle("Mine").SetActive(true).Background(red), 400, 200, look{skin: s, dark: dark, scale: 1})
+			b := tt.Find(widget.ByLabel("Mine")).Bounds()
+			if c := px(tt, b.X+5, b.Y+b.H/2); !isColor(rgba(c), red) {
+				t.Errorf("dark %v: the checked toggle with its own background is %v, want red", dark, c)
+			}
+		}
+	})
+}

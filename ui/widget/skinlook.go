@@ -129,16 +129,21 @@ func captionRole(t *skinhook.Tokens) skinhook.Type { return t.Caption }
 func headingRole(t *skinhook.Tokens) skinhook.Type { return t.Heading }
 func titleRole(t *skinhook.Tokens) skinhook.Type   { return t.Title }
 
-// skinChecked is the look of a toggle that is on under a skin, for a Dynamic
-// style: the accent's border color as its fill, ringed in the accent, which
-// stands out from one that is off as the plain pressed face does not. The
-// control's own style wins.
-func skinChecked(c *ui.Context, on bool) style.Attr {
-	tk, _ := skinOf(c)
-	if tk == nil || !on {
+// checkedLook is the look of a toggle (ui.ToggleFace) that is on, hovered too,
+// for a Dynamic style: the theme's pressed face, or under a skin the accent's
+// border color as its fill, ringed in the accent, which stands out from one that
+// is off as that face does not. The control's own style wins.
+func checkedLook(c *ui.Context, on bool) style.Attr {
+	if !on {
 		return style.Attr{}
 	}
-	return style.Of(style.Background(tk.Accent.Border), style.BorderWidth(1), style.BorderColor(tk.Accent.Base))
+	tk, _ := skinOf(c)
+	if tk == nil {
+		fill := style.Background(c.Theme().SurfacePressed)
+		return style.Of(fill, style.Hover(fill), style.Pressed(fill))
+	}
+	fill := style.Background(tk.Accent.Border)
+	return style.Of(fill, style.BorderWidth(1), style.BorderColor(tk.Accent.Base), style.Hover(fill), style.Pressed(fill))
 }
 
 // controlHeight is a control's least height under the skin, its
