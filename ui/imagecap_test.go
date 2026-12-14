@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"runtime"
 	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
 )
 
 // grayPNG returns a black w×h PNG of one bit a pixel, a few kilobytes
@@ -111,5 +113,24 @@ func TestDecodeBitmapRefusesHugeImage(t *testing.T) {
 	}
 	if w, h := bm.Size(); w != 4096 || h != 4096 {
 		t.Errorf("a 4096×4096 PNG decoded to %d×%d", w, h)
+	}
+}
+
+// A menu's icon is decoded apart from DecodeBitmap, and has its cap too: one
+// past MaxImagePixels is refused from the header.
+func TestMenuIconRefusesHugeImage(t *testing.T) {
+	data := grayPNG(t, 8193, 8192)
+	for _, template := range []bool{false, true} {
+		var b *Bitmap
+		n := allocated(func() { b = decodeMenuIcon(&platform.MenuIcon{PNG: data, Template: template}) })
+		if b != nil {
+			t.Errorf("an icon past MaxImagePixels decoded (template %v)", template)
+		}
+		if n > 64<<20 {
+			t.Errorf("refusing an icon past MaxImagePixels allocated %d MB (template %v)", n>>20, template)
+		}
+		if decodeMenuIcon(&platform.MenuIcon{PNG: grayPNG(t, 64, 64), Template: template}) == nil {
+			t.Errorf("a 64×64 icon did not decode (template %v)", template)
+		}
 	}
 }

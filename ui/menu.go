@@ -1316,7 +1316,9 @@ func decodeMenuIcon(ic *platform.MenuIcon) *Bitmap {
 		return b
 	}
 	var b *Bitmap
-	if img, err := png.Decode(bytes.NewReader(ic.PNG)); err == nil {
+	if cfg, err := png.DecodeConfig(bytes.NewReader(ic.PNG)); err != nil || int64(cfg.Width)*int64(cfg.Height) > MaxImagePixels {
+		// Drawn as an icon that does not decode: none.
+	} else if img, err := png.Decode(bytes.NewReader(ic.PNG)); err == nil {
 		if ic.Template {
 			r := img.Bounds()
 			out := image.NewNRGBA(r)

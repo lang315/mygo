@@ -43,8 +43,8 @@ func NewDecoder(data []byte) (ui.VideoDecoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > maxImagePixels {
-		return nil, fmt.Errorf("gifvideo: a GIF of %d×%d pixels, more than %d", cfg.Width, cfg.Height, maxImagePixels)
+	if int64(cfg.Width)*int64(cfg.Height) > ui.MaxImagePixels {
+		return nil, fmt.Errorf("gifvideo: a GIF of %d×%d pixels, more than ui.MaxImagePixels", cfg.Width, cfg.Height)
 	}
 	g, err := gif.DecodeAll(bytes.NewReader(data))
 	if err != nil {
@@ -230,7 +230,3 @@ func (d *gifDecoder) draw(f *image.Paletted) {
 		}
 	}
 }
-
-// maxImagePixels is the fork's ui.MaxImagePixels (32 megapixels), which
-// ui 1.0 does not have yet: a GIF past it is refused from its header.
-const maxImagePixels = 1 << 25

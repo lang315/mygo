@@ -28,17 +28,17 @@ type gifDecoder struct {
 // byte each, and each frame is drawn as it plays. A GIF that ends early,
 // with no trailer or cut off in a frame, plays the frames it has whole,
 // and a pixel past its frame's colors is black. A GIF whose logical
-// screen holds more than 64 Mi pixels (a 256 MiB picture) is an error.
+// screen holds more than MaxImagePixels is an error.
 // The player's SetLoop, not the GIF's loop count, says whether it plays
 // again.
 func NewGIFDecoder(data []byte) (VideoDecoder, error) {
 	// The decoder keeps an RGBA canvas of the logical screen's size,
 	// and DecodeAll allocates each frame at its own size, which
 	// image/gif keeps within the logical screen (a 0x0 one holds no
-	// pixels). Refuse a screen past the PNG decoders' 256 MiB budget
-	// before either is allocated.
+	// pixels). Refuse a screen past MaxImagePixels before either is
+	// allocated.
 	if cfg, err := gif.DecodeConfig(bytes.NewReader(data)); err == nil &&
-		uint64(cfg.Width)*uint64(cfg.Height) > maxStreamPNGAllocation/4 {
+		uint64(cfg.Width)*uint64(cfg.Height) > MaxImagePixels {
 		return nil, errors.New("ui: a GIF of an invalid size")
 	}
 	g, err := gif.DecodeAll(bytes.NewReader(data))
