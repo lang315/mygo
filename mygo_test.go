@@ -3071,7 +3071,8 @@ func TestSingleInstanceIdentifier(t *testing.T) {
 func TestSingleInstanceSocketPerTestProcess(t *testing.T) {
 	if os.Getenv("MYGO_TEST_PRINT_SOCKET") == "1" {
 		// Helper process: say where its lock would be.
-		fmt.Println("socket", singleInstanceSocket(singleInstanceKey(App.Name())))
+		path, _, _ := singleInstanceSocket(singleInstanceKey(App.Name()))
+		fmt.Println("socket", path)
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestSingleInstanceSocketPerTestProcess$")
@@ -3089,7 +3090,7 @@ func TestSingleInstanceSocketPerTestProcess(t *testing.T) {
 	if other == "" {
 		t.Fatalf("the other process printed no socket: %q", out)
 	}
-	if mine := singleInstanceSocket(singleInstanceKey(App.Name())); mine == other {
+	if mine, _, _ := singleInstanceSocket(singleInstanceKey(App.Name())); mine == other {
 		t.Fatalf("two test processes share the lock's socket %s", mine)
 	}
 }

@@ -55,3 +55,22 @@ func Lock(path string, wait func()) (unlock func(), err error) {
 		f.Close()
 	}, nil
 }
+
+// TryLock opens the file path, which it creates, and takes an exclusive
+// lock on it without waiting: it returns nil while another process holds
+// it. Closing the file releases the lock, as does the process's end.
+func TryLock(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	ol := new(syscall.Overlapped)
+	if r, _, e := procLockFileEx.Call(f.Fd(), lockfileExclusiveLock|lockfileFailImmediately, 0, allBytes, allBytes, uintptr(unsafe.Pointer(ol))); r == 0 {
+		f.Close()
+		if e == errorLockViolation {
+			return nil, nil
+		}
+		return nil, &os.PathError{Op: "LockFileEx", Path: path, Err: e}
+	}
+	return f, nil
+}

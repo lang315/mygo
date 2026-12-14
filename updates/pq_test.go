@@ -1,12 +1,13 @@
 //go:build !js
 
-package mygo
+package updates
 
 import (
 	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"github.com/egoist/mygo/internal/updatehttp"
 	"io"
 	"net/http"
 	"os"
@@ -19,7 +20,7 @@ import (
 )
 
 // pqKeys makes key pairs of algorithms, which an app is built with as
-// packageUpdateKeys, and links what checks them (verifyPostQuantum), as a
+// buildKeys, and links what checks them (verifyPostQuantum), as a
 // build with the tag mygo_updates_pq does, until the test ends.
 func pqKeys(t *testing.T, algorithms ...string) []pq.PrivateKey {
 	t.Helper()
@@ -33,9 +34,9 @@ func pqKeys(t *testing.T, algorithms ...string) []pq.PrivateKey {
 		priv, _ := pq.ParsePrivateKey(name, privText)
 		public[name], privs = pub, append(privs, priv)
 	}
-	oldKeys, oldVerify := packageUpdateKeys, verifyPostQuantum
-	packageUpdateKeys, verifyPostQuantum = pq.FormatKeys(public), verifyFilePostQuantumForTest
-	t.Cleanup(func() { packageUpdateKeys, verifyPostQuantum = oldKeys, oldVerify })
+	oldKeys, oldVerify := buildKeys, verifyPostQuantum
+	buildKeys, verifyPostQuantum = pq.FormatKeys(public), verifyFilePostQuantumForTest
+	t.Cleanup(func() { buildKeys, verifyPostQuantum = oldKeys, oldVerify })
 	return privs
 }
 
@@ -73,8 +74,8 @@ func TestUpdaterPostQuantum(t *testing.T) {
 	ctx := context.Background()
 	keys := pqKeys(t, "ml-dsa-65", "slh-dsa-sha2-128f")
 	srv, key, m, _ := updateServer(t, "1.2.0", "v2", "1.1.9")
-	archive := update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: m.Version}
-	delta := update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: m.Version, From: "1.1.9"}
+	archive := update.File{App: buildIdentifier, Kind: "archive", Target: updateTarget(), Version: m.Version}
+	delta := update.File{App: buildIdentifier, Kind: "delta", Target: updateTarget(), Version: m.Version, From: "1.1.9"}
 	m.Signatures = signedPQ(t, keys, m.URL, archive)
 	m.Deltas[0].Signatures = signedPQ(t, keys, m.Deltas[0].URL, delta)
 
@@ -105,11 +106,11 @@ func TestUpdaterPostQuantum(t *testing.T) {
 	}
 	// Signed for another version: a feed that relabels an older archive.
 	relabeled := noDelta
-	relabeled.Signatures = signedPQ(t, keys, m.URL, update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: "1.1.0"})
+	relabeled.Signatures = signedPQ(t, keys, m.URL, update.File{App: buildIdentifier, Kind: "archive", Target: updateTarget(), Version: "1.1.0"})
 	refused["archive signed as 1.1.0"] = relabeled
 	for name, bad := range refused {
 		target, main := installedApp(t)
-		if err := installUpdate(ctx, httpGet, bad, key, "1.1.9", target, nil); err == nil || !strings.Contains(err.Error(), "signature") && !strings.Contains(err.Error(), "signed") {
+		if err := installUpdate(ctx, updatehttp.Get, bad, key, "1.1.9", target, nil); err == nil || !strings.Contains(err.Error(), "signature") && !strings.Contains(err.Error(), "signed") {
 			t.Errorf("%s: %v", name, err)
 		}
 		if b, _ := os.ReadFile(main); string(b) != "v1" {
@@ -125,7 +126,7 @@ func TestUpdaterPostQuantum(t *testing.T) {
 	for name, good := range map[string]update.Manifest{"from the delta": m, "from the archive": unsignedDelta} {
 		target, main := installedApp(t)
 		quit := runningApp(t)
-		if err := installUpdate(ctx, httpGet, good, key, "1.1.9", target, nil); err != nil {
+		if err := installUpdate(ctx, updatehttp.Get, good, key, "1.1.9", target, nil); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		quit()
@@ -137,7 +138,7 @@ func TestUpdaterPostQuantum(t *testing.T) {
 	// A build with the keys but without what checks them installs nothing.
 	verifyPostQuantum = nil
 	target, main := installedApp(t)
-	if err := installUpdate(ctx, httpGet, noDelta, key, "1.1.9", target, nil); err == nil || !strings.Contains(err.Error(), "post-quantum") {
+	if err := installUpdate(ctx, updatehttp.Get, noDelta, key, "1.1.9", target, nil); err == nil || !strings.Contains(err.Error(), "post-quantum") {
 		t.Errorf("without the check: %v", err)
 	}
 	if b, _ := os.ReadFile(main); !bytes.Equal(b, []byte("v1")) {

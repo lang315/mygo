@@ -1,9 +1,10 @@
 //go:build !js
 
-package mygo
+package updates
 
 import (
 	"context"
+	"github.com/egoist/mygo/internal/updatehttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,7 +40,7 @@ func TestUpdaterChangelog(t *testing.T) {
 		{"1.10.0-beta.1", "- Target"},
 	} {
 		t.Run(tc.installed, func(t *testing.T) {
-			up, err := checkUpdate(context.Background(), feedSource(srv.URL), "", tc.installed, false)
+			up, err := checkUpdate(context.Background(), updatehttp.Feed(srv.URL), "", tc.installed, false)
 			if err != nil || up == nil {
 				t.Fatalf("checkUpdate = %+v, %v", up, err)
 			}
@@ -48,7 +49,7 @@ func TestUpdaterChangelog(t *testing.T) {
 			}
 		})
 	}
-	up, err := checkUpdate(context.Background(), feedSource(srv.URL+"/legacy"), "", "1.0.0", false)
+	up, err := checkUpdate(context.Background(), updatehttp.Feed(srv.URL+"/legacy"), "", "1.0.0", false)
 	if err != nil || up == nil || up.Notes != "- Target" {
 		t.Fatalf("legacy source with its own changelog field = %+v, %v", up, err)
 	}

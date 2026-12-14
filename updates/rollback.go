@@ -1,9 +1,12 @@
 //go:build !js
 
-package mygo
+package updates
 
 import (
 	"errors"
+	"github.com/egoist/mygo"
+	dllock "github.com/egoist/mygo/internal/download"
+	"github.com/egoist/mygo/internal/fsretry"
 	"io/fs"
 	"log"
 	"os"
@@ -114,7 +117,7 @@ func checkUpdatedStart(target, version string) bool {
 	if v != version {
 		return false
 	}
-	lock, err := openSingleInstanceLock(filepath.Join(prev, "started.lock"))
+	lock, err := dllock.TryLock(filepath.Join(prev, "started.lock"))
 	if err != nil {
 		log.Printf("mygo: cannot judge the start of the update: %v", err)
 		return false
@@ -144,9 +147,10 @@ func checkUpdatedStart(target, version string) bool {
 	if from != "" {
 		// The installer registered the version it installed in Settings >
 		// Apps, which the update set to its own (Install).
-		info, _ := packageInfo()
-		if err := update.RefreshUninstallEntry(target, info.Identifier, from); err != nil {
-			log.Printf("mygo: registering the version put back in Settings > Apps: %v", err)
+		if uninstallEntry != nil {
+			if _, err := update.RecordVersion(uninstallEntry, buildIdentifier, target, from); err != nil {
+				log.Printf("mygo: registering the version put back in Settings > Apps: %v", err)
+			}
 		}
 	}
 	return startRestored(target)
@@ -222,7 +226,7 @@ func removeConfirmedLeftovers(target string) {
 // put back last (rememberRolledBack), and, once Updater.RolledBack told
 // it, the word told.
 var rolledBackFile = func() (string, error) {
-	dir, err := App.Path(PathUserData)
+	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		return "", err
 	}
@@ -310,10 +314,10 @@ func restorePrevious(prev, target string) error {
 	var aside, back [][2]string
 	undo := func() {
 		for i := len(back) - 1; i >= 0; i-- {
-			_ = rename(back[i][1], back[i][0])
+			_ = fsretry.Rename(back[i][1], back[i][0])
 		}
 		for i := len(aside) - 1; i >= 0; i-- {
-			_ = rename(aside[i][1], aside[i][0])
+			_ = fsretry.Rename(aside[i][1], aside[i][0])
 		}
 	}
 	for _, name := range append(installedEntries(target), update.FileList) {
@@ -322,7 +326,7 @@ func restorePrevious(prev, target string) error {
 			continue
 		}
 		a := filepath.Join(target, "."+name+suffix)
-		if err := rename(p, a); err != nil {
+		if err := fsretry.Rename(p, a); err != nil {
 			undo()
 			return err
 		}
@@ -332,13 +336,13 @@ func restorePrevious(prev, target string) error {
 		src, dst := filepath.Join(prev, e.Name()), filepath.Join(target, e.Name())
 		if _, err := os.Lstat(dst); err == nil {
 			a := filepath.Join(target, "."+e.Name()+suffix)
-			if err := rename(dst, a); err != nil {
+			if err := fsretry.Rename(dst, a); err != nil {
 				undo()
 				return err
 			}
 			aside = append(aside, [2]string{dst, a})
 		}
-		if err := rename(src, dst); err != nil {
+		if err := fsretry.Rename(src, dst); err != nil {
 			undo()
 			return err
 		}
@@ -350,6 +354,10 @@ func restorePrevious(prev, target string) error {
 	}
 	return nil
 }
+
+// startDir is the working directory the app started in, as package mygo
+// reads it (startExe, updates.go, is its executable).
+var startDir, _ = os.Getwd()
 
 // startRestored starts the version restored at target with the arguments
 // of this start, reporting whether it did: through Launch Services on
@@ -377,14 +385,14 @@ var startRestored = func(target string) bool {
 // version instead. A first start proves itself when its first window
 // shows, or it quits normally.
 func judgeUpdatedStart() {
-	if packageUpdateFeed == "" || IsDev() {
+	if buildFeed == "" || buildKey == "" || mygo.IsDev() {
 		return
 	}
 	target, err := installTarget()
 	if err != nil {
 		return
 	}
-	if checkUpdatedStart(target, App.Version()) {
+	if checkUpdatedStart(target, mygo.App.Version()) {
 		os.Exit(0)
 	}
 	firstStart.Lock()
@@ -400,7 +408,7 @@ func judgeUpdatedStart() {
 // watchFirstStart has the first start of an update prove itself when a
 // window of the app shows, or the app quits normally; off undoes it.
 func watchFirstStart() (off func()) {
-	offShow := App.OnWindowCreated(func(w *Window) { w.OnShow(proveStart) })
-	offQuit := App.OnQuit(proveStart)
+	offShow := mygo.App.OnWindowCreated(func(w *mygo.Window) { w.OnShow(proveStart) })
+	offQuit := mygo.App.OnQuit(proveStart)
 	return func() { offShow(); offQuit() }
 }

@@ -596,7 +596,7 @@ func refuseCall(w *Window, raw string) {
 	if w.untrusted {
 		err = errors.New("this page is untrusted (PageOptions.Untrusted) and may not call Go methods")
 	}
-	w.enqueue(encodeReply(id, rest[:end], nil, err), false)
+	w.enqueue(encodeReply(id, rest[:end], w.pageContext(), nil, err), false)
 }
 
 var closeBrace = []byte("}")

@@ -1,6 +1,6 @@
 //go:build mygo_updates_pq && !js
 
-package mygo
+package updates
 
 import (
 	"github.com/egoist/mygo/internal/update"

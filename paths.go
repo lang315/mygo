@@ -195,11 +195,7 @@ func userDir(name PathName) (string, error) {
 						}
 					}
 				}
-				if s.Err() != nil {
-					// On purpose, though it is what follows anyway: the file is
-					// optional, and a read error keeps the default.
-					return filepath.Join(home, folder)
-				}
+				// A read error keeps the default, as the file is optional.
 			}
 		}
 	}

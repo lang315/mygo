@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/updatehook"
 )
 
 // ActivationPolicy controls how a macOS application appears in the Dock and
@@ -104,10 +105,6 @@ type Application struct {
 	fileExtensions map[string]struct{}
 }
 
-// updatedStart, when set (updater_start.go), judges a start after an
-// update, before anything else of the app's.
-var updatedStart func()
-
 // App is the application singleton.
 var App = &Application{readyCh: make(chan struct{}), Dock: &Dock{}, JumpList: &JumpList{}}
 
@@ -139,8 +136,8 @@ func (a *Application) Run() error {
 	a.running = true
 	a.mu.Unlock()
 	logCrashes()
-	if updatedStart != nil {
-		updatedStart()
+	if f := updatehook.UpdatedStart.Load(); f != nil {
+		(*f)()
 	}
 	startCleaningUpdateLeftovers()
 
