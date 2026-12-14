@@ -582,7 +582,7 @@ func TestMenuBarModeEndsWithoutLeavingTheFocusOnATitle(t *testing.T) {
 // menu's loop over the menu.
 func TestMenuBarModeKeyClosesAMenuOpenedInIt(t *testing.T) {
 	withMac(t, false)
-	for _, key := range []ui.Key{ui.KeyF10} {
+	for _, key := range []ui.Key{ui.KeyMenuBar} {
 		a := barMode(t)
 		a.tt.KeyTaken(0, ui.KeyF10)
 		a.tt.Settle()
@@ -591,7 +591,7 @@ func TestMenuBarModeKeyClosesAMenuOpenedInIt(t *testing.T) {
 		if !a.shows("Open") {
 			t.Fatalf("Down did not open File: %q", a.tt.Texts())
 		}
-		if !a.tt.KeyTaken(0, key) && runtime.GOOS == "windows" {
+		if !a.tt.KeyTaken(0, key) && (key == ui.KeyMenuBar || runtime.GOOS == "windows") {
 			t.Errorf("key %d with the menu open was not taken", key)
 		}
 		a.tt.Settle()
@@ -641,13 +641,13 @@ func TestMenuBarKeyClosesAMenuOpenedOutsideTheMode(t *testing.T) {
 		"click":      func(a *barApp) { a.title("File").Click() },
 		"Alt+letter": func(a *barApp) { a.tt.Key(ui.Alt, ui.KeyF); a.tt.Settle() },
 	} {
-		for _, key := range []ui.Key{ui.KeyF10} {
+		for _, key := range []ui.Key{ui.KeyMenuBar} {
 			a := newBarApp(t)
 			open(a)
 			if !a.shows("Open") {
 				t.Fatalf("%s did not open File: %q", name, a.tt.Texts())
 			}
-			if !a.tt.KeyTaken(0, key) && runtime.GOOS == "windows" {
+			if !a.tt.KeyTaken(0, key) && (key == ui.KeyMenuBar || runtime.GOOS == "windows") {
 				t.Errorf("%s, key %d: not taken with the menu open", name, key)
 			}
 			a.tt.Settle()
@@ -663,19 +663,19 @@ func TestMenuBarKeyClosesAMenuOpenedOutsideTheMode(t *testing.T) {
 func TestTheMenuKeysAreNotAskedForWithoutAMenuBar(t *testing.T) {
 	withMac(t, false)
 	f := NewForm("plain", 400, 200)
-	f.SetContent(VBox(4).Add(field(""), Button("&Save")))
+	f.SetContent(VBox(4).Add(TextBox(), Button("&Save")))
 	tt := TestForm(t, f)
 	tt.Settle()
-	if tt.KeyTaken(0, ui.KeyF10) {
-		t.Error("a form without a menu bar took F10")
+	if tt.KeyTaken(0, ui.KeyMenuBar) {
+		t.Error("a form without a menu bar took Alt alone")
 	}
 	both := NewForm("both", 400, 200)
 	both.SetMenuBar(MenuItem{Text: "&Window", Children: []MenuItem{{Text: "Close"}}})
-	both.SetContent(VBox(4).Add(MenuBar(MenuItem{Text: "&File", Children: []MenuItem{{Text: "Open"}}}), field("")))
+	both.SetContent(VBox(4).Add(MenuBar(MenuItem{Text: "&File", Children: []MenuItem{{Text: "Open"}}}), TextBox()))
 	tt = TestForm(t, both)
 	tt.Settle()
-	if tt.KeyTaken(0, ui.KeyF10) {
-		t.Error("a form with a bar of the system's took F10")
+	if tt.KeyTaken(0, ui.KeyMenuBar) {
+		t.Error("a form with a bar of the system's took Alt alone")
 	}
 	tt.KeyTaken(0, ui.KeyF10)
 	tt.Settle()
@@ -684,8 +684,8 @@ func TestTheMenuKeysAreNotAskedForWithoutAMenuBar(t *testing.T) {
 	}
 	withMac(t, true)
 	a := newBarApp(t)
-	if a.tt.KeyTaken(0, ui.KeyF10) {
-		t.Error("a menu bar took F10 on macOS")
+	if a.tt.KeyTaken(0, ui.KeyMenuBar) {
+		t.Error("a menu bar took Alt alone on macOS")
 	}
 }
 

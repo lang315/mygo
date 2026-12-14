@@ -251,13 +251,15 @@ func (v *barView) answersKeys() {
 			v.leave(true)
 		}
 	})
-	ui.ShortcutWhen(0, ui.KeyF10, func() bool {
+	first := func() bool {
 		mu.Lock()
 		bars, system := slices.Clone(f.bars), f.menu != nil || f.strip != nil
 		mu.Unlock()
 		at := slices.IndexFunc(bars, func(o *barView) bool { return o.el.Available() })
 		return !system && at >= 0 && bars[at] == v
-	}, v.toggleMode)
+	}
+	ui.ShortcutWhen(0, ui.KeyF10, first, v.toggleMode)
+	ui.ShortcutWhen(0, ui.KeyMenuBar, first, v.toggleMode) // Alt alone, on Windows
 }
 
 // toggleMode puts the bar in its keyboard mode, or out of it, and out of a
