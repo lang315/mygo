@@ -155,13 +155,16 @@ func (b *core) spinBox(c *ui.Context, v *ui.Signal[float64], lo, hi, step float6
 			commit()
 		}
 	}
+	win := windowOf(c)
 	stepBy := func(d float64) {
+		win.catchUp() // a press, or an arrow held: from the value of now
 		set(v.Peek() + d)
 		shown = v.Peek()
 		text.Set(f.format(shown))
 	}
 	// confirm makes what was typed beyond the range its nearest end.
 	confirm := func() {
+		win.catchUp()
 		if x, err := strconv.ParseFloat(strings.TrimSpace(text.Peek()), 64); err == nil && !math.IsNaN(x) {
 			set(x)
 		}

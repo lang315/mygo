@@ -482,16 +482,17 @@ func (c *ComboBoxWidget) build(ctx *ui.Context) ui.Element {
 	sel := ui.SelectBase(s).TabKeepsOpen()
 	sel.Trigger.OnChange(c.committed(&c.value, s))
 	comboTrigger(ctx, sel.Trigger, read(&c.core, c.textOf))
+	press := pressed(ctx)
 	sel.Popup(func(panel ui.Element) {
 		comboPanel(ctx, panel)
 		c.options(ctx, func(s comboSection, i int) {
 			if s.value != "" {
-				comboOption(ctx, sel.Item(s.value).Label(s.title), func() { sectionTitle(ctx, s, false) })
+				comboOption(ctx, sel.Item(s.value).Label(s.title).OnPress(press), func() { sectionTitle(ctx, s, false) })
 			} else if s.title != "" {
 				sectionHeader(ctx, s)
 			}
 			for _, o := range s.opts {
-				comboOption(ctx, sel.Item(o.Value).Label(o.Text), func() { ui.Text(o.Text).Style(style.SingleLine(true)) })
+				comboOption(ctx, sel.Item(o.Value).Label(o.Text).OnPress(press), func() { ui.Text(o.Text).Style(style.SingleLine(true)) })
 			}
 		})
 	}, comboPlace)

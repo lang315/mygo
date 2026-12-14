@@ -54,9 +54,9 @@ func (m *mirror[T]) signal(b *core, part string) *ui.Signal[T] {
 }
 
 // commit takes what the user entered in s, in ui's OnChange, and reports
-// whether it changed the value: the windows showing the widget follow. The
-// user's edit wins over a setter that ran since the window last took its
-// changes. Under mu.
+// whether it changed the value: the windows showing the widget follow. The edit
+// started from what the setters before it gave (window.catchUp); it wins over
+// one that runs while ui makes it. Under mu.
 func (m *mirror[T]) commit(b *core, s *ui.Signal[T]) bool {
 	v := s.Peek()
 	if v == m.value {

@@ -289,6 +289,9 @@ func (a *clientEditor) UnmarkText() {
 // observeClientEdit sees what the native text client is about to apply, and
 // reports whether the client can still take it after the observers.
 func observeClientEdit(a *clientEditor, kind InputKind, s string, caret int, needsMark bool) bool {
+	if a.e.inputComes(); a.client() == nil {
+		return false
+	}
 	st, _ := a.e.inputs.(*inputState)
 	if st == nil || st.observing == 0 {
 		return true

@@ -47,9 +47,17 @@ func edited[T comparable](b *core, m *mirror[T], s *ui.Signal[T], h *func()) fun
 	}
 }
 
+// pressed returns ui's OnPress callback for an element that chooses a value: ui
+// tells no change when the user presses what the window showed as chosen, which
+// a setter may have changed since, so the window takes that first.
+func pressed(c *ui.Context) func(down bool) {
+	win := windowOf(c)
+	return func(bool) { win.catchUp() }
+}
+
 // toggled is edited for a value the user turns on or off. A click turns the
-// value of now: when a setter ran since the window last took its changes, s
-// went from the value before it to the setter's, and goes to the other.
+// value of now: when a setter ran while ui handled the click, s went from the
+// value before it to the setter's, and goes to the other.
 func toggled(b *core, m *mirror[bool], s *ui.Signal[bool], h *func()) func() {
 	commit := edited(b, m, s, h)
 	return func() {

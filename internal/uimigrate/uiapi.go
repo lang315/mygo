@@ -287,9 +287,9 @@ var elementFuncs = set(
 
 // contextMethods are the methods of *ui.Context.
 var contextMethods = set(
-	"AddToast", "After", "Announce", "ClearFocus", "Clipboard", "CloseToast", "Direction",
-	"DisableAnimations", "FocusTakesText", "FocusedElement", "Instant", "KeyDown",
-	"KeysDown", "Locale", "Modifiers", "NativeGlassSupported", "Now", "OpenURL",
+	"AddToast", "After", "Announce", "BeforeInput", "ClearFocus", "Clipboard", "CloseToast",
+	"Direction", "DisableAnimations", "FocusTakesText", "FocusedElement", "Instant",
+	"KeyDown", "KeysDown", "Locale", "Modifiers", "NativeGlassSupported", "Now", "OpenURL",
 	"OpenURLThen", "Post", "Preferences", "Region", "Root", "SafeArea", "Scale",
 	"SetMenuPresentation", "SetMotion", "SetSpatialFocus", "SetTheme", "SetThemes",
 	"SetTooltipStyle", "SetZoom", "ShapeRichText", "ShapeText", "ShortcutRepeated", "Size",

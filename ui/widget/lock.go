@@ -114,11 +114,13 @@ func enterWindow(c *ui.Context) *window {
 		}
 		mu.Unlock()
 		if last {
+			c.BeforeInput(nil)
 			w.forget()
 			w.owner.Dispose()
 		}
 	})
 	if first {
+		c.BeforeInput(w.catchUp)
 		w.owner.Run(func() { followSkin(c, w) })
 	}
 	return w
@@ -189,6 +191,18 @@ func (w *window) take() {
 	ui.Flush() // what they show is done: what was kept, and the focus, go by it
 	w.restoreKept()
 	w.giveFocus()
+}
+
+// catchUp has w take at once the changes it was asked to take and did not come
+// to yet, before the user's input reaches the widgets: what the user does then
+// starts from the value a setter just gave, as a step of a number does.
+func (w *window) catchUp() {
+	mu.Lock()
+	behind := w.posted
+	mu.Unlock()
+	if behind {
+		w.take()
+	}
 }
 
 // bump moves a signal that counts changes on, on its window's thread.

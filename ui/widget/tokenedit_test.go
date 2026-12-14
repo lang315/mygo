@@ -226,20 +226,19 @@ func TestTokenEditSetterAfterEditWins(t *testing.T) {
 	}
 }
 
-// Case 11, the second order: a SetTokens that runs after the frame was built
-// and before ui commits the user's edit loses to the edit, as mirror.commit
-// does: the window takes the setter's change after the key.
+// Case 11, the second order: the user edits after a SetTokens that no frame
+// showed yet. The edit starts from the setter's tokens: both count.
 func TestTokenEditEditBeatsASetterOfTheSameFrame(t *testing.T) {
 	fn, n := counted()
 	te := TokenEdit().SetTokens("x").OnChange(fn)
 	tt := NewTester(t, te, 400, 300)
 	tokenInput(t, tt).Type("foo")
 	te.SetTokens("bar")           // after the frame that showed [x]
-	tt.Tester.Key(0, ui.KeyEnter) // the user adds foo to what ui shows
+	tt.Tester.Key(0, ui.KeyEnter) // the user adds foo
 	tt.Settle()
-	wantTokens(t, te, "x", "foo")
-	if !tt.HasText("foo") || tt.HasText("bar") {
-		t.Fatalf("the form shows %q, want x and foo, no bar", tt.Texts())
+	wantTokens(t, te, "bar", "foo")
+	if !tt.HasText("foo") || !tt.HasText("bar") || tt.HasText("x") {
+		t.Fatalf("the form shows %q, want bar and foo, no x", tt.Texts())
 	}
 	if *n != 1 {
 		t.Fatalf("OnChange ran %d times, want 1", *n)
