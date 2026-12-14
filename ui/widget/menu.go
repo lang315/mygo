@@ -1,11 +1,12 @@
-//go:build widget_unported
-
 package widget
 
 import (
+	"image"
+	"image/color"
 	"sync"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,33 +44,55 @@ type Shortcut struct {
 	Key  ui.Key
 }
 
-// buildMenu adds items to a ui menu, posting the OnClick of the item
-// chosen.
+// buildMenu adds items to a ui menu, as it opens, posting the OnClick of the
+// item chosen.
 func buildMenu(m *ui.Menu, items []MenuItem) { addItems(m, items, false) }
 
 // addItems is buildMenu; drawn, for a menu mygo draws, shows the text of an
 // item without the "&" of its access key, which a native menu takes.
 func addItems(m *ui.Menu, items []MenuItem, drawn bool) {
+	dark := ui.Current().Theme().Dark
 	for _, it := range items {
 		text := it.Text
 		if drawn {
 			text, _, _ = parseMnemonic(text)
 		}
+		var item *ui.MenuItem
 		switch {
 		case it.Text == "":
 			m.Separator()
+			continue
 		case len(it.Children) > 0:
-			m.Submenu(text, func(m *ui.Menu) { addItems(m, it.Children, drawn) }).Disabled(it.Disabled).Icon(it.Icon).IconPNG(it.IconPNG).Destructive(it.Destructive)
+			item = m.Submenu(text, func(m *ui.Menu) { addItems(m, it.Children, drawn) })
 		default:
-			item := m.Item(text)
+			item = m.Item(text).Shortcut(it.Shortcut.Mods, it.Shortcut.Key)
 			if it.Checked { // as nativeMenu: an item not checked is a plain one, not a check box
 				item.Checked(true)
 			}
-			if item.Disabled(it.Disabled).Icon(it.Icon).IconPNG(it.IconPNG).Destructive(it.Destructive).Shortcut(it.Shortcut.Mods, it.Shortcut.Key).Chosen() && it.OnClick != nil {
-				Post(it.OnClick)
+			if h := it.OnClick; h != nil {
+				item.OnClick(func() { Post(h) })
 			}
 		}
+		item.Disabled(it.Disabled)
+		if it.Destructive {
+			item.Danger()
+		}
+		if ic := it.icon(dark); ic != nil {
+			item.Icon(ic)
+		}
 	}
+}
+
+// icon returns the icon of it in a light or a dark menu, nil for none.
+func (it *MenuItem) icon(dark bool) *mygo.MenuIcon {
+	switch {
+	case it.IconPNG != nil:
+		ic, _ := mygo.NewMenuIcon(it.IconPNG, false)
+		return ic
+	case it.Icon != nil:
+		return svgMenuIcon(it.Icon, dark)
+	}
+	return nil
 }
 
 // nativeMenu makes mygo menu items of items, for a window's menu bar.
@@ -87,12 +110,7 @@ func nativeMenu(items []MenuItem) []*mygo.MenuItem {
 		case it.Checked:
 			mi.Type, mi.Checked = mygo.MenuItemCheckbox, true
 		}
-		switch {
-		case it.IconPNG != nil:
-			mi.Icon, _ = mygo.NewMenuIcon(it.IconPNG, false)
-		case it.Icon != nil:
-			mi.Icon = svgMenuIcon(it.Icon, IsDark())
-		}
+		mi.Icon = it.icon(IsDark())
 		if h := it.OnClick; h != nil {
 			mi.Click = func(*mygo.MenuItem, *mygo.Window) { Post(h) }
 		}
@@ -118,17 +136,62 @@ func svgMenuIcon(s *ui.SVG, dark bool) *mygo.MenuIcon {
 	if ic, ok := svgIcons.Load(key); ok {
 		return ic.(*mygo.MenuIcon)
 	}
-	text := ui.LightTheme().Text
+	t := ui.LightTheme()
 	if dark {
-		text = ui.DarkTheme().Text
+		t = ui.DarkTheme()
 	}
-	png, template := ui.MenuIconPNG(s, text)
-	ic, err := mygo.NewMenuIcon(png, template)
+	ic, err := mygo.NewMenuIconSVG(textSVG{s, t.Resolve(t.Text)}, s.OnlyCurrentColor())
 	if err != nil {
 		return nil
 	}
 	svgIcons.Store(key, ic)
 	return ic
+}
+
+// textSVG is an SVG whose currentColor is text.
+type textSVG struct {
+	*ui.SVG
+	text style.Color
+}
+
+func (s textSVG) Image(w, h int, _ color.Color) *image.RGBA {
+	return s.SVG.Image(w, h, color.NRGBA{R: s.text.R, G: s.text.G, B: s.text.B, A: s.text.A})
+}
+
+// ContextMenu shows items in a menu when the widget is right-clicked; no
+// items remove it. Set it again when the items change.
+func (c *common[W]) ContextMenu(items ...MenuItem) *W {
+	c.change(func() { c.menu, contextMenu = items, showContextMenu })
+	return c.self
+}
+
+// contextMenu gives e, the element of b, its menu, set by ContextMenu: an app
+// that gives none does not link the menus. Under mu.
+var contextMenu func(b *core, e ui.Element)
+
+func showContextMenu(b *core, e ui.Element) {
+	e.ContextMenu(func(m *ui.Menu) {
+		mu.Lock()
+		items := b.menuOf()
+		mu.Unlock()
+		buildMenu(m, items)
+	})
+}
+
+// menuOf returns the items of the menu b shows: its own, or once they are
+// removed those of what holds it, as if it had none. Under mu.
+func (b *core) menuOf() []MenuItem {
+	if len(b.menu) > 0 {
+		return b.menu
+	}
+	for _, h := range b.holders {
+		if p := h.Value(); p != nil {
+			if items := p.menuOf(); items != nil {
+				return items
+			}
+		}
+	}
+	return nil
 }
 
 // MenuButtonWidget is a button that opens a menu.
@@ -156,6 +219,19 @@ func (b *MenuButtonWidget) SetMenu(items ...MenuItem) *MenuButtonWidget {
 	return b
 }
 
-func (b *MenuButtonWidget) build(c *ui.Context) ui.Element {
-	return ui.MenuButton(c, b.text, func(m *ui.Menu) { buildMenu(m, b.items) })
+func (b *MenuButtonWidget) build(*ui.Context) ui.Element {
+	mu.Lock()
+	text := b.text
+	mu.Unlock()
+	return ui.MenuButton(text, func(m *ui.Menu) {
+		mu.Lock()
+		items := b.items
+		mu.Unlock()
+		buildMenu(m, items)
+	})
+}
+
+// remake makes the button of a new text, which ui's takes once.
+func (b *MenuButtonWidget) remake(_ *ui.Context, place func()) {
+	ui.DynamicOn(read(&b.core, func() string { return b.text }), func(string) { place() })
 }

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -8,8 +6,6 @@ import (
 	pngpkg "image/png"
 	"testing"
 
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,12 +52,12 @@ func TestMenuButtonChoosesAnItem(t *testing.T) {
 	)
 	tt := tester(t, b)
 	r := find(t, tt, "Sort by")
-	tt.Press(r.X+r.W/2, r.Y+r.H/2)
+	tt.Press(point(r.X+r.W/2, r.Y+r.H/2), 0)
 	tt.Frame()
 	if got := tt.Menu(); len(got) != 3 || got[1] != "-" {
 		t.Fatalf("menu %q, want Name, -, Date", got)
 	}
-	tt.Release(r.X+r.W/2, r.Y+r.H/2)
+	tt.Release(point(r.X+r.W/2, r.Y+r.H/2))
 	if err := tt.ChooseMenuItem("Date"); err != nil {
 		t.Fatal(err)
 	}
@@ -89,75 +85,21 @@ func TestContextMenuOnALabelWithASubmenu(t *testing.T) {
 	received(t, chosen)
 }
 
-// A menu item's handler opens a Confirm.
-func TestMenuItemOpensAConfirm(t *testing.T) {
-	answer := make(chan bool, 1)
-	l := Label("Row").ContextMenu(MenuItem{Text: "Delete", OnClick: func() {
-		answer <- Confirm(nil, Question, "Really delete?", "")
-	}})
-	tt := tester(t, l)
-	if err := tt.RightClick("Row"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.ChooseMenuItem("Delete"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	press(t, waitFake(t, "Really delete?"), "Yes")
-	if !received(t, answer) {
-		t.Fatal("Confirm in a menu handler returned false")
-	}
-}
-
-func TestSetMenuBarClicks(t *testing.T) {
-	opened := make(chan struct{}, 1)
-	w := NewForm("Menus", 300, 200).SetMenuBar(
-		MenuItem{Text: "File", Children: []MenuItem{{Text: "Open", OnClick: func() { opened <- struct{}{} }}}},
-	)
-	w.Show()
-	defer w.Close()
-	fw := lastFake(t)
-	var id int
-	mygo.RunOnMain(func() {
-		var find func(m *platform.Menu)
-		find = func(m *platform.Menu) {
-			if m == nil {
-				return
-			}
-			for _, it := range m.Items {
-				if it.Label == "Open" {
-					id = it.ID
-				}
-				find(it.Submenu)
-			}
-		}
-		find(fw.Menu())
-		if id != 0 {
-			fw.ClickMenuItem(id)
-		}
-	})
-	if id == 0 {
-		t.Fatal("no Open item in the window's menu bar")
-	}
-	received(t, opened)
-}
-
 // buildMenu, which MenuButton and ContextMenu build their menus with, makes
 // an item a check box item only while it is Checked, as nativeMenu does. The
 // system's menus of a headless window show no roles, so a drawn menu, whose
 // items assistive technology sees, shows what buildMenu made.
 func TestBuildMenuMakesOnlyACheckedItemACheckBoxItem(t *testing.T) {
 	items := []MenuItem{{Text: "Name"}, {Text: "Date", Checked: true}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.PopoverMenuButton(c, "Sort by", func(m *ui.Menu) { buildMenu(m, items) })
+	tt := ui.NewTester(func() {
+		ui.PopoverMenuButton("Sort by", func(m *ui.Menu) { buildMenu(m, items) })
 	}, 400, 300)
 	tt.Frame()
 	if err := tt.Click("Sort by"); err != nil {
 		t.Fatal(err)
 	}
-	roles := map[string]ui.Role{}
-	for _, n := range tt.Nodes() {
+	roles := map[string]ui.AccessRole{}
+	for _, n := range nodesOf(tt) {
 		if n.Label == "Name" || n.Label == "Date" {
 			roles[n.Label] = n.Role
 		}

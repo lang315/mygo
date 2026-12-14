@@ -71,6 +71,7 @@ type core struct {
 	kept               map[string]*kept // by part, on the window's thread (keep)
 	onFocusOut         func()
 	click              func()
+	menu               []MenuItem // ContextMenu's
 }
 
 func (c *common[W]) init(self *W) {
@@ -264,7 +265,7 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 
 // lateParts says what an element has already of what late gives it.
 type lateParts struct {
-	name, click, focusOut, follow bool
+	name, click, focusOut, follow, menu bool
 	// scope is the view's: what late makes in its own goes as it runs again.
 	scope *reactive.Owner
 }
@@ -277,6 +278,10 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	track := !has.focusOut && b.onFocusOut != nil
 	follow := !has.follow && (!b.still || b.click != nil || b.wantFocus != 0)
 	focus := b.wantFocus != 0
+	var menu func(*core, ui.Element)
+	if !has.menu && len(b.menu) > 0 {
+		menu = contextMenu
+	}
 	mu.Unlock()
 	if name {
 		has.name = true
@@ -287,6 +292,10 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	if click {
 		has.click = true
 		e.OnClick(func() { b.postHandler(&b.click) })
+	}
+	if menu != nil {
+		has.menu = true
+		has.scope.Run(func() { menu(b, e) })
 	}
 	if track {
 		has.focusOut = true

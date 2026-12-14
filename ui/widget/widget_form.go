@@ -103,13 +103,6 @@ func (b *core) setVisible(v bool) {
 // widget. Buttons have their own OnClick.
 func (c *common[W]) OnClick(fn func()) *W { c.change(func() { c.click = fn }); return c.self }
 
-// ContextMenu shows items in a menu when the widget is right-clicked; no
-// items remove it. Set it again when the items change.
-func (c *common[W]) ContextMenu(items ...MenuItem) *W {
-	c.change(func() { c.menu = items })
-	return c.self
-}
-
 // Focus moves the keyboard focus to the widget when it next draws.
 func (c *common[W]) Focus() *W { c.change(func() { c.wantFocus = true }); return c.self }
 
