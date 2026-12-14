@@ -21,7 +21,8 @@ func (t *DataGridViewWidget[T, K]) OnActivate(fn func(k K)) *DataGridViewWidget[
 }
 
 // OnKey runs fn when key is pressed with mods while the table has the
-// keyboard focus. Each call adds a key.
+// keyboard focus. Each call adds a key. Space without mods stays the check
+// boxes' in a table with a CheckboxColumn, and runs OnCheck.
 func (t *DataGridViewWidget[T, K]) OnKey(key ui.Key, mods ui.Modifiers, fn func()) *DataGridViewWidget[T, K] {
 	t.change(func() { t.shortcuts = append(t.shortcuts, shortcut{key, mods, fn}); t.remade() })
 	return t
@@ -215,11 +216,11 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 		rows.OnShortcut(ui.Cmd, ui.KeyC, func() { t.copyChosen(f.c) })
 	}
 	rows.EditCommands(commands...)
-	if checks {
-		rows.OnShortcut(0, ui.KeySpace, func() { t.checkChosen() })
-	}
 	for _, sc := range shortcuts { // before ui's keys and the grid's
 		rows.OnShortcut(sc.mods, sc.key, func() { Post(sc.fn) })
+	}
+	if checks { // before the app's: Space is the boxes'
+		rows.OnShortcut(0, ui.KeySpace, func() { t.checkChosen() })
 	}
 	if menuFunc != nil {
 		f.tb.RowMenu(func(m *ui.Menu, item int) { t.lateMenu(f, m, item, menuFunc) })
