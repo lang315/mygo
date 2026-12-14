@@ -153,6 +153,9 @@ func TestAPasswordsHistoryDoesNotReachAnotherField(t *testing.T) {
 	if err := tt.Focus("two"); err != nil {
 		t.Fatal(err)
 	}
+	if tt.Command("undo") {
+		t.Error("the second field has an edit to undo before its first")
+	}
 	tt.Type("x")
 	for range 3 {
 		tt.Key(ui.Cmd, ui.KeyZ)
