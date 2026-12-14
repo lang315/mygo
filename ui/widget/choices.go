@@ -481,7 +481,7 @@ func (c *ComboBoxWidget) build(ctx *ui.Context) ui.Element {
 	s := c.value.signal(&c.core, "value")
 	sel := ui.SelectBase(s).TabKeepsOpen()
 	sel.Trigger.OnChange(c.committed(&c.value, s))
-	comboTrigger(ctx, sel.Trigger, read(&c.core, c.textOf))
+	comboTrigger(ctx, sel.Trigger, read(&c.core, c.textOf)).Value(read(&c.core, c.boundValue))
 	press := pressed(ctx)
 	sel.Popup(func(panel ui.Element) {
 		comboPanel(ctx, panel)
@@ -658,7 +658,7 @@ func (c *ComboBoxWidget) buildMenu(ctx *ui.Context) ui.Element {
 	s := c.value.signal(&c.core, "value")
 	pick := c.committed(&c.value, s)
 	m := ui.MenuBase(ui.NewSignal(false))
-	comboTrigger(ctx, m.Trigger, read(&c.core, c.textOf))
+	comboTrigger(ctx, m.Trigger, read(&c.core, c.textOf)).Value(read(&c.core, c.boundValue))
 	option := func(m *ui.MenuParts, o Option, fn func()) {
 		comboOption(ctx, m.RadioItem(s, o.Value).Label(o.Text).OnClick(func() { s.Set(o.Value); pick() }), fn)
 	}

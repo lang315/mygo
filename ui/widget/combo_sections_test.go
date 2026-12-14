@@ -465,3 +465,30 @@ func TestSubmenuComboMenuClosesWhenItsFormShowsAgain(t *testing.T) {
 		t.Fatal("the menu showed again with the form")
 	}
 }
+
+// A combo tells assistive technology its choice as its value: the name may be
+// a row's, which says nothing of it.
+func TestComboTellsItsValue(t *testing.T) {
+	plain := ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).SetValue("a")
+	menu := ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).AddSubmenu("More", nil, Option{"c", "Cherry"}).SetValue("a")
+	for _, c := range []struct {
+		w    *ComboBoxWidget
+		role ui.AccessRole
+	}{{plain, ui.RolePopUpButton}, {menu, ui.RoleMenuButton}} {
+		tt := NewTester(t, Fields().Row("Kind", c.w), 400, 200)
+		combo := ByLabel("Kind").Role(c.role)
+		if v := tt.Find(combo).Value(); v != "a" {
+			t.Errorf("%v has the value %q, want a", c.role, v)
+		}
+		c.w.SetValue("b")
+		tt.Settle()
+		if v := tt.Find(combo).Value(); v != "b" {
+			t.Errorf("%v after SetValue(b): value %q", c.role, v)
+		}
+		c.w.SetValue("none of them")
+		tt.Settle()
+		if v := tt.Find(combo).Value(); v != "" {
+			t.Errorf("%v with nothing chosen: value %q", c.role, v)
+		}
+	}
+}
