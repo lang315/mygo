@@ -897,3 +897,30 @@ func TestAFieldInACustomSurvivesMoves(t *testing.T) {
 		})
 	}
 }
+
+// tagged is a control whose type has no ==.
+type tagged struct {
+	*CustomWidget
+	tags []string
+}
+
+func TestABoxHoldsAControlOfATypeWithoutEquality(t *testing.T) {
+	w := tagged{Custom(func(*ui.Context) ui.Element { return ui.Text("tagged") }), []string{"x"}}
+	box := VBox(0).Add(Label("first"), w, w)
+	tt := tester(t, box)
+	if got := len(tt.Texts()); got != 2 {
+		t.Fatalf("texts %q, want it once", tt.Texts())
+	}
+	box.Add(Label("last")) // its own row is as it was
+	tt.Frame()
+	box.Remove(w).PackEnd(w, true, false)
+	tt.Frame()
+	if !tt.HasText("tagged") {
+		t.Errorf("packed anew: texts %q", tt.Texts())
+	}
+	box.Remove(w)
+	tt.Frame()
+	if tt.HasText("tagged") {
+		t.Errorf("removed: texts %q", tt.Texts())
+	}
+}

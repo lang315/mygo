@@ -14,7 +14,7 @@ type BoxWidget struct {
 	dir     direction
 	spacing float32
 	items   []boxItem
-	in      map[Control]boxItem // items by their widget
+	in      map[int]boxItem // items by the id of their widget: its type may have no ==
 	// repacks counts the widgets that left, which may be back with other flags:
 	// the rows look theirs up again.
 	repacks int
@@ -146,13 +146,14 @@ func (b *core) setFills(on bool) {
 }
 
 func (b *BoxWidget) add(it boxItem) {
-	if _, ok := b.in[it.w]; ok {
+	id := it.w.base().id
+	if _, ok := b.in[id]; ok {
 		return
 	}
 	if b.in == nil {
-		b.in = map[Control]boxItem{}
+		b.in = map[int]boxItem{}
 	}
-	b.in[it.w] = it
+	b.in[id] = it
 	b.items = append(b.items, it)
 	adopt(&b.core, it.w)
 }
@@ -160,11 +161,12 @@ func (b *BoxWidget) add(it boxItem) {
 // Remove takes w out of the box.
 func (b *BoxWidget) Remove(w Control) *BoxWidget {
 	b.change(func() {
-		if _, ok := b.in[w]; !ok {
+		id := w.base().id
+		if _, ok := b.in[id]; !ok {
 			return
 		}
-		delete(b.in, w)
-		b.items = slices.DeleteFunc(b.items, func(it boxItem) bool { return it.w == w })
+		delete(b.in, id)
+		b.items = slices.DeleteFunc(b.items, func(it boxItem) bool { return it.w.base().id == id })
 		b.repacks++
 		orphan(&b.core, w)
 	})
@@ -194,6 +196,13 @@ func (b *BoxWidget) Clear() *BoxWidget {
 type boxRow struct {
 	w    Control
 	room bool
+}
+
+func (r boxRow) id() int {
+	if r.w == nil {
+		return 0
+	}
+	return r.w.base().id
 }
 
 // laidOut returns the rows as they stand in the box, from its start. Under mu.
@@ -229,7 +238,7 @@ func (b *BoxWidget) build(c *ui.Context) ui.Element {
 	}
 	repacks := ui.NewMemo(read(&b.core, func() int { return b.repacks }))
 	items := func() {
-		ui.For(read(&b.core, b.laidOut), func(r boxRow) Control { return r.w }, func(r boxRow) { b.row(r, repacks) })
+		ui.For(read(&b.core, b.laidOut), boxRow.id, func(r boxRow) { b.row(r, repacks) })
 	}
 	return e.BaseStyle(b.baseStyle(), style.Gap(b.spacing)).Children(func() {
 		if !b.buttons {
@@ -260,7 +269,7 @@ func (b *BoxWidget) row(r boxRow, repacks *ui.Memo[int]) {
 			repacks.Get()
 			mu.Lock()
 			defer mu.Unlock()
-			if it := b.in[r.w]; it.expand && it.fill {
+			if it := b.in[r.id()]; it.expand && it.fill {
 				return always
 			}
 			return asStyled
