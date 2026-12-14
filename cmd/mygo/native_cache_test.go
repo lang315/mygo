@@ -10,16 +10,6 @@ import (
 	"time"
 )
 
-func writeTestFile(t *testing.T, path, data string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // A build in the cache is found by its key from any checkout, until a
 // package it uses by path changes.
 func TestNativeCache(t *testing.T) {

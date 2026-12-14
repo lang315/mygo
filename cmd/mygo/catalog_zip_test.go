@@ -231,7 +231,7 @@ func TestCatalogBuilds(t *testing.T) {
 			if got := len(overlay) > 0; got != tc.compress {
 				t.Fatalf("compressed: %v, want %v", got, tc.compress)
 			}
-			flags := productionTags(false)
+			flags := productionTags(false, work)
 			if file, err := writeOverlay(filepath.Join(work, "overlay.json"), overlay); err != nil {
 				t.Fatal(err)
 			} else if file != "" {

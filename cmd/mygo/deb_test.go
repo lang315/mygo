@@ -493,7 +493,7 @@ func TestNativeOnlyNeedsNoWebKitGTK(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(stage, "my-app"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		deb, err := writeDeb(c, stage, "my-app", "amd64", []string{"my-app"})
+		deb, err := writeDeb(c, stage, "my-app", "amd64", []string{"my-app"}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

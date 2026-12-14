@@ -466,10 +466,10 @@ func TestProductionTags(t *testing.T) {
 		t.Errorf("MYGO_INSPECTOR=1 leaves %q", got)
 	}
 	// An app with updates has their tag, in a debug build too.
-	if got := strings.Join(productionTags(true, updatesTag), " "); got != "-tags sqlite,fts5,mygo_updates" {
+	if got := strings.Join(productionTags(true, t.TempDir(), updatesTag), " "); got != "-tags sqlite,fts5,mygo_updates" {
 		t.Errorf("a debug build with updates has %q", got)
 	}
-	if got := strings.Join(productionTags(false, updatesTag), " "); got != "-tags sqlite,fts5,mygo_updates,mygo_nodownload" {
+	if got := strings.Join(productionTags(false, t.TempDir(), updatesTag), " "); got != "-tags sqlite,fts5,mygo_updates,mygo_nodownload" {
 		t.Errorf("a production build with updates has %q", got)
 	}
 }
