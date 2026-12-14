@@ -12,18 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// nodeOf returns the node of role r labelled label in the last frame.
-func nodeOf(t *testing.T, tt *ui.Tester, r ui.Role, label string) ui.TestNode {
-	t.Helper()
-	for _, n := range tt.Nodes() {
-		if n.Role == r && n.Label == label {
-			return n
-		}
-	}
-	t.Fatalf("no node of role %v labelled %q", r, label)
-	return ui.TestNode{}
-}
-
 // inkRows returns the first and the last pixel row inside box that differ
 // from the page's colour: where the glyphs or the outline really are.
 func inkRows(tt *ui.Tester, box ui.Rect) (first, last int) {

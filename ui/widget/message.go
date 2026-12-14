@@ -93,11 +93,6 @@ func filledIcon(shapes string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` + shapes + `</svg>`))
 }
 
-// lucide wraps the shapes of a Lucide icon in its svg element.
-func lucide(shapes string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
-}
-
 // IconWidget shows an SVG icon in the color of the text around it.
 type IconWidget struct {
 	common[IconWidget]

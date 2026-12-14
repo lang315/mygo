@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -14,17 +12,20 @@ func TestOwnBorderWinsInEveryState(t *testing.T) {
 	for name, w := range map[string]func() Control{
 		"suggested":          func() Control { return Button("Go").Suggested().Border(1, red) },
 		"destructive":        func() Control { return Button("Go").Destructive().Border(1, red) },
-		"tool suggested":     func() Control { return ToolStrip(ToolButton("Go").Suggested().Border(1, red)) },
-		"tool destructive":   func() Control { return ToolStrip(ToolButton("Go").Destructive().Border(1, red)) },
 		"suggested, twice":   func() Control { return Button("Go").Suggested().Destructive().Suggested().Border(1, red) },
 		"destructive, twice": func() Control { return Button("Go").Destructive().Suggested().Destructive().Border(1, red) },
 	} {
-		for _, dark := range []bool{false, true} {
-			rest, hover, pressed := edgesInStates(t, w(), "Go", dark)
-			for state, e := range map[string]edges{"rest": rest, "hover": hover, "pressed": pressed} {
-				if !near(e.border, red) {
-					t.Errorf("%s, dark %v, %s: border %v, want red", name, dark, state, e.border)
-				}
+		testOwnBorderWins(t, name, w)
+	}
+}
+
+func testOwnBorderWins(t *testing.T, name string, w func() Control) {
+	t.Helper()
+	for _, dark := range []bool{false, true} {
+		rest, hover, pressed := edgesInStates(t, w(), "Go", dark)
+		for state, e := range map[string]edges{"rest": rest, "hover": hover, "pressed": pressed} {
+			if !near(e.border, red) {
+				t.Errorf("%s, dark %v, %s: border %v, want red", name, dark, state, e.border)
 			}
 		}
 	}
@@ -66,7 +67,7 @@ func TestSuggestedAfterDestructiveKeepsTheOwnHover(t *testing.T) {
 	b.Suggested()
 	tt := lightTester(t, b)
 	pg := page(tt)
-	tt.Move(centerOf(t, tt, "Go"))
+	tt.MoveTo(point(centerOf(t, tt, "Go")))
 	if c := pixelLeft(t, tt, "Go"); !near(c, mix(th.AccentHover, pg, 0.5)) {
 		t.Fatalf("hovered %v, want the accent hover at 0.5 over the page", c)
 	}

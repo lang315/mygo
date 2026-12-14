@@ -18,14 +18,6 @@ func menuTable(fn func([]int) []MenuItem) (*DataGridViewWidget[acct, int], *ui.T
 	return tb, tt
 }
 
-// posted returns a channel that closes once the event goroutine has run
-// everything posted before the call.
-func posted() <-chan struct{} {
-	done := make(chan struct{})
-	Post(func() { close(done) })
-	return done
-}
-
 func TestContextMenuFuncRunsOffTheLockAndOpensItsItems(t *testing.T) {
 	var tb *DataGridViewWidget[acct, int]
 	var got struct{ sel, count int }

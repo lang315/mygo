@@ -1,92 +1,127 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
-// mu guards the state of every widget of the package: views hold it while
-// they build, setters while they change a widget.
+// mu guards the state of every widget of the package: setters hold it while
+// they change a widget, and the bindings of the windows showing it while
+// they read it. No ui call is made under it, but by the build of a Custom:
+// a binding that runs at once would take it again.
 //
 // shortcut: one lock for all windows, as contention is UI-scale; split it
 // per window if a profile shows waits.
 var mu sync.Mutex
 
-// viewing is set while a view builds, holding mu: ui calls a table back
-// (keys, labels, cells) both then and, without mu, while it applies input
-// or lays out rows it did not build. Every ui frame runs on the main
-// thread (a Tester's on its goroutine), so a view building is the only
-// one.
-var viewing atomic.Bool
-
 var lastID atomic.Int64
 
-// newID returns a widget id, unique in the process, for the key of its
-// element.
+// newID returns a widget id, unique in the process.
 func newID() int { return int(lastID.Add(1)) }
 
-// shown are the windows on screen, with the Form each shows, which a
-// change redraws if it holds the widget. Guarded by mu.
-var shown = map[*mygo.Window]*Form{}
+// window is a window with views of the package in it. Its signals are
+// written on its thread alone.
+type window struct {
+	views int
+	skin  *ui.Signal[int] // moves as the skin changes: the looks read it
+	state *ui.Signal[int] // moves at a change that is no widget's (Change)
+}
 
-// invalidate redraws a window; tests replace it to see which ones change
-// redraws.
-var invalidate = func(w *mygo.Window) { w.Invalidate() }
+// windows are the windows with views of the package, by their Context.
+// Under mu.
+var windows = map[*ui.Context]*window{}
 
-// change runs fn under mu, then redraws the windows on screen: for a change
-// that is no widget's, as the state a Custom control's build reads.
+// enterWindow counts a view of the package in c, until its scope goes, and
+// returns its window.
+func enterWindow(c *ui.Context) *window {
+	mu.Lock()
+	w := windows[c]
+	if w == nil {
+		w = &window{skin: ui.NewSignal(0), state: ui.NewSignal(0)}
+		windows[c] = w
+	}
+	w.views++
+	first := w.views == 1
+	mu.Unlock()
+	ui.OnCleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if w.views--; w.views == 0 {
+			delete(windows, c)
+		}
+	})
+	if first {
+		followSkin(c, w)
+	}
+	return w
+}
+
+// windowOf returns the window of c, which a view of the package entered.
+func windowOf(c *ui.Context) *window {
+	mu.Lock()
+	defer mu.Unlock()
+	return windows[c]
+}
+
+// tellWindows runs fn for each window on its thread.
+func tellWindows(fn func(w *window)) {
+	mu.Lock()
+	ws := make(map[*ui.Context]*window, len(windows))
+	for c, w := range windows {
+		ws[c] = w
+	}
+	mu.Unlock()
+	for c, w := range ws {
+		c.Post(func() { fn(w) })
+	}
+}
+
+// bump moves a signal that counts changes on, on its window's thread.
+func bump(s *ui.Signal[int]) { s.Set(s.Peek() + 1) }
+
+// change runs fn under mu, then tells every window: for a change that is no
+// widget's, as the state a Custom control's build reads.
 //
 // fn may panic, as a callback of the program's does (UpdateRow's, a key
-// func): the lock is released all the same, and nothing is redrawn.
+// func): the lock is released all the same, and nothing is told.
 func change(fn func()) {
-	wins := func() []*mygo.Window {
+	func() {
 		mu.Lock()
 		defer mu.Unlock()
 		fn()
-		wins := make([]*mygo.Window, 0, len(shown))
-		for w := range shown {
-			wins = append(wins, w)
-		}
-		return wins
 	}()
-	for _, w := range wins {
-		invalidate(w)
-	}
+	tellWindows(func(w *window) { bump(w.state) })
 }
 
-// change runs fn under mu, then redraws the windows that hold the widget:
-// those whose view built it, or keeps its state while it is hidden or out
-// of the view for a while.
+// change runs fn under mu, then tells the windows showing the widget: each
+// moves the widget's version on, on its own thread, and the bindings that
+// read it run again. A widget no window shows yet is read whole when one
+// mounts it.
 func (b *core) change(fn func()) {
-	wins := func() (wins []*mygo.Window) {
+	views := func() []*ui.Context {
 		mu.Lock()
 		defer mu.Unlock()
 		fn()
-		for w, f := range shown {
-			if _, ok := f.keep.widgets[b.id]; ok {
-				wins = append(wins, w)
-			}
+		views := make([]*ui.Context, 0, len(b.views))
+		for c := range b.views {
+			views = append(views, c)
 		}
-		return wins
+		return views
 	}()
-	for _, w := range wins {
-		invalidate(w)
+	for _, c := range views {
+		c.Post(func() { bump(b.ver) })
 	}
 }
 
-// change runs fn under mu, then redraws the window, if shown.
-func (w *Form) change(fn func()) {
-	n := func() *mygo.Window {
+// read returns what f reads of the widget, for a binding: it follows the
+// widget's version, and reads under mu.
+func read[T any](b *core, f func() T) func() T {
+	return func() T {
+		b.ver.Get()
 		mu.Lock()
 		defer mu.Unlock()
-		fn()
-		return w.win
-	}()
-	if n != nil {
-		invalidate(n)
+		return f()
 	}
 }

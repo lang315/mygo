@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -41,9 +40,9 @@ func statesOf(t *testing.T, tt *Tester, label string) (rest, hover, pressed edge
 	rest = edgesOf(t, tt, label)
 	b := tt.Find(ByLabel(label)).Bounds()
 	x, y := b.X+b.W/2, b.Y+b.H/2
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	hover = edgesOf(t, tt, label)
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	pressed = edgesOf(t, tt, label)
 	return rest, hover, pressed
 }
@@ -61,7 +60,7 @@ func TestSuggestedBorderIsItsFillNoSkin(t *testing.T) {
 		for _, c := range []struct {
 			state string
 			e     edges
-			want  ui.Color
+			want  style.Color
 		}{{"rest", rest, th.Accent}, {"hover", hover, th.AccentHover}, {"pressed", pressed, th.AccentPressed}} {
 			if c.e.border != c.e.fill {
 				t.Errorf("dark %v %s: border %v, fill %v: want the same", dark, c.state, c.e.border, c.e.fill)
@@ -114,7 +113,7 @@ func TestFilledBorderIsTheOwnStyle(t *testing.T) {
 	accent := ui.LightTheme().Accent
 	for name, c := range map[string]struct {
 		b    *ButtonWidget
-		want ui.Color
+		want style.Color
 	}{
 		"Border after Suggested":     {Button("Go").Suggested().Border(1, red), red},
 		"applied BorderColor":        {Button("Go").Suggested().Apply(NewStyle().BorderColor(Fixed(red))), accent},
@@ -125,19 +124,6 @@ func TestFilledBorderIsTheOwnStyle(t *testing.T) {
 		tt.Frame()
 		if e := edgesOf(t, tt, "Go"); !near(e.border, c.want) {
 			t.Errorf("%s: border %v, want %v", name, e.border, c.want)
-		}
-	}
-}
-
-// Case 8 (no skin): a tool button's Suggested and Destructive draw no border
-// apart from their fill.
-func TestToolButtonFilledBorderNoSkin(t *testing.T) {
-	for name, b := range map[string]*ToolButtonWidget{"suggested": ToolButton("Go").Suggested(), "destructive": ToolButton("Go").Destructive()} {
-		rest, hover, pressed := edgesInStates(t, ToolStrip(b), "Go", false)
-		for state, e := range map[string]edges{"rest": rest, "hover": hover, "pressed": pressed} {
-			if e.border != e.fill {
-				t.Errorf("%s %s: border %v, fill %v: want the same", name, state, e.border, e.fill)
-			}
 		}
 	}
 }

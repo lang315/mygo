@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -56,7 +55,7 @@ func TestStatusColorsCalm(t *testing.T) {
 func TestStatusColorsPlain(t *testing.T) {
 	calmOff()
 	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
-		for s, c := range map[Status]ui.Color{
+		for s, c := range map[Status]style.Color{
 			StatusInfo: th.Accent, StatusRunning: th.Accent, StatusSuccess: th.Success,
 			StatusWarning: th.Warning, StatusDanger: th.Danger, StatusNone: th.Text,
 		} {
@@ -68,7 +67,7 @@ func TestStatusColorsPlain(t *testing.T) {
 			if fill.R != c.R || fill.G != c.G || fill.B != c.B || fill.A != a {
 				t.Errorf("dark %v, %v: fill %v, want %v at alpha %d", th.Dark, s, fill, c, a)
 			}
-			if text != th.Text || border != (ui.Color{}) {
+			if text != th.Text || border != (style.Color{}) {
 				t.Errorf("dark %v, %v: text %v and border %v, want Text %v and none", th.Dark, s, text, border, th.Text)
 			}
 		}
@@ -79,8 +78,8 @@ func TestStatusColorsPlain(t *testing.T) {
 // to StatusNone's outside one.
 func TestStatusRoles(t *testing.T) {
 	tk := useSkin(t)
-	tk.Warning = skinhook.Family{Subtle: ui.Hex("#fff3cd"), Text: ui.Hex("#6b4a00"), Border: ui.Hex("#e0b040"), Base: ui.Hex("#d08000")}
-	tk.TextMuted = ui.Hex("#606060")
+	tk.Warning = skinhook.Family{Subtle: style.Hex("#fff3cd"), Text: style.Hex("#6b4a00"), Border: style.Hex("#e0b040"), Base: style.Hex("#d08000")}
+	tk.TextMuted = style.Hex("#606060")
 	th := ui.LightTheme()
 	mu.Lock()
 	defer mu.Unlock()
@@ -95,13 +94,13 @@ func TestStatusRoles(t *testing.T) {
 	}
 	styling = StatusWarning
 	defer func() { styling = StatusNone }()
-	if got := RoleStatus.resolve(th); got != ui.Hex("#fff3cd") {
+	if got := RoleStatus.resolve(th); got != style.Hex("#fff3cd") {
 		t.Errorf("RoleStatus in a Warning control is %v, want #fff3cd", got)
 	}
-	if got := RoleStatusText.resolve(th); got != ui.Hex("#6b4a00") {
+	if got := RoleStatusText.resolve(th); got != style.Hex("#6b4a00") {
 		t.Errorf("RoleStatusText in a Warning control is %v, want #6b4a00", got)
 	}
-	if got := RoleStatusBorder.resolve(th); got != ui.Hex("#e0b040") {
+	if got := RoleStatusBorder.resolve(th); got != style.Hex("#e0b040") {
 		t.Errorf("RoleStatusBorder in a Warning control is %v, want #e0b040", got)
 	}
 }

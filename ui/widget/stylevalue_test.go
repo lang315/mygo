@@ -1,16 +1,15 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	red  = ui.RGB(220, 0, 0)
-	blue = ui.RGB(0, 0, 220)
+	red  = style.RGB(220, 0, 0)
+	blue = style.RGB(0, 0, 220)
 )
 
 func TestStyleSidesMergePerSide(t *testing.T) {
@@ -66,13 +65,13 @@ func TestStyleIsImmutable(t *testing.T) {
 }
 
 func TestStyleEffectiveOrder(t *testing.T) {
-	s := NewStyle().Background(Fixed(ui.RGB(1, 1, 1))).
-		Hover(NewStyle().Background(Fixed(ui.RGB(2, 2, 2)))).
-		Focused(NewStyle().Background(Fixed(ui.RGB(3, 3, 3)))).
-		Pressed(NewStyle().Background(Fixed(ui.RGB(4, 4, 4)))).
-		Disabled(NewStyle().Background(Fixed(ui.RGB(5, 5, 5)))).
-		Dark(NewStyle().Background(Fixed(ui.RGB(6, 6, 6)))).
-		Selected(NewStyle().Background(Fixed(ui.RGB(7, 7, 7))))
+	s := NewStyle().Background(Fixed(style.RGB(1, 1, 1))).
+		Hover(NewStyle().Background(Fixed(style.RGB(2, 2, 2)))).
+		Focused(NewStyle().Background(Fixed(style.RGB(3, 3, 3)))).
+		Pressed(NewStyle().Background(Fixed(style.RGB(4, 4, 4)))).
+		Disabled(NewStyle().Background(Fixed(style.RGB(5, 5, 5)))).
+		Dark(NewStyle().Background(Fixed(style.RGB(6, 6, 6)))).
+		Selected(NewStyle().Background(Fixed(style.RGB(7, 7, 7))))
 	for _, c := range []struct {
 		dark, hover, selected, focused, pressed, disabled bool
 		want                                              uint8

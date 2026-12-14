@@ -1,0 +1,87 @@
+package widget
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// LabelWidget shows a line of text.
+type LabelWidget struct {
+	common[LabelWidget]
+	text        string
+	spans       []ui.Span
+	useMnemonic bool      // SetUseMnemonic(true)
+	role        *textRole // a role the widgets give their own labels, as a dialog's title
+}
+
+// Label makes a label showing s.
+func Label(s string) *LabelWidget {
+	l := &LabelWidget{text: s}
+	l.init(l)
+	return l
+}
+
+// SetText changes the text.
+func (l *LabelWidget) SetText(s string) *LabelWidget {
+	l.change(func() { l.text, l.spans = s, nil })
+	return l
+}
+
+// Rich shows spans of styled text instead of plain text, where gota used
+// Pango markup: bold is style.FontWeight(700), color is style.TextColor, in
+// the Style of a span. Text returns their
+// text; SetText makes the label plain again.
+func (l *LabelWidget) Rich(spans ...ui.Span) *LabelWidget {
+	var b strings.Builder
+	for _, s := range spans {
+		b.WriteString(s.Text)
+	}
+	l.change(func() { l.spans, l.text = spans, b.String() })
+	return l
+}
+
+// Text returns the text.
+func (l *LabelWidget) Text() string { mu.Lock(); defer mu.Unlock(); return l.text }
+
+func (l *LabelWidget) build(c *ui.Context) ui.Element {
+	mu.Lock()
+	rich := len(l.spans) > 0
+	mu.Unlock()
+	var e ui.Element
+	if rich {
+		e = ui.Spans(read(&l.core, func() []ui.Span { return l.spans }))
+	} else {
+		e = ui.Text(read(&l.core, l.shown))
+	}
+	if l.role != nil { // under the label's own style, which render applies
+		e.Style(style.Dynamic(func() style.Attr { return l.role.attr(c) }))
+	}
+	return e
+}
+
+// remake makes a label of plain text one of spans, and back.
+func (l *LabelWidget) remake(c *ui.Context, place func()) {
+	ui.DynamicOn(read(&l.core, func() bool { return len(l.spans) > 0 }), func(bool) { place() })
+}
+
+// shown is the text without the "&" that marks its key. Under mu.
+func (l *LabelWidget) shown() string {
+	if !l.useMnemonic {
+		return l.text
+	}
+	display, _, _ := parseMnemonic(l.text)
+	return display
+}
+
+// SetUseMnemonic says whether an "&" in the text marks a key, as WinForms'
+// UseMnemonic: Alt and the key then give the keyboard focus to the next
+// control that takes it, and the "&" is not shown ("&&" is one). Unlike
+// WinForms it is off by default: a label shows data (a URL "a=1&b=2", a name
+// "Tom & Jerry") and would lose its ampersands. The labels of Fields rows
+// have mnemonics without it.
+func (l *LabelWidget) SetUseMnemonic(on bool) *LabelWidget {
+	l.change(func() { l.useMnemonic = on })
+	return l
+}

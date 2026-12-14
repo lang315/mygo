@@ -209,9 +209,6 @@ type comboSection struct {
 // sectionKey keys a section's header row in the popup.
 type sectionKey int
 
-// chevronDown is Lucide's chevron-down (ISC license).
-var chevronDown = lucide(`<path d="m6 9 6 6 6-6"/>`)
-
 // ComboBox makes a drop-down of opts, none chosen.
 func ComboBox(opts ...Option) *ComboBoxWidget {
 	c := &ComboBoxWidget{sections: []comboSection{{opts: slices.Clone(opts)}}}

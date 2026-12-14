@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -35,20 +34,20 @@ func (s Status) String() string {
 	return "Status(" + strconv.Itoa(int(s)) + ")"
 }
 
-// styling is the status of the control being built or styled, which
-// RoleStatus, RoleStatusText and RoleStatusBorder resolve to: render sets it
-// from the control's core and restores the outer one after. Under mu.
+// styling is the status of the control being styled, which RoleStatus,
+// RoleStatusText and RoleStatusBorder resolve to: styleAttrs sets it from the
+// control's core and restores the outer one after. Under mu.
 var styling Status
 
 // statusColors returns the colors of s under c's theme: its fill, its text,
 // its border (zero for none) and its base, the color of a running dot or an
 // info bar's icon.
-func statusColors(c *ui.Context, s Status) (fill, text, border, base ui.Color) {
+func statusColors(c *ui.Context, s Status) (fill, text, border, base style.Color) {
 	return statusColorsOf(c.Theme(), s)
 }
 
 // statusColorsOf is statusColors under the theme t.
-func statusColorsOf(t *ui.Theme, s Status) (fill, text, border, base ui.Color) {
+func statusColorsOf(t *ui.Theme, s Status) (fill, text, border, base style.Color) {
 	if tk := skinhook.Get(t.Dark); tk != nil {
 		var f skinhook.Family
 		switch s {
@@ -67,15 +66,15 @@ func statusColorsOf(t *ui.Theme, s Status) (fill, text, border, base ui.Color) {
 	}
 	switch s {
 	case StatusInfo, StatusRunning:
-		base = t.Accent
+		base = t.Resolve(t.Accent)
 	case StatusSuccess:
-		base = t.Success
+		base = t.Resolve(t.Success)
 	case StatusWarning:
-		base = t.Warning
+		base = t.Resolve(t.Warning)
 	case StatusDanger:
-		base = t.Danger
+		base = t.Resolve(t.Danger)
 	default:
-		return t.Text.Alpha(0.1), t.Text, ui.Color{}, t.TextMuted
+		return t.Resolve(t.Text).Alpha(0.1), t.Resolve(t.Text), style.Color{}, t.Resolve(t.TextMuted)
 	}
-	return base.Alpha(0.14), t.Text, ui.Color{}, base
+	return base.Alpha(0.14), t.Resolve(t.Text), style.Color{}, base
 }

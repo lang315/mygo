@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -81,7 +80,7 @@ func TestOnClickOnALabel(t *testing.T) {
 }
 
 func TestRichLabel(t *testing.T) {
-	l := Label("plain").Rich(ui.Span{Text: "Hello "}, ui.Span{Text: "world", Weight: 700})
+	l := Label("plain").Rich(ui.Span{Text: "Hello "}, ui.Span{Text: "world", Style: style.FontWeight(700)})
 	tt := tester(t, l)
 	if l.Text() != "Hello world" || !tt.HasText("world") {
 		t.Fatalf("Text() %q, texts %q", l.Text(), tt.Texts())

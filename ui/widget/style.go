@@ -1,8 +1,9 @@
-//go:build widget_unported
-
 package widget
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // Align places a widget across its box: horizontally in a VBox,
 // vertically in an HBox. The zero value keeps the box's default.
@@ -15,16 +16,16 @@ const (
 	Fill
 )
 
-func (a Align) ui() ui.Align {
+func (a Align) ui() style.Alignment {
 	switch a {
 	case Center:
-		return ui.Center
+		return style.Center
 	case End:
-		return ui.End
+		return style.End
 	case Fill:
-		return ui.Stretch
+		return style.Stretch
 	}
-	return ui.Start
+	return style.Start
 }
 
 // Size is a text size, relative to the theme's: gota's text-xs to text-3xl.
@@ -50,134 +51,150 @@ type layout struct {
 	hexpand, vexpand bool
 }
 
-// apply places e, a child of a box laid out along axis. Under mu.
-func (l *layout) apply(e ui.Element) {
+// attrs returns the attributes placing a control in a box laid out along d.
+func (l *layout) attrs(d direction) []style.Attr {
 	across, grow := l.align, l.vexpand
-	if axis == horizontal {
+	if d == horizontal {
 		across, grow = l.valign, l.hexpand
 	}
+	var out []style.Attr
 	if across != 0 {
-		e.AlignSelf(across.ui())
+		out = append(out, style.AlignSelf(across.ui()))
 	}
 	if grow {
-		e.Grow(1)
+		out = append(out, style.Grow(1))
 	}
+	return out
 }
 
 // borderColorFor returns the border color p sets and whether it sets one:
 // fillBorder is the background p sets, and nothing under High Contrast.
-func (p *props) borderColorFor(c *ui.Context, t *ui.Theme) (ui.Color, bool) {
+func (p *props) borderColorFor(t *ui.Theme, highContrast bool) (style.Color, bool) {
 	if p.set&pBorderColor == 0 {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	if p.borderColor.role != roleFill {
 		return p.borderColor.resolve(t), true
 	}
-	if p.set&pBackground == 0 || c.Preferences().HighContrast {
-		return ui.Color{}, false
+	if p.set&pBackground == 0 || highContrast {
+		return style.Color{}, false
 	}
 	return p.background.resolve(t), true
 }
 
-// apply sets on e what p sets: the four-sided properties ui sets all four
-// sides at once, so it overlays the sides p sets on what e's builder set,
-// and the sides p does not set keep the control's. key is the control's,
-// for its text color's animation. Under mu.
-func (p *props) apply(c *ui.Context, e ui.Element, key any) {
-	t := c.Theme()
-	// over returns cur, the element's sides as its builder set them, with
-	// the sides mask sets taken from v: in theme units when units.
-	over := func(cur, v [4]float32, mask uint8, units bool) [4]float32 {
+// ownEdges are the border widths and the corner radii a control's element has of
+// its own, which a style that sets one side or corner keeps for the others:
+// style.BorderWidth and style.Radius set all four.
+type ownEdges struct{ border, radius [4]float32 }
+
+// attrs returns what p sets as style attributes, for the theme t, over an
+// element whose own edges are own.
+func (p *props) attrs(t *ui.Theme, highContrast bool, own ownEdges) []style.Attr {
+	var out []style.Attr
+	add := func(a ...style.Attr) { out = append(out, a...) }
+	space := func(v float32) float32 { return t.Space(v) }
+	if p.padSet != 0 {
+		pads := [4]func(float32) style.Attr{
+			func(v float32) style.Attr { return style.PaddingTop(v) },
+			func(v float32) style.Attr { return style.PaddingRight(v) },
+			func(v float32) style.Attr { return style.PaddingBottom(v) },
+			func(v float32) style.Attr { return style.PaddingLeft(v) },
+		}
 		for i := range 4 {
-			if mask&(1<<i) != 0 {
-				cur[i] = v[i]
-				if units {
-					cur[i] = t.Space(v[i])
-				}
+			if p.padSet&(1<<i) != 0 {
+				add(pads[i](space(p.pad[i])))
 			}
 		}
-		return cur
-	}
-	if p.padSet != 0 {
-		v := over(e.Paddings(), p.pad, p.padSet, true)
-		e.Padding(v[0], v[1], v[2], v[3])
 	}
 	if p.marginSet != 0 {
-		v := over(e.Margins(), p.margin, p.marginSet, true)
-		e.Margin(v[0], v[1], v[2], v[3])
+		margins := [4]func(float32) style.Attr{
+			func(v float32) style.Attr { return style.MarginTop(v) },
+			func(v float32) style.Attr { return style.MarginRight(v) },
+			func(v float32) style.Attr { return style.MarginBottom(v) },
+			func(v float32) style.Attr { return style.MarginLeft(v) },
+		}
+		for i := range 4 {
+			if p.marginSet&(1<<i) != 0 {
+				add(margins[i](space(p.margin[i])))
+			}
+		}
 	}
 	if p.radiusSet != 0 {
-		v := over(e.Radii(), p.radius, p.radiusSet, true)
-		e.Radius(v[0], v[1], v[2], v[3])
-	}
-	bc, bcSet := p.borderColorFor(c, t)
-	if p.borderSet != 0 {
-		cur := e.BorderWidths()
-		v := over(cur, p.border, p.borderSet, false)
-		e.BorderWidth(v[0], v[1], v[2], v[3])
-		// A border the control had keeps its color unless the style sets one.
-		if bcSet {
-			e.BorderColor(bc)
-		} else if cur == [4]float32{} {
-			e.BorderColor(t.Border)
+		r := own.radius
+		for i := range 4 {
+			if p.radiusSet&(1<<i) != 0 {
+				r[i] = space(p.radius[i])
+			}
 		}
-	} else if bcSet {
-		e.BorderColor(bc)
+		add(style.Radius(r[0], r[1], r[2], r[3]))
+	}
+	bc, bcSet := p.borderColorFor(t, highContrast)
+	if p.borderSet != 0 {
+		b := own.border
+		for i := range 4 {
+			if p.borderSet&(1<<i) != 0 {
+				b[i] = p.border[i]
+			}
+		}
+		add(style.BorderWidth(b[0], b[1], b[2], b[3]))
+		// A border the control had keeps its color unless the style sets one.
+		if !bcSet && own.border == ([4]float32{}) {
+			bc, bcSet = t.Resolve(t.Border), true
+		}
+	}
+	if bcSet {
+		add(style.BorderColor(bc))
 	}
 	s := p.set
 	if s&pBorderStyle != 0 {
-		e.BorderStyle(p.borderStyle)
+		add(style.BorderStyle(p.borderStyle))
 	}
 	if s&pWidth != 0 {
 		// A width of its own is the control's size where there is room, and
 		// no more than the room: wider than its container it would paint
-		// outside the card it is in.
-		// Upstream's bounds add up (the smaller maximum applies), so a MaxWidth
-		// of the style takes the cap's place instead of meeting it.
-		e.Width(p.width)
+		// outside the card it is in. The smaller maximum applies, so a
+		// MaxWidth of the style takes the cap's place instead of meeting it.
+		add(style.Width(style.Px(p.width)))
 		if s&pMaxWidth == 0 {
-			e.MaxWidthPercent(100)
+			add(style.MaxWidth(style.Percent(100)))
 		}
 	}
 	if s&pHeight != 0 {
-		e.Height(p.height)
-		if s&pMinHeight == 0 && t.Metrics != (ui.Metrics{}) {
-			e.MinHeight(0) // the app's height wins over the theme's Metrics, which are minimums
-		}
+		add(style.Height(style.Px(p.height)))
 	}
 	if s&pMinWidth != 0 {
-		e.MinWidth(p.minW)
+		add(style.MinWidth(style.Px(p.minW)))
 	}
 	if s&pMaxWidth != 0 {
-		e.MaxWidth(p.maxW)
+		add(style.MaxWidth(style.Px(p.maxW)))
 	}
 	if s&pMinHeight != 0 {
-		e.MinHeight(p.minH)
+		add(style.MinHeight(style.Px(p.minH)))
 	}
 	if s&pMaxHeight != 0 {
-		e.MaxHeight(p.maxH)
+		add(style.MaxHeight(style.Px(p.maxH)))
 	}
 	if s&pOpacity != 0 {
-		e.Opacity(p.opacity)
+		add(style.Opacity(p.opacity))
 	}
 	if s&pCursor != 0 {
-		e.Cursor(p.cursor)
+		add(style.Cursor(p.cursor))
 	}
 	if s&pBlur != 0 && p.blur > 0 {
-		e.Blur(p.blur)
+		add(style.Blur(p.blur))
 	}
-	for _, sh := range p.shadows {
-		if sh.inset {
-			e.InsetShadow(sh.x, sh.y, sh.blur, sh.spread, sh.c.resolve(t))
-		} else {
-			e.Shadow(sh.x, sh.y, sh.blur, sh.spread, sh.c.resolve(t))
+	if s&pShadows != 0 {
+		sh := make([]style.BoxShadow, len(p.shadows))
+		for i, x := range p.shadows {
+			sh[i] = style.BoxShadow{X: x.x, Y: x.y, Blur: x.blur, Spread: x.spread, Color: x.c.resolve(t), Inset: x.inset}
 		}
+		add(style.Shadow(sh))
 	}
 	if s&pBackground != 0 {
-		e.Background(p.background.resolve(t))
+		add(style.Background(p.background.resolve(t)))
 	}
 	if s&pGradient != 0 {
-		e.Gradient(p.gradient.from.resolve(t), p.gradient.to.resolve(t), p.gradient.angle)
+		add(p.gradient.fill(p.gradient.from.resolve(t), p.gradient.to.resolve(t), p.gradient.angle))
 	}
 	if s&pFontSize != 0 {
 		size := p.fontSize
@@ -188,85 +205,92 @@ func (p *props) apply(c *ui.Context, e ui.Element, key any) {
 			}
 			size = t.FontSize * sizeScale[z]
 		}
-		e.FontSize(size)
+		add(style.FontSize(size))
 	}
 	if s&pFontWeight != 0 {
-		e.FontWeight(p.weight)
+		add(style.FontWeight(style.Weight(p.weight)))
 	}
 	if s&pItalic != 0 {
-		e.Italic()
+		add(style.Italic(true))
 	}
 	if s&pMono != 0 {
-		e.Font("monospace")
+		add(style.Font("monospace"))
 	}
 	if s&pTruncate != 0 {
-		e.SingleLine()
+		add(style.SingleLine(true), style.Ellipsis("…"))
 	}
 	if s&pTextColor != 0 {
-		col := p.text.resolve(t)
-		if p.transition > 0 {
-			col = e.AnimateColor(key, col, ui.Animation{Duration: p.transition})
-		}
-		e.TextColor(col)
+		add(style.TextColor(p.text.resolve(t)))
 	}
 	if p.transition > 0 {
-		e.Transition(ui.ElementTransition{Colors: true, Duration: p.transition})
+		add(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: p.transition}, Colors: true}))
 	}
+	return out
 }
 
-// frameList outlines e, the scrolling element of a list control, in 1 DIP
-// of the theme's strong line on the content background, as WinForms frames
-// its lists, and keeps its scroll bars showing while its rows overflow. The
-// control's style, applied after, overrides the frame; when e is inside the
-// element render styles (a table's, in a column with its panel), own are the
-// styles that land there, and a border or a background one sets stands
-// instead of the frame's.
-func frameList(c *ui.Context, e ui.Element, own ...*Style) {
-	e.KeepScrollbars(true)
-	sets := func(f func(*props) bool) bool {
-		for _, s := range own {
-			if s.sets(f) {
-				return true
+// styleAttrs returns the control's look, its skin's under its own styles,
+// as attributes: the state at rest, and a variant for each state, which ui
+// resolves as it paints. Each variant carries what the control shows in that
+// state. Hover and Pressed carry
+// all of it, so that a background the control sets at rest wins over the
+// builder's own hover. Under mu.
+//
+// ui merges the states in the order Hover, Pressed, Focused, Disabled,
+// Checked, not effective's (Hover, Selected, Focused, Pressed, Disabled).
+// Focused, Disabled and Selected carry only their variants, so a control
+// both selected and pressed shows the selected look.
+func (b *core) styleAttrs(t *ui.Theme, highContrast bool, e ownEdges) style.Attr {
+	look := b.lookStyle()
+	if look == nil && !b.styled {
+		return style.Attr{}
+	}
+	outer := styling
+	styling = b.status // the status roles resolve to the control's own
+	defer func() { styling = outer }()
+	dark := t.Dark
+	state := func(hover, selected, focused, pressed, disabled bool) props {
+		if look == nil {
+			return b.style.effective(dark, hover, selected, focused, pressed, disabled)
+		}
+		p := look.effective(dark, hover, selected, focused, pressed, disabled)
+		if b.styled {
+			own := b.style.effective(dark, hover, selected, focused, pressed, disabled)
+			p.over(&own)
+		}
+		return p
+	}
+	only := func(k variant) (props, bool) {
+		var p props
+		has := false
+		for _, s := range [...]*Style{look, &b.style} {
+			if s == nil || s.v[k] == nil {
+				continue
+			}
+			has = true
+			p.over(&s.v[k].props)
+			if dark && s.v[k].v[vDark] != nil {
+				p.over(&s.v[k].v[vDark].props)
 			}
 		}
-		return false
+		return p, has
 	}
-	t := c.Theme()
-	if !sets(func(p *props) bool { return p.borderSet != 0 }) {
-		line := t.Border
-		if tk, _ := skinOf(c); tk != nil {
-			line = tk.BorderStrong
-		}
-		// A border color alone recolors the frame, as it does where the style
-		// lands on the framed element itself.
-		for _, s := range own {
-			p := s.effective(t.Dark, false, false, false, false, false)
-			if col, ok := p.borderColorFor(c, t); ok {
-				line = col
-			}
-		}
-		e.Border(1, line).Radius(t.Radius)
+	rest := state(false, false, false, false, false)
+	out := rest.attrs(t, highContrast, e)
+	hover := state(true, false, false, false, false)
+	out = append(out, style.Hover(hover.attrs(t, highContrast, e)...))
+	pressed := state(true, false, false, true, false)
+	out = append(out, style.Pressed(pressed.attrs(t, highContrast, e)...))
+	if p, ok := only(vFocused); ok {
+		out = append(out, style.Focused(p.attrs(t, highContrast, e)...))
 	}
-	if !sets(func(p *props) bool { return p.set&(pBackground|pGradient) != 0 }) {
-		e.Background(t.Background)
+	if p, ok := only(vDisabled); ok {
+		out = append(out, style.Disabled(p.attrs(t, highContrast, e)...))
 	}
+	if p, ok := only(vSelected); ok {
+		out = append(out, style.Checked(p.attrs(t, highContrast, e)...))
+	}
+	return style.Of(out...)
 }
-
-// sets reports whether f holds for s or one of its variants.
-func (s *Style) sets(f func(*props) bool) bool {
-	if f(&s.props) {
-		return true
-	}
-	for _, v := range s.v {
-		if v != nil && v.sets(f) {
-			return true
-		}
-	}
-	return false
-}
-
-// textKey keys a control's text color animation.
-type textKey int
 
 // own runs fn on the control's own style, which applies over its Apply
 // styles, as an inline style over classes.
@@ -359,15 +383,15 @@ func (c *common[W]) Muted() *W {
 	return c.own(func(s Style) Style { return s.TextColor(RoleTextMuted) })
 }
 
-func (c *common[W]) TextColor(col ui.Color) *W {
+func (c *common[W]) TextColor(col style.Color) *W {
 	return c.own(func(s Style) Style { return s.TextColor(Fixed(col)) })
 }
-func (c *common[W]) Background(col ui.Color) *W {
+func (c *common[W]) Background(col style.Color) *W {
 	return c.own(func(s Style) Style { return s.Background(Fixed(col)) })
 }
 
 // Border outlines the widget, width DIPs wide.
-func (c *common[W]) Border(width float32, col ui.Color) *W {
+func (c *common[W]) Border(width float32, col style.Color) *W {
 	return c.own(func(s Style) Style { return s.BorderWidth(width).BorderColor(Fixed(col)) })
 }
 

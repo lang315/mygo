@@ -54,13 +54,6 @@ func inkOf(img *image.RGBA, r ui.Rect, bg color.RGBA) color.RGBA {
 	return best
 }
 
-func absInt(n int) int {
-	if n < 0 {
-		return -n
-	}
-	return n
-}
-
 // badgeColor is the color most of the badge of the rich cell b is made of:
 // its background, whichever way a platform blends the glyphs' edges.
 func badgeColor(img *image.RGBA, b ui.Rect) color.RGBA {

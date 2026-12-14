@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -7,16 +5,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 	"github.com/egoist/mygo/ui/widget/internal/twsource"
 )
 
-// Color is a fixed color, or a role of the theme read as each frame
-// builds, so that it follows the theme, dark included. The zero Color is
+// Color is a fixed color, or a role of the theme resolved as the control is
+// styled, so that it follows the theme, dark included. The zero Color is
 // unset: a Style given one changes nothing.
 type Color struct {
-	fixed ui.Color
+	fixed style.Color
 	role  role
 	ok    bool
 }
@@ -69,10 +68,10 @@ const (
 var fillBorder = Color{role: roleFill, ok: true}
 
 // Fixed is the color c, whatever the theme.
-func Fixed(c ui.Color) Color { return Color{fixed: c, ok: true} }
+func Fixed(c style.Color) Color { return Color{fixed: c, ok: true} }
 
-// Hex is Fixed(ui.Hex(s)).
-func Hex(s string) Color { return Fixed(ui.Hex(s)) }
+// Hex is Fixed(style.Hex(s)).
+func Hex(s string) Color { return Fixed(style.Hex(s)) }
 
 // The colors of the theme (ui.Theme), by role.
 var (
@@ -104,10 +103,10 @@ var (
 var (
 	RoleChrome        = Color{role: roleChrome, ok: true}        // the frame's ground (strips, header bar); no skin: Surface
 	RoleBorderStrong  = Color{role: roleBorderStrong, ok: true}  // headers' bottoms, the window's edge; no skin: Border
-	RoleControlBorder = Color{role: roleControlBorder, ok: true} // inputs' outline; no skin: the theme's ControlBorder, else Border
-	RoleButtonBorder  = Color{role: roleButtonBorder, ok: true}  // buttons' outline; no skin: the theme's ButtonBorder, else as RoleControlBorder
-	RoleRowHover      = Color{role: roleRowHover, ok: true}      // a hovered row; no skin: the theme's RowHover, else SurfaceHover
-	RoleRowSelected   = Color{role: roleRowSelected, ok: true}   // a selected row; no skin: the theme's RowSelected, else Accent
+	RoleControlBorder = Color{role: roleControlBorder, ok: true} // inputs' outline; no skin: the theme's BorderStrong if it sets one, else a gray 3:1 on the window
+	RoleButtonBorder  = Color{role: roleButtonBorder, ok: true}  // buttons' outline; no skin: RoleControlBorder
+	RoleRowHover      = Color{role: roleRowHover, ok: true}      // a hovered row; no skin: SurfaceHover
+	RoleRowSelected   = Color{role: roleRowSelected, ok: true}   // a selected row; no skin: Accent
 	RoleInfo          = Color{role: roleInfo, ok: true}          // the running and info state; no skin: Accent
 )
 
@@ -124,7 +123,7 @@ var (
 
 // skinRole resolves a role a skin decides: the token of the active skin in
 // t's appearance, or the plain theme's nearest field.
-func skinRole(r role, t *ui.Theme) ui.Color {
+func skinRole(r role, t *ui.Theme) style.Color {
 	if tk := skinhook.Get(t.Dark); tk != nil {
 		switch r {
 		case roleChrome:
@@ -144,49 +143,50 @@ func skinRole(r role, t *ui.Theme) ui.Color {
 	}
 	switch r {
 	case roleChrome:
-		return t.Surface
+		return t.Resolve(t.Surface)
 	case roleBorderStrong:
-		return t.Border
-	case roleButtonBorder:
-		if t.ButtonBorder.A != 0 {
-			return t.ButtonBorder
+		return t.Resolve(t.Border)
+	case roleControlBorder, roleButtonBorder:
+		switch {
+		case t.BorderStrong.IsSet(): // the app's, or High Contrast's
+			return t.Resolve(t.BorderStrong)
+		case t.Dark:
+			return plainOutlineDark
 		}
-		return t.Outline()
-	case roleControlBorder:
-		return t.Outline()
+		return plainOutline
 	case roleRowHover:
-		if t.RowHover.A != 0 {
-			return t.RowHover
-		}
-		return t.SurfaceHover
-	case roleRowSelected:
-		if t.RowSelected.A != 0 {
-			return t.RowSelected
-		}
+		return t.Resolve(t.SurfaceHover)
 	}
-	return t.Accent
+	return t.Resolve(t.Accent)
 }
+
+// The outline of controls in ui's own themes: 3:1 or more on Background and
+// on Surface, as WCAG 1.4.11 asks, which the theme's own BorderStrong is not.
+var plainOutline, plainOutlineDark = style.Hex("#8a8a93"), style.Hex("#71717a")
+
+var black = style.RGB(0, 0, 0)
 
 // destructiveFill is the fill of a Destructive button: the Danger color, or
 // where the theme's AccentText on it is under WCAG's 4.5:1, Danger mixed
 // with black by the least of a few steps that reaches it (the dark theme's
 // #ef4444 is 3.76:1 under white). Danger itself, which is also the color of
 // error text, stays as the theme has it.
-func destructiveFill(t *ui.Theme) ui.Color {
-	fill := t.Danger
+func destructiveFill(t *ui.Theme) style.Color {
+	danger, text := t.Resolve(t.Danger), t.Resolve(t.AccentText)
+	fill := danger
 	for _, k := range [...]float32{0.08, 0.16, 0.24} {
-		if contrastOf(t.AccentText, fill) >= 4.5 {
+		if contrastOf(text, fill) >= 4.5 {
 			break
 		}
-		fill = t.Danger.Mix(ui.RGB(0, 0, 0), k)
+		fill = danger.Mix(black, k)
 	}
 	return fill
 }
 
 // contrastOf is WCAG's contrast ratio of two opaque colors; ui has the same
 // unexported, which widget does not reach.
-func contrastOf(a, b ui.Color) float64 {
-	l := func(c ui.Color) float64 {
+func contrastOf(a, b style.Color) float64 {
+	l := func(c style.Color) float64 {
 		ch := func(v uint8) float64 {
 			s := float64(v) / 255
 			if s <= 0.04045 {
@@ -204,62 +204,59 @@ func contrastOf(a, b ui.Color) float64 {
 }
 
 // resolve returns the color for the theme t.
-func (c Color) resolve(t *ui.Theme) ui.Color {
+func (c Color) resolve(t *ui.Theme) style.Color {
 	switch c.role {
 	case roleBackground:
-		return t.Background
+		return t.Resolve(t.Background)
 	case roleSurface:
-		return t.Surface
+		return t.Resolve(t.Surface)
 	case roleSurfaceHover:
-		return t.SurfaceHover
+		return t.Resolve(t.SurfaceHover)
 	case roleSurfacePressed:
-		return t.SurfacePressed
+		return t.Resolve(t.SurfacePressed)
 	case roleBorder:
-		return t.Border
+		return t.Resolve(t.Border)
 	case roleText:
-		return t.Text
+		return t.Resolve(t.Text)
 	case roleTextMuted:
-		return t.TextMuted
+		return t.Resolve(t.TextMuted)
 	case roleAccent:
-		return t.Accent
+		return t.Resolve(t.Accent)
 	case roleAccentHover:
-		return t.AccentHover
+		return t.Resolve(t.AccentHover)
 	case roleAccentPressed:
-		return t.AccentPressed
+		return t.Resolve(t.AccentPressed)
 	case roleAccentText:
-		return t.AccentText
+		return t.Resolve(t.AccentText)
 	case roleDanger:
-		return t.Danger
+		return t.Resolve(t.Danger)
 	case roleDangerHover:
-		return t.Danger.Mix(ui.RGB(0, 0, 0), 0.08)
+		return t.Resolve(t.Danger).Mix(black, 0.08)
 	case roleDangerPressed:
-		return t.Danger.Mix(ui.RGB(0, 0, 0), 0.16)
+		return t.Resolve(t.Danger).Mix(black, 0.16)
 	case roleDestructive:
 		return destructiveFill(t)
 	case roleDestructiveHover:
-		return destructiveFill(t).Mix(ui.RGB(0, 0, 0), 0.08)
+		return destructiveFill(t).Mix(black, 0.08)
 	case roleDestructivePressed:
-		return destructiveFill(t).Mix(ui.RGB(0, 0, 0), 0.16)
+		return destructiveFill(t).Mix(black, 0.16)
 	case roleField:
-		return t.FieldFill()
+		if tk := skinhook.Get(t.Dark); tk != nil {
+			return tk.Surface
+		}
+		return t.Resolve(t.Background)
 	case roleWarning:
-		return t.Warning
+		return t.Resolve(t.Warning)
 	case roleSuccess:
-		return t.Success
+		return t.Resolve(t.Success)
 	case roleSelection:
-		return t.Selection
+		return t.Resolve(t.Selection)
 	case roleFocus:
-		return t.Focus
-	case roleInverse: // left zero, tooltips use Text (docs/ui/styling.md)
-		if t.Inverse == (ui.Color{}) {
-			return t.Text
-		}
-		return t.Inverse
+		return t.Resolve(t.Focus)
+	case roleInverse:
+		return t.Resolve(style.Palette.Inverse)
 	case roleInverseText:
-		if t.InverseText == (ui.Color{}) {
-			return t.Background
-		}
-		return t.InverseText
+		return t.Resolve(style.Palette.InverseText)
 	case roleChrome, roleBorderStrong, roleControlBorder, roleButtonBorder, roleRowHover, roleRowSelected, roleInfo:
 		return skinRole(c.role, t)
 	case roleStatus, roleStatusText, roleStatusBorder:
@@ -322,6 +319,7 @@ type shadow struct {
 type gradient struct {
 	from, to Color
 	angle    float32
+	fill     func(from, to style.Color, angle float32) style.Attr // linearGradient, linked only by a Style that has one
 }
 
 // props are what a Style sets: set says which properties, and the 4-bit
@@ -331,10 +329,10 @@ type props struct {
 	set                                     prop
 	padSet, marginSet, radiusSet, borderSet uint8
 	pad, margin, radius, border             [4]float32
-	borderStyle                             ui.BorderStyle
+	borderStyle                             style.LineStyle
 	width, height, minW, maxW, minH, maxH   float32
 	opacity, blur                           float32
-	cursor                                  ui.Cursor
+	cursor                                  style.CursorShape
 	shadows                                 []shadow // never written once a Style holds it
 	gradient                                gradient
 	background, borderColor, text           Color
@@ -462,7 +460,7 @@ func (s Style) BorderRight(w float32) Style  { side(&s.border, &s.borderSet, 1, 
 func (s Style) BorderBottom(w float32) Style { side(&s.border, &s.borderSet, 2, w, true); return s }
 func (s Style) BorderLeft(w float32) Style   { side(&s.border, &s.borderSet, 3, w, true); return s }
 
-func (s Style) BorderStyle(b ui.BorderStyle) Style {
+func (s Style) BorderStyle(b style.LineStyle) Style {
 	s.borderStyle, s.set = b, s.set|pBorderStyle
 	return s
 }
@@ -480,7 +478,7 @@ func (s Style) Opacity(o float32) Style {
 	s.opacity, s.set = min(max(o, 0), 1), s.set|pOpacity
 	return s
 }
-func (s Style) Cursor(c ui.Cursor) Style { s.cursor, s.set = c, s.set|pCursor; return s }
+func (s Style) Cursor(c style.CursorShape) Style { s.cursor, s.set = c, s.set|pCursor; return s }
 
 // Blur blurs the control and its children, sigma DIPs.
 func (s Style) Blur(sigma float32) Style { s.blur, s.set = max(sigma, 0), s.set|pBlur; return s }
@@ -515,8 +513,12 @@ func (s Style) Gradient(from, to Color, angle float32) Style {
 	if !from.ok || !to.ok {
 		return s
 	}
-	s.gradient, s.set = gradient{from, to, angle}, s.set|pGradient
+	s.gradient, s.set = gradient{from, to, angle, linearGradient}, s.set|pGradient
 	return s
+}
+
+func linearGradient(from, to style.Color, angle float32) style.Attr {
+	return ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: angle})
 }
 
 func (s Style) Background(c Color) Style {

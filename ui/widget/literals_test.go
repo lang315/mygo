@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -15,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -25,8 +24,8 @@ import (
 // value.
 var literalExempt = []string{"markup.go", "stylevalue.go", "colordialog.go"}
 
-// literalColors returns, as file:line, each call to ui.Hex, ui.RGB or
-// ui.RGBA in the source of the file name, but those of a declaration whose
+// literalColors returns, as file:line, each call to style.Hex, style.RGB or
+// style.RGBA in the source of the file name, but those of a declaration whose
 // name starts with "plain" (the look without a skin) and black with alpha
 // (shadows and scrims).
 func literalColors(name string, src []byte) ([]string, error) {
@@ -49,7 +48,7 @@ func literalColors(name string, src []byte) ([]string, error) {
 			if !ok {
 				return true
 			}
-			if x, ok := sel.X.(*ast.Ident); !ok || x.Name != "ui" {
+			if x, ok := sel.X.(*ast.Ident); !ok || x.Name != "ui" && x.Name != "style" {
 				return true
 			}
 			switch sel.Sel.Name {
@@ -88,7 +87,7 @@ func literalColors(name string, src []byte) ([]string, error) {
 	return out, nil
 }
 
-// blackWithAlpha reports whether the arguments of ui.RGBA are 0, 0, 0 and
+// blackWithAlpha reports whether the arguments of style.RGBA are 0, 0, 0 and
 // an alpha.
 func blackWithAlpha(args []ast.Expr) bool {
 	if len(args) != 4 {
@@ -139,17 +138,17 @@ func TestLiteralColorsRule(t *testing.T) {
 		name, src string
 		want      []string
 	}{
-		{"a.go", "func f() { _ = ui.Hex(\"#fff\") }", []string{"a.go:3"}},
-		{"a.go", "var x = ui.RGB(1, 2, 3)", []string{"a.go:3"}},
-		{"a.go", "var x = ui.RGBA(1, 0, 0, 0.5)", []string{"a.go:3"}},
-		{"a.go", "var x = ui.RGBA(0, 0, 0, 0.5)", nil},
-		{"a.go", "var plainX = ui.Hex(\"#fff\")", nil},
-		{"a.go", "func plainY() ui.Color { return ui.RGB(1, 2, 3) }", nil},
-		{"a.go", "var (\n\tplainA = ui.Hex(\"#fff\")\n\tb      = ui.Hex(\"#000\")\n)", []string{"a.go:5"}},
+		{"a.go", "func f() { _ = style.Hex(\"#fff\") }", []string{"a.go:3"}},
+		{"a.go", "var x = style.RGB(1, 2, 3)", []string{"a.go:3"}},
+		{"a.go", "var x = style.RGBA(1, 0, 0, 0.5)", []string{"a.go:3"}},
+		{"a.go", "var x = style.RGBA(0, 0, 0, 0.5)", nil},
+		{"a.go", "var plainX = style.Hex(\"#fff\")", nil},
+		{"a.go", "func plainY() style.Color { return style.RGB(1, 2, 3) }", nil},
+		{"a.go", "var (\n\tplainA = style.Hex(\"#fff\")\n\tb      = style.Hex(\"#000\")\n)", []string{"a.go:5"}},
 		{"a.go", "func f() { x := plainFoo; _ = x; _ = ui.Mix }", nil},
-		{"markup.go", "var x = ui.RGB(1, 2, 3)", nil},
-		{"stylevalue.go", "var x = ui.Hex(\"#123\")", nil},
-		{"colordialog.go", "var x = ui.RGB(0, 0, 1)", nil},
+		{"markup.go", "var x = style.RGB(1, 2, 3)", nil},
+		{"stylevalue.go", "var x = style.Hex(\"#123\")", nil},
+		{"colordialog.go", "var x = style.RGB(0, 0, 1)", nil},
 	} {
 		got, err := literalColors(c.name, []byte("package widget\n\n"+c.src+"\n"))
 		if err != nil {
@@ -166,19 +165,19 @@ func TestLiteralColorsRule(t *testing.T) {
 // read in place of another, or the plain color kept, fails.
 func testTokens() (light, dark *skinhook.Tokens) {
 	fam := func(base, on string) skinhook.Family {
-		return skinhook.Family{Base: ui.Hex(base), On: ui.Hex(on)}
+		return skinhook.Family{Base: style.Hex(base), On: style.Hex(on)}
 	}
 	light = &skinhook.Tokens{
 		Accent: fam("#7b1fa2", "#ffeb3b"),
 		Info:   fam("#00695c", "#ff80ab"), Warning: fam("#e65100", "#1a237e"), Danger: fam("#880e4f", "#76ff03"),
-		Chart: [8]ui.Color{ui.Hex("#e6194b"), ui.Hex("#3cb44b"), ui.Hex("#ffe119"), ui.Hex("#4363d8"),
-			ui.Hex("#f58231"), ui.Hex("#911eb4"), ui.Hex("#42d4f4"), ui.Hex("#f032e6")},
+		Chart: [8]style.Color{style.Hex("#e6194b"), style.Hex("#3cb44b"), style.Hex("#ffe119"), style.Hex("#4363d8"),
+			style.Hex("#f58231"), style.Hex("#911eb4"), style.Hex("#42d4f4"), style.Hex("#f032e6")},
 	}
 	dark = &skinhook.Tokens{
 		Accent: fam("#ce93d8", "#3e2723"),
 		Info:   fam("#80cbc4", "#4a148c"), Warning: fam("#ffb74d", "#b71c1c"), Danger: fam("#f48fb1", "#1b5e20"),
-		Chart: [8]ui.Color{ui.Hex("#bfef45"), ui.Hex("#fabed4"), ui.Hex("#469990"), ui.Hex("#dcbeff"),
-			ui.Hex("#9a6324"), ui.Hex("#800000"), ui.Hex("#aaffc3"), ui.Hex("#808000")},
+		Chart: [8]style.Color{style.Hex("#bfef45"), style.Hex("#fabed4"), style.Hex("#469990"), style.Hex("#dcbeff"),
+			style.Hex("#9a6324"), style.Hex("#800000"), style.Hex("#aaffc3"), style.Hex("#808000")},
 	}
 	return light, dark
 }
@@ -192,14 +191,14 @@ func useTestSkin(t *testing.T) (light, dark *skinhook.Tokens) {
 }
 
 // nearTol reports whether a is within tol of c on every channel.
-func nearTol(a color.RGBA, c ui.Color, tol int) bool {
+func nearTol(a color.RGBA, c style.Color, tol int) bool {
 	d := func(x, y uint8) bool { return int(x)-int(y) <= tol && int(y)-int(x) <= tol }
 	return d(a.R, c.R) && d(a.G, c.G) && d(a.B, c.B)
 }
 
 // countNear counts the pixels of img inside r (outside it when out) within
 // tol of c.
-func countNear(img *image.RGBA, r ui.Rect, out bool, c ui.Color, tol int) int {
+func countNear(img *image.RGBA, r ui.Rect, out bool, c style.Color, tol int) int {
 	n := 0
 	b := img.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y++ {

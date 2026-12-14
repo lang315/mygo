@@ -3,32 +3,11 @@
 package widget
 
 import (
-	"image/color"
 	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 )
-
-// look is the colors of a button left of its text at rest, hovered and
-// pressed.
-type look struct{ rest, hover, pressed color.RGBA }
-
-// buttonLook shows w, a Button or a ToolButton in a ToolStrip, in the light
-// or the dark theme and returns its look.
-func buttonLook(t *testing.T, w Control, text string, dark bool) look {
-	t.Helper()
-	tt := tester(t, w)
-	tt.SetDark(dark)
-	tt.Frame()
-	l := look{rest: pixelLeft(t, tt, text)}
-	x, y := centerOf(t, tt, text)
-	tt.Move(x, y)
-	l.hover = pixelLeft(t, tt, text)
-	tt.Press(x, y)
-	l.pressed = pixelLeft(t, tt, text)
-	return l
-}
 
 func inStrip(b *ToolButtonWidget) Control { return ToolStrip(b) }
 

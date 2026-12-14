@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -17,7 +15,6 @@ import (
 var fb *fake.Backend
 
 func TestMain(m *testing.M) {
-	toastHookAtStart = toastHook != nil
 	fb = fake.New()
 	platform.TestBackend = fb
 	mygo.App.SetName("WidgetTest")
@@ -38,3 +35,6 @@ func tester(t *testing.T, w Control) *ui.Tester {
 	tt.Frame()
 	return tt
 }
+
+// content is a view showing w alone.
+func content(w Control) func() { return View(w) }
