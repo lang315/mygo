@@ -177,6 +177,7 @@ func TestTransientCanvas(t *testing.T) {
 // planes, which the shader converts as the CPU renderer does.
 func TestDrawsVideoAsTheCPURenderer(t *testing.T) {
 	o := offscreen(t)
+	LinkVideo()
 	s := gputest.VideoScene()
 	for range 2 {
 		for _, op := range s.Ops {

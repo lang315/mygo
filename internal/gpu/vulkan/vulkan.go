@@ -551,7 +551,10 @@ func (r *Renderer) imageTexture(img *scene.Image) uintptr {
 		if img.W > r.d.maxImage || img.H > r.d.maxImage {
 			return 0 // a frame of video larger than images can be
 		}
-		return r.planesTexture(img, s)
+		if planesTextureFn == nil {
+			return 0
+		}
+		return planesTextureFn(r, img, s)
 	}
 	// An image larger than images can be goes to a smaller one.
 	w, h := gpu.TextureSize(img.W, img.H, r.d.maxImage)
@@ -588,48 +591,6 @@ func (r *Renderer) imageTexture(img *scene.Image) uintptr {
 		}
 		t.ver = img.Version()
 		img.Uploaded()
-	}
-	t.lastFrame = r.frame
-	return t.im.view
-}
-
-// planesTexture uploads the planes of a frame of video in NV12, the luma
-// into the image whose view it returns and the chroma into the one
-// chromaTexture returns, which the shader converts as it samples them.
-func (r *Renderer) planesTexture(img *scene.Image, s *scene.Surface) uintptr {
-	cw, ch := (img.W+1)/2, (img.H+1)/2
-	t := r.images[img.ID()]
-	if t != nil && (t.chroma == nil || t.im.w != img.W || t.im.h != img.H) {
-		r.drop(t.im)
-		r.drop(t.chroma)
-		delete(r.images, img.ID())
-		t = nil
-	}
-	if t == nil {
-		luma, err := r.newImage(img.W, img.H, formatR8Unorm, imageUsageSampled|imageUsageTransferDst)
-		if err != nil {
-			r.buildErr = err
-			return 0
-		}
-		chroma, err := r.newImage(cw, ch, formatR8G8Unorm, imageUsageSampled|imageUsageTransferDst)
-		if err != nil {
-			r.destroyImage(luma)
-			r.buildErr = err
-			return 0
-		}
-		t = &texture{im: luma, chroma: chroma, ver: img.Version() - 1}
-		r.images[img.ID()] = t
-	}
-	if t.ver != img.Version() {
-		if err := r.uploadImage(t.im, s.Planes[0].Pix, s.Planes[0].Stride, 1, []rectXYWH{{w: img.W, h: img.H}}); err != nil {
-			r.buildErr = err
-			return 0
-		}
-		if err := r.uploadImage(t.chroma, s.Planes[1].Pix, s.Planes[1].Stride, 2, []rectXYWH{{w: cw, h: ch}}); err != nil {
-			r.buildErr = err
-			return 0
-		}
-		t.ver = img.Version()
 	}
 	t.lastFrame = r.frame
 	return t.im.view
