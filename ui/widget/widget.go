@@ -17,6 +17,8 @@
 package widget
 
 import (
+	"weak"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -37,23 +39,30 @@ type Control interface {
 type core struct {
 	id int
 	// views are the windows that show the widget or read it.
-	views      map[*ui.Context]*place
-	hidden     bool
-	disabled   bool
-	wantFocus  bool // Focus asked for the keyboard focus
-	names      bool // its build names the element, accName first
-	control    bool // at least the skin's ControlHeight high (controlHeight)
-	tooltip    string
-	accName    string  // SetAccessibleName's
-	ownStyle   Style   // what the control's own methods set
-	applied    []Style // Apply's styles
-	style      Style   // applied merged, ownStyle last: what shows
-	styled     bool    // style sets anything
-	skinKind   uint8   // 1 + the skinhook.Kind of the skin's look the control takes, 0 for none (lookAs)
-	status     Status  // the status a Badge or an InfoBar shows, which the status roles resolve to (styling)
-	place      layout
-	onFocusOut func()
-	click      func()
+	views     map[*ui.Context]*place
+	hidden    bool
+	disabled  bool
+	wantFocus bool // Focus asked for the keyboard focus
+	names     bool // its build names the element, accName first
+	control   bool // at least the skin's ControlHeight high (controlHeight)
+	tooltip   string
+	accName   string  // SetAccessibleName's
+	ownStyle  Style   // what the control's own methods set
+	applied   []Style // Apply's styles
+	style     Style   // applied merged, ownStyle last: what shows
+	styled    bool    // style sets anything
+	skinKind  uint8   // 1 + the skinhook.Kind of the skin's look the control takes, 0 for none (lookAs)
+	status    Status  // the status a Badge or an InfoBar shows, which the status roles resolve to (styling)
+	place     layout
+	// fills is whether the control stretches across the box that holds it
+	// (setFills), which a container with fillsAsHeld does while one of the
+	// fillers it holds does. holders are the containers holding it, weakly: a
+	// control that lives on does not keep those the program dropped.
+	fills, fillsAsHeld bool
+	fillers            int
+	holders            []weak.Pointer[core]
+	onFocusOut         func()
+	click              func()
 }
 
 func (c *common[W]) init(self *W) {
@@ -166,7 +175,7 @@ func render(w Control, d direction, over ...style.Attr) {
 	p := b.follow(c)
 	place := func() {
 		if e := w.build(c); e != (ui.Element{}) {
-			b.bind(c, p, w, e, d)
+			b.bind(c, p, e, d)
 			e.Style(over...)
 		}
 	}
@@ -178,19 +187,14 @@ func render(w Control, d direction, over ...style.Attr) {
 }
 
 // bind binds on e, the element of w, what every widget has.
-func (b *core) bind(c *ui.Context, p *place, w Control, e ui.Element, d direction) {
+func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction) {
 	e.Hidden(read(b, func() bool { return b.hidden }))
 	e.Disabled(read(b, func() bool { return b.disabled }))
 	e.Tooltip(read(b, func() string { return b.tooltip }))
 	if b.control {
 		e.Style(style.Dynamic(func() style.Attr { p.ver.Get(); return b.controlHeight(c) }))
 	}
-	e.Style(style.Dynamic(func() style.Attr {
-		if fillsAcross(c, w) {
-			return style.AlignSelf(style.Stretch) // under the widget's own alignment, which wins
-		}
-		return style.Attr{}
-	}))
+	e.Style(style.Dynamic(read(b, b.stretch))) // under the widget's own alignment, which wins
 	e.Style(style.Dynamic(func() style.Attr {
 		p.ver.Get()
 		p.win.skin.Get()
@@ -258,22 +262,11 @@ func View(w Control) func() {
 	}
 }
 
-// acrossFiller is a control that may stretch across the box that holds it.
-type acrossFiller interface{ fillsAcross(c *ui.Context) bool }
-
-// fillsAcross reports whether w stretches across the box that holds it: the
-// controls that scroll or virtualize their rows (viewports: a list, table,
-// tree, multi-line text, split, tab control, scroll panel) always do, as a
-// row would otherwise center them at the height of all their content; the
-// boxes and group boxes do when what they hold does, so that a box of labels
-// stays centred and a box with a list passes the height down to it. The
-// widget's own Align and VAlign still win (bind). A binding that asks follows
-// w, and what it holds.
-func fillsAcross(c *ui.Context, w Control) bool {
-	f, ok := w.(acrossFiller)
-	if !ok {
-		return false
+// stretch is the alignment of a control that stretches across the box that
+// holds it (setFills). Under mu.
+func (b *core) stretch() style.Attr {
+	if b.fills {
+		return style.AlignSelf(style.Stretch)
 	}
-	w.base().follow(c).ver.Get()
-	return f.fillsAcross(c)
+	return style.Attr{}
 }

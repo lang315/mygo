@@ -2,6 +2,7 @@ package widget
 
 import (
 	"slices"
+	"weak"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -38,6 +39,7 @@ func ButtonBox() *BoxWidget {
 func newBox(d direction, spacing int) *BoxWidget {
 	b := &BoxWidget{dir: d, spacing: float32(spacing)}
 	b.init(b)
+	b.fillsAsHeld = true
 	return b
 }
 
@@ -73,18 +75,70 @@ type member interface {
 	left()
 }
 
-// adopt tells w it joins parent, and orphan that it left its container.
-// Under mu.
+// adopt tells w it joins parent, and orphan that it left it. Under mu.
 func adopt(parent *core, w Control) {
 	if m, ok := w.(member); ok {
 		m.joined(parent)
 	}
+	in := w.base()
+	in.holders = append(in.holders, weak.Make(parent))
+	if in.fills {
+		parent.held(1)
+	}
 }
 
-func orphan(w Control) {
+func orphan(parent *core, w Control) {
 	if m, ok := w.(member); ok {
 		m.left()
 	}
+	in := w.base()
+	for i, h := range in.holders {
+		if h.Value() == parent {
+			in.holders = slices.Delete(in.holders, i, i+1)
+			if in.fills {
+				parent.held(-1)
+			}
+			return
+		}
+	}
+}
+
+// held counts n more controls that stretch across among those the container
+// holds, and has it stretch, or no more, as they do (fillsAsHeld). What holds
+// it hears of it only as its own answer changes: a change costs the depth of
+// the tree, not its size. Under mu.
+func (b *core) held(n int) {
+	b.fillers += n
+	if b.fillsAsHeld {
+		b.setFills(b.fillers > 0)
+	}
+}
+
+// setFills says whether the control stretches across the box that holds it:
+// those that scroll or virtualize their rows (viewports: a list, table, tree,
+// multi-line text, split, tab control, scroll panel) always do, set as they are
+// made, as a row would otherwise center them at the height of all their
+// content; the boxes and group boxes do when what they hold does
+// (fillsAsHeld), so that a box of labels stays centred and a box with a list
+// passes the height down to it. The control's own Align and VAlign still win
+// (bind). Under mu.
+func (b *core) setFills(on bool) {
+	if b.fills == on {
+		return
+	}
+	b.fills = on
+	b.changed()
+	n := 1
+	if !on {
+		n = -1
+	}
+	b.holders = slices.DeleteFunc(b.holders, func(h weak.Pointer[core]) bool {
+		p := h.Value()
+		if p != nil {
+			p.held(n)
+		}
+		return p == nil // the program dropped the container
+	})
 }
 
 func (b *BoxWidget) add(it boxItem) {
@@ -103,7 +157,7 @@ func (b *BoxWidget) Remove(w Control) *BoxWidget {
 		for i, it := range b.items {
 			if it.w == w {
 				b.items = append(b.items[:i], b.items[i+1:]...)
-				orphan(w)
+				orphan(&b.core, w)
 				return
 			}
 		}
@@ -115,7 +169,7 @@ func (b *BoxWidget) Remove(w Control) *BoxWidget {
 func (b *BoxWidget) Clear() *BoxWidget {
 	b.change(func() {
 		for _, it := range b.items {
-			orphan(it.w)
+			orphan(&b.core, it.w)
 		}
 		b.items = nil
 	})
@@ -182,7 +236,6 @@ func (b *BoxWidget) baseStyle() style.Attr {
 }
 
 func (b *BoxWidget) item(it boxItem) {
-	c := ui.Current()
 	switch {
 	case it == boxSpacer:
 		ui.Spacer()
@@ -193,18 +246,13 @@ func (b *BoxWidget) item(it boxItem) {
 	default:
 		// The room is a box of the box's own direction, so that what it holds
 		// stretches across the box, not along it.
+		in := it.w.base()
 		room := ui.Column()
 		if b.dir == horizontal {
 			room = ui.Row()
 		}
 		room.Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center),
-			style.Dynamic(func() style.Attr {
-				if fillsAcross(c, it.w) {
-					return style.AlignSelf(style.Stretch)
-				}
-				return style.Attr{}
-			}))
-		in := it.w.base()
+			style.Dynamic(read(in, in.stretch)))
 		room.Hidden(read(in, func() bool { return in.hidden })) // a hidden widget takes no room
 		room.Children(func() {
 			if b.dir == horizontal {
@@ -214,14 +262,6 @@ func (b *BoxWidget) item(it boxItem) {
 			}
 		})
 	}
-}
-
-// fillsAcross: a box fills across when something it holds does (fillsAcross).
-func (b *BoxWidget) fillsAcross(c *ui.Context) bool {
-	mu.Lock()
-	held := b.children()
-	mu.Unlock()
-	return slices.ContainsFunc(held, func(w Control) bool { return fillsAcross(c, w) })
 }
 
 func (b *BoxWidget) children() []Control {

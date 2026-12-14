@@ -32,7 +32,7 @@ func (f *GroupBoxWidget) Add(w Control) *GroupBoxWidget {
 	f.change(func() {
 		if w != f.titleW {
 			if f.child != nil {
-				orphan(f.child)
+				orphan(&f.core, f.child)
 			}
 			f.child = w
 			adopt(&f.core, w)
@@ -303,7 +303,7 @@ func (n *TabControlWidget) removePage(i int) {
 	case i == cur:
 		n.page.set(max(cur-1, 0))
 	}
-	orphan(w)
+	orphan(&n.core, w)
 }
 
 // shownIndex is the index of the page shown, as build clamps it. Under mu.
@@ -698,7 +698,7 @@ func (f *FlowPanelWidget) Add(ws ...Control) *FlowPanelWidget {
 func (f *FlowPanelWidget) Clear() *FlowPanelWidget {
 	f.change(func() {
 		for _, w := range f.items {
-			orphan(w)
+			orphan(&f.core, w)
 		}
 		f.items = nil
 	})

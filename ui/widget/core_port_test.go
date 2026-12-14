@@ -259,3 +259,67 @@ func TestCustomChangeReachesEachWindowOnce(t *testing.T) {
 		t.Errorf("%d builds, texts %q and %q; want 2 of 1000", builds, a.Texts(), b.Texts())
 	}
 }
+
+// What a change of a box costs does not grow with the number of boxes beside
+// it: those around it do not walk what they hold again.
+func TestAChangeCostsTheDepthNotTheSize(t *testing.T) {
+	cost := func(n int) float64 {
+		leaf, root := HBox(0), VBox(0)
+		for i := range n {
+			root.Add(HBox(0).Add(Label(strconv.Itoa(i))))
+		}
+		root.Add(leaf)
+		for range 5 {
+			root = VBox(0).Add(root)
+		}
+		tt := tester(t, root)
+		mu.Lock()
+		var w *window
+		for _, p := range leaf.views {
+			w = p.win
+		}
+		mu.Unlock()
+		allocs := testing.AllocsPerRun(20, func() {
+			leaf.SetTooltip("") // posted and not run: take runs it here
+			w.take()
+		})
+		tt.Close()
+		return allocs
+	}
+	if small, large := cost(10), cost(1000); large > small+10 {
+		t.Fatalf("a change beside 10 boxes takes %v allocations, beside 1000 %v", small, large)
+	}
+}
+
+// A control that scrolls stretches the boxes around it across the row they are
+// in, as deep as it is, and no more once it leaves; a box that another
+// container holds too tells both.
+func TestBoxesStretchAsWhatTheyHoldDoes(t *testing.T) {
+	list := Custom(func(*ui.Context) ui.Element { return ui.Text("list") })
+	list.change(func() { list.setFills(true) })
+	inner := VBox(0)
+	col, other := VBox(0).Add(VBox(0).Add(inner)), VBox(0).Add(inner)
+	tt := tester(t, HBox(0).Add(col).VExpand())
+	fills := func() [2]bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return [2]bool{col.fills, other.fills}
+	}
+	top := func() float32 { tt.Frame(); return find(t, tt, "top").Y }
+	col.Add(Label("top").VExpand())
+	centred := top()
+	inner.Add(list)
+	if got, y := fills(), top(); got != [2]bool{true, true} || y >= centred {
+		t.Errorf("with a list: fills %v, top at %v; want both and above %v", got, y, centred)
+	}
+	list2 := Custom(nil)
+	list2.change(func() { list2.setFills(true) })
+	inner.Add(list2).Remove(list)
+	if got := fills(); got != [2]bool{true, true} {
+		t.Errorf("with the second list alone: fills %v", got)
+	}
+	inner.Clear()
+	if got, y := fills(), top(); got != [2]bool{} || y != centred {
+		t.Errorf("without a list: fills %v, top at %v; want neither and %v", got, y, centred)
+	}
+}
