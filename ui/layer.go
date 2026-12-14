@@ -468,6 +468,8 @@ func (e *engine) layoutLayer(l *layer) {
 		if side == SideLeft {
 			x = a.X - gap - w
 		}
+		// With no room on either side, over the anchor rather than cut.
+		x = max(min(x, e.layerWidth(l)-margin-w), margin)
 	}
 	if l.side != side {
 		l.side = side

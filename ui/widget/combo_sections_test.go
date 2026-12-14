@@ -194,9 +194,7 @@ func menuWidth(tt *ui.Tester) float32 {
 // combo's drop-down is; Up opens it too.
 func TestSubmenuComboMenuIsAsWideAsTheComboAndUpOpensIt(t *testing.T) {
 	c := ComboBox(Option{"a", "Apple"}).AddSubmenu("More", nil, Option{"b", "Banana"}).SetValue("a")
-	// ui 1.0 keeps a popup 4 DIPs from the window's edges (layerMargin): the
-	// combo keeps off them too.
-	tt := tester(t, VBox(0).Add(c).PaddingX(8))
+	tt := tester(t, c)
 	var trigger ui.Rect
 	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RoleMenuButton {
@@ -220,6 +218,70 @@ func TestSubmenuComboMenuIsAsWideAsTheComboAndUpOpensIt(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("More") {
 		t.Fatalf("Up did not open the menu: %q", tt.Texts())
+	}
+}
+
+// A plain combo's drop-down is as wide as the combo too, at the window's
+// edges as well.
+func TestComboListIsAsWideAsTheCombo(t *testing.T) {
+	tt := tester(t, ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).SetValue("a"))
+	click(t, tt, "Apple")
+	// The option reaches the list's padding and border, 5 DIPs, from its ends.
+	var option ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Name == "Banana" && n.Bounds.W > option.W { // the option, not its text
+			option = n.Bounds
+		}
+	}
+	if option.W < 789.5 {
+		t.Fatalf("an option is %v, the combo 800 wide", option)
+	}
+}
+
+// The submenu of a combo as wide as the window, with no room beside its
+// item, shows whole in the window, and a click chooses in it.
+func TestSubmenuOfAComboAsWideAsTheWindow(t *testing.T) {
+	c := ComboBox(Option{"a", "Apple"}).AddSubmenu("More", nil, Option{"k", "Kale"}).SetValue("a")
+	tt := tester(t, c)
+	click(t, tt, "Apple")
+	click(t, tt, "More")
+	if r := find(t, tt, "Kale"); r.X < 0 || r.W < 20 || r.X+r.W > 800 {
+		t.Fatalf("the submenu's option shows at %v, want it in the window", r)
+	}
+	click(t, tt, "Kale")
+	if v := c.Value(); v != "k" {
+		t.Fatalf("a click on the submenu's option chose %q, want k", v)
+	}
+}
+
+// Tab with the list open moves the focus on, or back with Shift, and leaves
+// the list open, as before ui 1.0; Escape closes it.
+func TestComboTabLeavesTheListOpen(t *testing.T) {
+	for _, mods := range []ui.Modifiers{0, ui.Shift} {
+		prev, next := TextBox(), TextBox()
+		c := ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).SetValue("a")
+		tt := tester(t, VBox(0).Add(prev, c, next))
+		click(t, tt, "Apple")
+		tt.Key(0, ui.KeyDown)
+		tt.Key(mods, ui.KeyTab)
+		tt.Frame()
+		if !tt.HasText("Banana") || c.Value() != "a" {
+			t.Fatalf("mods %v: after Tab texts %q, value %q; want the list open and a", mods, tt.Texts(), c.Value())
+		}
+		tt.Type("x")
+		tt.Frame()
+		to := next
+		if mods == ui.Shift {
+			to = prev
+		}
+		if to.Text() != "x" {
+			t.Fatalf("mods %v: typing went to prev %q, next %q", mods, prev.Text(), next.Text())
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if tt.HasText("Banana") {
+			t.Fatalf("mods %v: Escape left the list open", mods)
+		}
 	}
 }
 

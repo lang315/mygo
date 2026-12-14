@@ -49,6 +49,8 @@ type popupBase struct {
 	// tabMoves says Tab, closing the popup, moves on from its trigger, as
 	// from a select's; a menu's gives the focus back to its button.
 	tabMoves bool
+	// tabStays says Tab leaves the popup open (SelectParts.TabKeepsOpen).
+	tabStays bool
 	// stays keeps the popup open as an item is chosen, as a select
 	// choosing several does.
 	stays bool
@@ -532,6 +534,10 @@ func (p *popupBase) key(k KeyEvent) bool {
 	case KeyEnd, KeyPageDown:
 		to = p.step(len(p.items), -1)
 	case KeyTab:
+		if p.tabStays {
+			e.setFocus(p.trigger, true)
+			return false
+		}
 		p.closeAll()
 		// A select's moves on from the trigger, the focus back on it.
 		return !p.tabMoves

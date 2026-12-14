@@ -479,7 +479,7 @@ func (c *ComboBoxWidget) build(ctx *ui.Context) ui.Element {
 		return c.buildMenu(ctx)
 	}
 	s := c.value.signal(&c.core, "value")
-	sel := ui.SelectBase(s)
+	sel := ui.SelectBase(s).TabKeepsOpen()
 	sel.Trigger.OnChange(c.committed(&c.value, s))
 	comboTrigger(ctx, sel.Trigger, read(&c.core, c.textOf))
 	sel.Popup(func(panel ui.Element) {
@@ -494,7 +494,7 @@ func (c *ComboBoxWidget) build(ctx *ui.Context) ui.Element {
 				comboOption(ctx, sel.Item(o.Value).Label(o.Text), func() { ui.Text(o.Text).Style(style.SingleLine(true)) })
 			}
 		})
-	})
+	}, comboPlace)
 	return sel.Trigger
 }
 
@@ -580,6 +580,10 @@ func chevron(ctx *ui.Context, sub bool) {
 		return style.Of(style.FontSize(t.Space(3)), style.TextColor(t.TextMuted), style.Rotate(deg))
 	}))
 }
+
+// comboPlace places a combo's popup below it, as wide as it even where the
+// combo reaches the window's edges.
+var comboPlace = ui.Placement{Offset: 4, EdgeMargin: -1}
 
 // comboPanel gives a combo's popup, or a submenu of it, its look.
 func comboPanel(ctx *ui.Context, panel ui.Element) {
@@ -677,7 +681,7 @@ func (c *ComboBoxWidget) buildMenu(ctx *ui.Context) ui.Element {
 			}
 			options(m, s)
 		})
-	})
+	}, comboPlace)
 	return m.Trigger
 }
 
