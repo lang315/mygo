@@ -12,10 +12,16 @@ import (
 // each other.
 type mirror[T comparable] struct {
 	value T
+	// sets counts the setters' calls: one that gives back the value from before
+	// the user's edit, which no window took yet, is news to the window.
+	sets uint32
 }
 
 // set changes the value. Under mu.
-func (m *mirror[T]) set(v T) { m.value = v }
+func (m *mirror[T]) set(v T) {
+	m.value = v
+	m.sets++
+}
 
 // signal returns the signal the elements of b, being built in the current
 // window, edit as m, part naming it among the widget's values. It is the same
@@ -27,7 +33,11 @@ func (m *mirror[T]) set(v T) { m.value = v }
 // as a build.
 func (m *mirror[T]) signal(b *core, part string) *ui.Signal[T] {
 	win := windowOf(ui.Current())
-	cur := read(b, func() T { return m.value })
+	type now struct {
+		value T
+		sets  uint32
+	}
+	cur := read(b, func() now { return now{m.value, m.sets} })
 	var s *ui.Signal[T]
 	if !win.measuring {
 		s, _ = win.claim(b, "value:"+part).(*ui.Signal[T])
@@ -43,7 +53,7 @@ func (m *mirror[T]) signal(b *core, part string) *ui.Signal[T] {
 	}
 	// The first apply sets what the window kept to the value of now, which a
 	// setter changed meanwhile.
-	ui.Watch(cur, func(v, _ T) { s.Set(v) })
+	ui.Watch(cur, func(v, _ now) { s.Set(v.value) })
 	return s
 }
 

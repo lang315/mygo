@@ -585,6 +585,7 @@ func (l *ListBoxWidget[T, K]) show(c *ui.Context, grow style.Attr) *listFrame[T,
 	e := ui.List(func() []int { f.moved.Get(); return f.order }, f.keyOf, f.row)
 	f.list = e
 	e.KeepRows().RowLabel(f.labelOf).Select(l.cursor)
+	e.KeepScrollbars(true) // as the fork's lists: also with the pointer elsewhere
 	if multi {
 		e.SelectMany(l.chosen.shown.keys()).ExtendWithCmd()
 	}
