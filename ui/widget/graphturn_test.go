@@ -26,9 +26,11 @@ func TestADialogRunFromATestersHandler(t *testing.T) {
 	clicked := make(chan error, 1)
 	go func() { clicked <- tt.Click("Run") }()
 	waitFake(t, "Asked")
-	go d.Close() // a deadlock fails the wait below, not the test's timeout
+	closed := make(chan struct{})
+	go func() { d.Close(); close(closed) }() // a deadlock fails the wait below, not the test's timeout
 	wait.For(t, "Run to return", ran)
 	if err := wait.For(t, "the click", clicked); err != nil {
 		t.Fatal(err)
 	}
+	wait.For(t, "Close to return", closed)
 }

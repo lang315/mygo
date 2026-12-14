@@ -60,7 +60,10 @@ func TestAWindowsHandlerWaitsForATestersTurn(t *testing.T) {
 	go func() { clicked <- tt.Click("Open") }()
 	wait.For(t, "the handler to run", parked)
 	handled := make(chan struct{})
-	go o.e.handle(func() { close(handled) }) // the main thread
+	go func() { // the main thread
+		o.e.handle(func() {})
+		close(handled) // it gave the graph back, for the next test
+	}()
 	wait.Until(t, "the window's handler to wait or run", func() bool {
 		select {
 		case <-handled:
@@ -117,12 +120,17 @@ func TestATestersHandlerWaitingOnMainLendsItsTurn(t *testing.T) {
 	go func() { clicked <- tt.Click("Open") }()
 	wait.For(t, "the handler to run", parked)
 	measured := make(chan float32, 1)
-	go onMain(func() { measured <- View(func() { Text("Really delete?") }).MeasureHeight(300, 1) })
+	ended := make(chan struct{})
+	go func() {
+		onMain(func() { measured <- View(func() { Text("Really delete?") }).MeasureHeight(300, 1) })
+		close(ended)
+	}()
 	wait.Until(t, "the main thread to wait for the turn", func() bool { return turnWaiters() > 0 })
 	close(release)
 	if err := wait.For(t, "the click", clicked); err != nil {
 		t.Fatal(err)
 	}
+	wait.For(t, "the main thread to give the turn back", ended)
 	if h := wait.For(t, "the measure", measured); h <= 0 {
 		t.Errorf("height %v", h)
 	}
