@@ -7,6 +7,18 @@ package ui
 func (el Element) WatchFocus(fn func(bool)) Element {
 	if id := el.node(); id != 0 {
 		el.c.e.x(id).watchFocus = fn
+		runWatchFocus = watchFocused
 	}
 	return el
+}
+
+// runWatchFocus is watchFocused once a program calls WatchFocus: setFocus,
+// which every app reaches, links it only then.
+var runWatchFocus func(e *engine, id nodeID, on bool)
+
+// watchFocused runs the WatchFocus handler of id, if it has one.
+func watchFocused(e *engine, id nodeID, on bool) {
+	if x := e.ext[id]; x != nil && x.watchFocus != nil {
+		e.handle(func() { x.watchFocus(on) })
+	}
 }
