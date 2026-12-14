@@ -1,8 +1,11 @@
 package scene
 
 import (
+	"bytes"
 	"image"
 	"math"
+	"slices"
+	"unsafe"
 )
 
 // A Differ finds where the successive scenes of a window differ, so that a
@@ -58,6 +61,25 @@ type Differ struct {
 	// in its place, when the scenes have as many (see Unchanged).
 	pre, suf, n, m int
 	kept           []bool
+	// pairs tells that the ops between pre and suf were compared in pairs
+	// (kept holds what was found).
+	pairs bool
+	// multi tells that align matched the ops of the two scenes in several
+	// ranges: aligned[j] is the op of the last scene that op j of the new
+	// one stands for, or -1, and alignedSame[j] whether it is the same
+	// (see Match and Unchanged).
+	multi       bool
+	aligned     []int32
+	alignedSame []bool
+	// fast counts the scenes Diff found identical to the last one without
+	// comparing them op by op (identical); noFast, for tests, turns that off.
+	fast   int
+	noFast bool
+	// reach, wideOn and folded are what the last scene's bounds were
+	// computed with (Reach, Wide and folding), nextReach and the others
+	// those of the scene Diff was given.
+	reach, nextReach                   float32
+	wideOn, nextWide, folded, nextFold bool
 	// diffs and remembers count the calls of Diff and Remember (Counts).
 	diffs, remembers uint64
 
@@ -118,17 +140,34 @@ func (d *Differ) Invalidate() { d.valid = false }
 // until the next Diff.
 func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 	d.diffs++
+	d.nextReach, d.nextWide, d.nextFold = d.Reach, d.Wide, folding()
 	// A scene painted from the last one is compared by its Kept runs, and
 	// the last scene itself, given again (a frame held, as a video's), op
 	// for op in place: the Frame of a scene changes with what it holds.
 	again := s.Frame != 0 && s.Frame == d.frame && len(s.Ops) == d.count
 	d.keptMode = d.valid && s.Frame != 0 && (s.KeptFrom != 0 && s.KeptFrom == d.frame || again) && len(d.raw) == d.count
+	if !d.keptMode && d.stored && d.identical(s) {
+		// What the comparison below ends with for a scene whose ops are all
+		// the same, as Match, Unchanged and Bounds read it, at the cost of
+		// one pass over the bytes.
+		d.fast++
+		n := len(d.ops)
+		d.next = append(d.next[:0], d.bounds...)
+		d.rawNext = append(d.rawNext[:0], d.raw...)
+		d.encloses2 = append(d.encloses2[:0], d.encloses...)
+		d.pre, d.suf, d.n, d.m = n, 0, n, n
+		d.kept = d.kept[:0]
+		d.pairs, d.multi = true, false
+		d.damage = d.damage[:0]
+		return d.damage, true
+	}
 	if d.keptMode {
 		d.mapKept(s, again)
 	}
 	d.next = d.opBounds(s, d.next[:0])
 	d.pre, d.suf, d.n, d.m = 0, 0, 0, len(s.Ops)
 	d.kept = d.kept[:0]
+	d.pairs, d.multi = false, false
 	if !d.valid || s.Width != d.w || s.Height != d.h || s.Clear != d.clear || s.Text != d.text {
 		d.keptMode = false
 		return nil, false
@@ -156,15 +195,28 @@ func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 	for pre < n && pre < m && same(pre, pre) {
 		pre++
 	}
+	// An op at the end that is the same draws where it did unless a clip
+	// around it changed: its bounds, within the clips, say.
 	suf := 0
-	for suf < n-pre && suf < m-pre && same(n-1-suf, m-1-suf) {
+	for suf < n-pre && suf < m-pre && same(n-1-suf, m-1-suf) && d.bounds[n-1-suf] == d.next[m-1-suf] {
 		suf++
 	}
 	d.pre, d.suf, d.n, d.m = pre, suf, n, m
 	d.damage = d.damage[:0]
-	if n == m {
+	if pre < n-suf && pre < m-suf && d.align(s, same, pre, n-suf, m-suf) {
+		return d.damage, true
+	}
+	d.damage = d.damage[:0]
+	// Pairs only while the clips are pushed and popped in the same places:
+	// otherwise an op in the same place may sit in another clip.
+	d.pairs = n == m
+	for k := pre; d.pairs && k < n-suf; k++ {
+		a, b := d.ops[k].Kind, s.Ops[k].Kind
+		d.pairs = a == b || a != OpPushClip && a != OpPopClip && b != OpPushClip && b != OpPopClip
+	}
+	if d.pairs {
 		for k := pre; k < n-suf; k++ {
-			kept := same(k, k)
+			kept := same(k, k) && d.bounds[k] == d.next[k]
 			d.kept = append(d.kept, kept)
 			if !kept {
 				d.damage = addRect(d.damage, d.bounds[k])
@@ -182,6 +234,81 @@ func (d *Differ) Diff(s *Scene) ([]image.Rectangle, bool) {
 	return d.damage, true
 }
 
+// identical reports whether s is the scene Remember kept in everything
+// Diff reads of it, so that Diff would find every op the same, in the same
+// place, and nothing changed: the same size, clear color, text parameters,
+// Reach, Wide and folding; the same ops, glyphs, stops and (when Wide) wide
+// colors, byte by byte or, where bytes differ, field by field (sameValues);
+// no change in the atlases since the last scene (so
+// none under a glyph); no image with new pixels (its version). The bounds
+// and the clips that enclose a transformed op are computed from these only,
+// so they are the last scene's. A scene with effects, which hold slices and
+// images of their own, is not tried.
+//
+// The test is as strong as same's, but for two cases where this says
+// "identical" and the long way finds damage, both harmless, for the damage
+// would redraw the pixels the last frame holds: a NaN in an op or a glyph
+// (equal bytes, but same says changed), and an OpEffect op with no
+// s.Effects, which same calls changed. A 0 and a -0 are equal, as in same.
+func (d *Differ) identical(s *Scene) bool {
+	if d.noFast || !d.valid || s.Width != d.w || s.Height != d.h || s.Clear != d.clear || s.Text != d.text ||
+		d.Reach != d.reach || d.Wide != d.wideOn || d.nextFold != d.folded ||
+		len(s.Effects) != 0 || len(d.effects) != 0 || len(s.Ops) != len(d.ops) {
+		return false
+	}
+	if rects, ok := d.mask.changes(s.MaskAtlas); !ok || len(rects) > 0 {
+		return false
+	}
+	if rects, ok := d.color.changes(s.ColorAtlas); !ok || len(rects) > 0 {
+		return false
+	}
+	for i := range s.Ops {
+		if img := s.Ops[i].Image; img != nil && img.Version() != d.versions[i] {
+			return false
+		}
+	}
+	return sameValues(s.Ops, d.ops) && sameValues(s.Glyphs, d.glyphs) && sameValues(s.Stops, d.stops) &&
+		(!d.Wide || sameValues(s.Wide, d.wide))
+}
+
+// sameValues reports whether a and b hold equal values: the same bytes, a
+// pass at the speed of memory, or else values equal by ==, one by one, for
+// the padding of an op or a glyph the Painter built may differ in bytes
+// (2,300 frames of the tests of ui and raster) without any field doing.
+func sameValues[T comparable](a, b []T) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	// In chunks, for a change far in a long slice to cost one pass over the
+	// bytes before it, and the values of a chunk only where its bytes differ.
+	const chunk = 32
+	for i := 0; i < len(a); i += chunk {
+		j := min(i+chunk, len(a))
+		if sameBytes(a[i:j], b[i:j]) {
+			continue
+		}
+		for k := i; k < j; k++ {
+			if !sameBytes(a[k:k+1], b[k:k+1]) && a[k] != b[k] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// sameBytes reports whether a and b hold the same bytes.
+func sameBytes[T any](a, b []T) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	if len(a) == 0 {
+		return true
+	}
+	var z T
+	n := len(a) * int(unsafe.Sizeof(z))
+	return bytes.Equal(unsafe.Slice((*byte)(unsafe.Pointer(&a[0])), n), unsafe.Slice((*byte)(unsafe.Pointer(&b[0])), n))
+}
+
 // Match returns the op of the last scene that op j of the scene Diff was
 // given last stands for, and false for none: the rest of the ops in the
 // same place, when the scenes have as many, that Diff found the same, and
@@ -195,12 +322,18 @@ func (d *Differ) Match(j int) (int, bool) {
 		}
 		return int(d.from[j]), true
 	}
+	if d.multi {
+		if j < 0 || j >= len(d.aligned) || d.aligned[j] < 0 {
+			return 0, false
+		}
+		return int(d.aligned[j]), true
+	}
 	switch {
 	case j < d.pre:
 		return j, true
 	case j >= d.m-d.suf && j < d.m:
 		return j - d.m + d.n, true
-	case d.n == d.m && j < d.m:
+	case d.pairs && j < d.m:
 		return j, true
 	}
 	return 0, false
@@ -217,12 +350,18 @@ func (d *Differ) Unchanged(j int) (int, bool) {
 		}
 		return int(d.from[j]), d.unchanged[j]
 	}
+	if d.multi {
+		if j < 0 || j >= len(d.aligned) || d.aligned[j] < 0 {
+			return 0, false
+		}
+		return int(d.aligned[j]), d.alignedSame[j]
+	}
 	switch {
 	case j < d.pre:
 		return j, true
 	case j >= d.m-d.suf && j < d.m:
 		return j - d.m + d.n, true
-	case d.n == d.m && j < d.m && j-d.pre < len(d.kept):
+	case d.pairs && j < d.m && j-d.pre < len(d.kept):
 		return j, d.kept[j-d.pre]
 	}
 	return 0, false
@@ -657,6 +796,7 @@ func (d *Differ) Remember(s *Scene) {
 	d.w, d.h = s.Width, s.Height
 	d.clear, d.text = s.Clear, s.Text
 	d.frame, d.count = s.Frame, len(s.Ops)
+	d.reach, d.wideOn, d.folded = d.nextReach, d.nextWide, d.nextFold
 	d.raw, d.rawNext = d.rawNext, d.raw
 	// A scene painted from the last one (KeptFrom) is followed by one
 	// painted from it, as a window paints, which is compared by its Kept
@@ -736,4 +876,117 @@ func (d *Differ) rememberVersions(s *Scene) {
 func (d *Differ) Release() {
 	reach, wide, diffs, remembers := d.Reach, d.Wide, d.diffs, d.remembers
 	*d = Differ{Reach: reach, Wide: wide, diffs: diffs + 1, remembers: remembers + 1}
+}
+
+// Bounds of align's search: how many ops it looks ahead in either scene for
+// the op that is the same, and how many times it may fail to find one before
+// it gives up.
+const (
+	alignWindow = 8
+	alignFails  = 16
+)
+
+// align matches the ops of the middle of the two scenes, those from pre to
+// oldEnd of the last scene and to newEnd of the new one, which the shared
+// start and end leave, when they differ in several places: a row pressed
+// and a scrollbar shown, in the same frame, give an op inserted in the
+// middle of the list and another at its end, between which the ops are the
+// same. It walks both, matching ops that are the same; where they differ it
+// looks a few ops ahead in each for the one that is, and takes what lies
+// between as deleted from the last scene or inserted in the new one, or else
+// as one op that changed. The damage is the bounds of the ops deleted,
+// inserted and changed, where they drew and draw. A pixel outside them is
+// drawn by ops that both scenes have, in the same order, in the same clip, so
+// it keeps its color. The clip is the only state an op draws under, so what
+// is deleted or inserted must hold its pushes and pops, and an op that changed
+// must not be one of them but for a clip that moved; otherwise, as when
+// it finds no end to the difference in a few tries, align reports false and
+// the caller damages all the middle. It returns true with d.damage, d.aligned,
+// d.alignedSame and d.multi set.
+func (d *Differ) align(s *Scene, same func(i, j int) bool, pre, oldEnd, newEnd int) bool {
+	m := len(s.Ops)
+	d.aligned = slices.Grow(d.aligned[:0], m)[:m]
+	d.alignedSame = slices.Grow(d.alignedSame[:0], m)[:m]
+	for j := range d.aligned {
+		switch {
+		case j < pre:
+			d.aligned[j], d.alignedSame[j] = int32(j), true
+		case j >= newEnd:
+			d.aligned[j], d.alignedSame[j] = int32(j-m+len(d.ops)), true
+		default:
+			d.aligned[j], d.alignedSame[j] = -1, false
+		}
+	}
+	oldOps, newOps := d.ops, s.Ops
+	i, j, fails := pre, pre, 0
+	for i < oldEnd && j < newEnd {
+		if same(i, j) && d.bounds[i] == d.next[j] {
+			d.aligned[j], d.alignedSame[j] = int32(i), true
+			i++
+			j++
+			continue
+		}
+		found := false
+		for k := 1; k <= alignWindow && !found; k++ {
+			switch {
+			case i+k < oldEnd && same(i+k, j) && d.bounds[i+k] == d.next[j] && balanced(oldOps[i:i+k]):
+				for x := i; x < i+k; x++ {
+					d.damage = addRect(d.damage, d.bounds[x])
+				}
+				i += k
+				found = true
+			case j+k < newEnd && same(i, j+k) && d.bounds[i] == d.next[j+k] && balanced(newOps[j:j+k]):
+				for y := j; y < j+k; y++ {
+					d.damage = addRect(d.damage, d.next[y])
+				}
+				j += k
+				found = true
+			}
+		}
+		if found {
+			continue
+		}
+		if fails++; fails > alignFails {
+			return false
+		}
+		// One op changed into another: not a clip pushed or popped, unless a
+		// clip moved.
+		a, b := oldOps[i].Kind, newOps[j].Kind
+		if (a == OpPushClip || a == OpPopClip || b == OpPushClip || b == OpPopClip) && a != b {
+			return false
+		}
+		d.damage = addRect(d.damage, d.bounds[i])
+		d.damage = addRect(d.damage, d.next[j])
+		d.aligned[j] = int32(i)
+		i++
+		j++
+	}
+	if !balanced(oldOps[i:oldEnd]) || !balanced(newOps[j:newEnd]) {
+		return false
+	}
+	for ; i < oldEnd; i++ {
+		d.damage = addRect(d.damage, d.bounds[i])
+	}
+	for ; j < newEnd; j++ {
+		d.damage = addRect(d.damage, d.next[j])
+	}
+	d.multi = true
+	return true
+}
+
+// balanced reports whether ops push and pop clips in pairs, none popping a
+// clip that was pushed before them.
+func balanced(ops []Op) bool {
+	depth := 0
+	for k := range ops {
+		switch ops[k].Kind {
+		case OpPushClip:
+			depth++
+		case OpPopClip:
+			if depth--; depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0
 }
