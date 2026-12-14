@@ -612,6 +612,16 @@ func comboOption(ctx *ui.Context, item ui.Element, fn func()) ui.Element {
 	return item.Children(fn)
 }
 
+// typedOption gives an option of an editable combo the look of comboOption: ui
+// marks the one the keys or the pointer are on as checked, and the text is the
+// value, so none is chosen.
+func typedOption(ctx *ui.Context, item ui.Element, fn func()) ui.Element {
+	return comboOption(ctx, item, fn).Style(style.Dynamic(func() style.Attr {
+		bg, fg := highlightOf(ctx.Theme())
+		return style.Checked(style.Background(bg), style.TextColor(fg))
+	}))
+}
+
 // highlightOf returns the fill and the text of the option the keys or the
 // pointer are on: the accent, as ui's options.
 func highlightOf(t *ui.Theme) (bg, fg style.Color) { return t.Accent, t.AccentText }
@@ -736,12 +746,12 @@ func (c *ComboBoxWidget) buildEditable(ctx *ui.Context) ui.Element {
 					}
 					switch {
 					case title:
-						comboOption(ctx, cb.Item(sec.title).Label(sec.title), func() { sectionTitle(ctx, sec, false) }).OnClick(typed)
+						typedOption(ctx, cb.Item(sec.title).Label(sec.title), func() { sectionTitle(ctx, sec, false) }).OnClick(typed)
 					case sec.title != "":
 						sectionHeader(ctx, sec)
 					}
 					for _, o := range shown {
-						comboOption(ctx, cb.Item(o.Text).Label(o.Text), func() { ui.Text(o.Text).Style(style.SingleLine(true)) }).OnClick(typed)
+						typedOption(ctx, cb.Item(o.Text).Label(o.Text), func() { ui.Text(o.Text).Style(style.SingleLine(true)) }).OnClick(typed)
 					}
 				})
 			})
