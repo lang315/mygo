@@ -831,3 +831,20 @@ func TestAWaitingFocusDoesNotBlockAMove(t *testing.T) {
 		t.Errorf("once it shows: focus on %q, want B, which waited", got)
 	}
 }
+
+// Of the places a window shows a control at, Focus takes one that can.
+func TestFocusTriesEveryPlace(t *testing.T) {
+	for hidden := range 2 {
+		b := Button("B")
+		p := []*BoxWidget{VBox(0).Add(b), VBox(0).Add(b)}
+		tt := tester(t, VBox(0).Add(Button("A"), p[0], p[1]))
+		p[hidden].SetVisible(false)
+		tt.Frame()
+		b.Focus()
+		tt.Frame()
+		tt.Frame()
+		if got := focused(tt); got != "B" {
+			t.Errorf("place %d hidden: focus on %q, want B", hidden, got)
+		}
+	}
+}

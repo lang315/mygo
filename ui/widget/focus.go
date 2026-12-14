@@ -1,6 +1,10 @@
 package widget
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // focusTurn counts what moves the keyboard focus, in any window: a Focus, and
 // the focus coming to a widget. The later of two has the higher turn. Under mu.
@@ -16,9 +20,8 @@ func (b *core) askFocus() { b.wantFocus = nextFocusTurn() }
 type focusState struct {
 	holder ui.Element // the widget's element that has the focus, or had it as it went
 	turn   int        // the focusTurn at which the focus last came to a widget
-	// wanted waits for the focus, with its element: the last one asked.
-	wanted  *core
-	element ui.Element
+	// wanted waits for the focus: the last one asked.
+	wanted *core
 	// back is the element of a widget that went with the focus and shows again,
 	// to have it back unless the focus moved after backTurn.
 	back     ui.Element
@@ -30,9 +33,12 @@ type focusState struct {
 // focusIn is where the focus is to an element: in it, and on itself.
 type focusIn struct{ within, self bool }
 
-// followFocus has the window know whether the focus is in e, a widget's element.
-func (w *window) followFocus(e ui.Element) {
-	f := &w.focus
+// followFocus has the window know whether the focus is in e, the element of the
+// widget at one of its places, for as long as it is there.
+func (p *place) followFocus(e ui.Element) {
+	p.at = append(p.at, e)
+	ui.OnCleanup(func() { p.at = slices.DeleteFunc(p.at, func(o ui.Element) bool { return o == e }) })
+	f := &p.win.focus
 	ui.Watch(func() focusIn { return focusIn{e.FocusWithin(), e.Focused()} }, func(now, was focusIn) {
 		if now.self {
 			f.holder = e
@@ -96,9 +102,9 @@ func (b *core) keepFocus(w Control, win *window, element func() ui.Element) {
 	})
 }
 
-// want has b take the focus in e once all that the window was told is done,
+// want has b take the focus once all that the window was told is done,
 // unless what moved the focus came later.
-func (w *window) want(b *core, e ui.Element) {
+func (w *window) want(b *core) {
 	locked(func() {
 		f := &w.focus
 		if o := f.wanted; o != nil && o != b {
@@ -108,7 +114,7 @@ func (w *window) want(b *core, e ui.Element) {
 			}
 			o.wantFocus = 0
 		}
-		f.wanted, f.element = b, e
+		f.wanted = b
 		w.mark()
 	})
 }
@@ -130,15 +136,24 @@ func (w *window) giveFocus() {
 		if !waits {
 			b.wantFocus = 0
 		}
+		p := b.views[w.c]
 		mu.Unlock()
-		given := waits && f.give(f.element)
+		// Any of its places will do, the last first.
+		given := false
+		if waits && p != nil {
+			for _, e := range slices.Backward(slices.Clone(p.at)) {
+				if given = f.give(e); given {
+					break
+				}
+			}
+		}
 		if given {
 			mu.Lock()
 			f.turn, b.wantFocus = turn, 0
 			mu.Unlock()
 		}
 		if given || !waits {
-			f.wanted, f.element = nil, ui.Element{}
+			f.wanted = nil
 		}
 	}
 	// A widget that cannot take the focus yet goes on waiting, and keeps no

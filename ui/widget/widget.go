@@ -283,10 +283,10 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	}
 	if follow {
 		has.follow = true
-		has.scope.Run(func() { p.win.followFocus(e) })
+		has.scope.Run(func() { p.followFocus(e) })
 	}
 	if focus {
-		p.win.want(b, e)
+		p.win.want(b)
 	}
 }
 

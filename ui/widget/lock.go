@@ -58,8 +58,9 @@ type place struct {
 	// ver moves on the window's thread as the widget changed: the bindings
 	// reading the widget follow it.
 	ver   *ui.Signal[int]
-	uses  int  // the views and bindings that follow it, under mu
-	moved bool // it is in win.dirty, under mu
+	uses  int          // the views and bindings that follow it, under mu
+	moved bool         // it is in win.dirty, under mu
+	at    []ui.Element // the widget's own that can have the focus, on the window's thread
 }
 
 // building holds customMu until the function it returns runs, for a build of a
