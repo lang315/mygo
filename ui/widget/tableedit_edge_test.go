@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -52,9 +50,9 @@ func TestScrollingKeepsTheEdit(t *testing.T) {
 	settleEdit(tt)
 	tt.Type("x")
 	tt.Frame()
-	tt.Scroll(100, 100, 0, 4000)
+	tt.Scroll(point(100, 100), 0, 4000)
 	settleEdit(tt)
-	tt.Scroll(100, 100, 0, -4000)
+	tt.Scroll(point(100, 100), 0, -4000)
 	settleEdit(tt)
 	if !grid.IsEditing() || grid.editDraft() != "x" {
 		t.Fatalf("after scrolling: editing %v draft %q, want the edit and \"x\"", grid.IsEditing(), grid.editDraft())

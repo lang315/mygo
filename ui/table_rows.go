@@ -144,6 +144,7 @@ func (tb *TableElement[T, K]) RowLook(s style.Attr, hover, chosen, text style.Co
 	dim, focus := selectionStyles(chosen, text)
 	l.styles = chosenStyles{t.pin(t.styleID(s, style.Hover(style.Background(hover)))), t.pin(t.styleID(s, dim)), t.pin(t.styleID(s, focus))}
 	l.v.rowStyle = l.styles[0]
+	tb.t.chosenText = text
 }
 
 // CellStyle styles the rows' cells of each column over the table's own look,

@@ -1,12 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 	"strconv"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,70 +31,60 @@ type editState[K comparable] struct {
 }
 
 // curCell is a current cell asked for by SetCurrentCell or BeginEdit, which
-// the next build hands to ui.
+// the window takes next.
 type curCell[K comparable] struct {
 	key K
 	col string
 }
 
-// enableEdit turns in-cell editing on: it hands the table the parts of editing
-// it calls (method values, made once: one made in every build would allocate).
-// EditColumn and the other editing methods call it. Nothing else refers to the
-// parts, and these methods are called, not reached through an interface, so
-// the code of editing is linked only for the table shapes (T, K) of programs
-// that call them. Under mu.
+// cellEditing is what a grid calls of in-cell editing, nil in one that edits
+// nothing: method values, made once by enableEdit. Nothing else refers to them,
+// and they are called, not reached through an interface, so the code of editing
+// is linked only for the table shapes (T, K) of programs that call EditColumn
+// or another method of editing.
+type cellEditing[T any, K comparable] struct {
+	// frame gives f, before its rows are made, what its cells and keys do.
+	frame func(f *gridFrame[T, K])
+	// take has f show the changes of the edit: under mu, after the lines moved,
+	// it returns what is left to do without mu.
+	take func(f *gridFrame[T, K]) func()
+	// cell makes what the cell of ln in column ci shows, show what it shows
+	// while it is not edited.
+	cell func(f *gridFrame[T, K], ln *gridLine[T, K], ci int, show func())
+	// prune ends the edit of a row that went. Under mu.
+	prune func()
+	state *tableEditing[T, K]
+}
+
+// enableEdit turns in-cell editing on: EditColumn and the other editing methods
+// call it. Under mu.
 func (t *DataGridViewWidget[T, K]) enableEdit() {
-	if t.edAny != nil {
+	if t.editing != nil {
 		return
 	}
 	d := &tableEditing[T, K]{}
-	t.edAny = d
-	t.editCell, t.startCell = t.editsCell, t.startEdit
-	t.prepareEdit = func() { t.wireEdit(); t.followCurrent(); t.dropHiddenEdit() }
-	t.cellHook = func(c *ui.Context, col int, r any) bool {
-		if e := d.edit; e != nil && col == e.col && t.key(r.(*T)) == e.key {
-			_, _, e.canNext = t.nextEditable(e, 1)
-			_, _, e.canPrev = t.nextEditable(e, -1)
-			buildEditor(c, &e.editCore)
-			return true
-		}
-		return false
-	}
-	t.versionHook = func(r any) uint64 {
-		if e := d.edit; e != nil && t.key(r.(*T)) == e.key {
-			return e.gen
-		}
-		return 0
-	}
-	t.pruneHook = func() {
-		if e := d.edit; e != nil {
-			if _, ok := t.src.index[e.key]; !ok { // the row of the edit went
-				t.closeEdit()
+	t.editing = &cellEditing[T, K]{state: d, frame: t.editFrame, take: t.takeEdit, cell: t.editCell,
+		prune: func() {
+			if e := d.edit; e != nil {
+				if _, ok := t.src.index[e.key]; !ok { // the row of the edit went
+					t.closeEdit()
+				}
 			}
-		}
-	}
-	t.afterTable = func(e ui.Element, c *ui.Context) {
-		if d.refocus && !c.Measuring() {
-			d.refocus = false
-			e.Focus()
-		}
-	}
+		}}
 }
 
-// tableEditing is the state of in-cell editing of a table, kept in the table as
-// an any so that the table's own type does not name it: a program that never
-// edits does not link its types. Under mu.
+// tableEditing is the state of in-cell editing of a table. Under mu.
 type tableEditing[T any, K comparable] struct {
 	edit       *editState[K] // the edit in progress
-	editGen    uint64        // versions the edited row
-	editable   bool          // a column is Editable
+	editable   bool          // a column is editable
 	readOnly   bool
 	editMode   EditMode
 	onEndEdit  func(K, string)
-	pendingCur *curCell[K] // a current cell asked for, for the next build
-	curKey     K           // the current cell of the last frame
+	pendingCur *curCell[K] // a current cell asked for, for the window to take
+	curKey     K           // the current cell the window shows
 	curCol     string
 	curOK      bool
+	curLine    int            // its line
 	refocus    bool           // an edit ended while its editor had the focus: the table takes it
 	ended      []endedEdit[K] // edits written, for OnCellEndEdit, delivered by flushEdit
 	panics     []reported     // panics of column functions, for OnPanic
@@ -105,8 +92,10 @@ type tableEditing[T any, K comparable] struct {
 
 // ed returns the table's editing state, nil until editing is turned on.
 func (t *DataGridViewWidget[T, K]) ed() *tableEditing[T, K] {
-	d, _ := t.edAny.(*tableEditing[T, K])
-	return d
+	if t.editing == nil {
+		return nil
+	}
+	return t.editing.state
 }
 
 // EditColumn makes the cells of the column titled title editable in place, as
@@ -136,6 +125,7 @@ func (t *DataGridViewWidget[T, K]) EditColumn(title string, e CellEditor[T]) *Da
 		}
 		t.enableEdit()
 		t.ed().editable = true
+		t.remade()
 	})
 	return t
 }
@@ -206,7 +196,6 @@ func (t *DataGridViewWidget[T, K]) SetCurrentCell(k K, column string) bool {
 // hidden, or not there, and for a grid with no editable column (EditColumn).
 func (t *DataGridViewWidget[T, K]) BeginEdit(k K, column string) bool {
 	ok := false
-	var wins []*mygo.Window
 	t.change(func() {
 		d := t.ed()
 		if d == nil || !d.editable {
@@ -214,13 +203,10 @@ func (t *DataGridViewWidget[T, K]) BeginEdit(k K, column string) bool {
 		}
 		if _, ci, found := t.cellOf(k, column); !found {
 			return
-		} else if wins, ok = t.beginLocked(k, ci, false, 0, 0); ok {
+		} else if ok = t.beginLocked(k, ci, nil); ok {
 			d.pendingCur = &curCell[K]{k, column}
 		}
 	})
-	for _, w := range wins {
-		invalidate(w)
-	}
 	t.flushEdit()
 	return ok
 }
@@ -294,7 +280,7 @@ func (t *DataGridViewWidget[T, K]) cellOf(k K, column string) (row, col int, ok 
 // grid is not read-only, the column has a Set, and CanEdit allows it. Under mu.
 func (t *DataGridViewWidget[T, K]) canEdit(r *T, ci int) bool {
 	cl := &t.cols[ci]
-	if t.ed().readOnly || cl.edit == nil || cl.editor().Set == nil || t.watch != nil { // a ListView never edits
+	if t.ed().readOnly || cl.edit == nil || cl.editor().Set == nil {
 		return false
 	}
 	if cl.editor().CanEdit == nil {
@@ -325,45 +311,48 @@ func (t *DataGridViewWidget[T, K]) editText(r *T, ci int) string {
 }
 
 // beginLocked starts the edit of the cell of key k in column ci, writing the one
-// open before it. It returns the windows that write asks to redraw, and false
-// when the open edit was refused (it stays, to be fixed) or the row is gone.
-// Under mu.
-func (t *DataGridViewWidget[T, K]) beginLocked(k K, ci int, hasAt bool, x, y float32) ([]*mygo.Window, bool) {
+// open before it: with the caret where at, in the window, is in its text, or all
+// of it selected for a nil at. It reports false when the open edit was refused
+// (it stays, to be fixed) or the cell does not edit. Under mu, in change.
+func (t *DataGridViewWidget[T, K]) beginLocked(k K, ci int, at *ui.Point) bool {
 	d := t.ed()
 	i, found := t.src.index[k]
 	if !found {
-		return nil, false
+		return false
 	}
-	var wins []*mygo.Window
 	if old := d.edit; old != nil {
 		if old.key == k && old.col == ci { // already editing this cell
-			return nil, true
+			return true
 		}
-		var err error
-		if wins, err = t.commitEditLocked(nil); err != nil {
-			// Refused: it stays open, with its error, which is read again; and
-			// it takes the focus back if the editor held it, not from elsewhere.
-			old.announced = ""
-			if old.focused {
-				old.fresh, old.selectAll, old.hadFocus, old.at.has = true, false, false, false
-			}
-			return wins, false
+		focused := old.focused
+		if err := t.commitEditLocked(nil); err != nil {
+			// Refused: it stays open, with its error, and takes the focus back
+			// if the editor held it, not from elsewhere.
+			old.fresh = focused
+			return false
 		}
 	}
 	// Asked once the open edit is written: CanEdit may read what it wrote.
 	if !t.canEdit(&t.src.rows[i], ci) {
-		return wins, false
+		return false
 	}
 	text := t.editText(&t.src.rows[i], ci)
-	d.editGen++
 	e := &editState[K]{key: k, editCore: editCore{col: ci, title: t.cols[ci].Title, orig: text, draft: text,
-		fresh: true, selectAll: !hasAt, gen: d.editGen}}
-	e.at.has, e.at.x, e.at.y = hasAt, x, y
+		fresh: true, selectAll: at == nil}}
+	if at != nil {
+		e.at.has, e.at.x, e.at.y = true, at.X, at.Y
+	}
 	e.end = func() { _ = t.endEdit(e) }
 	e.cancel = func() { t.cancelEdit(e) }
 	e.tab = func(dir int) { t.tabFrom(e, dir) }
+	e.canTab = func(dir int) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		_, _, ok := t.nextEditable(e, dir)
+		return ok
+	}
 	d.edit, d.refocus = e, false // the new editor takes the focus, not the table
-	return wins, true
+	return true
 }
 
 // maxTabScan bounds how many rows Tab looks through for a cell that may edit.
@@ -372,22 +361,17 @@ func (t *DataGridViewWidget[T, K]) beginLocked(k K, ci int, hasAt bool, x, y flo
 // them; lift the bound when someone has such a table.
 const maxTabScan = 10000
 
-// framePos returns where the row of key k is in the order of the frame on the
-// screen, which is not the view's when rows changed since: -1 if it is not
-// there. Under mu.
-func (t *DataGridViewWidget[T, K]) framePos(k K) int {
-	if !t.kept {
-		return t.positionOf(k)
+// lineOnScreen returns the line the window shows the row of key k at, which is
+// not the view's when rows changed since: -1 if it is not there. Under mu.
+func (t *DataGridViewWidget[T, K]) lineOnScreen(k K) int {
+	f := t.frame
+	if f == nil {
+		return -1
 	}
-	if r := t.rowAt(t.cursor); r != nil && t.key(r) == k { // the usual case: the edit is on the current row
-		return t.posAt(t.cursor)
+	if r := f.rowAt(t.ed().curLine); r != nil && t.key(r) == k { // the usual case: the edit is on the current row
+		return t.ed().curLine
 	}
-	for pos, i := range t.order {
-		if t.key(&t.frame[i]) == k {
-			return pos
-		}
-	}
-	return -1
+	return slices.IndexFunc(f.order, func(i int) bool { return i >= 0 && t.key(&f.rows[i]) == k })
 }
 
 // nextEditable finds the cell Tab (dir 1) or Shift+Tab (dir -1) goes to from
@@ -406,14 +390,14 @@ func (t *DataGridViewWidget[T, K]) nextEditable(e *editState[K], dir int) (k K, 
 			return e.key, t.visCols[j], true
 		}
 	}
-	pos := t.framePos(e.key)
-	if pos < 0 {
+	line := t.lineOnScreen(e.key)
+	if line < 0 {
 		return k, 0, false
 	}
-	for n, p := 0, pos+dir; n < maxTabScan; n, p = n+1, p+dir {
-		r := t.rowAtPos(p)
+	for n, p := 0, line+dir; n < maxTabScan && p >= 0 && p < len(t.frame.order); n, p = n+1, p+dir {
+		r := t.frame.rowAt(p)
 		if r == nil {
-			return k, 0, false
+			continue // a group's header
 		}
 		for j := range t.visCols {
 			if dir < 0 {
@@ -433,26 +417,19 @@ func (t *DataGridViewWidget[T, K]) nextEditable(e *editState[K], dir int) (k K, 
 // the edit where it is. When the write leaves no cell to edit (a search now
 // hides the row, CanEdit changed), the edit ends and the table has the focus.
 func (t *DataGridViewWidget[T, K]) tabFrom(e *editState[K], dir int) {
-	var wins []*mygo.Window
 	t.change(func() {
 		d := t.ed()
 		if d.edit != e { // an edit that already ended
 			return
 		}
 		k, ci, ok := t.nextEditable(e, dir)
-		var err error
-		if wins, err = t.commitEditLocked(e); err != nil || !ok {
+		if err := t.commitEditLocked(e); err != nil || !ok {
 			return
 		}
-		title := t.cols[ci].Title
-		if more, began := t.beginLocked(k, ci, false, 0, 0); began {
-			d.pendingCur = &curCell[K]{k, title}
-			wins = append(wins, more...)
+		if t.beginLocked(k, ci, nil) {
+			d.pendingCur = &curCell[K]{k, t.cols[ci].Title}
 		}
 	})
-	for _, w := range wins {
-		invalidate(w)
-	}
 	t.flushEdit()
 }
 
@@ -461,108 +438,149 @@ func (t *DataGridViewWidget[T, K]) closeEdit() {
 	if e := t.ed().edit; e != nil {
 		t.ed().refocus = t.ed().refocus || e.focused // the table takes the focus the editor held
 		t.ed().edit = nil
-		t.ed().editGen++
 	}
 }
 
-// touch redraws the windows that show the table, from a callback that runs
-// in a frame, off the lock.
-func (t *DataGridViewWidget[T, K]) touch() { t.change(func() {}) }
-
-// editsCell is ui's ListState.EditCell: does the cell at row, in the column
-// col of t.columns, edit when started by how?
-func (t *DataGridViewWidget[T, K]) editsCell(row, col int, how ui.EditHow) bool {
-	if lockOutsideView() {
-		defer mu.Unlock()
+// editFrame gives f, being made, the current cell, and what starts an edit.
+func (t *DataGridViewWidget[T, K]) editFrame(f *gridFrame[T, K]) {
+	f.column = ui.NewSignal("")
+	mu.Lock()
+	editable := t.ed().editable
+	f.column.Set(t.ed().curCol)
+	mu.Unlock()
+	if !editable {
+		return
 	}
-	if t.ed().readOnly || t.ed().editMode == EditProgrammatically || (t.ed().editMode == EditOnF2 && how != ui.EditF2) {
-		return false
-	}
-	ci, ok := t.colAt(col)
-	if !ok {
-		return false
-	}
-	r := t.rowAt(row)
-	return r != nil && t.canEdit(r, ci)
+	f.tb.CurrentCell(f.column, func(item, col int, by ui.CellPress) bool { return t.startEdit(f, item, col, by) }, f.noteCurrent)
 }
 
-// colAt returns the index in cols of the column ui shows at col of t.columns.
-func (t *DataGridViewWidget[T, K]) colAt(col int) (int, bool) {
-	if t.numbered {
+// startEdit edits the cell of f's line item in column col of ui's, as the user
+// asks with by, and reports whether it is one that edits so.
+func (t *DataGridViewWidget[T, K]) startEdit(f *gridFrame[T, K], item, col int, by ui.CellPress) (edits bool) {
+	t.change(func() {
+		d := t.ed()
+		if d.readOnly || d.editMode == EditProgrammatically || d.editMode == EditOnF2 && by.Key != ui.KeyF2 {
+			return
+		}
+		ci, r := f.columnAt(col), &f.rows[item]
+		if edits = ci >= 0 && t.canEdit(r, ci); !edits {
+			return
+		}
+		var at *ui.Point
+		if by.Key == 0 {
+			at = &by.Point
+		}
+		t.beginLocked(t.key(r), ci, at)
+	})
+	t.flushEdit() // the end of the edit it wrote, and the panics of CanEdit, Validate and Set
+	return edits
+}
+
+// columnAt returns the column, an index into t.cols, that ui shows at col of
+// the grid's, -1 for the check boxes' and the index column. Under mu.
+func (f *gridFrame[T, K]) columnAt(col int) int {
+	if f.t.checks {
 		col--
 	}
-	if col < 0 || col >= len(t.visCols) {
-		return 0, false
+	if f.t.numbered {
+		col--
 	}
-	return t.visCols[col], true
+	if col < 0 || col >= len(f.t.visCols) {
+		return -1
+	}
+	return f.t.visCols[col]
 }
 
-// startEdit is ui's ListState.OnEditCell: the cell at row and col edits.
-func (t *DataGridViewWidget[T, K]) startEdit(row, col int, x, y float32, how ui.EditHow) {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	ci, ok := t.colAt(col)
-	r := t.rowAt(row)
+// noteCurrent keeps the current cell for CurrentCell and Tab. On the window's
+// thread.
+func (f *gridFrame[T, K]) noteCurrent() {
+	line, ok := f.tb.Cursor()
+	col := f.column.Peek()
+	mu.Lock()
+	defer mu.Unlock()
+	t, d := f.t, f.t.ed()
+	r := f.rowAt(line)
 	if !ok || r == nil {
+		d.curOK = false
 		return
 	}
-	wins, _ := t.beginLocked(t.key(r), ci, how == ui.EditClick, x, y)
-	Post(func() { // the editor builds in the next frame
-		for _, w := range wins {
-			invalidate(w)
-		}
-		t.flushEdit() // the end of the edit it wrote, and the panics of Validate and Set
-		t.touch()
-	})
+	if !slices.ContainsFunc(t.columns, func(c ui.TableColumn) bool { return c.Title == col }) && len(t.visCols) > 0 {
+		col = t.cols[t.visCols[0]].Title
+	}
+	d.curKey, d.curCol, d.curLine, d.curOK = t.key(r), col, line, true
 }
 
-// wireEdit gives ui the hooks of editing, or takes them away. Under mu.
-func (t *DataGridViewWidget[T, K]) wireEdit() {
-	s := &t.list
-	if !t.ed().editable || t.watch != nil { // a ListView never edits
-		return
-	}
-	s.CurrentCell = true
-	s.EditCell, s.OnEditCell = t.editCell, t.startCell
-}
-
-// followCurrent applies a SetCurrentCell or BeginEdit, and keeps what the
-// last frame left as the current cell. Under mu, while building.
-func (t *DataGridViewWidget[T, K]) followCurrent() {
-	if !t.ed().editable || t.watch != nil {
-		return
-	}
-	s := &t.list
-	if p := t.ed().pendingCur; p != nil {
-		t.ed().pendingCur = nil
-		if line := t.lineOf(p.key); line >= 0 {
-			for k := range t.chosen.value.All() {
-				t.chosen.set(k, false)
-			}
-			t.chosen.set(p.key, true)
-			t.cursor = line
-			s.Cells = ui.ColumnRange{Cursor: p.col, Anchor: p.col}
-			s.ScrollIntoView(line)
-		}
-	}
-	t.ed().curOK = false
-	if r := t.rowAt(t.cursor); r != nil {
-		col := s.Cells.Cursor
-		if col == "" && len(t.visCols) > 0 {
-			col = t.cols[t.visCols[0]].Title
-		}
-		t.ed().curKey, t.ed().curCol, t.ed().curOK = t.key(r), col, true
-	}
-}
-
-// dropHiddenEdit cancels the edit of a column or a row that no longer shows (a
-// hidden column, a search that filters the row out): its editor is gone, and a
-// later commit would write a draft nobody sees. Under mu, while building.
-func (t *DataGridViewWidget[T, K]) dropHiddenEdit() {
-	if e := t.ed().edit; e != nil && (!slices.Contains(t.visCols, e.col) || t.positionOf(e.key) < 0) {
+// takeEdit is cellEditing's take. The edit of a column or a row that no longer
+// shows (a hidden column, a search that filters the row out) is cancelled: its
+// editor is gone, and a later commit would write a draft nobody sees.
+func (t *DataGridViewWidget[T, K]) takeEdit(f *gridFrame[T, K]) func() {
+	d := t.ed()
+	if e := d.edit; e != nil && (!slices.Contains(t.visCols, e.col) || t.positionOf(e.key) < 0) {
 		t.closeEdit()
 	}
+	if f.tb == nil || windows[f.c].measuring {
+		return nil
+	}
+	e, refocus, cur, line := d.edit, d.refocus, d.pendingCur, -1
+	d.refocus, d.pendingCur = false, nil
+	if cur != nil {
+		if line = t.lineOf(cur.key); line >= 0 {
+			t.setSelected([]K{cur.key})
+		}
+	}
+	refusal, focus := "", e != nil && e.fresh && e.in != nil // it was refused: its editor takes the focus back
+	if focus {
+		refusal, e.fresh = e.err, false
+	}
+	return func() {
+		if refocus {
+			f.tb.Rows.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+		if line >= 0 {
+			f.column.Set(cur.col)
+			f.tb.MoveCursor(line)
+		}
+		for k, ln := range f.lines {
+			if ln.edit != nil {
+				ln.edit.Set(e.of(k))
+			}
+		}
+		if focus {
+			e.in.Focus()
+			f.c.Announce(refusal)
+		}
+		f.noteCurrent()
+	}
+}
+
+// of returns the edit for the row of key k, nil when it is of another's.
+func (e *editState[K]) of(k lineKey[K]) *editCore {
+	if e == nil || k.head != 0 || e.key != k.k {
+		return nil
+	}
+	return &e.editCore
+}
+
+// editCell is cellEditing's cell: the editor, while the cell is edited.
+func (t *DataGridViewWidget[T, K]) editCell(f *gridFrame[T, K], ln *gridLine[T, K], ci int, show func()) {
+	if ln.edit == nil {
+		mu.Lock()
+		e := t.ed().edit
+		mu.Unlock()
+		ln.edit = ui.NewSignal(e.of(ln.key))
+	}
+	ui.DynamicOn(func() *editCore {
+		if e := ln.edit.Get(); e != nil && e.col == ci {
+			return e
+		}
+		return nil
+	}, func(e *editCore) {
+		if e != nil {
+			e.build(f.c, &t.core)
+			return
+		}
+		show()
+	})
 }
 
 // endedEdit is an edit that was written, for OnCellEndEdit.
@@ -586,37 +604,24 @@ func (t *DataGridViewWidget[T, K]) EndEdit() error { return t.endEdit(nil) }
 
 // endEdit is EndEdit for the edit only, or for the one in progress when only is
 // nil: a commit posted by the editor must not end an edit begun after it.
-func (t *DataGridViewWidget[T, K]) endEdit(only *editState[K]) error {
-	var wins []*mygo.Window
-	var err error
-	func() {
-		mu.Lock()
-		defer mu.Unlock() // a column function may panic; runColumnFn recovers, and the unlock stays a defer
-		wins, err = t.commitEditLocked(only)
-	}()
-	for _, w := range wins {
-		invalidate(w)
-	}
+func (t *DataGridViewWidget[T, K]) endEdit(only *editState[K]) (err error) {
+	t.change(func() { err = t.commitEditLocked(only) })
 	t.flushEdit()
-	if err != nil {
-		t.touch() // the editor builds again with the error
-	}
 	return err
 }
 
-// commitEditLocked writes the draft of the edit, or refuses it. Under mu. The
-// windows to redraw are for the caller to invalidate once it released mu. The
-// row is changed through updateLocked on a copy, assigned back only when Set
-// returns: a Set that panics after writing a field leaves the row, its
+// commitEditLocked writes the draft of the edit, or refuses it. Under mu, in
+// change. The row is changed through updateLocked on a copy, assigned back only
+// when Set returns: a Set that panics after writing a field leaves the row, its
 // generation and the views as they were.
-func (t *DataGridViewWidget[T, K]) commitEditLocked(only *editState[K]) ([]*mygo.Window, error) {
+func (t *DataGridViewWidget[T, K]) commitEditLocked(only *editState[K]) error {
 	d := t.ed()
 	if d == nil {
-		return nil, nil
+		return nil
 	}
 	e := d.edit
 	if e == nil || only != nil && e != only {
-		return nil, nil
+		return nil
 	}
 	i, rowThere := t.src.index[e.key]
 	ed := t.cols[e.col].editor()
@@ -625,27 +630,23 @@ func (t *DataGridViewWidget[T, K]) commitEditLocked(only *editState[K]) ([]*mygo
 		r := &t.src.rows[i]
 		validate = func(draft string) error { return ed.Validate(r, draft) }
 	}
-	write := func(draft string) []*mygo.Window {
-		wins, _ := t.src.updateLocked(e.key, func(row *T) {
+	out := commitCore(&e.editCore, rowThere, validate, func(draft string) {
+		t.src.updateLocked(e.key, func(row *T) {
 			n := *row
 			ed.Set(&n, draft)
 			*row = n
 		})
-		return wins
-	}
-	out := commitCore(&e.editCore, rowThere, validate, write)
+	})
 	switch out.kind {
 	case committedRefused:
-		d.editGen++
-		e.gen = d.editGen
-		return nil, out.err
+		return out.err
 	case committedWrote:
 		d.ended = append(d.ended, endedEdit[K]{e.key, e.title})
 	case committedPanicked:
 		d.panics = append(d.panics, out.panic)
 	}
 	t.closeEdit()
-	return out.wins, nil
+	return nil
 }
 
 // flushEdit delivers what commits collected under the lock: the edits written

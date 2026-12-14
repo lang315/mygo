@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -310,7 +308,7 @@ func TestStartEditDeliversTheEndOfTheEditItWrote(t *testing.T) {
 	settleEdit(tt)
 	tt.Type("beta")
 	tt.Frame()
-	grid.startEdit(1, 1, 0, 0, ui.EditF2) // bob's Name: line 1, column 1
+	grid.startEdit(grid.frame, 1, 1, ui.CellPress{Key: ui.KeyF2}) // bob's Name: line 1, column 1
 	<-posted()
 	if r := rowOf(t, grid, 1); r.name != "beta" {
 		t.Fatalf("row %+v, want the open edit written", r)

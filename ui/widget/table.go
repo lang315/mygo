@@ -177,6 +177,9 @@ type DataGridViewWidget[T any, K comparable] struct {
 	searchBox *BoxWidget
 	shownN    shownCounts
 
+	// editing is in-cell editing, nil in a table that never edits.
+	editing *cellEditing[T, K]
+
 	// follows is FollowEnd, and toEnd a ScrollToEnd the window is to make.
 	follows, toEnd bool
 }
@@ -412,6 +415,9 @@ func (t *DataGridViewWidget[T, K]) prune() {
 		t.selectionChanged()
 	}
 	t.checked.keep(t.src.index)
+	if t.editing != nil {
+		t.editing.prune()
+	}
 }
 
 // Row returns the row of key k.
@@ -654,7 +660,16 @@ func (f *gridFrame[T, K]) measure(key indexKey) {
 // ci (an index into t.cols): its image and text, whose color Column.Color sets
 // while the row is not chosen.
 func (t *DataGridViewWidget[T, K]) cellContent(f *gridFrame[T, K], ln *gridLine[T, K], ci int) {
-	cl := &t.cols[ci] // never changed but for Hidden
+	if ed := f.editing; ed != nil && f.edits[ci] {
+		ed.cell(f, ln, ci, func() { t.cellShown(f, ln, ci) })
+		return
+	}
+	t.cellShown(f, ln, ci)
+}
+
+// cellShown makes what the cell shows while it is not edited.
+func (t *DataGridViewWidget[T, K]) cellShown(f *gridFrame[T, K], ln *gridLine[T, K], ci int) {
+	cl := &t.cols[ci] // never changed but for Hidden and edit
 	if cl.Image == nil {
 		t.cellText(ln, cl)
 		return

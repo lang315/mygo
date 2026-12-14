@@ -1,9 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
-	"github.com/egoist/mygo"
+	"math"
+
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,74 +19,119 @@ type editCore struct {
 	title            string // the column's title
 	orig, draft      string // the text the editor started with, and the user's
 	err, errDraft    string // the last refusal, shown by the editor, and the draft it refused
-	fresh, selectAll bool   // the next build gives the editor the focus; all selected
+	fresh, selectAll bool   // the editor is to take the focus; all selected
 	at               struct {
 		has  bool
 		x, y float32
 	}
-	gen       uint64 // versions the edited row while the edit lasts
-	focused   bool   // the editor held the focus in the last frame
-	announced string // the refusal the user was told
-	hadFocus  bool   // the editor has held the focus: losing it commits
+	sel     [2]int // what was selected in the editor the table last showed, which is gone
+	focused bool   // the editor holds the focus
 	// end and cancel commit and cancel this edit, and only this one: the table
 	// makes them when the edit begins.
 	end, cancel func()
 	// tab moves the edit to the next editable cell (dir 1) or the previous (-1);
-	// canNext and canPrev say whether the table may have one, so that a Tab with
-	// nowhere to go keeps moving the focus on.
-	tab              func(dir int)
-	canNext, canPrev bool
+	// canTab says whether the table may have one, so that a Tab with nowhere to
+	// go keeps moving the focus on.
+	tab    func(dir int)
+	canTab func(dir int) bool
+
+	in *ui.TextInputElement // the editor, on the window's thread
 }
 
-// buildEditor builds the editor of the cell being edited in place of its text.
-// Under mu, while building.
-func buildEditor(c *ui.Context, e *editCore) {
-	start := ui.CellStart{Fresh: e.fresh, SelectAll: e.selectAll, HasAt: e.at.has, X: e.at.x, Y: e.at.y}
-	if e.fresh && !c.Measuring() {
-		c.Announce("Editing " + e.title)
-		e.fresh = false
+// editorStyle puts the text of the editor where the cell's was, within its
+// padding and border.
+var editorStyle = style.Of(style.Grow(1), style.MinWidth(40), style.Padding(1, 8), style.Margin(-2, -9), style.Radius(4))
+
+// build makes the editor of the cell being edited, in place of its text.
+func (e *editCore) build(c *ui.Context, b *core) {
+	mu.Lock()
+	draft := ui.NewSignal(e.draft)
+	fresh, all, at, sel, focused := e.fresh, e.selectAll, e.at, e.sel, e.focused
+	e.fresh = false
+	mu.Unlock()
+	in := ui.TextInput(draft)
+	in.Label(e.title).Style(editorStyle)
+	e.in = in
+	switch {
+	case !fresh:
+		in.SetTextSelection(sel[0], sel[1])
+	case all:
+		in.SetTextSelection(0, math.MaxInt)
+	default:
+		in.SetTextSelection(math.MaxInt, math.MaxInt)
 	}
-	in := ui.CellInput(c, &e.draft, start)
-	if now := in.Focused(); !c.Measuring() {
-		e.focused = now
-		switch {
-		case now:
-			e.hadFocus = true
-		case e.hadFocus && !start.Fresh:
-			// The focus went elsewhere: what was typed is written, or, when
-			// Validate refuses it, the edit stays open with its error and the
-			// focus stays where the user put it. Once per loss.
-			e.hadFocus = false
-			Post(e.end)
+	if fresh || focused {
+		in.AutoFocus()
+	}
+	if fresh {
+		c.Announce("Editing " + e.title)
+		if at.has {
+			in.CaretAt(ui.Point{X: at.x, Y: at.y})
 		}
 	}
-	if e.err != "" && e.draft != e.errDraft { // typing again takes the refusal away
-		e.err, e.announced = "", ""
-	}
-	if e.err != "" {
-		in.Error(e.err)
-		// The message shows under the cell, text only: the editor keeps the focus.
-		open, th := true, c.Theme()
-		ui.PopoverBase(c, in, &open, func(panel ui.Element) {
-			panel.Margin(4, 0, 0, 0).Padding(th.Space(0.5), th.Space(1)).Radius(th.Space(0.5)).
-				Background(th.Background).Border(1, th.Danger)
-			ui.Text(c, e.err).TextColor(th.Danger)
+	gone := false
+	ui.OnCleanup(func() {
+		gone = true
+		s, t := in.TextSelection()
+		mu.Lock()
+		e.sel = [2]int{s, t}
+		mu.Unlock()
+	})
+	in.OnFocus(func(on bool) {
+		if gone { // the table shows the editor anew, or not: the edit goes on
+			return
+		}
+		mu.Lock()
+		e.focused = on
+		mu.Unlock()
+		if !on {
+			// The focus went elsewhere: what was typed is written, or, when
+			// Validate refuses it, the edit stays open with its error and the
+			// focus stays where the user put it.
+			Post(e.end)
+		}
+	})
+	in.OnChange(func() {
+		mu.Lock()
+		e.draft = draft.Peek()
+		refused := e.err != "" && e.draft != e.errDraft // typing again takes the refusal away
+		if refused {
+			e.err = ""
+		}
+		mu.Unlock()
+		if refused {
+			b.change(func() {})
+		}
+	})
+	in.OnSubmit(func() { Post(e.end) })
+	in.OnTextKey(func(k ui.TextKey) bool {
+		dir := 1
+		switch {
+		case k.Key == ui.KeyEscape && k.Mods == 0:
+			Post(e.cancel)
+			return true
+		case k.Key != ui.KeyTab || k.Mods&^ui.Shift != 0:
+			return false
+		case k.Mods == ui.Shift:
+			dir = -1
+		}
+		if !e.canTab(dir) {
+			return false
+		}
+		Post(func() { e.tab(dir) })
+		return true
+	})
+	// The message shows under the cell, text only: the editor keeps the focus.
+	// The input says it to assistive technology.
+	err := ui.NewMemo(read(b, func() string { return e.err }))
+	in.Error(err)
+	ui.Show(func() bool { return err.Get() != "" }, func() {
+		ui.AttachTo(in.Element, ui.Placement{Offset: 4}, func(panel ui.Element) {
+			panel.KeepFocus().Style(style.Padding(4, 8), style.Radius(4), style.Background(style.Palette.Background),
+				style.BorderWidth(1), style.BorderColor(style.Palette.Danger))
+			ui.Text(err).Style(style.TextColor(style.Palette.Danger))
 		})
-	}
-	in.OnShortcut(0, ui.KeyEscape, func() { Post(e.cancel) })
-	if e.canNext {
-		in.OnShortcut(0, ui.KeyTab, func() { Post(func() { e.tab(1) }) })
-	}
-	if e.canPrev {
-		in.OnShortcut(ui.Shift, ui.KeyTab, func() { Post(func() { e.tab(-1) }) })
-	}
-	if in.Submitted() {
-		Post(e.end)
-	}
-	if e.err != "" && e.announced != e.err && !c.Measuring() {
-		e.announced = e.err
-		c.Announce(e.err)
-	}
+	})
 }
 
 // commitKind says what a commit did.
@@ -102,9 +147,8 @@ const (
 // commitOutcome is the result of commitCore.
 type commitOutcome struct {
 	kind  commitKind
-	err   error          // the refusal
-	wins  []*mygo.Window // to redraw once the lock is released
-	panic reported       // what Validate or Set panicked with
+	err   error    // the refusal
+	panic reported // what Validate or Set panicked with
 }
 
 // reported is a panic of a column function, for OnPanic.
@@ -122,10 +166,10 @@ func postReports(ps []reported) {
 
 // commitCore decides a commit of the draft of e. rowThere says the row still
 // is; validate (nil for none) and write run the column's functions, under the
-// lock, and write returns the windows to redraw. A draft equal to the text the
-// editor started with writes nothing, so that Enter without typing does not
-// overwrite a change another goroutine made meanwhile.
-func commitCore(e *editCore, rowThere bool, validate func(draft string) error, write func(draft string) []*mygo.Window) commitOutcome {
+// lock. A draft equal to the text the editor started with writes nothing, so
+// that Enter without typing does not overwrite a change another goroutine made
+// meanwhile.
+func commitCore(e *editCore, rowThere bool, validate func(draft string) error, write func(draft string)) commitOutcome {
 	if e.draft == e.orig || !rowThere {
 		return commitOutcome{}
 	}
@@ -139,9 +183,8 @@ func commitCore(e *editCore, rowThere bool, validate func(draft string) error, w
 			return commitOutcome{kind: committedRefused, err: refusal}
 		}
 	}
-	var wins []*mygo.Window
-	if v, stack, panicked := runColumnFn(func() { wins = write(e.draft) }); panicked {
+	if v, stack, panicked := runColumnFn(func() { write(e.draft) }); panicked {
 		return commitOutcome{kind: committedPanicked, panic: reported{v, stack}}
 	}
-	return commitOutcome{kind: committedWrote, wins: wins}
+	return commitOutcome{kind: committedWrote}
 }

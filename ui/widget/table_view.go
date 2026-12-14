@@ -63,6 +63,12 @@ type gridFrame[T any, K comparable] struct {
 
 	all     *ui.Signal[ui.CheckState] // the header's check box
 	follows bool                      // the table follows its end
+
+	// editing is the widget's, as the frame was made, edits the columns that
+	// edit, and column the title of the current cell's.
+	editing *cellEditing[T, K]
+	edits   []bool
+	column  *ui.Signal[string]
 }
 
 // gridLine is a line ui made the row of.
@@ -75,6 +81,7 @@ type gridLine[T any, K comparable] struct {
 	// print it, and checked whether it is checked, where they show it.
 	pos     *ui.Signal[int]
 	checked *ui.Signal[bool]
+	edit    *ui.Signal[*editCore] // the edit of one of its cells, where they edit
 }
 
 // gridShape is what the elements of a grid are made for: a change of it makes
@@ -109,6 +116,11 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
 	vis, checks, numbered, multi, grouped := t.visCols, t.checks, t.numbered, t.multiSort, t.groupBy != nil
 	still, follows := t.fixedCols, t.follows
 	height, grid := t.rowHeight, t.grid
+	if f.editing = t.editing; f.editing != nil {
+		for i := range t.cols {
+			f.edits = append(f.edits, t.cols[i].edit != nil)
+		}
+	}
 	mu.Unlock()
 	f.update()
 
@@ -129,6 +141,9 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
 	f.tb = tb
 	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).Columns(f.layout).
 		KeepOffset(true) // sorted again, the top row would take the view wherever it went
+	if f.editing != nil {
+		f.editing.frame(f)
+	}
 	if multi {
 		tb.SortBy(f.by)
 	} else {
@@ -192,12 +207,16 @@ func (f *gridFrame[T, K]) update() {
 		by      []ui.SortOrder
 		layout  *ui.TableLayout
 		all     ui.CheckState
+		edit    func()
 	)
 	func() {
 		mu.Lock()
 		defer mu.Unlock() // the program's column functions may panic
 		t.sync()
 		moved = f.take()
+		if f.editing != nil {
+			edit = f.editing.take(f)
+		}
 		for k, ln := range f.lines {
 			if k.head != 0 {
 				if v := f.headVersion(k); v != ln.ver {
@@ -246,6 +265,13 @@ func (f *gridFrame[T, K]) update() {
 	}
 	if end {
 		f.tb.Rows.ScrollToEnd()
+	}
+	if edit != nil {
+		if moved {
+			f.c.Post(edit) // once ui has the lines
+		} else {
+			edit()
+		}
 	}
 	for i, k := range changed {
 		bump(f.lines[k].tick)

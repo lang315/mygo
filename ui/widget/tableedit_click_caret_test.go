@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -24,8 +22,8 @@ func TestCellEditorCaretAtTheDoubleClick(t *testing.T) {
 			tt, grid, _ := editGrid(t)
 			r := find(t, tt, "ann")
 			x, y := r.X+c.dx, r.Y+r.H/2
-			tt.ClickAt(x, y)
-			tt.ClickAt(x, y)
+			tt.ClickAt(point(x, y))
+			tt.ClickCount(point(x, y), 2)
 			settleEdit(tt) // the editor builds in the frame after the Post that invalidates
 			tt.Frame()     // its caret at a point needs its layout
 			if !grid.IsEditing() {

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -97,8 +95,8 @@ func TestEditorIsATextInputAndTheRefusalIsAnnounced(t *testing.T) {
 	settleEdit(tt)
 	tt.Type("abc")
 	tt.Frame()
-	var input *ui.TestNode
-	for _, n := range tt.Nodes() {
+	var input *TestNode
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleTextField {
 			n := n
 			input = &n

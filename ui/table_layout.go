@@ -54,6 +54,8 @@ type tableCore struct {
 	least [2]float32
 	// still keeps the columns in their order (ColumnsMovable).
 	still bool
+	// chosenText is the color of the text of the rows chosen (RowLook).
+	chosenText style.Color
 	// padY is the padding of the rows' cells above and below.
 	padY float32
 	head *tableStrip
