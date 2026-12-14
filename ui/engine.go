@@ -636,6 +636,9 @@ type engine struct {
 	beforeInput  func() // Context.BeforeInput's, nil until it is called
 	// commitsComposed is CommitCompositions'.
 	commitsComposed bool
+	// takesCommand says whether the focus takes an Edit menu's command by
+	// its key (EditCommands), nil until that is called.
+	takesCommand func(name string) bool
 	// spatial moves the focus with the arrows by where the elements are
 	// (SetSpatialFocus).
 	spatial spatialKeys

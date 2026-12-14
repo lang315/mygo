@@ -294,6 +294,11 @@ what has the focus takes the key first: a shortcut of a panel or an
 editor rather than the window's (`ui.Shortcut`). It is an `OnKey` taking
 that key.
 
+`Element.EditCommands("copy", "selectAll")` has the Edit menu's commands of
+these names press their keys in the element that has the focus, and enables
+their items: for a list whose `OnShortcut(ui.Cmd, ui.KeyC, …)` copies its
+rows.
+
 `Element.OnKeyUp(func(ui.KeyEvent) bool)` receives key releases the same
 way (for example, games tracking held keys).
 

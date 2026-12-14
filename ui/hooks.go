@@ -288,6 +288,9 @@ var commandKeys = map[string]KeyEvent{
 // the key: the editor's own keys already said no.
 func (e *engine) commandKey(name string, run, shortcuts bool) bool {
 	k, ok := commandKeys[name]
+	if ok && !shortcuts && e.takesCommand != nil && e.takesCommand(name) {
+		return !run || e.key(k)
+	}
 	if runtime.GOOS != "darwin" || !ok {
 		return false
 	}

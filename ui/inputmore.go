@@ -52,6 +52,9 @@ type inputState struct {
 	// owners are told, by element, whether the focus is theirs as it
 	// moves (followFocusOwned).
 	owners map[nodeID]func(bool)
+	// commands are the Edit menu's that an element takes by their keys
+	// (EditCommands).
+	commands map[nodeID][]string
 }
 
 // more returns the window's inputState, made on first use.

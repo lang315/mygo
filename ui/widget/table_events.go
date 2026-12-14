@@ -209,9 +209,12 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 			}
 		})
 	}
+	commands := []string{"selectAll"}
 	if copies {
+		commands = append(commands, "copy")
 		rows.OnShortcut(ui.Cmd, ui.KeyC, func() { t.copyChosen(f.c) })
 	}
+	rows.EditCommands(commands...)
 	if checks {
 		rows.OnShortcut(0, ui.KeySpace, func() { t.checkChosen() })
 	}
