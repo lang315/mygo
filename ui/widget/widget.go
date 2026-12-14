@@ -276,6 +276,7 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 		has.focusOut = true
 		e.OnFocus(func(on bool) {
 			if !on {
+				p.win.leaves()
 				b.postHandler(&b.onFocusOut)
 			}
 		})

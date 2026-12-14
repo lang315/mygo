@@ -728,3 +728,81 @@ func TestAccessibleNameChangesEachTime(t *testing.T) {
 		}
 	}
 }
+
+// A field that does not let the focus go asks for it back in its OnFocusOut,
+// which may have run whole before the window is done with what moved it: the
+// control that gets the focus waits for it here.
+func TestFocusFromOnFocusOutIsTheLater(t *testing.T) {
+	a := Button("A")
+	a.OnFocusOut(func() { a.Focus() })
+	wait := false
+	c := Custom(func(*ui.Context) ui.Element {
+		return ui.Button("C").OnFocus(func(on bool) {
+			if on && wait {
+				idle()
+			}
+		})
+	})
+	for name, w := range map[string]Control{"a widget": c, "a widget in another": Custom(func(*ui.Context) ui.Element {
+		return ui.Column().Children(View(c))
+	})} {
+		t.Run(name, func(t *testing.T) {
+			wait = false
+			tt := tester(t, VBox(0).Add(a, w))
+			a.Focus()
+			tt.Frame()
+			wait = true
+			tt.Key(0, ui.KeyTab)
+			idle()
+			tt.Frame()
+			tt.Frame()
+			if got := focused(tt); got != "A" {
+				t.Errorf("focus on %q, want A, which asked for it last", got)
+			}
+		})
+	}
+}
+
+// The turn a move of the focus takes as it leaves a control is that move's
+// alone: the next one cancels a Focus asked between them.
+func TestAMoveAfterOnFocusOutCancelsAFocusThatWaits(t *testing.T) {
+	a, b, c := Button("A").OnFocusOut(func() {}), Button("B").SetVisible(false), Button("C")
+	tt := ui.NewTester(func() {
+		View(VBox(0).Add(a, b, c))()
+		ui.Button("the program's own")
+	}, 400, 400)
+	tt.Frame()
+	a.Focus()
+	tt.Frame()
+	if err := tt.Focus("the program's own"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	b.Focus()
+	tt.Frame()
+	if err := tt.Focus("C"); err != nil {
+		t.Fatal(err)
+	}
+	b.SetVisible(true)
+	tt.Frame()
+	tt.Frame()
+	if got := focused(tt); got != "C" {
+		t.Errorf("focus on %q, want C, where the user moved it last", got)
+	}
+}
+
+// A control that hides with the focus moves it nowhere: a Focus asked just
+// before stands.
+func TestFocusThenHidingTheOneThatHasIt(t *testing.T) {
+	a, b := Button("A").OnFocusOut(func() {}), Button("B")
+	tt := tester(t, VBox(0).Add(a, b))
+	a.Focus()
+	tt.Frame()
+	b.Focus()
+	a.SetVisible(false)
+	tt.Frame()
+	tt.Frame()
+	if got := focused(tt); got != "B" {
+		t.Errorf("focus on %q, want B", got)
+	}
+}

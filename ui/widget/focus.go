@@ -22,6 +22,7 @@ type focusState struct {
 	wanted  *core
 	element ui.Element
 	giving  bool // giveFocus is moving it
+	moved   bool // it moves, and has its turn (leaves)
 }
 
 // focusIn is where the focus is to an element: in it, and on itself.
@@ -41,10 +42,35 @@ func (w *window) followFocus(e ui.Element) {
 		}
 		// The user moved it, or the program by other means: a Focus before it
 		// is past.
-		mu.Lock()
-		defer mu.Unlock()
-		f.turn = nextFocusTurn()
+		if !f.moved {
+			f.take()
+		}
 	})
+}
+
+// take gives a move of the focus its turn.
+func (f *focusState) take() {
+	mu.Lock()
+	defer mu.Unlock()
+	f.turn = nextFocusTurn()
+}
+
+// leaves takes the turn of a move of the focus as it leaves a widget for
+// another element, before the widget's OnFocusOut is posted: a Focus that it
+// asks for is the later one, however soon it runs. A widget that loses the
+// focus as it hides or goes takes none: nothing moved it.
+//
+// shortcut: an overlay is in no tree of the window's, so a move into one takes
+// its turn after the OnFocusOut was posted. A hook of ui's that says where the
+// focus goes would tell.
+func (w *window) leaves() {
+	f := &w.focus
+	if f.giving || !w.c.Root().FocusWithin() {
+		return
+	}
+	f.take()
+	f.moved = true
+	w.c.Post(func() { f.moved = false })
 }
 
 // keepFocus has the widget that goes with the focus on its element, which
