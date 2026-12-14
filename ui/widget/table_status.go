@@ -47,12 +47,26 @@ func emptyOver(e *EmptyStateWidget, shows func() bool, top float32) {
 
 // bodyTop is the top of the body of the table in its box: under its border, its
 // header and the line under the header.
-func (f *gridFrame[T, K]) bodyTop() float32 { return 1 + f.headerHeight() + 1 }
+func (f *gridFrame[T, K]) bodyTop() float32 {
+	if f.tallHead {
+		return 1 + f.headerHeight() + f.lineHeight() + 1
+	}
+	return 1 + f.headerHeight() + 1
+}
 
-// headerHeight is how high the header of the table is.
+// headerHeight is how high the header of the table is, without the auto filter
+// row.
 func (f *gridFrame[T, K]) headerHeight() float32 {
 	if tk, scale := skinOf(f.c); tk != nil && tk.HeaderHeight > 0 {
 		return tk.HeaderHeight * scale
+	}
+	return f.c.Theme().Space(8)
+}
+
+// lineHeight is how high a row of the table is at least, and the auto filter row.
+func (f *gridFrame[T, K]) lineHeight() float32 {
+	if tk, scale := skinOf(f.c); tk != nil && tk.RowHeight > 0 {
+		return tk.RowHeight * scale
 	}
 	return f.c.Theme().Space(8)
 }

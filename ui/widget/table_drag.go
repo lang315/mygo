@@ -1,8 +1,4 @@
-//go:build widget_unported
-
 package widget
-
-import "github.com/egoist/mygo/ui"
 
 // SetRowReorder lets the user drag rows to another place, or not, as by
 // default: the rows chosen, when the row dragged is one, else that row, move
@@ -17,9 +13,7 @@ func (t *DataGridViewWidget[T, K]) SetRowReorder(on bool) *DataGridViewWidget[T,
 		t.reorder = on
 		if on {
 			t.dragRows = nil
-			if t.reorderFn == nil {
-				t.reorderFn = t.reorderLines // a method value made in every frame allocates
-			}
+			t.handDrag = t.dragsLines
 		}
 	})
 	return t
@@ -47,22 +41,40 @@ func (t *DataGridViewWidget[T, K]) DragRows(fn func(rows []*T) any) *DataGridVie
 		t.dragRows = fn
 		if fn != nil {
 			t.reorder = false
-			if t.dragOutFn == nil {
-				t.dragOutFn = t.dragLines
-			}
+			t.handDrag = t.dragsLines
 		}
 	})
 	return t
 }
 
-// handDrag gives ui the table's row dragging, before it builds. Under mu.
-func (t *DataGridViewWidget[T, K]) handDrag(s *ui.ListState) {
-	s.Reorder, s.DragRows = nil, nil
-	if t.reorder && t.reorderable() {
-		s.Reorder = t.reorderFn
+// rowsDrag says how the user drags the rows of a grid.
+type rowsDrag uint8
+
+const (
+	dragsNone    rowsDrag = iota
+	dragsReorder          // to another place (SetRowReorder)
+	dragsOut              // out of the table (DragRows)
+)
+
+// drags returns how the user drags the rows now. Under mu.
+func (t *DataGridViewWidget[T, K]) drags() rowsDrag {
+	switch {
+	case t.dragRows != nil:
+		return dragsOut
+	case t.reorder && t.reorderable():
+		return dragsReorder
 	}
-	if t.dragRows != nil {
-		s.DragRows = t.dragOutFn
+	return dragsNone
+}
+
+// dragsLines is handDrag, which the setters above set alone: it gives ui the
+// rows' dragging, as the grid is made (gridShape).
+func (t *DataGridViewWidget[T, K]) dragsLines(f *gridFrame[T, K]) {
+	switch f.drag {
+	case dragsReorder:
+		f.tb.Reorder(f.reorderLines)
+	case dragsOut:
+		f.tb.DragRows(f.dragLines)
 	}
 }
 
@@ -73,21 +85,20 @@ func (t *DataGridViewWidget[T, K]) reorderable() bool {
 	return t.ownRows && len(t.sort.value) == 0 && t.groupBy == nil && t.filter == nil
 }
 
-// reorderLines is ui's ListState.Reorder: the lines dropped before the line
-// to. It takes the keys of the rows and of the row at to, and posts the move,
-// which changes the source: the frame ui builds still reads the view.
-func (t *DataGridViewWidget[T, K]) reorderLines(lines []int, to int) {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
+// reorderLines is ui's Reorder: the lines dropped before the line to. It posts
+// the move of their keys.
+func (f *gridFrame[T, K]) reorderLines(lines []int, to int) {
+	t := f.t
+	mu.Lock()
+	defer mu.Unlock()
 	ks := make([]K, 0, len(lines))
 	for _, l := range lines {
-		if r := t.rowAt(l); r != nil {
+		if r := f.rowAt(l); r != nil {
 			ks = append(ks, t.key(r))
 		}
 	}
 	var before K
-	r := t.rowAt(to)
+	r := f.rowAt(to)
 	end := r == nil
 	if !end {
 		before = t.key(r)
@@ -167,30 +178,21 @@ func (s *RowSource[T, K]) move(ks []K, before K, end bool) bool {
 	return true
 }
 
-// dragLines is ui's ListState.DragRows: DragRows's fn, off the lock, with
-// copies of the rows shown at lines.
-func (t *DataGridViewWidget[T, K]) dragLines(lines []int) any {
-	fn, rows := t.linesRows(lines)
+// dragLines is ui's DragRows: DragRows's fn, off the lock, with copies of the
+// rows shown at lines.
+func (f *gridFrame[T, K]) dragLines(lines []int) any {
+	mu.Lock()
+	fn := f.t.dragRows
+	rows := make([]*T, 0, len(lines))
+	for _, l := range lines {
+		if r := f.rowAt(l); r != nil {
+			row := *r
+			rows = append(rows, &row)
+		}
+	}
+	mu.Unlock()
 	if fn == nil { // DragRows(nil) since the frame ui drags from
 		return nil
 	}
-	ptrs := make([]*T, len(rows))
-	for i := range rows {
-		ptrs[i] = &rows[i]
-	}
-	return fn(ptrs)
-}
-
-// linesRows returns DragRows's fn and copies of the rows shown at lines.
-func (t *DataGridViewWidget[T, K]) linesRows(lines []int) (func([]*T) any, []T) {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	rows := make([]T, 0, len(lines))
-	for _, l := range lines {
-		if r := t.rowAt(l); r != nil {
-			rows = append(rows, *r)
-		}
-	}
-	return t.dragRows, rows
+	return fn(rows)
 }

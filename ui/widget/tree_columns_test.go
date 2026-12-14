@@ -241,16 +241,6 @@ func TestTreeColumnsHiddenColumnShowsNot(t *testing.T) {
 	}
 }
 
-// tcTree is what a test compares of two element trees: their roles, names
-// and bounds.
-func tcTree(tt *ui.Tester) []string {
-	var s []string
-	for _, a := range tt.AccessAll() {
-		s = append(s, fmt.Sprintf("%v %q %v", a.Role, a.Name, a.Bounds))
-	}
-	return s
-}
-
 // Case 8.
 func TestTreeColumnsOffBuildsThePlainTree(t *testing.T) {
 	tv := filesTree().Expand("src")

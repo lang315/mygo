@@ -166,7 +166,8 @@ func (t *DataGridViewWidget[T, K]) Search(column, keyword string) *DataGridViewW
 	return t
 }
 
-// refilter gives the view the rows' filter, nil when none filters.
+// refilter gives the view the rows' filter: the search's and the columns'
+// together, nil when none filters.
 // OnSelectionChanged runs when that hides or shows selected rows. Under mu.
 func (t *DataGridViewWidget[T, K]) refilter() {
 	var before []K
@@ -176,6 +177,9 @@ func (t *DataGridViewWidget[T, K]) refilter() {
 		before = t.shown(&t.chosen.value)
 	}
 	t.filter = t.search
+	if t.withFilters != nil {
+		t.filter = t.withFilters(t.search)
+	}
 	t.view.SetFilter(t.filter)
 	if watch && !sameKeys(before, t.shown(&t.chosen.value)) {
 		t.selectionChanged()

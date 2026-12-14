@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -13,6 +11,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,32 +28,32 @@ func colsTable() *DataGridViewWidget[acct, int] {
 	).SetRows([]acct{{1, "ann", 3}, {2, wideName, 20}}).Expand()
 }
 
-// menuTester shows w with its menus drawn in the window, which assistive
-// technology reads with their checks and the items disabled.
+// menuTester shows w with the system's menus, whose items menuItem reads.
 func menuTester(t *testing.T, w Control) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetMenuPresentation(ui.PopoverMenus)
-		content(w)(c)
-	}, 800, 600)
+	tt := ui.NewTester(content(w), 800, 600)
 	tt.Frame()
 	return tt
 }
 
-// menuItem returns the node of the menu item labeled label, failing the test
-// without one.
-func menuItem(t *testing.T, tt *ui.Tester, label string) ui.TestNode {
+// menuItem returns the item of the menu showing labeled label, as a node of its
+// role and state, failing the test without one.
+func menuItem(t *testing.T, tt *ui.Tester, label string) TestNode {
 	t.Helper()
-	for _, n := range tt.Nodes() {
-		switch n.Role {
-		case ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio:
-			if n.Label == label {
-				return n
+	if m := tt.SystemMenu(); m != nil {
+		for _, it := range m.Items {
+			if it.Label != label {
+				continue
 			}
+			n := TestNode{Role: ui.RoleMenuItem, Label: label, Checked: it.Checked, Disabled: !it.Enabled}
+			if it.Type == platform.MenuItemCheckbox {
+				n.Role = ui.RoleMenuItemCheckBox
+			}
+			return n
 		}
 	}
 	t.Fatalf("no menu item %q in %q", label, tt.Menu())
-	return ui.TestNode{}
+	return TestNode{}
 }
 
 // widths returns the widths ui gives the table's columns, as the user left
@@ -61,7 +61,7 @@ func menuItem(t *testing.T, tt *ui.Tester, label string) ui.TestNode {
 func widths(tb *DataGridViewWidget[acct, int]) map[string]float32 {
 	mu.Lock()
 	defer mu.Unlock()
-	return tb.list.Columns.Widths
+	return tb.layout.Widths
 }
 
 // textCount counts the texts of the last frame that are s.
@@ -80,7 +80,7 @@ func textCount(tt *ui.Tester, s string) int {
 func rest(t *testing.T, tt *ui.Tester, s string) {
 	t.Helper()
 	var r ui.Rect // the narrowest element named s: the cell's, not its row's
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label == s && n.Bounds.W > 0 && (r.W == 0 || n.Bounds.W < r.W) {
 			r = n.Bounds
 		}
@@ -88,14 +88,14 @@ func rest(t *testing.T, tt *ui.Tester, s string) {
 	if r.W <= 0 {
 		t.Fatalf("no cell of %q", s)
 	}
-	tt.Move(r.X+min(r.W/2, 20), r.Y+r.H/2)
+	tt.MoveTo(point(r.X+min(r.W/2, 20), r.Y+r.H/2))
 	tt.Advance(time.Second)
 	tt.Frame()
 }
 
 // leave moves the pointer off the table until no tooltip shows.
 func leave(tt *ui.Tester) {
-	tt.Move(790, 590)
+	tt.MoveTo(point(790, 590))
 	tt.Advance(2 * time.Second)
 	tt.Frame()
 }
@@ -114,9 +114,10 @@ func tipShows(t *testing.T, tt *ui.Tester, s, tip string) bool {
 // textWidth measures s whole, as a table's cell draws it.
 func textWidth(t *testing.T, s string) float32 {
 	t.Helper()
-	var w float32
-	tt := ui.NewTester(func(c *ui.Context) { w, _ = c.MeasureText(0, ui.Span{Text: s}) }, 400, 100)
+	var e ui.Element
+	tt := ui.NewTester(func() { ui.Row().Children(func() { e = ui.Text(s).Style(style.SingleLine(true), style.Shrink(0)) }) }, 400, 100)
 	tt.Frame()
+	w := e.Bounds().W
 	if w <= 0 {
 		t.Fatalf("%q measured %v", s, w)
 	}
@@ -198,8 +199,8 @@ func TestBestFitSameAsDoubleClick(t *testing.T) {
 	tc := tester(t, clicked)
 	head := find(t, tc, "Name")
 	// Name is 40 wide from the table's left, at the tester's.
-	tc.ClickAt(38, head.Y+head.H/2)
-	tc.ClickAt(38, head.Y+head.H/2)
+	tc.ClickAt(point(38, head.Y+head.H/2))
+	tc.ClickCount(point(38, head.Y+head.H/2), 2)
 	tc.Frame()
 	a, b := widths(fitted)["Name"], widths(clicked)["Name"]
 	if a != b || a < 320 {
@@ -285,7 +286,7 @@ func TestColumnChooserBestFitItems(t *testing.T) {
 	}
 	// Past the columns, no column to fit.
 	head := find(t, tt, "Name")
-	tt.RightClickAt(780, head.Y+head.H/2)
+	tt.RightClickAt(point(780, head.Y+head.H/2))
 	tt.Frame()
 	if n := menuItem(t, tt, "Best fit"); !n.Disabled {
 		t.Fatalf("Best fit past the columns: %+v", n)
@@ -403,7 +404,7 @@ func TestColumnChooserWithFilterDropDowns(t *testing.T) {
 		SetFilterDropDowns(true).SetColumnChooser(true)
 	tt := menuTester(t, g)
 	head := find(t, tt, "Name")
-	tt.RightClickAt(head.X+3, head.Y+head.H/2) // the funnel covers the title's middle, 30 DIPs wide
+	tt.RightClickAt(point(head.X+3, head.Y+head.H/2)) // the funnel covers the title's middle, 30 DIPs wide
 	tt.Frame()
 	if got, want := tt.Menu(), []string{"Name", "Kind", "Size", "-", "Best fit", "Best fit (all columns)"}; !slices.Equal(got, want) {
 		t.Fatalf("the menu %q, want %q", got, want)
@@ -418,7 +419,7 @@ func TestColumnChooserWithFilterDropDowns(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	var funnel ui.Rect
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleButton && n.Label == "Filter Name" {
 			funnel = n.Bounds
 		}
@@ -427,7 +428,7 @@ func TestColumnChooserWithFilterDropDowns(t *testing.T) {
 		t.Fatal("no funnel on Name")
 	}
 	mu.Lock()
-	w := g.list.Columns.Widths["Name"]
+	w := g.layout.Widths["Name"]
 	mu.Unlock()
 	if title := textWidth(t, "Name"); w < title+funnel.W+20-0.01 {
 		t.Fatalf("Best fit gave Name %v: a title of %v, a funnel of %v and 20 DIPs of padding", w, title, funnel.W)
@@ -435,7 +436,7 @@ func TestColumnChooserWithFilterDropDowns(t *testing.T) {
 	if funnel.X+funnel.W > w+0.5 { // Name is the first column, at the tester's left
 		t.Fatalf("the funnel ends at %v, past Name's %v", funnel.X+funnel.W, w)
 	}
-	tt.ClickAt(funnel.X+funnel.W/2, funnel.Y+funnel.H/2)
+	tt.ClickAt(point(funnel.X+funnel.W/2, funnel.Y+funnel.H/2))
 	tt.Frame()
 	if !tt.HasText("Select all") {
 		t.Fatalf("a click on the funnel opened no drop-down: %q", tt.Texts())
@@ -538,7 +539,7 @@ func TestCellHintsTruncatedOnly(t *testing.T) {
 func TestCellHintOnTheWholeCell(t *testing.T) {
 	tt := tester(t, hintTable())
 	var r ui.Rect // the text "n ann", at the start of its 300-wide cell
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label == "n ann" && (r.W == 0 || n.Bounds.W < r.W) {
 			r = n.Bounds
 		}
@@ -547,7 +548,7 @@ func TestCellHintOnTheWholeCell(t *testing.T) {
 		t.Fatalf("the text n ann at %v", r)
 	}
 	leave(tt)
-	tt.Move(r.X+r.W+150, r.Y+r.H/2)
+	tt.MoveTo(point(r.X+r.W+150, r.Y+r.H/2))
 	tt.Advance(time.Second)
 	tt.Frame()
 	if !tt.HasText("note of ann") {
@@ -589,12 +590,12 @@ func TestCellHintOnBadgeAndFormat(t *testing.T) {
 	leave(tc)
 	before := textCount(tc, long)
 	var r ui.Rect // the badge, the last element named long
-	for _, n := range tc.Nodes() {
+	for _, n := range nodesOf(tc) {
 		if n.Label == long {
 			r = n.Bounds
 		}
 	}
-	tc.Move(r.X+10, r.Y+r.H/2)
+	tc.MoveTo(point(r.X+10, r.Y+r.H/2))
 	tc.Advance(time.Second)
 	tc.Frame()
 	if textCount(tc, long) > before {
@@ -683,13 +684,13 @@ func sharedColumnHints(t *testing.T, long string, numbered bool) {
 	if tipShows(t, tt, long, long) {
 		t.Fatal("whole in an 800-wide window, the name has a tooltip")
 	}
-	tt.SetSize(400, 600)
+	tt.Resize(400, 600)
 	tt.Frame()
 	tt.Frame()
 	if !tipShows(t, tt, long, long) {
 		t.Fatal("cut off in a 400-wide window, the name has no tooltip")
 	}
-	tt.SetSize(800, 600)
+	tt.Resize(800, 600)
 	tt.Frame()
 	tt.Frame()
 	if tipShows(t, tt, long, long) {
@@ -771,7 +772,7 @@ func TestColumnsOffIsUnchanged(t *testing.T) {
 	to.Frame()
 	plain.Frame()
 	mu.Lock()
-	menu := off.list.HeaderMenu
+	menu := off.headMenu
 	mu.Unlock()
 	if menu != nil {
 		t.Fatal("ui has a header menu with the chooser off")
@@ -792,7 +793,7 @@ func TestColumnsOffIsUnchanged(t *testing.T) {
 	if got := texts.Load() - n; got != 0 {
 		t.Errorf("the pointer moving over the rows built cells %d times with the features off", got)
 	}
-	na, nb := plain.Nodes(), to.Nodes()
+	na, nb := nodesOf(plain), nodesOf(to)
 	if len(na) != len(nb) {
 		t.Fatalf("%d nodes, %d with the features off", len(na), len(nb))
 	}

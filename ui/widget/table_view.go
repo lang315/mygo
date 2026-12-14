@@ -74,6 +74,8 @@ type gridFrame[T any, K comparable] struct {
 	// boxes' column and the index column where it has them.
 	vis              []int
 	checks, numbered bool
+	drag             rowsDrag
+	tallHead         bool // the header has the auto filter row under its titles
 
 	// sums moves as the totals of the columns and the groups do, whose gens
 	// are sumGen (gridFooter, gridGroupSums).
@@ -104,6 +106,7 @@ type gridLine[T any, K comparable] struct {
 type gridShape struct {
 	made    int // remade counts the setters that change it
 	grouped bool
+	drag    rowsDrag
 	skin    int
 }
 
@@ -112,11 +115,16 @@ type gridShape struct {
 func (t *DataGridViewWidget[T, K]) remade() { t.made++ }
 
 func (t *DataGridViewWidget[T, K]) shape() gridShape {
-	return gridShape{made: t.made, grouped: t.groupBy != nil}
+	s := gridShape{made: t.made, grouped: t.groupBy != nil}
+	if t.handDrag != nil {
+		s.drag = t.drags()
+	}
+	return s
 }
 
-// table makes the ui table of the grid, and what goes with it.
-func (t *DataGridViewWidget[T, K]) table(c *ui.Context) {
+// table makes the ui table of the grid, and what goes with it. What shape says
+// is read of it alone: a setter called since it was taken makes the next one.
+func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	f := &gridFrame[T, K]{t: t, c: c, moved: ui.NewSignal(0), lines: map[lineKey[K]]*gridLine[T, K]{}, titles: map[string]int32{},
 		by:     ui.NewSignalFunc(nil, slices.Equal[[]ui.SortOrder]),
 		first:  ui.NewSignal(ui.SortOrder{}),
@@ -129,9 +137,13 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) {
 	t.frame = f
 	cols := t.uiColumns()
 	t.columns = cols
-	checks, numbered, multi, grouped := t.checks, t.numbered, t.multiSort, t.groupBy != nil
+	checks, numbered, multi := t.checks, t.numbered, t.multiSort
 	f.vis, f.checks, f.numbered = t.visCols, checks, numbered
 	status, sums, groupSums, empty := t.statusHook, t.footer, t.groupSums, t.withEmpty
+	filterHead, filterStrip := t.filterHead, t.filterStrip
+	f.tallHead = t.tallHead
+	headMenu, hints, handDrag := t.headMenu, t.hints, t.handDrag
+	f.drag = shape.drag
 	still, follows := t.fixedCols, t.follows
 	height, grid := t.rowHeight, t.grid
 	if f.editing = t.editing; f.editing != nil {
@@ -189,7 +201,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) {
 	} else {
 		tb.Sort(f.first)
 	}
-	if grouped {
+	if shape.grouped {
 		tb.Header(func(item int) bool { return item < 0 })
 		if groupSums != nil {
 			f.groupTotals(groupSums)
@@ -197,13 +209,19 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) {
 	}
 	tb.RowHeight(height)
 	tb.ColumnsMovable(!still)
+	if handDrag != nil {
+		handDrag(f)
+	}
 	if f.follows = follows; follows {
 		tb.Rows.FollowEnd()
 	}
 	tb.HeaderCell(func(cell ui.Element, col int) {
 		f.headerCell(cell)
-		if checks && col == 0 {
+		ci, ok := f.columnOf(col)
+		if !ok {
 			f.checkAllCell()
+		} else if filterHead != nil {
+			filterHead(f, cell, ci)
 		}
 	})
 	f.dress(grid)
@@ -213,6 +231,12 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) {
 				cell.Style(style.Dynamic(f.look))
 			}
 		})
+	}
+	if hints || slices.ContainsFunc(t.cols, func(cl Column[T]) bool { return cl.Hint != nil }) {
+		tb.RowCell(func(cell ui.Element, col int) { f.hint(cell, col, hints) })
+	}
+	if headMenu != nil {
+		tb.HeaderMenu(func(m *ui.Menu, col int) { headMenu(f, m, col) })
 	}
 	tb.OnChange(f.userChanged)
 	type change struct {
@@ -243,6 +267,9 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context) {
 	if sums != nil {
 		f.footer(sums)
 	}
+	if filterStrip != nil {
+		filterStrip()
+	}
 }
 
 // checkColumn is the ID of the column of check boxes, which no title is.
@@ -263,6 +290,7 @@ func (f *gridFrame[T, K]) update() {
 		layout  *ui.TableLayout
 		all     ui.CheckState
 		edit    func()
+		fit     func()
 		sums    uint64
 	)
 	func() {
@@ -307,6 +335,9 @@ func (f *gridFrame[T, K]) update() {
 			layout = &l
 		}
 		follows = t.follows
+		if t.fit != nil {
+			fit = t.fit(f)
+		}
 		t.checked.changed, t.checked.dirty, t.gone = t.checked.changed[:0], false, false // the rows read value
 		if t.checks {
 			switch n := t.shownCount(&t.checked.value); {
@@ -339,6 +370,9 @@ func (f *gridFrame[T, K]) update() {
 		} else {
 			edit()
 		}
+	}
+	if fit != nil {
+		f.c.Post(fit)
 	}
 	for i, k := range changed {
 		bump(f.lines[k].tick)
@@ -553,6 +587,24 @@ func (f *gridFrame[T, K]) indexCell(ln *gridLine[T, K]) {
 	}
 	ln.pos = ui.NewSignal(0)
 	ui.Text(func() string { return strconv.Itoa(ln.pos.Get() + 1) }).Style(style.SingleLine(true))
+}
+
+// hint gives the cell in column col of the row made last its tooltip: the
+// column's Hint, or with full its text while its column cuts it, which a badge
+// does not take.
+func (f *gridFrame[T, K]) hint(cell ui.Element, col int, full bool) {
+	ci, ok := f.columnOf(col)
+	ln := f.last
+	if !ok || ci < 0 || ln == nil || ln.key.head != 0 {
+		return
+	}
+	cl := &f.t.cols[ci]
+	if cl.Hint != nil {
+		cell.Tooltip(follow(ln, cl.Hint))
+	}
+	if full && cl.Badge == nil {
+		cell.TooltipTruncated()
+	}
 }
 
 // userChanged takes what the user changed in ui: the sort, the columns or the

@@ -49,9 +49,8 @@ type tableCore struct {
 	// cells scrolling in a box of their own, beside those pinned.
 	frozen   bool
 	virtCols bool
-	// least are the least height of a row and the header's, 0 for the
-	// theme's (LeastHeights).
-	least [2]float32
+	// least is the least height of a row, 0 for the theme's (LeastHeights).
+	least float32
 	// still keeps the columns in their order (ColumnsMovable).
 	still bool
 	// chosenText is the color of the text of the rows chosen (RowLook).
@@ -442,8 +441,8 @@ func (s *tableStrip) ContentSize() (float32, float32) {
 	t := s.t
 	t.order()
 	h := tableRowHeight * t.e.spacingOf(s.holder)
-	if t.least[0] > 0 && !s.header {
-		h = t.least[0]
+	if t.least > 0 && !s.header {
+		h = t.least
 	}
 	if s.header {
 		return t.leastW, h

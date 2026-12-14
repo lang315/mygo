@@ -23,6 +23,9 @@ func (f *gridFrame[T, K]) dress(grid bool) {
 		hover, chosen, text = tk.RowHover, tk.RowSelected, skinhook.RowText(tk)
 		tb.LeastHeights(tk.RowHeight*scale, tk.HeaderHeight*scale)
 	}
+	if f.tallHead {
+		tb.HeaderHeight(f.headerHeight() + f.lineHeight())
+	}
 	tb.RowLook(rows, hover, chosen, text)
 	tb.KeepScrollbars(true)
 	t.frameList(c, tb.Element)

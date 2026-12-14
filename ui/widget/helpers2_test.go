@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 	"testing"
@@ -135,4 +136,14 @@ func tcContrast(tt *ui.Tester, r ui.Rect, bg color.RGBA) float64 {
 		}
 	}
 	return best
+}
+
+// tcTree is what a test compares of two element trees: their roles, names
+// and bounds.
+func tcTree(tt *ui.Tester) []string {
+	var s []string
+	for _, a := range tt.AccessAll() {
+		s = append(s, fmt.Sprintf("%v %q %v", a.Role, a.Name, a.Bounds))
+	}
+	return s
 }

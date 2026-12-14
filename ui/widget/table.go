@@ -195,6 +195,33 @@ type DataGridViewWidget[T any, K comparable] struct {
 	summarize func(ver, seq uint64) uint64
 	groupSums *gridGroupSums
 
+	// Column filters (table_filter.go): flAny, a *gridFilters held as an any
+	// so that a grid without filters does not link it, is made at the first
+	// filter call, which sets withFilters (the search's filter with the
+	// columns'). filterHead adds the filters' part to the header cell of a
+	// column, in a header with a line of fields while tallHead is set, and
+	// filterStrip makes the filter panel.
+	flAny       any
+	withFilters func(search func(*T) bool) func(*T) bool
+	filterHead  func(f *gridFrame[T, K], cell ui.Element, ci int)
+	filterStrip func()
+	tallHead    bool
+
+	// fits are the titles BestFit asked to fit, which fit, set with the first,
+	// has ui do; headMenu is SetColumnChooser's menu of the header, and hints
+	// SetCellHints'.
+	fits     []string
+	fit      func(f *gridFrame[T, K]) func()
+	headMenu func(f *gridFrame[T, K], m *ui.Menu, col int)
+	hints    bool
+
+	// reorder is SetRowReorder's, in a table of its own rows (DataGridView),
+	// and dragRows DragRows's; handDrag, set with either, gives them to ui.
+	reorder, ownRows bool
+	onReordered      func()
+	dragRows         func([]*T) any
+	handDrag         func(f *gridFrame[T, K])
+
 	// follows is FollowEnd, and toEnd a ScrollToEnd the window is to make.
 	follows, toEnd bool
 }
@@ -203,6 +230,7 @@ type DataGridViewWidget[T any, K comparable] struct {
 // the package's lock, as the columns' functions do.
 func DataGridView[T any, K comparable](key func(*T) K, cols ...Column[T]) *DataGridViewWidget[T, K] {
 	t := DataGridViewOf(NewRowSource(key), cols...)
+	t.ownRows = true // not shared yet
 	return t
 }
 
@@ -280,6 +308,7 @@ func (t *DataGridViewWidget[T, K]) SetColumnVisible(title string, on bool) *Data
 			}
 		}
 		if changed {
+			t.columns = t.uiColumns() // visCols is what shows, for ShownCells and the copy
 			t.remade()
 		}
 	})
@@ -610,8 +639,8 @@ func (t *DataGridViewWidget[T, K]) build(c *ui.Context) ui.Element {
 	return ui.Column().Style(style.Gap(8), style.Grow(1)).Children(func() {
 		shape := read(&t.core, t.shape)
 		win := windowOf(c)
-		ui.DynamicOn(func() gridShape { s := shape(); s.skin = win.skin.Get(); return s }, func(gridShape) {
-			t.table(c)
+		ui.DynamicOn(func() gridShape { s := shape(); s.skin = win.skin.Get(); return s }, func(s gridShape) {
+			t.table(c, s)
 		})
 		ui.DynamicOn(read(&t.core, func() *BoxWidget { return t.panel }), func(p *BoxWidget) {
 			if p != nil {

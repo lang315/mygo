@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 // Command use is nouse with Export buttons: TestExportNotLinkedWhenUnused
 // builds it to see that its check finds the writers' packages when an app
 // imports them.

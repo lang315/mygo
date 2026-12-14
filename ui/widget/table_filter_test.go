@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -146,13 +144,13 @@ func TestClearFiltersKeepsSearch(t *testing.T) {
 
 // boxesY returns the check boxes shown, from the top down.
 func boxesY(tt *Tester) []string {
-	var ns []ui.TestNode
+	var ns []TestNode
 	for _, n := range tt.Nodes() {
 		if n.Role == ui.RoleCheckBox {
 			ns = append(ns, n)
 		}
 	}
-	slices.SortStableFunc(ns, func(a, b ui.TestNode) int { return int(a.Bounds.Y - b.Bounds.Y) })
+	slices.SortStableFunc(ns, func(a, b TestNode) int { return int(a.Bounds.Y - b.Bounds.Y) })
 	var out []string
 	for _, n := range ns {
 		out = append(out, n.Label)
@@ -182,7 +180,7 @@ func TestFilterDropDownLists(t *testing.T) {
 	// Contains, then Clear and Select all.
 	field := tt.Find(ByRole(ui.RoleTextField).Label("Contains"))
 	b := field.Bounds()
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(point(b.X+b.W/2, b.Y+b.H/2))
 	tt.Type("o")
 	tt.Settle()
 	fshows(t, tt.Tester, "ann", "bob")
@@ -354,7 +352,7 @@ func TestFilterFunnelFilledWhenFiltered(t *testing.T) {
 // fclickNode clicks the middle of n with the pointer.
 func fclickNode(tt *Tester, n *Node) {
 	b := n.Bounds()
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(point(b.X+b.W/2, b.Y+b.H/2))
 	tt.Frame()
 }
 
@@ -483,7 +481,7 @@ func TestAutoFilterRowScrollsSideways(t *testing.T) {
 	over("Name")
 	over("Kind")
 	name, kind := field("Name"), field("Kind")
-	tt.Scroll(300, 200, 300, 0)
+	tt.Scroll(point(300, 200), 300, 0)
 	tt.Frame()
 	if f := field("Name"); f.X != name.X {
 		t.Fatalf("the Frozen column's field moved from %v to %v", name.X, f.X)
@@ -580,7 +578,7 @@ func TestFilterPanelKeepsTheKeywordsFocus(t *testing.T) {
 	g := fdocGrid().BottomPanel().SetFilterPanel(true)
 	tt := NewTester(t, g, 800, 600)
 	b := tt.Find(ByRole(ui.RoleButton).Label("Search")).Bounds()
-	tt.ClickAt(b.X-12-120, b.Y+b.H/2) // the keyword, 240 wide, left of the button
+	tt.ClickAt(point(b.X-12-120, b.Y+b.H/2)) // the keyword, 240 wide, left of the button
 	tt.Type("a")
 	tt.Settle()
 	g.SetColumnFilter("Kind", ColumnFilter{Values: []string{"Doc"}})
@@ -766,7 +764,7 @@ func TestFilterOffIsUnchanged(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if off.filterHead != nil || off.filterWrap != nil || off.filterStrip != nil || off.filter != nil {
+	if off.filterHead != nil || off.tallHead || off.filterStrip != nil || off.filter != nil {
 		t.Fatal("a grid with its filters off keeps a hook or a filter")
 	}
 	if plain.flAny != nil || plain.withFilters != nil {

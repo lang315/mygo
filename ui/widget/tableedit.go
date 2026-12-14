@@ -485,10 +485,10 @@ func (f *gridFrame[T, K]) columnAt(col int) int {
 	if f.t.numbered {
 		col--
 	}
-	if col < 0 || col >= len(f.t.visCols) {
+	if col < 0 || col >= len(f.vis) {
 		return -1
 	}
-	return f.t.visCols[col]
+	return f.vis[col]
 }
 
 // noteCurrent keeps the current cell for CurrentCell and Tab. On the window's

@@ -120,17 +120,24 @@ func (tb *TableElement[T, K]) SetRowName(k K, name string) {
 	}
 }
 
-// LeastHeights makes the header head high, and rows that are measured
-// (RowHeight 0) at least row, its cells padded at their sides alone; each is 0
-// for 8 units of the theme's Spacing. Set them before the table shows.
+// LeastHeights makes the header head high (HeaderHeight), and rows that are
+// measured (RowHeight 0) at least row, its cells padded at their sides alone;
+// each is 0 for 8 units of the theme's Spacing. Set them before the table
+// shows.
 func (tb *TableElement[T, K]) LeastHeights(row, head float32) {
-	tb.t.least = [2]float32{row, head}
+	tb.t.least = row
 	if row > 0 {
 		tb.t.padY = 0
 	}
-	if id := tb.t.head.holder; head > 0 {
-		Element{c: tb.c, id: id, gen: tb.c.e.n(id).gen}.Style(style.Height(head))
+	if head > 0 {
+		tb.HeaderHeight(head)
 	}
+}
+
+// HeaderHeight makes the header h high.
+func (tb *TableElement[T, K]) HeaderHeight(h float32) {
+	id := tb.t.head.holder
+	Element{c: tb.c, id: id, gen: tb.c.e.n(id).gen}.Style(style.Height(h))
 }
 
 // RowLook styles the rows with s, fills the one under the pointer with hover
