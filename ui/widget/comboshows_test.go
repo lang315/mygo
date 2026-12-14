@@ -255,42 +255,33 @@ func TestComboShowsRace(t *testing.T) {
 	c, a, b := shownCombo()
 	c.SetAccessibleName("Proxy")
 	tt := tester(t, VBox(0).Add(a, b, c))
-	var wg sync.WaitGroup
-	stop := make(chan struct{})
-	for i := range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := 0; ; j++ {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				switch (i + j) % 3 {
-				case 0:
-					c.SetValue("http")
-				case 1:
-					c.Shows("socks", a)
-				default:
-					c.SetValue(proxyOptions[j%3].Value)
-				}
-				_ = a.Visible()
-			}
-		}()
-	}
 	picks := 0
 	for i := range 20 {
-		if tt.Click("Proxy") != nil {
-			continue
+		// A Tester's frame runs what is posted until nothing is: setters that
+		// never paused could keep one going for ever, so each click has a
+		// burst of them beside it.
+		var wg sync.WaitGroup
+		for g := range 4 {
+			wg.Go(func() {
+				for j := range 50 {
+					switch (g + j) % 3 {
+					case 0:
+						c.SetValue("http")
+					case 1:
+						c.Shows("socks", a)
+					default:
+						c.SetValue(proxyOptions[j%3].Value)
+					}
+					_ = a.Visible()
+				}
+			})
 		}
-		if tt.Click(proxyOptions[i%3].Text) == nil {
+		if tt.Click("Proxy") == nil && tt.Click(proxyOptions[i%3].Text) == nil {
 			picks++
 		}
 		tt.Frame()
+		wg.Wait()
 	}
-	close(stop)
-	wg.Wait()
 	if picks == 0 {
 		t.Fatal("no pick reached the popup")
 	}
