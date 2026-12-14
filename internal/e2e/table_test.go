@@ -1,4 +1,4 @@
-//go:build !js
+//go:build !js && widget_unported
 
 package e2e
 

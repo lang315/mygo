@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 package widget
 
 // mirror is a value a widget binds to ui. ui writes its bound pointer after

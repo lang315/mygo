@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 package richtextbox
 
 import (

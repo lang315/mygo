@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Command nouse is a small app with a DataGridView that does not import
 // ui/widget/export: TestExportNotLinkedWhenUnused builds it and looks for
 // the writers' packages in its symbols. It binds a service, as an app with

@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 package widget
 
 // CellEditor says how the cells of a column are edited in place; the table's

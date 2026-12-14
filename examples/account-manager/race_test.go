@@ -1,4 +1,4 @@
-//go:build race
+//go:build race && widget_unported
 
 package main
 

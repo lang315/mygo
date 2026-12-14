@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 package widget
 
 // Dialog is a window over another, its parent, which it blocks while it

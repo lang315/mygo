@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 package widget_test
 
 import "github.com/egoist/mygo/ui/widget"

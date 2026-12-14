@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Package skinfile reads and writes skins as JSON files: a file names the
 // skin it starts from, its palette or accent color, its density, the tokens
 // it changes in light and dark, and its looks.

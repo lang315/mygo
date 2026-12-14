@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Account-manager rebuilds the account manager of the pilot app, a GTK tool that
 // runs jobs on many accounts, in native UI: 100,000 made-up accounts in
 // folders, in a table that sorts, searches and checks them, with a menu

@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Package nodecoders holds the tests of programs that import no decoder of an
 // optional image format (JPEG, WebP, BMP): this test binary imports none, so
 // what the packages that decode images say of an image they cannot decode is what

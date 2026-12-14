@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 package widget
 
 // rowGens versions the rows a control shows, by key, for ui.ListState.RowVersion:

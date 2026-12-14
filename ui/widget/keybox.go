@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 package widget
 
 // keyBox keeps the keys of the rows in view boxed as an any, for ui's

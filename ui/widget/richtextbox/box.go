@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Package richtextbox is the RichTextBox of package widget: styled text over
 // ui/richtext. It is a package of its own so that only apps that use it link
 // the rich text editor.

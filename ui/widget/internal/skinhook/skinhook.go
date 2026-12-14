@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Package skinhook holds the tokens of the active skin, light and dark,
 // and its looks, which package skin sets (skin.Use) and package widget
 // reads: an unexported variable of widget cannot be set from another

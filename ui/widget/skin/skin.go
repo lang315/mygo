@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Package skin gives the controls of package widget one look, set by tokens:
 // colors, metrics, radii, type, shadows, the focus ring and the scroll bars,
 // in light and dark. An

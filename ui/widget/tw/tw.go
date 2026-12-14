@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Package tw makes widget Styles of Tailwind classes:
 //
 //	widget.Button("Save").Apply(tw.S("px-3 py-2 rounded-lg bg-accent text-on-accent hover:bg-accent-hover transition"))

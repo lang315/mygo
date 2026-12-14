@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Package widget builds user interfaces from widgets that live on: make a
 // widget once, keep it, and change it from any goroutine; the windows
 // showing it redraw. It is ui, the immediate-mode toolkit, wrapped in the

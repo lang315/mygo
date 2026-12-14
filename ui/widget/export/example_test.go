@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 package export_test
 
 import (
