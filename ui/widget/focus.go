@@ -100,7 +100,7 @@ type hadFocus struct {
 
 // keepFocus has the widget that goes with the focus, on its element or further
 // in, as a Custom of several fields, take it back in the same place as it shows
-// again, if none took it meanwhile; a text input goes on with its caret, its
+// again, in this window or another, if none took it there meanwhile; a text input goes on with its caret, its
 // selection and its history of edits. made returns the widget's element and
 // what follows the focus in it.
 func (b *core) keepFocus(w Control, win *window, made func() (ui.Element, *ui.FocusPlace)) {
@@ -117,7 +117,8 @@ func (b *core) keepFocus(w Control, win *window, made func() (ui.Element, *ui.Fo
 		if e == (ui.Element{}) {
 			e = el // what was inside is no more, or is not laid out yet
 		}
-		if f.turn == had.turn && e != (ui.Element{}) && !win.c.Root().FocusWithin() {
+		if f.turn <= had.turn && e != (ui.Element{}) && !win.c.Root().FocusWithin() {
+			f.turn = had.turn // from another window too
 			f.back, f.backTurn = e, f.turn
 		}
 	})

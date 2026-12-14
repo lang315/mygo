@@ -32,6 +32,7 @@ type Tester struct {
 	tb   TB
 	w, h int
 	form *Form // TestForm's
+	c    *ui.Context
 }
 
 // NewTester returns a Tester of c in a window of w by h DIPs (0 for 600
@@ -45,7 +46,8 @@ func newTester(t TB, view func(), w, h int) *Tester {
 	if h <= 0 {
 		h = 800
 	}
-	tt := &Tester{Tester: ui.NewTester(view, float32(w), float32(h)), tb: t, w: w, h: h}
+	tt := &Tester{tb: t, w: w, h: h}
+	tt.Tester = ui.NewTester(func() { tt.c = ui.Current(); view() }, float32(w), float32(h))
 	tt.Frame()
 	return tt
 }
@@ -76,6 +78,9 @@ func (t *Tester) Settle() {
 		done := make(chan struct{})
 		Post(func() { close(done) })
 		<-done
+		if w := windowOf(t.c); w != nil {
+			w.catchUp() // what it put off for its frames to come (window.come)
+		}
 		t.Frame()
 		if postCount() == before+1 { // the marker alone
 			return

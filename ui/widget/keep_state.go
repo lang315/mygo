@@ -28,12 +28,15 @@ import (
 // save runs as the element goes: ui took it out of the tree already, so save
 // reads what outlives it, as an editor's selection or a signal, or what the
 // widget noted as it changed, and returns nil for nothing to keep. restore gets
-// that on the window's thread at the next place the widget shows in the same
-// window, once all the changes the window was told are done and before it
-// draws: what was kept in a window waits there while the widget shows in
-// another, and a window that closes forgets all of it. Both run without mu and
-// may call ui. Nothing is kept for another window, nor from the first of two
-// places while the second still shows.
+// that on the window's thread at the next place the widget shows, once all the
+// changes the window was told are done and before it draws. Both run without mu
+// and may call ui. Nothing is kept from the first of two places in a window
+// while the second still shows.
+//
+// What was kept in a window goes with the widget to the next one that shows it
+// (claim), once the first does not: a widget shown in two windows has in each a
+// state of its own, and one added to a window before it leaves the other shows
+// in both for a moment. A window that closes forgets all that is kept in it.
 //
 // What is not handed over is lost, as the caret of a text input without the
 // focus.
@@ -42,9 +45,10 @@ import (
 // as it closes: what is kept, as an editor with its text and the place of the
 // focus, holds on to all of the window, and the widget may live on.
 type kept struct {
-	b   *core
-	key keptKey
-	v   any
+	b    *core
+	key  keptKey
+	v    any
+	turn int
 }
 
 // keptKey is what a widget keeps by: the part, and the window it was kept in.
@@ -67,7 +71,7 @@ func (w *window) keeps(k *kept) {
 // from them.
 func (w *window) forget() {
 	for _, k := range w.kept {
-		if k := k.Value(); k != nil {
+		if k := k.Value(); k != nil && k.b != nil {
 			if k.b.kept[k.key] == k {
 				delete(k.b.kept, k.key)
 			}
@@ -75,6 +79,45 @@ func (w *window) forget() {
 		}
 	}
 	w.kept = nil
+}
+
+// hold keeps v as a part of b in w.
+func (w *window) hold(b *core, part string, v any) {
+	if b.kept == nil {
+		b.kept = map[keptKey]*kept{}
+	}
+	k := &kept{b, keptKey{part, weak.Make(w)}, v, nextKeep()}
+	b.kept[k.key] = k
+	w.keeps(k)
+}
+
+// keepTurn counts what is kept, on the windows' thread: the later has the
+// higher turn.
+var keepTurn int
+
+func nextKeep() int { keepTurn++; return keepTurn }
+
+// claim takes from b what is kept of a part of it for w: in w, or else in the
+// window that showed it last of those that show it no more, which then keeps it
+// no longer. nil for nothing.
+func (w *window) claim(b *core, part string) any {
+	k := b.kept[keptKey{part, weak.Make(w)}]
+	if k == nil && len(b.kept) > 0 {
+		mu.Lock()
+		for key, o := range b.kept {
+			if in := key.win.Value(); key.part == part && in != nil && b.views[in.c] == nil && (k == nil || o.turn > k.turn) {
+				k = o
+			}
+		}
+		mu.Unlock()
+	}
+	if k == nil {
+		return nil
+	}
+	v := k.v
+	delete(b.kept, k.key)
+	*k = kept{} // its window finds nothing in it until it is collected
+	return v
 }
 
 // arrival is a part of a widget that shows anew, to get what was kept of it.
@@ -97,16 +140,9 @@ func keep(w Control, part string, save func() any, restore func(any)) {
 	}
 	ui.OnCleanup(func() {
 		a.b = nil // gone before it got anything
-		v := save()
-		if v == nil {
-			return
+		if v := save(); v != nil {
+			win.hold(b, part, v)
 		}
-		if b.kept == nil {
-			b.kept = map[keptKey]*kept{}
-		}
-		k := &kept{b, keptKey{part, weak.Make(win)}, v}
-		b.kept[k.key] = k
-		win.keeps(k)
 	})
 }
 
@@ -118,12 +154,8 @@ func (w *window) restoreKept() {
 		if a.b == nil {
 			continue
 		}
-		key := keptKey{a.part, weak.Make(w)}
-		k, ok := a.b.kept[key]
-		if !ok {
-			continue
+		if v := w.claim(a.b, a.part); v != nil {
+			a.restore(v)
 		}
-		delete(a.b.kept, key)
-		a.restore(k.v)
 	}
 }
