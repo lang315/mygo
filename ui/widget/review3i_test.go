@@ -133,3 +133,43 @@ func TestMonthCalendarKeysAfterPagingStayInTheMonthShown(t *testing.T) {
 		}
 	}
 }
+
+// yNode returns the first access node of role r.
+func yNode(t *testing.T, tt *Tester, r ui.AccessRole) ui.AccessInfo {
+	t.Helper()
+	for _, a := range tt.AccessAll() {
+		if a.Role == r {
+			return a
+		}
+	}
+	t.Fatalf("no node of role %v", r)
+	return ui.AccessInfo{}
+}
+
+// With Wrap, Home goes to the first item and End to the last.
+func TestDomainUpDownWrapHomeEnd(t *testing.T) {
+	d := DomainUpDown("a", "b", "c", "d").SetWrap(true).SetSelectedIndex(1)
+	tt := zTester(t, VBox(4).Add(d), 400, 200)
+	s := tt.Find(ByRole(ui.RoleStepper))
+	s.Focus()
+	tt.Settle()
+	s.Key(0, ui.KeyHome)
+	tt.Settle()
+	if got := d.SelectedItem(); got != "a" {
+		t.Errorf("Wrap, Home: %q, want the first item, a", got)
+	}
+	s.Key(0, ui.KeyEnd)
+	tt.Settle()
+	if got := d.SelectedItem(); got != "d" {
+		t.Errorf("Wrap, End: %q, want the last item, d", got)
+	}
+}
+
+// The stepper tells assistive technology its range and position.
+func TestDomainUpDownStepperRange(t *testing.T) {
+	tt := zTester(t, VBox(4).Add(DomainUpDown("North", "South", "East").SetSelectedIndex(1)), 400, 200)
+	a := yNode(t, tt, ui.RoleStepper)
+	if a.Min != 0 || a.Max != 2 || a.Now != 1 || a.Step != 1 {
+		t.Errorf("stepper range %g..%g now %g step %g, want 0..2 now 1 step 1", a.Min, a.Max, a.Now, a.Step)
+	}
+}
