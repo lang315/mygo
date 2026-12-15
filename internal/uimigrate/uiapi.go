@@ -251,14 +251,14 @@ var uiMethods = set(
 	"ScrollTo", "ScrollToEnd", "ScrollWith", "ScrollX", "ScrollbarAxes", "ScrollbarInsets",
 	"ScrollbarStyle", "Scrollbars", "Scrub", "Search", "Second", "SectionCells",
 	"SectionLook", "Select", "SelectColumns", "SelectMany", "Selectable", "Selected",
-	"SelectedColumns", "SelectedTexts", "Selecting", "SelectionColor", "SelectionTextColor",
-	"SetChanged", "SetColumnWidth", "SetPlace", "SetRowName", "SetTextSelection", "Shown",
-	"Size", "Sort", "SortBy", "Step", "Style", "TabRowsFirst", "TabStop", "TextClient",
-	"TextInputClient", "TextInsetEnd", "TextRanges", "TextSelection", "Tooltip",
-	"TooltipFollowsPointer", "TooltipPlacement", "TooltipTruncated", "Totals", "TrackLines",
-	"TrackScroll", "Transitioning", "TruncateMiddle", "TruncateStart", "Truncated",
-	"TypeToEdit", "Unselectable", "Valid", "Validate", "Value", "VirtualColumns", "Visible",
-	"WatchFocus", "WindowToLocal",
+	"SelectedColumns", "SelectedTexts", "Selecting", "SelectionColor", "SelectionLook",
+	"SelectionTextColor", "SetChanged", "SetColumnWidth", "SetPlace", "SetRowName",
+	"SetTextSelection", "Shown", "Size", "Sort", "SortBy", "Step", "Style", "TabRowsFirst",
+	"TabStop", "TextClient", "TextInputClient", "TextInsetEnd", "TextRanges",
+	"TextSelection", "Tooltip", "TooltipFollowsPointer", "TooltipPlacement",
+	"TooltipTruncated", "Totals", "TrackLines", "TrackScroll", "Transitioning",
+	"TruncateMiddle", "TruncateStart", "Truncated", "TypeToEdit", "Unselectable", "Valid",
+	"Validate", "Value", "VirtualColumns", "Visible", "WatchFocus", "WindowToLocal",
 )
 
 // elementReaders are Element's methods taking nothing and returning a value that is not an element.

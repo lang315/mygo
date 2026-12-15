@@ -96,7 +96,10 @@ type ListElement[T any, K comparable] struct {
 	// selBg and selText color the rows chosen in place of the accent
 	// (SelectionColor, SelectionTextColor).
 	selBg, selText style.Color
-	activate       func(T)
+	// selLook styles the rows chosen while the list has the focus, over
+	// the accent (SelectionLook).
+	selLook  []style.Attr
+	activate func(T)
 	// reorder moves rows dragged (Reorder); held is a press on a row
 	// chosen among several, which chooses it alone as it is released.
 	reorder func(rows []int, to int)
@@ -396,6 +399,9 @@ func chosenRowMenu(e *engine, focused nodeID) (nodeID, Point) {
 func (l *ListElement[T, K]) setRowStyle(s style.Attr) {
 	t := &l.c.e.styles
 	dim, focus := selectionStyles(l.selBg, l.selText)
+	if l.selLook != nil {
+		focus = style.Of(append([]style.Attr{focus}, l.selLook...)...)
+	}
 	l.styles = chosenStyles{t.pin(t.styleID(s)), t.pin(t.styleID(s, dim)), t.pin(t.styleID(s, focus))}
 	l.v.rowStyle = l.styles[0]
 }

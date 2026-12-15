@@ -593,7 +593,15 @@ func (l *ListBoxWidget[T, K]) show(c *ui.Context, grow style.Attr) *listFrame[T,
 		e.FollowEnd()
 	}
 	if tk, _ := skinOf(c); tk != nil {
-		e.SelectionColor(tk.RowSelected).SelectionTextColor(skinhook.RowText(tk))
+		// The skin's chosen row while the list has the focus, light or
+		// dark as the theme turns; without the focus, ui's gray, as the
+		// fork's.
+		light, dark := skinhook.Get(false), skinhook.Get(true)
+		if light == nil || dark == nil {
+			light, dark = tk, tk
+		}
+		e.SelectionLook(style.Background(style.LightDark(light.RowSelected, dark.RowSelected)),
+			style.TextColor(style.LightDark(skinhook.RowText(light), skinhook.RowText(dark))))
 	}
 	e.Style(grow)
 	l.frameList(c, e.Element)
