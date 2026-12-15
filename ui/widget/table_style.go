@@ -55,8 +55,12 @@ func (f *gridFrame[T, K]) sectionLook(grid bool) {
 // headerCell styles the cell of a column's header as the skin has it: its
 // Label sizes the title, which keeps ui's weight, and its GridHeader look
 // styles the cell.
-func (f *gridFrame[T, K]) headerCell(cell ui.Element) {
-	tk, scale := skinOf(f.c)
+func (f *gridFrame[T, K]) headerCell(cell ui.Element) { headerLook(f.c, cell) }
+
+// headerLook styles the cell of a column's header of a grid or a tree in
+// columns, as headerCell says.
+func headerLook(c *ui.Context, cell ui.Element) {
+	tk, scale := skinOf(c)
 	look := lookOf(skinhook.KindGridHeader)
 	if tk != nil && tk.Label.Size > 0 {
 		cell.Style(style.FontSize(tk.Label.Size * scale))
@@ -65,7 +69,7 @@ func (f *gridFrame[T, K]) headerCell(cell ui.Element) {
 		return
 	}
 	cell.Style(style.Dynamic(func() style.Attr {
-		th, hc := f.c.Theme(), f.c.Preferences().HighContrast
+		th, hc := c.Theme(), c.Preferences().HighContrast
 		state := func(hover, pressed bool) []style.Attr {
 			p := look.effective(th.Dark, hover, false, false, pressed, false)
 			return p.attrs(th, hc, ownEdges{})

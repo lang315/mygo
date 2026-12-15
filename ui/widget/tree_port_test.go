@@ -188,3 +188,57 @@ func TestTreeViewWhileSettersRun(t *testing.T) {
 		t.Errorf("Root 19 is %q, want its last name shown chosen", n.name)
 	}
 }
+
+// A leaf given children after it showed gets its arrow, and a node whose
+// children all go loses it.
+func TestTreeViewLeafGivenChildrenShowsItsArrow(t *testing.T) {
+	tv := fileTree().Expand("A")
+	tt := NewTester(t, tv, 300, 200)
+	expandable := func(label string) bool {
+		t.Helper()
+		tt.Settle()
+		for _, n := range tt.Tester.Access().Nodes {
+			if n.Label == label {
+				return n.States&platform.AccessExpandable != 0
+			}
+		}
+		t.Fatalf("no node %q", label)
+		return false
+	}
+	if expandable("Alpha one") {
+		t.Fatal("the leaf Alpha one has an arrow")
+	}
+	tv.SetChildren("A1", []tnode{{"A11", "Alpha one one"}})
+	if !expandable("Alpha one") {
+		t.Error("Alpha one given a child has no arrow")
+	}
+	x, y := arrow(t, tt.Tester, "Alpha one")
+	tt.Tester.ClickAt(ui.Point{X: x + 16, Y: y}) // one level in
+	tt.Settle()
+	if !tv.IsExpanded("A1") || !tt.Has(ByRole(ui.RoleTreeItem).Label("Alpha one one")) {
+		t.Errorf("a click on the arrow of Alpha one: expanded %v", tv.Expanded())
+	}
+	tv.SetChildren("B", nil)
+	if expandable("Beta") {
+		t.Error("Beta without children has an arrow")
+	}
+}
+
+// F2 right after SetSelected edits the node the setter chose, before the
+// window drew it.
+func TestTreeViewF2RightAfterASetter(t *testing.T) {
+	edits := make(chan string, 8)
+	keep := true
+	tv := editTree(edits, &keep)
+	tt := tester(t, tv)
+	click(t, tt, "Beta")
+	tv.SetSelected("A")
+	tt.Key(0, ui.KeyF2)
+	tt.Frame()
+	tt.Type("Zed")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := soon(t, edits); got != "A Zed" {
+		t.Fatalf("F2 after SetSelected(A): OnAfterLabelEdit got %q, want A Zed", got)
+	}
+}

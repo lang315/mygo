@@ -351,7 +351,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			}
 			// The children of a button, a check box or a slider are
 			// presentational: it reads alone, named by what is inside it.
-			if leaf = n.kind != kindText && presentational(an.Role); leaf && an.Label == "" {
+			if leaf = n.kind != kindText && presentational(an.Role) && (x == nil || !x.readsInside); leaf && an.Label == "" {
 				an.Label = e.innerText(id)
 			} else if an.Label == "" && n.kind != kindText && namedByContent(an.Role) {
 				// Rows, items, headers, headings, links and statuses are

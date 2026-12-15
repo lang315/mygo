@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,12 +30,6 @@ type treeOps[T any, K comparable] struct {
 
 	label bool
 	after func(K, string) bool
-	// val is the text of the node of valKey that the EditableText of the
-	// chosen row holds, given the text it was given: they differ once the
-	// user committed an edit, which takeLabel then hands to after.
-	valKey     K
-	valOK      bool
-	val, given string
 	// pend is a text committed, shown in place of the node's until after
 	// returns, so that the old text does not flash before the app's
 	// UpdateNode.
@@ -70,6 +63,7 @@ func (t *TreeViewWidget[T, K]) SetSort(cmp func(a, b *T) int) *TreeViewWidget[T,
 		o := t.ops()
 		o.cmp = cmp
 		o.dropViews()
+		t.shapes++
 	})
 	return t
 }
@@ -86,8 +80,8 @@ func (t *TreeViewWidget[T, K]) SetFilter(keep func(*T) bool) *TreeViewWidget[T, 
 		switch {
 		case keep != nil && o.keep == nil:
 			o.saved = slices.Collect(func(yield func(K) bool) {
-				for it := range t.open.value.All() {
-					if !yield(it.k) {
+				for k := range t.open.value.All() {
+					if !yield(k) {
 						return
 					}
 				}
@@ -100,6 +94,7 @@ func (t *TreeViewWidget[T, K]) SetFilter(keep func(*T) bool) *TreeViewWidget[T, 
 		}
 		o.keep = keep
 		o.dropViews()
+		t.shapes++
 		clear(o.pass)
 		o.stale, o.expand = false, false
 		if keep != nil {
@@ -133,12 +128,16 @@ func (t *TreeViewWidget[T, K]) OnAfterLabelEdit(fn func(k K, text string) bool) 
 // wireLabel builds the rows with an editable text, or without. Under mu.
 func (t *TreeViewWidget[T, K]) wireLabel() {
 	o := t.ops()
+	was := t.labelRow != nil
 	if o.label && o.after != nil {
 		if t.labelRow == nil {
 			t.labelRow = t.opsLabelRow
 		}
 	} else {
-		t.labelRow, o.valOK = nil, false
+		t.labelRow = nil
+	}
+	if was != (t.labelRow != nil) {
+		t.made++ // the rows' texts are made editable, or plain
 	}
 }
 
@@ -196,8 +195,7 @@ func (t *TreeViewWidget[T, K]) opsReshape() {
 }
 
 // opsPrepare is the tree's prepare: under a filter, it opens the ancestors
-// of nodes that came to pass; and it hands an edit the user committed to
-// OnAfterLabelEdit. Under mu, at the start of a build.
+// of nodes that came to pass. Under mu, as a window takes the changes.
 func (t *TreeViewWidget[T, K]) opsPrepare() {
 	o := t.opsAny.(*treeOps[T, K])
 	if o.keep != nil && o.expand {
@@ -207,7 +205,6 @@ func (t *TreeViewWidget[T, K]) opsPrepare() {
 		t.openPassing(o)
 		o.expand = false
 	}
-	t.takeLabel(o)
 }
 
 // filterPass finds the nodes that show under the filter: those that pass,
@@ -242,8 +239,8 @@ func (t *TreeViewWidget[T, K]) openPassing(o *treeOps[T, K]) {
 		if n == nil || !slices.ContainsFunc(n.kids, func(kid treeItem[K]) bool { return o.pass[kid.k] }) {
 			continue
 		}
-		if it := (treeItem[K]{k: k}); !t.open.value.Has(it) {
-			t.open.set(it, true)
+		if !t.open.value.Has(k) {
+			t.open.set(k, true)
 		}
 	}
 }
@@ -255,54 +252,65 @@ func (t *TreeViewWidget[T, K]) restoreOpen(keys []K) {
 	for _, k := range keys {
 		want[k] = true
 	}
-	for _, it := range slices.Collect(t.open.value.All()) {
-		if !want[it.k] {
-			t.open.set(it, false)
+	for _, k := range slices.Collect(t.open.value.All()) {
+		if !want[k] {
+			t.open.set(k, false)
 		}
 	}
 	for _, k := range keys {
-		if n := t.nodes[k]; n != nil && n.branch() && !t.open.value.Has(treeItem[K]{k: k}) {
-			t.open.set(treeItem[K]{k: k}, true)
+		if n := t.nodes[k]; n != nil && n.branch() && !t.open.value.Has(k) {
+			t.open.set(k, true)
 		}
 	}
 }
 
-// opsLabelRow is the tree's labelRow: the text of the node chosen, which the
-// user edits in place (ui's EditableText), and of a node whose edit
-// OnAfterLabelEdit is deciding. Under mu.
-func (t *TreeViewWidget[T, K]) opsLabelRow(c *ui.Context, it treeItem[K], text string) bool {
-	o := t.opsAny.(*treeOps[T, K])
-	t.takeLabel(o) // a commit ui made since the last build, before val is given again
-	pending := o.pend.on && o.pend.k == it.k
-	if pending {
-		text = o.pend.text
-	}
-	if !t.chosen.shown.Has(it) {
-		if pending {
-			ui.Text(c, text).SingleLine()
+// opsLabelRow is the tree's labelRow: the text of a node, which the user
+// edits in place (ui's EditableText: F2, Enter on macOS, or a click on the
+// text of the node chosen), showing the text of an edit OnAfterLabelEdit is
+// deciding. On the window's thread.
+func (t *TreeViewWidget[T, K]) opsLabelRow(f *treeFrame[T, K], ln *gridLine[T, K], text func() string) bool {
+	k := ln.key.k
+	shown := follow(ln, func(r *T) string {
+		if o := t.opsAny.(*treeOps[T, K]); o.pend.on && o.pend.k == k {
+			return o.pend.text
 		}
-		return pending
-	}
-	o.valKey, o.valOK, o.val, o.given = it.k, true, text, text
-	ui.EditableText(c, &o.val)
+		return t.text(r)
+	})
+	// given is what the tree gave the text: a change to anything else is
+	// the user's edit, which ui makes as editing ends.
+	given := shown()
+	val := ui.NewSignal(given)
+	// Every change of the row gives the text again, the same or not: an edit
+	// refused before the window showed it leaves the text as it was, which
+	// the user's edit still holds.
+	ui.Watch(ln.tick.Get, func(_, _ int) {
+		now := shown()
+		given = now
+		val.Set(now)
+	})
+	ui.Watch(val.Get, func(now, _ string) {
+		if now != given {
+			given = now
+			locked(func() { t.commitLabel(k, now) })
+		}
+	})
+	ui.EditableText(val).Style(style.Grow(1))
 	return true
 }
 
-// takeLabel hands an edit the user committed to OnAfterLabelEdit, posted,
+// commitLabel hands an edit the user committed to OnAfterLabelEdit, posted,
 // and shows its text until that returns. Under mu.
-func (t *TreeViewWidget[T, K]) takeLabel(o *treeOps[T, K]) {
-	if !o.valOK || o.val == o.given {
-		return
-	}
-	k, text, fn := o.valKey, o.val, o.after
-	o.given = o.val
-	if fn == nil {
+func (t *TreeViewWidget[T, K]) commitLabel(k K, text string) {
+	o := t.ops()
+	fn := o.after
+	if fn == nil || t.nodes[k] == nil {
 		return
 	}
 	o.pend.gen++
 	o.pend.k, o.pend.text, o.pend.on = k, text, true
 	gen := o.pend.gen
 	t.gens.bump(k) // the row shows the text committed
+	t.changed()
 	Post(func() {
 		fn(k, text)
 		t.change(func() {

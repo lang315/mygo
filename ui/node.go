@@ -343,6 +343,10 @@ type nodeExt struct {
 	// its focus, whether it takes it, and its size of set: a table's
 	// rows, the table taking the focus as before 1.0 (accessFolder).
 	accessFold bool
+	// readsInside shows assistive technology what is inside a tree item, its
+	// check box and its text, or an OutlineTable's row with its cells
+	// (ReadInside), where a tree item is read alone.
+	readsInside bool
 	// control marks a control of MyGo's own, a slider or a check box with
 	// its behavior, which tells assistive technology whether it is read
 	// only itself: ReadOnly given to it says nothing (toldReadOnly).

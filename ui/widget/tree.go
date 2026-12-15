@@ -80,7 +80,7 @@ type TreeViewWidget[T any, K comparable] struct {
 
 	// inColumns, set by SetColumns, builds the tree in columns (tree_columns.go);
 	// nil without columns, so that a tree never given any links none of it.
-	inColumns func(f *treeFrame[T, K]) (ui.Element, treeList[treeItem[K]])
+	inColumns func(f *treeFrame[T, K]) ui.Element
 
 	// Set by SetSort, SetFilter and SetLabelEdit (tree_ops.go), nil until one
 	// is called, so that a tree never given any links none of it: shown gives
@@ -782,10 +782,14 @@ func (t *TreeViewWidget[T, K]) itemVersion(it treeItem[K]) uint64 {
 // treeFrame is the tree as a window shows it, on the window's thread; what
 // reads a node, which UpdateNode changes in place, is under mu.
 type treeFrame[T any, K comparable] struct {
-	t    *TreeViewWidget[T, K]
-	c    *ui.Context
-	el   ui.Element
-	list treeList[treeItem[K]]
+	t  *TreeViewWidget[T, K]
+	c  *ui.Context
+	el ui.Element
+	// name, place and setPlace are those of ui's list of the rows, whose
+	// items are ui's own, Tree's or OutlineTable's.
+	name     func(it treeItem[K], name string)
+	place    func() any
+	setPlace func(any)
 
 	// shapes is the tree's that the window walked the nodes for, and shape
 	// wakes ui's walk.
@@ -794,14 +798,6 @@ type treeFrame[T any, K comparable] struct {
 
 	lines map[treeItem[K]]*gridLine[T, K] // the rows made
 	press func(bool)
-}
-
-// treeList is what a tree's frame uses of ui's list of its rows, whose items
-// are ui's own.
-type treeList[K comparable] interface {
-	SetRowName(k K, name string)
-	Place() ui.ListPlace
-	SetPlace(p ui.ListPlace)
 }
 
 // treeShape is what the elements of a tree are made for: a change of it makes
@@ -861,16 +857,25 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 
 	var look func(...style.Attr)
 	if columns != nil {
-		f.el, f.list = columns(f)
+		f.el = columns(f)
 	} else {
 		same := func(it treeItem[K]) treeItem[K] { return it }
 		tr := ui.Tree(f.roots, same, f.children, f.row).Expanded(t.open.shown.keys()).Select(t.cursor)
-		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow })
+		// Its check box and text are read, as on the fork, where ui reads a tree
+		// item alone.
+		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside()
 		if activate {
 			tr.OnActivate(t.activated)
 		}
-		tr.KeepRows()
-		f.el, f.list = tr.Element, tr.ListElement
+		// Not KeepRows: ui makes a row again as its node gains or loses its
+		// arrow, and keeps it otherwise, as its key is all its item holds.
+		f.el, f.name = tr.Element, tr.SetRowName
+		f.place = func() any { return tr.Place() }
+		f.setPlace = func(v any) {
+			if p, ok := v.(ui.ListPlace); ok { // not a place in columns
+				tr.SetPlace(p)
+			}
+		}
 		look = func(a ...style.Attr) { tr.SelectionLook(a...) }
 	}
 	e := f.el
@@ -909,7 +914,7 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 		return user{t.cursor.Get(), reactive.SetRevision(set)}
 	}, func(_, _ user) { take() })
 	ui.Watch(p.ver.Get, func(_, _ int) { f.update() })
-	keep(t, "place", func() any { return f.list.Place() }, func(v any) { f.list.SetPlace(v.(ui.ListPlace)) })
+	keep(t, "place", f.place, f.setPlace)
 	return f
 }
 
@@ -983,8 +988,8 @@ func (f *treeFrame[T, K]) update() {
 	})
 	for i, ln := range changed {
 		bump(ln.tick)
-		if f.list != nil {
-			f.list.SetRowName(ln.key, names[i])
+		if f.name != nil {
+			f.name(ln.key, names[i])
 		}
 	}
 	for _, ln := range checks {
@@ -992,17 +997,25 @@ func (f *treeFrame[T, K]) update() {
 	}
 }
 
-// row makes the content of the row of it, after its arrow, which goes on
-// showing it as it changes.
+// row makes the row of it, after its arrow.
 func (f *treeFrame[T, K]) row(it treeItem[K], r ui.TreeRow) {
 	r.Element().OnPress(f.press) // a click on what the window shows chosen is no change to ui
-	t, c := f.t, f.c
+	f.content(it)
+}
+
+// lineOf returns the line of the row of it, made with the first of its cells,
+// which goes on showing it as it changes; nil for a node gone.
+func (f *treeFrame[T, K]) lineOf(it treeItem[K]) *gridLine[T, K] {
+	if ln := f.lines[it]; ln != nil {
+		return ln
+	}
+	t := f.t
 	ln := &gridLine[T, K]{key: it, tick: ui.NewSignal(0)}
 	mu.Lock()
+	defer mu.Unlock()
 	n := t.nodes[it.k]
 	if n == nil {
-		mu.Unlock()
-		return
+		return nil
 	}
 	if it.head == 0 {
 		ln.r = &n.data
@@ -1011,14 +1024,26 @@ func (f *treeFrame[T, K]) row(it treeItem[K], r ui.TreeRow) {
 	if t.checks && it.head == 0 {
 		ln.checked = ui.NewSignal(t.checked.value.Has(it.k))
 	}
-	image, side, label := t.image, t.imageSize, t.labelRow
-	mu.Unlock()
 	f.lines[it] = ln
 	ui.OnCleanup(func() {
 		if f.lines[it] == ln {
 			delete(f.lines, it)
 		}
 	})
+	return ln
+}
+
+// content makes the content of the row of it: its check box, its image and
+// its text, or the Loading text.
+func (f *treeFrame[T, K]) content(it treeItem[K]) {
+	t, c := f.t, f.c
+	ln := f.lineOf(it)
+	if ln == nil {
+		return
+	}
+	mu.Lock()
+	image, side, label := t.image, t.imageSize, t.labelRow
+	mu.Unlock()
 	if it.head == waitRow {
 		ui.Text(func() string {
 			ln.tick.Get()
@@ -1054,10 +1079,7 @@ func (f *treeFrame[T, K]) row(it treeItem[K], r ui.TreeRow) {
 		if label != nil && label(f, ln, text) {
 			return
 		}
-		e := ui.Text(text).Style(style.SingleLine(true))
-		if ln.checked != nil {
-			e.AccessHidden(true) // the item, not its text, is the node
-		}
+		ui.Text(text).Style(style.SingleLine(true))
 	})
 }
 

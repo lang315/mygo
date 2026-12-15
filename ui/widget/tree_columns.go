@@ -1,8 +1,7 @@
-//go:build widget_unported
-
 package widget
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -15,12 +14,13 @@ import (
 // without columns again.
 func (t *TreeViewWidget[T, K]) SetColumns(treeTitle string, cols ...Column[T]) *TreeViewWidget[T, K] {
 	t.change(func() {
-		t.look++ // every row builds again, in its new columns or without any
+		t.look++ // every row is made again, in its new columns or without any
+		t.made++
 		if treeTitle == "" && len(cols) == 0 {
 			t.inColumns = nil
 			return
 		}
-		// New slices, never changed: rows ui builds late hold them. Only the
+		// New slices, never changed: rows ui makes late hold them. Only the
 		// Text functions are kept, and cols read in place: a copy of a Column
 		// would keep Column's type in every app with a TreeView, through the
 		// tree's dictionary.
@@ -37,55 +37,51 @@ func (t *TreeViewWidget[T, K]) SetColumns(treeTitle string, cols ...Column[T]) *
 	return t
 }
 
-// treeInColumns returns the TreeView's inColumns: ui's outline in columns,
-// on the TreeView's state, whose functions it makes once so that a frame
-// makes none. texts are the Text of the columns after the tree's.
-func treeInColumns[T any, K comparable](t *TreeViewWidget[T, K], columns []ui.TableColumn, texts []func(*T) string) func(*ui.Context) ui.Element {
-	// c is the context of the build, which the cells and the header use;
-	// size and look are the skin's header text size (0 for none) and
-	// GridHeader look, as DataGridView's header takes them.
-	var (
-		c    *ui.Context
-		size float32
-		look *Style
-	)
-	header := func(cell ui.Element, _ int) {
-		if size > 0 {
-			cell.FontSize(size)
+// treeInColumns returns the TreeView's inColumns: ui's outline table of the
+// tree's frame. texts are the Text of the columns after the tree's.
+func treeInColumns[T any, K comparable](t *TreeViewWidget[T, K], columns []ui.TableColumn, texts []func(*T) string) func(f *treeFrame[T, K]) ui.Element {
+	return func(f *treeFrame[T, K]) ui.Element {
+		c := f.c
+		// The tree's row in the first column, spaced as without columns, else
+		// the column's Text, empty on the Loading row.
+		cell := func(it treeItem[K], col int) {
+			if col == 0 {
+				sp := c.Theme().Space(1)
+				ui.Row().Style(style.Gap(sp), style.Align(style.Center), style.Grow(1)).Children(func() { f.content(it) })
+				return
+			}
+			if it.head != 0 {
+				return
+			}
+			if ln := f.lineOf(it); ln != nil {
+				ui.Text(follow(ln, texts[col-1])).Style(style.SingleLine(true))
+			}
 		}
-		if look != nil {
-			st := look.effective(c.Theme().Dark, cell.Hovered(), false, false, cell.Pressed(), t.disabled)
-			st.apply(c, cell, t.textKey)
+		same := func(it treeItem[K]) treeItem[K] { return it }
+		o := ui.OutlineTable(f.roots, same, f.children, columns, cell).Expanded(t.open.shown.keys()).Select(t.cursor)
+		o.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside()
+		o.BeforePress(func() { f.press(true) }) // a click on what the window shows chosen is no change to ui
+		o.HeaderCell(func(cell ui.Element, _ int) { headerLook(c, cell) })
+		if lookOf(skinhook.KindGridHeader) != nil {
+			o.ColumnsToEdge() // the header's ground ends at the table's edge
 		}
-	}
-	// The tree's row in the first column, spaced as without columns, else
-	// the column's Text, empty on the Loading row. While the tree builds, or
-	// when ui lays out rows it did not build then.
-	cell := func(it treeItem[K], col int) {
-		if col == 0 {
-			sp := c.Theme().Space(1)
-			ui.Row(c).Gap(sp).MarginStart(sp).AlignItems(ui.Center).Children(func() { t.row(c, it) })
-			return
-		}
-		if lockOutsideView() {
-			defer mu.Unlock()
-		}
-		n := t.nodes[it.k]
-		if it.wait || n == nil {
-			return
-		}
-		ui.Text(c, texts[col-1](&n.data)).SingleLine()
-	}
-	kids, label, skip := t.kidsOf, t.labelAt, t.skip
-	// Under mu, while the tree builds.
-	return func(ctx *ui.Context) ui.Element {
-		c, size = ctx, 0
 		if tk, scale := skinOf(c); tk != nil {
-			size = tk.Label.Size * scale
+			o.LeastHeights(tk.RowHeight*scale, tk.HeaderHeight*scale)
+			o.RowLook(style.Attr{}, tk.RowHover, tk.RowSelected, skinhook.RowText(tk))
 		}
-		look = lookOf(skinhook.KindGridHeader)
-		s := &t.state
-		s.List.HeaderCell, s.List.Label, s.List.Skip = header, label, skip
-		return ui.OutlineTable(c, s, columns, t.shownRoots(), kids, cell)
+		mu.Lock()
+		activate := t.onActivate != nil
+		mu.Unlock()
+		if activate {
+			o.OnActivate(t.activated)
+		}
+		f.name = o.SetRowName
+		f.place = func() any { return o.Place() }
+		f.setPlace = func(v any) {
+			if p, ok := v.(ui.TablePlace[treeItem[K]]); ok { // not a place without columns
+				o.SetPlace(p)
+			}
+		}
+		return o.Element
 	}
 }

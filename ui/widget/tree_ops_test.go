@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -40,7 +38,7 @@ func rowsInOrder(t *testing.T, tt *ui.Tester, names ...string) {
 // treeRows returns the names of the tree's rows, top to bottom.
 func treeRows(tt *ui.Tester) []string {
 	var names []string
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleTreeItem {
 			names = append(names, n.Label)
 		}
@@ -247,6 +245,18 @@ func nodeTextAt(t *testing.T, tt *ui.Tester, name string) (x, y float32) {
 	return float32(x0) + 3, r.Y + r.H/2
 }
 
+// labelsAndTexts counts the rows named s and the texts s shown, as the fork's
+// Tester.Texts listed both: 1.0's leaves out a label its text repeats.
+func labelsAndTexts(tt *ui.Tester, s string) int {
+	n := 0
+	for _, a := range tt.AccessAll() {
+		if a.Name == s && (a.Role == ui.RoleTreeItem || a.Role == ui.RoleText) {
+			n++
+		}
+	}
+	return n
+}
+
 // editTree is fileTree with label edit on: OnAfterLabelEdit sends the key and
 // the text, renames the node when *keep, and returns *keep.
 func editTree(edits chan string, keep *bool) *TreeViewWidget[tnode, string] {
@@ -286,7 +296,7 @@ func TestTreeLabelEdit(t *testing.T) {
 	tt.Frame()
 	// The row keeps its name (its label), and the input takes the place of
 	// its text.
-	if n := textCount(tt, "Beta"); n != 1 {
+	if n := labelsAndTexts(tt, "Beta"); n != 1 {
 		t.Fatalf("after F2 Beta shows %d times, in %q: want the row's label only", n, tt.Texts())
 	}
 	tt.Type("Gamma")
@@ -380,7 +390,7 @@ func TestTreeLabelEdit(t *testing.T) {
 		tv := fileTree()
 		tt := tester(t, tv)
 		click(t, tt, "Beta")
-		tt.Move(700, 500) // the pointer off the rows, which are kept as built
+		tt.MoveTo(ui.Point{X: 700, Y: 500}) // the pointer off the rows, which are kept as built
 		for range 3 {
 			tt.Frame()
 		}
@@ -401,7 +411,7 @@ func TestTreeLabelEdit(t *testing.T) {
 		click(t, tt, "Beta")
 		tt.Key(0, ui.KeyF2)
 		tt.Frame()
-		if n := textCount(tt, "Beta"); n != 2 {
+		if n := labelsAndTexts(tt, "Beta"); n != 2 {
 			t.Fatalf("without OnAfterLabelEdit F2 left Beta shown %d times: want no input, its label and its text", n)
 		}
 		tt.Type("Zeta")
@@ -439,14 +449,14 @@ func TestTreeLabelEditClick(t *testing.T) {
 	tv := editTree(edits, &keep)
 	tt := tester(t, tv)
 	x, y := nodeTextAt(t, tt, "Beta")
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if k, _ := tv.Selected(); k != "B" {
 		t.Fatalf("the first click selected %q", k)
 	}
-	if n := textCount(tt, "Beta"); n != 2 {
+	if n := labelsAndTexts(tt, "Beta"); n != 2 {
 		t.Fatalf("after a first click Beta shows %d times, in %q: want its label and its text", n, tt.Texts())
 	}
 	// Typing and moving the focus away would commit an edit (Enter would
@@ -459,7 +469,7 @@ func TestTreeLabelEditClick(t *testing.T) {
 		t.Fatalf("a first click edited: %q", tt.Texts())
 	}
 	x, y = nodeTextAt(t, tt, "Beta")
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -490,7 +500,7 @@ func TestTreeOpsOffIsUnchanged(t *testing.T) {
 	if !slices.Equal(tp.Image().Pix, to.Image().Pix) {
 		t.Fatal("the frames differ with the three cleared")
 	}
-	na, nb := tp.Nodes(), to.Nodes()
+	na, nb := nodesOf(tp), nodesOf(to)
 	if len(na) != len(nb) {
 		t.Fatalf("%d nodes, %d with the three cleared", len(na), len(nb))
 	}
