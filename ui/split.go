@@ -279,6 +279,12 @@ func (s *splitState) access(n *platform.AccessNode) {
 	}
 }
 
+// hitsFirst is a widget whose child hit testing tries before the others.
+type hitsFirst interface{ hitsFirst() nodeID }
+
+// hitsFirst returns the divider, whose handle reaches over the second pane.
+func (s *splitState) hitsFirst() nodeID { return s.div }
+
 // lineShown reports whether the divider of a split with a gap shows its
 // line: while the pointer holds or rests on it.
 func (s *splitState) lineShown() bool { return s.dragging || s.hovered.Peek() }

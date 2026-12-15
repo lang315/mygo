@@ -297,10 +297,10 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 	} else {
 		var first nodeID
 		if xe := e.ext[id]; xe != nil {
-			if s, ok := xe.widget.(*splitState); ok {
-				// The divider's handle reaches over the second pane,
-				// which comes after it: it takes the pointer first.
-				if first = s.div; first != 0 {
+			if s, ok := xe.widget.(hitsFirst); ok {
+				// A split's divider, whose handle reaches over the second
+				// pane, which comes after it: it takes the pointer first.
+				if first = s.hitsFirst(); first != 0 {
 					if h := e.hitIn(first, p, cx, cy); h != 0 {
 						return h
 					}
