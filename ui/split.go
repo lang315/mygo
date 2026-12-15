@@ -316,9 +316,7 @@ func (s *splitState) along(v float32) [2]style.Attr {
 func (s *splitState) layout() {
 	e := s.e
 	div := s.along(s.gap)
-	// Above the second pane, which comes after it, so that its handle
-	// takes the pointer on that side of the line too.
-	e.setStyle(s.div, e.styles.styleID(div[0], div[1], style.ZIndex(1)))
+	e.setStyle(s.div, e.styles.styleID(div[:]...))
 	e.mark(s.div, dirtyAccess)
 	s.placeGrip()
 	e.mark(s.box, dirtyLayout)

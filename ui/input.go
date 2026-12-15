@@ -295,7 +295,22 @@ func (e *engine) hitIn(id nodeID, p Point, ox, oy float32) nodeID {
 			}
 		}
 	} else {
+		var first nodeID
+		if xe := e.ext[id]; xe != nil {
+			if s, ok := xe.widget.(*splitState); ok {
+				// The divider's handle reaches over the second pane,
+				// which comes after it: it takes the pointer first.
+				if first = s.div; first != 0 {
+					if h := e.hitIn(first, p, cx, cy); h != 0 {
+						return h
+					}
+				}
+			}
+		}
 		for c := n.last; c != 0; c = e.n(c).prev {
+			if c == first {
+				continue
+			}
 			if h := e.hitIn(c, p, cx, cy); h != 0 {
 				return h
 			}
