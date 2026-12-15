@@ -670,3 +670,24 @@ func TestListBoxEnsureVisibleMovesAnItemInViewByNothing(t *testing.T) {
 		t.Errorf("Item 100 moved from %v to %v", at.Y, now.Y)
 	}
 }
+
+// Assistive technology's focus is on the row the ListBox is on, as the
+// fork's, also with a tooltip, which describes the list.
+func TestListBoxFocusIsOnTheRow(t *testing.T) {
+	items := []litem{{"a", "Apple"}, {"b", "Banana"}, {"c", "Cherry"}}
+	for _, tip := range []string{"", "Fruit"} {
+		lb := newListBox().SetItems(items)
+		if tip != "" {
+			lb.SetTooltip(tip)
+		}
+		tt := NewTester(t, lb, 300, 200)
+		row := tt.Find(ByRole(ui.RoleListItem).Label("Banana")).Click()
+		if !row.Focused() {
+			t.Errorf("tooltip %q: a click on Banana leaves assistive technology off its row", tip)
+		}
+		tt.Key(0, ui.KeyDown)
+		if !tt.Find(ByRole(ui.RoleListItem).Label("Cherry")).Focused() {
+			t.Errorf("tooltip %q: Down leaves assistive technology off Cherry", tip)
+		}
+	}
+}

@@ -146,18 +146,17 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 	*t = platform.AccessTree{Nodes: t.Nodes[:0], Focus: uint64(e.focused)}
 	if x := e.ext[e.focused]; x != nil {
 		// The child it has assistive technology focus, as a calendar's
-		// day, or the row of a list the keys move from.
-		h, ok := x.rel.(activeHolder)
-		if !ok {
-			h, ok = x.virt.(activeHolder)
-		}
-		if !ok {
-			// A widget's, as a sidebar's item chosen.
-			h, ok = x.widget.(activeHolder)
-		}
-		if ok {
-			if id := h.activeNode(); id != 0 && e.shown(id) {
-				t.Focus = uint64(id)
+		// day, or the row of a list the keys move from: a widget's, as a
+		// sidebar's item chosen, last. One that has none passes it on, as
+		// the rows of a list that is also described (Description).
+		for _, a := range [...]any{x.rel, x.virt, x.widget} {
+			if h, ok := a.(activeHolder); ok {
+				if id := h.activeNode(); id != 0 {
+					if e.shown(id) {
+						t.Focus = uint64(id)
+					}
+					break
+				}
 			}
 		}
 	}

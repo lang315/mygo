@@ -201,3 +201,26 @@ func TestAccessGridList(t *testing.T) {
 	}
 	accessOf(t, tt, RoleCell, "src")
 }
+
+// A list that is also described, or named by another element, keeps
+// assistive technology's focus on the row the keys move from: what
+// describes it has no active child of its own to give.
+func TestDescribedListFocusIsOnItsRow(t *testing.T) {
+	sel := NewSignal(2)
+	tt := NewTester(func() {
+		List(ints(20), self, func(i int, r ListRow) {
+			Textf("Row %d", i).Style(style.Height(30))
+		}).Select(sel).Label("Rows").Description("Pick one").Style(style.Grow(1))
+	}, 300, 400)
+	tt.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
+	tt.Key(0, KeyTab)
+	tree := tt.h.access
+	if n, ok := accessByID(tree, tree.Focus); !ok || n.Role != RoleListItem || n.PosInSet != 3 {
+		t.Fatalf("the described list has the focus; assistive technology is on %+v", n)
+	}
+	tt.Key(0, KeyDown)
+	tree = tt.h.access
+	if n, ok := accessByID(tree, tree.Focus); !ok || n.Role != RoleListItem || n.PosInSet != 4 {
+		t.Errorf("Down: assistive technology is on %+v", n)
+	}
+}
