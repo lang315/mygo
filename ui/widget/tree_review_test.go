@@ -1,0 +1,175 @@
+package widget
+
+// The review of TreeView's port: each test asserts the fork's (cdfe43403)
+// behaviour, in plain and in columns where both have it.
+
+import (
+	"fmt"
+	"slices"
+	"sync"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// treeEvents records a tree's events, as "exp:k", "col:k", "sel:k:ok",
+// "chk:k:on" and "act:k".
+type treeEvents struct {
+	mu sync.Mutex
+	ev []string
+}
+
+func (r *treeEvents) add(f string, a ...any) {
+	r.mu.Lock()
+	r.ev = append(r.ev, fmt.Sprintf(f, a...))
+	r.mu.Unlock()
+}
+
+// take returns the events posted so far, and forgets them.
+func (r *treeEvents) take() []string {
+	<-posted()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	e := r.ev
+	r.ev = nil
+	return e
+}
+
+func recordTree(tv *TreeViewWidget[tnode, string]) *treeEvents {
+	r := &treeEvents{}
+	tv.OnExpand(func(k string) { r.add("exp:%s", k) }).
+		OnCollapse(func(k string) { r.add("col:%s", k) }).
+		OnSelect(func(k string, ok bool) { r.add("sel:%s:%v", k, ok) }).
+		OnCheck(func(k string, on bool) { r.add("chk:%s:%v", k, on) }).
+		OnActivate(func(k string) { r.add("act:%s", k) })
+	return r
+}
+
+// fiveRoots has roots R0 to R4 (Root 0 to Root 4), each with children Rn.0 to
+// Rn.2 (Kid n.0 to Kid n.2); R1.1 has R1.1.a and R1.1.b (Leaf a, Leaf b).
+// In columns, a second column shows the key.
+func fiveRoots(columns bool) *TreeViewWidget[tnode, string] {
+	tv := newTree()
+	var roots []tnode
+	for i := range 5 {
+		roots = append(roots, tnode{fmt.Sprintf("R%d", i), fmt.Sprintf("Root %d", i)})
+	}
+	tv.SetRoots(roots)
+	for i := range 5 {
+		var kids []tnode
+		for j := range 3 {
+			kids = append(kids, tnode{fmt.Sprintf("R%d.%d", i, j), fmt.Sprintf("Kid %d.%d", i, j)})
+		}
+		tv.SetChildren(fmt.Sprintf("R%d", i), kids)
+	}
+	tv.SetChildren("R1.1", []tnode{{"R1.1.a", "Leaf a"}, {"R1.1.b", "Leaf b"}})
+	if columns {
+		tv.SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }})
+	}
+	return tv
+}
+
+// runAway runs fn on another goroutine, and waits for it.
+func runAway(fn func()) {
+	done := make(chan struct{})
+	go func() { fn(); close(done) }()
+	<-done
+}
+
+// clickPoint clicks at x, y as a user does, with no frame between the setters
+// before it and the click.
+func clickPoint(tt *ui.Tester, x, y float32) {
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	tt.Frame()
+}
+
+func pressAt(tt *ui.Tester, mods ui.Modifiers, x, y float32) {
+	tt.Press(ui.Point{X: x, Y: y}, mods)
+	tt.Release(ui.Point{X: x, Y: y})
+	tt.Frame()
+}
+
+// arrowOf returns where the arrow of the node shown as label is, in plain or
+// in columns.
+func arrowOf(t *testing.T, tt *ui.Tester, label string, columns bool) (x, y float32) {
+	t.Helper()
+	if !columns {
+		return arrow(t, tt, label)
+	}
+	a, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+	if !ok {
+		t.Fatalf("no tree item %q", label)
+	}
+	return a.Bounds.X + 16, a.Bounds.Y + a.Bounds.H/2
+}
+
+// A click on a node's arrow right after a setter opened or closed it from
+// another goroutine starts from what the setter set.
+func TestTreeViewArrowClickRightAfterASetter(t *testing.T) {
+	for _, cols := range []bool{false, true} {
+		tv := fiveRoots(cols)
+		r := recordTree(tv)
+		tt := tester(t, tv)
+		x, y := arrowOf(t, tt, "Root 4", cols)
+		runAway(func() { tv.Expand("R4") })
+		clickPoint(tt, x, y)
+		if ev := r.take(); tv.IsExpanded("R4") || !slices.Contains(ev, "col:R4") {
+			t.Errorf("columns=%v: Expand from a goroutine, then a click on the arrow: expanded %v, events %v; want R4 closed and OnCollapse(R4)",
+				cols, tv.Expanded(), ev)
+		}
+		runAway(func() { tv.Collapse("R4") })
+		clickPoint(tt, x, y)
+		if ev := r.take(); !tv.IsExpanded("R4") || !slices.Contains(ev, "exp:R4") {
+			t.Errorf("columns=%v: Collapse from a goroutine, then a click on the arrow: expanded %v, events %v; want R4 open and OnExpand(R4)",
+				cols, tv.Expanded(), ev)
+		}
+	}
+}
+
+// Shift with the arrows, Home and End moves the one node chosen, and Cmd+A
+// chooses the last node, as on the fork, whose tree chose with a list
+// choosing several and kept the newest.
+// Cmd-click on the node chosen chooses none, and OnSelect says so; a Cmd-click
+// on another node chooses it.
+// The arrow closing the parent of the node chosen fires OnCollapse, then
+// OnSelect of the parent.
+func TestTreeViewArrowClosingTheChoicesParentCollapsesFirst(t *testing.T) {
+	for _, cols := range []bool{false, true} {
+		tv := fiveRoots(cols)
+		r := recordTree(tv)
+		tt := tester(t, tv)
+		tv.Expand("R1")
+		tt.Frame()
+		click(t, tt, "Kid 1.1")
+		r.take()
+		x, y := arrowOf(t, tt, "Root 1", cols)
+		clickPoint(tt, x, y)
+		if ev := r.take(); !slices.Equal(ev, []string{"col:R1", "sel:R1:true"}) {
+			t.Errorf("columns=%v: the arrow closes the chosen node's parent: events %v, want [col:R1 sel:R1:true]", cols, ev)
+		}
+	}
+}
+
+// Under a skin, a row in columns is the skin's RowHeight high, as without.
+// chosenColor returns the color of the right end of the chosen row label.
+func chosenColor(tt *ui.Tester, role ui.AccessRole, label string) string {
+	tt.Frame()
+	tt.Frame()
+	a, ok := tt.AccessByRole(role, label)
+	if !ok {
+		return "no row " + label
+	}
+	p := tt.Image().RGBAAt(int(a.Bounds.X+a.Bounds.W-20), int(a.Bounds.Y+a.Bounds.H/2))
+	return fmt.Sprintf("%02x%02x%02x", p.R, p.G, p.B)
+}
+
+// In an inactive window the chosen row shows as a ListBox's does: in ui's
+// gray, as while another control has the focus (the fork kept the accent).
+// Each level is indented as on the fork: the arrow of a node, or the text of
+// a leaf, starts where it did (from the row's left).
+// With label edit on, a slow second click on the chosen node edits it only on
+// its text, not on the empty rest of the row.
+// Shift-click on an arrow opens that node alone, on every system: Alt-click
+// opens all inside (the keys keep ui's Shift off the Mac).
+// Page Down and Page Up move the choice by the rows a page shows, as on the
+// fork: off the Mac (on the Mac they only scroll).

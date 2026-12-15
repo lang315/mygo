@@ -865,6 +865,7 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 		// Its check box and text are read, as on the fork, where ui reads a tree
 		// item alone.
 		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside()
+		tr.BeforePress(func() { f.press(true) }) // a click on what the window shows chosen is no change to ui
 		if activate {
 			tr.OnActivate(t.activated)
 		}
@@ -1007,8 +1008,7 @@ func (f *treeFrame[T, K]) update() {
 }
 
 // row makes the row of it, after its arrow.
-func (f *treeFrame[T, K]) row(it treeItem[K], r ui.TreeRow) {
-	r.Element().OnPress(f.press) // a click on what the window shows chosen is no change to ui
+func (f *treeFrame[T, K]) row(it treeItem[K], _ ui.TreeRow) {
 	f.content(it)
 }
 

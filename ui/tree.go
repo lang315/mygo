@@ -222,6 +222,13 @@ func (t *treeModel[T, K]) arrowBox(r *vrow[treeEntry[T], K], el Element) Element
 		return el
 	}
 	e := t.c.e
+	el.OnPress(func(down bool) {
+		// BeforePress hears a press on the arrow too: the click then starts
+		// from what is open now.
+		if p := t.l.v.pressing; down && p != nil {
+			p()
+		}
+	})
 	el.OnClick(func() {
 		// Alt too everywhere: Alt-click (Option-click) on an arrow opens all
 		// inside on every system, as the fork's trees did.
@@ -268,13 +275,21 @@ func (x treeExpander[T, K]) accessExpand(open bool) { x.t.setOpen(x.r.item.item,
 func (t *treeModel[T, K]) setOpen(item T, open, all bool) {
 	l := t.l
 	k := t.key(item)
+	// The item closes before the choice moves to it, for OnChange to find
+	// both done, as the fork's trees told them: the collapse, then the choice.
+	at := -1
 	if !open {
 		if i, ok := l.ch.cursor(); ok && l.ch.sel != nil {
-			if at := t.indexOf(k, i); at >= 0 && at < i {
-				l.ch.choose(at)
+			if j := t.indexOf(k, i); j >= 0 && j < i {
+				at = j
 			}
 		}
 	}
+	defer func() {
+		if at >= 0 {
+			l.ch.choose(at)
+		}
+	}()
 	set := t.expanded.Peek()
 	reactive.Batch(func() {
 		set.Set(k, open)
