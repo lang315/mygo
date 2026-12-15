@@ -55,7 +55,8 @@ func (s *ToolStripWidget) build(c *ui.Context) ui.Element {
 			})
 		})
 	})
-	return bar.Style(style.Dynamic(func() style.Attr {
+	// Its controls as high as the highest, as the fork's strip drew them.
+	return bar.Style(style.Align(style.Stretch), style.Dynamic(func() style.Attr {
 		tk, scale := skinOf(c)
 		if tk == nil {
 			return style.Attr{}

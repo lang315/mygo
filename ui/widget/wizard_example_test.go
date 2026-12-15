@@ -21,10 +21,3 @@ func ExampleWizard() {
 		OnCancel(func() { dlg.Close() })
 	dlg = widget.NewDialog(nil, "New account", "", 560, 420, wiz)
 }
-
-// A StepProgressBar alone, showing where a long task is.
-func ExampleStepProgressBar() {
-	bar := widget.StepProgressBar("Download", "Install", "Configure")
-	bar.SetStep(1)
-	bar.SetVertical(true)
-}
