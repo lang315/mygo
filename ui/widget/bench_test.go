@@ -175,6 +175,7 @@ var widgetKinds = []widgetKind{
 	{"Toggle", 1, func(i int) Control { return Toggle(fmt.Sprintf("Toggle %d", i)) }},
 	{"Switch", 1, func(i int) Control { return Switch() }},
 	{"NumericUpDown", 8, func(i int) Control { return NumericUpDown(0, 100, 1) }},
+	{"TrackBar", 1, func(i int) Control { return TrackBar(0, 100) }},
 }
 
 // TestWidgetFrameAllocatesNoClosuresPerWidget keeps the widget layer from
