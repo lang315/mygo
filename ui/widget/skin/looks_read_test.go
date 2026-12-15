@@ -132,6 +132,7 @@ func TestLooksReachEveryKind(t *testing.T) {
 		boxes func(*testing.T, *widget.Tester) []ui.Rect
 	}{
 		{"Button", func() widget.Control { return widget.Button("Go") }, red600, roleBox(ui.RoleButton)},
+		{"ToolButton", func() widget.Control { return widget.ToolStrip(widget.ToolButton("Tool")) }, orange600, roleBox(ui.RoleButton)},
 		{"TextBox", func() widget.Control { return widget.TextBox() }, amber600, roleBox(ui.RoleTextField)},
 		{"ListViewDetails", func() widget.Control {
 			return widget.ListView(func(r *lookRow) string { return r.ID },
@@ -139,7 +140,10 @@ func TestLooksReachEveryKind(t *testing.T) {
 				SetView(widget.ViewDetails).SetRows([]lookRow{{"1", "Ada"}}).SetSize(0, 200)
 		}, rose600, roleBox(ui.RoleColumnHeader)},
 		{"MultilineTextBox", func() widget.Control { return widget.MultilineTextBox().SetSize(200, 80) }, amber600, roleBox(ui.RoleTextField)},
+		{"MaskedTextBox", func() widget.Control { return widget.MaskedTextBox("000-0000") }, amber600, roleBox(ui.RoleTextField)},
 		{"NumericUpDown", func() widget.Control { return widget.NumericUpDown(0, 10, 1) }, amber600, roleBox(ui.RoleTextField)},
+		{"DomainUpDown", func() widget.Control { return widget.DomainUpDown("One", "Two") }, amber600, domainBox},
+		{"DateTimePicker", func() widget.Control { return widget.DateTimePicker() }, amber600, dateTimeBoxes},
 		{"EditableComboBox", func() widget.Control {
 			return widget.ComboBox(widget.Option{Value: "a", Text: "Alpha"}).Editable()
 		}, amber600, roleBox(ui.RoleComboBox)},
@@ -154,6 +158,8 @@ func TestLooksReachEveryKind(t *testing.T) {
 			return widget.TabControl().AddPage("One", widget.Label("one")).AddPage("Two", widget.Label("two"))
 		}, cyan600, nil},
 		{"GridHeader", func() widget.Control { return lookGrid(3, nil) }, rose600, roleBox(ui.RoleColumnHeader)},
+		{"ToolStrip", func() widget.Control { return widget.ToolStrip(widget.ToolButton("Tool")) }, indigo600, nil},
+		{"StatusStrip", func() widget.Control { return widget.StatusStrip(widget.StatusLabel("Ready")) }, violet600, nil},
 		{"MenuBar", func() widget.Control {
 			return widget.MenuBar(widget.MenuItem{Text: "&File", Children: []widget.MenuItem{{Text: "Open"}}})
 		}, purple600, nil},

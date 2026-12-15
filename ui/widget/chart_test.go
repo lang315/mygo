@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -11,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -27,7 +26,7 @@ func plotValues(tt *Tester, name string, n int) (vals []string, xs []float32) {
 	for i := 0; i < n; i++ {
 		b := tt.Find(ByLabel(name)).Bounds()
 		x := b.X + b.W*(float32(i)+0.5)/float32(n)
-		tt.Move(x, b.Y+b.H/2)
+		tt.MoveTo(ui.Point{X: x, Y: b.Y + b.H/2})
 		tt.Frame()
 		vals = append(vals, tt.Find(ByLabel(name)).Value())
 		xs = append(xs, x)
@@ -109,7 +108,7 @@ func TestChartClickingABarSelectsItsLabelOnce(t *testing.T) {
 		}
 	}
 	b := tt.Find(ByLabel("Sales")).Bounds()
-	tt.ClickAt(x, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: x, Y: b.Y + b.H/2})
 	tt.Settle()
 	if i := received(t, got); i != 1 || c.Selected() != 1 {
 		t.Fatalf("OnSelect saw %d, Selected %d, want 1", i, c.Selected())
@@ -137,7 +136,7 @@ func TestPieChartNamesSlicesWithTheirShareAndHasALegend(t *testing.T) {
 	b := tt.Find(ByLabel("Users")).Bounds()
 	seen := map[string]bool{}
 	for a := 0.0; a < 2*math.Pi; a += 0.25 {
-		tt.Move(b.X+b.W/2+float32(math.Sin(a))*0.4*b.W, b.Y+b.H/2-float32(math.Cos(a))*0.4*b.H)
+		tt.MoveTo(ui.Point{X: b.X + b.W/2 + float32(math.Sin(a))*0.4*b.W, Y: b.Y + b.H/2 - float32(math.Cos(a))*0.4*b.H})
 		tt.Frame()
 		seen[tt.Find(ByLabel("Users")).Value()] = true
 	}
@@ -152,7 +151,7 @@ func TestClickingASliceSelectsItsLabel(t *testing.T) {
 	tt := NewTester(t, c, 400, 300)
 	b := tt.Find(ByLabel("Users")).Bounds()
 	// Just left of twelve o'clock is the last slice (Linux).
-	tt.ClickAt(b.X+b.W/2-0.05*b.W, b.Y+b.H/2-0.4*b.H)
+	tt.ClickAt(ui.Point{X: b.X + b.W/2 - 0.05*b.W, Y: b.Y + b.H/2 - 0.4*b.H})
 	tt.Settle()
 	if c.Selected() != 2 {
 		t.Fatalf("Selected %d after clicking the last slice", c.Selected())
@@ -206,7 +205,7 @@ func TestChartSetSeriesClearsASelectionBeyondTheData(t *testing.T) {
 	tt := NewTester(t, c, 500, 300)
 	_, xs := plotValues(tt, "Sales", 30)
 	b := tt.Find(ByLabel("Sales")).Bounds()
-	tt.ClickAt(xs[len(xs)-2], b.Y+b.H/2) // the last bar
+	tt.ClickAt(ui.Point{X: xs[len(xs)-2], Y: b.Y + b.H/2}) // the last bar
 	tt.Settle()
 	received(t, fired)
 	if c.Selected() != 2 {
@@ -229,7 +228,7 @@ func TestChartSetLabelsDropsASelectionBeyondThem(t *testing.T) {
 	tt := NewTester(t, c, 500, 300)
 	_, xs := plotValues(tt, "Sales", 30)
 	b := tt.Find(ByLabel("Sales")).Bounds()
-	tt.ClickAt(xs[len(xs)-2], b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: xs[len(xs)-2], Y: b.Y + b.H/2})
 	tt.Settle()
 	c.SetLabels("Jan")
 	if c.Selected() != -1 {
@@ -257,9 +256,9 @@ func TestChartPaintAndSettersFromAWorkerDoNotRace(t *testing.T) {
 }
 
 // The chart colors of today, which a chart without a skin keeps.
-var todayChartColors = []ui.Color{
-	ui.Hex("#2563eb"), ui.Hex("#16a34a"), ui.Hex("#ea580c"), ui.Hex("#9333ea"),
-	ui.Hex("#0891b2"), ui.Hex("#db2777"), ui.Hex("#ca8a04"), ui.Hex("#4b5563"),
+var todayChartColors = []style.Color{
+	style.Hex("#2563eb"), style.Hex("#16a34a"), style.Hex("#ea580c"), style.Hex("#9333ea"),
+	style.Hex("#0891b2"), style.Hex("#db2777"), style.Hex("#ca8a04"), style.Hex("#4b5563"),
 }
 
 // nineSeries is a chart of kind k with nine series (bars, lines) or nine
@@ -290,7 +289,7 @@ func TestChartUsesSkinColors(t *testing.T) {
 			name   string
 			skin   bool
 			dark   bool
-			colors []ui.Color
+			colors []style.Color
 		}{
 			{"plain", false, false, todayChartColors},
 			{"plain dark", false, true, todayChartColors},
@@ -325,7 +324,7 @@ func TestChartUsesSkinColors(t *testing.T) {
 				}
 			}
 			// None of the other set's colors, whichever skin is on.
-			others := [][]ui.Color{todayChartColors, light.Chart[:], dark.Chart[:]}
+			others := [][]style.Color{todayChartColors, light.Chart[:], dark.Chart[:]}
 			for _, o := range others {
 				if slices.Equal(o, c.colors) {
 					continue
@@ -440,7 +439,7 @@ func TestPieOfAThousandSlicesKeepsTheLegendShortAndShowsSmallShares(t *testing.T
 	b := tt.Find(ByLabel("P")).Bounds()
 	seen := map[string]bool{}
 	for a := 0.0; a < 2*math.Pi; a += 0.01 {
-		tt.Move(b.X+b.W/2+float32(math.Sin(a))*0.4*b.W, b.Y+b.H/2-float32(math.Cos(a))*0.4*b.H)
+		tt.MoveTo(ui.Point{X: b.X + b.W/2 + float32(math.Sin(a))*0.4*b.W, Y: b.Y + b.H/2 - float32(math.Cos(a))*0.4*b.H})
 		tt.Frame()
 		seen[tt.Find(ByLabel("P")).Value()] = true
 	}
@@ -501,12 +500,12 @@ func TestPieHoverEndsWhenThePointerLeavesAndEnterActsOnTheKeys(t *testing.T) {
 	tt := NewTester(t, c, 400, 300)
 	b := tt.Find(ByLabel("Users")).Bounds()
 	// Over the Win slice (just right of twelve o'clock).
-	tt.Move(b.X+b.W/2+0.1*b.W, b.Y+b.H/2-0.4*b.H)
+	tt.MoveTo(ui.Point{X: b.X + b.W/2 + 0.1*b.W, Y: b.Y + b.H/2 - 0.4*b.H})
 	tt.Frame()
 	if v := tt.Find(ByLabel("Users")).Value(); v != "Win: 60 (60%)" {
 		t.Fatalf("hovering says %q", v)
 	}
-	tt.Move(b.X+b.W+50, b.Y+b.H+50) // out of the plot
+	tt.MoveTo(ui.Point{X: b.X + b.W + 50, Y: b.Y + b.H + 50}) // out of the plot
 	tt.Frame()
 	if v := tt.Find(ByLabel("Users")).Value(); v != "" {
 		t.Fatalf("after the pointer left the plot says %q", v)
