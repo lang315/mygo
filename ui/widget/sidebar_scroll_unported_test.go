@@ -10,28 +10,14 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// The inert test's content on a page not shown: measuring it starts
-// nothing, posts nothing, calls no handler, and leaves the page shown.
-func TestFitMeasuringHiddenSidebarPagesIsInert(t *testing.T) {
+// The WebBrowser row of TestFitMeasuringHiddenSidebarPagesIsInert: measuring
+// a page not shown makes no web view.
+func TestFitMeasuringHiddenSidebarPagesIsInertWebBrowserUnported(t *testing.T) {
 	var calls atomic.Int32
 	hook := func() { calls.Add(1) }
 	webViewCreateHook.Store(&hook)
 	t.Cleanup(func() { webViewCreateHook.Store(nil) })
-	items := make([]litem, 50)
-	for i := range items {
-		items[i] = litem{fmt.Sprint("k", i), fmt.Sprint("Item ", i)}
-	}
-	handler := func() { calls.Add(1) }
-	page := VBox(4).Add(
-		WebBrowser(),
-		ComboBox(Option{"a", "A"}, Option{"b", "B"}).SetValue("b").OnChange(handler),
-		TextBox().SetText("x").OnChange(handler).OnFocusOut(handler).Focus(),
-		NumericUpDown(0, 10, 1).SetValue(3).OnChange(handler),
-		newListBox().SetItems(items).OnSelect(func([]string) { calls.Add(1) }),
-		TabControl().AddPage("one", Label("p1")).AddPage("two", Label("p2")).OnSwitch(handler),
-		Sidebar().Add("x", "X", Label("x")).Add("y", "Y", Label("y")),
-	)
-	sb := Sidebar().Add("a", "A", Label("a")).Add("b", "B", page)
+	sb := Sidebar().Add("a", "A", Label("a")).Add("b", "B", VBox(4).Add(WebBrowser()))
 	d := NewDialog(nil, "Fit inert pages", "", 500, 0, sb)
 	qmu.Lock()
 	before := posts
@@ -43,12 +29,6 @@ func TestFitMeasuringHiddenSidebarPagesIsInert(t *testing.T) {
 	qmu.Unlock()
 	if after != before || calls.Load() != 0 {
 		t.Errorf("measuring made %d Posts and %d calls", after-before, calls.Load())
-	}
-	mu.Lock()
-	shown, m := sb.selected.value, sb.measureAs
-	mu.Unlock()
-	if shown != "a" || m != "" {
-		t.Errorf("after the fit the sidebar shows %q (measureAs %q)", shown, m)
 	}
 }
 
