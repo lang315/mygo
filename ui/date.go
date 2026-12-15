@@ -118,6 +118,7 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 		}
 	}
 	choose := func(d time.Time) {
+		c.e.choiceComes()
 		next := withDay(date.Peek(), d)
 		set(next)
 		cursor.Set(next)

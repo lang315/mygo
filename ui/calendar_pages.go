@@ -19,3 +19,12 @@ func (cal *calendar) page(v *calView, move func(day time.Time), n int) {
 	}
 	move(v.monthsAway(n))
 }
+
+// choiceComes runs what BeforeInput set as the user chooses a day in a
+// calendar, by the pointer too: the day keeps the time of day of the date
+// of now, which a setter may have changed since the frame the user saw.
+func (e *engine) choiceComes() {
+	if e.beforeInput != nil {
+		e.handle(e.beforeInput)
+	}
+}
