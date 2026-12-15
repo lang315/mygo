@@ -133,6 +133,16 @@ func (d *DomainUpDownWidget) OnChange(fn func()) *DomainUpDownWidget {
 	return d
 }
 
+// lohi returns the stepper's ends, as the fork's ui.Stepper had them: with
+// Wrap one step past each, which wrapped turns into the other end. Under mu.
+func (d *DomainUpDownWidget) lohi() [2]float64 {
+	n := float64(len(d.items))
+	if d.wrap {
+		return [2]float64{-1, n}
+	}
+	return [2]float64{0, max(n-1, 0)}
+}
+
 // item returns the selected item's text, "" for none. Under mu.
 func (d *DomainUpDownWidget) item() string {
 	if i := d.index(); i >= 0 {
@@ -186,6 +196,12 @@ func (d *DomainUpDownWidget) build(c *ui.Context) ui.Element {
 				style.Background(t.Surface), style.BorderColor(t.Border))
 		}))
 		fieldLook(c, stepper, true)
+		// The range of ui.Stepper's, with the position: Range's ends are set
+		// as it is called, so it is called again as they change.
+		lohi := read(&d.core, d.lohi)
+		ui.Watch(func() [3]float64 { r := lohi(); return [3]float64{r[0], r[1], p.Get()} },
+			func(r, _ [3]float64) { stepper.Range(r[0], r[1], r[2]) })
+		stepper.Step(1)
 		d.takesFocus(stepper)
 		// The keys of ui.Stepper's, which the fork's was: Up raises the
 		// position, the item before.
@@ -198,10 +214,10 @@ func (d *DomainUpDownWidget) build(c *ui.Context) ui.Element {
 				move(func(pos float64) float64 { return pos + 1 })
 			case ui.KeyDown, ui.KeyLeft:
 				move(func(pos float64) float64 { return pos - 1 })
-			case ui.KeyHome:
-				move(func(float64) float64 { return 0 })
+			case ui.KeyHome: // the stepper's low end: with Wrap one past it, the first item
+				move(func(float64) float64 { return d.lohi()[0] })
 			case ui.KeyEnd:
-				move(func(float64) float64 { return float64(len(d.items) - 1) })
+				move(func(float64) float64 { return d.lohi()[1] })
 			default:
 				return false
 			}

@@ -232,6 +232,7 @@ func (b *ButtonEditWidget) build(c *ui.Context) ui.Element {
 // and keeps its caret.
 func (b *core) editText(c *ui.Context, w Control, s *ui.Signal[string]) *ui.TextInputElement {
 	in := ui.TextInputBase(s)
+	in.ContentWidth(inputWidth) // a TextBox's width, in a row too
 	in.Style(style.Dynamic(func() style.Attr {
 		t := c.Theme()
 		return style.Of(style.Grow(1), style.MinWidth(0), style.Padding(t.Space(1.5), t.Space(2.5)))
@@ -265,6 +266,16 @@ func (b *core) editFrame(c *ui.Context, children func()) ui.Element {
 	frame := ui.Row().Style(style.Dynamic(func() style.Attr {
 		t := c.Theme()
 		return style.Of(style.Radius(t.Radius), style.BorderWidth(1), style.Align(style.Stretch), style.MinWidth(t.Space(35)), style.MinHeight(28))
+	}))
+	// Under a skin, ui's TextInput's edge and fill, which the fork's frame
+	// had and fieldLook leaves to the skin: the text input inside draws none.
+	frame.Style(style.Dynamic(func() style.Attr {
+		if tk, _ := skinOf(c); tk == nil {
+			return style.Attr{}
+		}
+		t := c.Theme()
+		return style.Of(style.Background(t.Surface), style.BorderColor(t.Border), style.Hover(style.BorderColor(t.BorderStrong)),
+			style.FocusWithin(style.BorderColor(t.Accent)), style.Invalid(style.BorderColor(t.Danger)))
 	}))
 	fieldLook(c, frame, true)
 	marked := read(b, func() bool { return b.errMsg != "" })

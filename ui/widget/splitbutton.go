@@ -24,6 +24,7 @@ func SplitButton(text string, items ...MenuItem) *SplitButtonWidget {
 	b := &SplitButtonWidget{text: text, items: items}
 	b.init(b)
 	b.control = true // as high as a Button
+	b.isGroup = true // of the button and the arrow, as the fork named it
 	return b
 }
 

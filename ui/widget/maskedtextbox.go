@@ -29,6 +29,7 @@ func MaskedTextBox(spec string) *MaskedTextBoxWidget {
 	m.text.set(m.mk.display())
 	m.init(m)
 	m.lookAs(skinhook.KindField)
+	m.control = true // as high as a TextBox
 	return m
 }
 
