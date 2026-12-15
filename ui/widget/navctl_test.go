@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -7,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +23,7 @@ func newNavControls() navControls {
 		search: SearchBox().SetPlaceholder("Find"),
 		crumb:  BreadCrumb("C:", "Users", "ada"),
 		acc:    threeSections().SetOpen(0),
-		color:  ColorEdit().SetColor(ui.Hex("#3b82f6")),
+		color:  ColorEdit().SetColor(style.Hex("#3b82f6")),
 		box:    TextBox().SetSuggestions("Hanoi", "Hue").SetMRU(4),
 	}
 }
@@ -44,7 +43,7 @@ func TestNavControlsFromGoroutine(t *testing.T) {
 			n.search.SetPlaceholder("Find")
 			n.crumb.SetItems("C:", "Users", string(rune('a'+i%26)))
 			n.acc.SetOpen(i % 3)
-			n.color.SetColor(ui.RGB(uint8(i), 0, 0))
+			n.color.SetColor(style.RGB(uint8(i), 0, 0))
 			n.box.SetSuggestions("Hanoi", "Hue", string(rune('a'+i%26)))
 			n.box.SetMRU(i%4 + 1)
 			_, _, _, _ = n.search.Text(), n.acc.Open(), n.color.Color(), n.box.Text()
@@ -52,7 +51,7 @@ func TestNavControlsFromGoroutine(t *testing.T) {
 		n.search.SetText("last")
 		n.crumb.SetItems("D:", "Final")
 		n.acc.SetOpen(2)
-		n.color.SetColor(ui.Hex("#22c55e"))
+		n.color.SetColor(style.Hex("#22c55e"))
 	}()
 	for running := true; running; {
 		select {
@@ -97,7 +96,7 @@ func TestNavControlsDisabled(t *testing.T) {
 			t.Fatalf("%s is not disabled", nd)
 		}
 		b := nd.Bounds()
-		tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+		tt.ClickAt(b.Center())
 		tt.Settle()
 	}
 	click(ByRole(ui.RoleTextField).Nth(0))
@@ -124,36 +123,22 @@ func TestNavControlsAllocNothingAtRest(t *testing.T) {
 		// under the race detector, bare or wrapped.
 		t.Skip("the race detector allocates")
 	}
-	query, chosen, color, city := "", -1, ui.Hex("#3b82f6"), ""
-	open := [3]bool{true, false, false}
+	query, color, city := ui.NewSignal(""), ui.NewSignal(style.Hex("#3b82f6")), ui.NewSignal("")
+	open := [3]*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)}
 	path, cities := []string{"C:", "Users", "ada"}, []string{"Hanoi", "Hue"}
 	titles := [3]string{"General", "Privacy", "Advanced"}
-	// The closures are made once, as the widgets make theirs, so that the
-	// two frames differ only by what the widgets add.
-	var ctx *ui.Context
-	var items, column func()
-	bodies := [3]func(){}
-	bare := ui.NewTester(func(c *ui.Context) {
-		ctx = c
-		if column == nil {
-			for i := range titles {
-				text := titles[i] + " field"
-				bodies[i] = func() { ui.Text(ctx, text) }
-			}
-			items = func() {
+	bare := ui.NewTester(func() {
+		ui.Column().Style(style.Grow(1)).Children(func() {
+			ui.SearchField(query).Placeholder("Find")
+			ui.Breadcrumbs(path, func(int) {})
+			ui.Accordion(func() {
 				for i := range titles {
-					ui.AccordionItem(ctx, titles[i], &open[i], bodies[i])
+					ui.AccordionItem(titles[i], open[i], func() { ui.Text(titles[i] + " field") })
 				}
-			}
-			column = func() {
-				ui.SearchField(ctx, &query).Placeholder("Find")
-				ui.Breadcrumbs(ctx, path, &chosen)
-				ui.Accordion(ctx, items)
-				ui.ColorWell(ctx, &color)
-				ui.Autocomplete(ctx, &city, cities)
-			}
-		}
-		ui.Column(c).Fill().Children(column)
+			})
+			ui.ColorWell(color)
+			ui.Autocomplete(city, cities)
+		})
 	}, 500, 900)
 	nav := ui.NewTester(content(newNavControls().all()), 500, 900)
 	for range 10 {
