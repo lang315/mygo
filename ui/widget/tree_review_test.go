@@ -5,6 +5,7 @@ package widget
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"sync"
 	"testing"
@@ -348,10 +349,13 @@ func TestTreeViewPageKeysMoveAsTheForks(t *testing.T) {
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		t.Fatal("no tree, Root 0, Node r0.0 or Node r0.1 to measure")
 	}
-	pitch, frame := int(b.Bounds.Y-a.Bounds.Y), int(root.Bounds.Y-box.Bounds.Y)
-	fit := (int(box.Bounds.H) - 2*frame) / pitch // rows that show whole
-	down := fit - 1                              // the last of them, Root 0 being row 0
-	further := (down*pitch + int(box.Bounds.H)) / pitch
+	// In DIPs, as the list counts whole rows: the pitch is fractional off
+	// macOS and Linux (Windows' system font).
+	pitch, frame := b.Bounds.Y-a.Bounds.Y, root.Bounds.Y-box.Bounds.Y
+	whole := func(y float32) int { return int(math.Floor(float64(y / pitch))) }
+	fit := whole(box.Bounds.H - 2*frame) // rows that show whole
+	down := fit - 1                      // the last of them, Root 0 being row 0
+	further := whole(float32(down)*pitch + box.Bounds.H)
 	node := func(row int) string { return fmt.Sprint("r0.", row-1) }
 	want := []string{node(down), node(further), node(further - down)}
 	if platform.MacKeys {
