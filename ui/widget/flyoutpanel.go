@@ -118,12 +118,6 @@ func (f *FlyoutPanelWidget) build(c *ui.Context) ui.Element {
 	edge := read(&f.core, func() FlyoutEdge { return f.edge })
 	keepOpen := read(&f.core, func() bool { return f.keepOpen })
 	ob := f.owner.base()
-	grows := read(ob, func() grow {
-		if ob.fills {
-			return always // as a slot grows what scrolls
-		}
-		return asStyled
-	})
 	fp := f.follow(c)
 	// The box is placed as the owner alone would be, and as wide or high as
 	// it sets: stretched across, it would show the panel past the owner.
@@ -141,7 +135,8 @@ func (f *FlyoutPanelWidget) build(c *ui.Context) ui.Element {
 		return style.Of(a...)
 	})))
 	return box.Children(func() {
-		renderCell(f.owner, vertical, grows, func(e ui.Element) { owner = e })
+		// The owner fills the box, as high as the flyout or the owner sets.
+		renderCell(f.owner, vertical, func() grow { return always }, func(e ui.Element) { owner = e })
 		ui.Show(func() bool { return !ownerHidden() && (open.Get() || in.Get() >= 0.01) }, func() {
 			// Over the owner's box, clipping the panel on its way; it takes the
 			// pointer from the owner.

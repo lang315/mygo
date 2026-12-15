@@ -448,3 +448,31 @@ func TestWizardAllocNothingAtRest(t *testing.T) {
 	}
 	t.Logf("wizard %v, boxes %v; step bar %v, label %v", got, ref, bar, label)
 }
+
+// A hidden wizard takes no Enter or Escape: the form's buttons get them.
+// Escape from a text field outside a shown wizard is the wizard's Cancel,
+// as a text field takes no Escape.
+func TestWizardHiddenTakesNoKeysAndEscapeOutside(t *testing.T) {
+	var n wizardCounts
+	oks, quits := 0, 0
+	ok := Button("OK").OnClick(func() { oks++ })
+	quit := Button("Quit").OnClick(func() { quits++ })
+	w := threeSteps(&n)
+	f := NewForm("setup", 600, 400)
+	f.SetContent(VBox(8).Pack(w, true, true).Add(TextBox().SetAccessibleName("Outside"), ok, quit)).
+		SetAcceptButton(ok).SetCancelButton(quit)
+	tt := TestForm(t, f)
+	tt.Find(ByLabel("Outside")).Key(0, ui.KeyEscape)
+	tt.Settle()
+	if n.cancels != 1 || quits != 0 {
+		t.Fatalf("Escape in a text box outside: %d cancels, the form's Quit %d; want 1, 0", n.cancels, quits)
+	}
+	w.SetVisible(false)
+	tt.Settle()
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyEscape)
+	tt.Settle()
+	if oks != 1 || quits != 1 || w.Step() != 0 || n.cancels != 1 {
+		t.Fatalf("hidden: the form's OK %d and Quit %d, step %d, %d cancels; want 1, 1, 0, 1", oks, quits, w.Step(), n.cancels)
+	}
+}

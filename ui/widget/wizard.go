@@ -166,20 +166,17 @@ func (w *WizardWidget) post(fn *func()) {
 func (w *WizardWidget) build(c *ui.Context) ui.Element {
 	root := ui.Column().Style(style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(3)) }))
 	// Enter is Next and Escape Cancel wherever the focus is in the window,
-	// before the form's accept and cancel buttons, but in a text field
-	// outside the wizard, whose Enter is the form's.
-	takes := func() bool {
-		mu.Lock()
-		off := w.disabled
-		mu.Unlock()
-		return !off && (root.FocusWithin() || !c.FocusTakesText())
+	// before the form's accept and cancel buttons, while the wizard shows and
+	// is enabled; a text field outside it keeps its Enter, the form's.
+	takes := func(k ui.Key) bool {
+		return root.Available() && (k == ui.KeyEscape || root.FocusWithin() || !c.FocusTakesText())
 	}
-	ui.ShortcutWhen(0, ui.KeyEnter, takes, func() { Post(w.forward) })
-	ui.ShortcutWhen(0, ui.KeyEscape, takes, func() { Post(w.quit) })
+	ui.ShortcutWhen(0, ui.KeyEnter, func() bool { return takes(ui.KeyEnter) }, func() { Post(w.forward) })
+	ui.ShortcutWhen(0, ui.KeyEscape, func() bool { return takes(ui.KeyEscape) }, func() { Post(w.quit) })
 	// The form's buttons and the Enter of a field in a page ask it first.
 	win := windowOf(c)
 	keyed := func(k ui.Key, act bool) bool {
-		if !takes() {
+		if !takes(k) {
 			return false
 		}
 		if act {

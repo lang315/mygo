@@ -493,3 +493,14 @@ func TestFlyoutPanelSurvivesAMove(t *testing.T) {
 		t.Fatalf("after a move: open %v, the panel shows %v", f.IsOpen(), tt.Has(ByLabel("Panel text")))
 	}
 }
+
+// A size set on the flyout is its owner's, as the fork's flyout was its
+// owner's element, in a row too.
+func TestFlyoutPanelSizeIsTheOwners(t *testing.T) {
+	f := FlyoutPanel(Button("Owner"), Label("Panel text"))
+	f.SetSize(300, 200)
+	tt := NewTester(t, HBox(8).Add(Label("Side"), f), 600, 400)
+	if o := tt.Find(ByRole(ui.RoleButton).Label("Owner")).Bounds(); o.W != 300 || o.H != 200 {
+		t.Fatalf("the owner of a flyout sized 300 by 200 is %v by %v", o.W, o.H)
+	}
+}
