@@ -405,7 +405,7 @@ func (f *gridFrame[T, K]) dropDown(fl *gridFilters, ci int) {
 				mu.Unlock()
 				on.Set(v)
 			})
-			ui.Checkbox(on, vals[i]).OnChange(func() {
+			checkSized(ui.Current(), ui.Checkbox(on, vals[i])).OnChange(func() {
 				mu.Lock()
 				fl.checks[i] = on.Peek()
 				checked := fl.checkedValues()
@@ -511,7 +511,7 @@ func (t *DataGridViewWidget[T, K]) filterPanel(fl *gridFilters) {
 		ui.Row().Style(style.Gap(th.Space(3)), style.Align(style.Center), style.Shrink(0)).Children(func() {
 			on := ui.NewSignal(true)
 			ui.Effect(func() { on.Set(applied.Get()) })
-			ui.Checkbox(on, "").OnChange(func() {
+			checkSized(ui.Current(), ui.Checkbox(on, "")).OnChange(func() {
 				v := on.Peek()
 				Post(func() { t.userFilters(v, false) })
 			}).Label(text).Children(func() { ui.Text(text) })

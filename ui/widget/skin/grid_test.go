@@ -478,3 +478,33 @@ func TestClassicGridHeaderReachesTheEdge(t *testing.T) {
 		t.Errorf("the last column's header %v ends before the grid %v", head, grid)
 	}
 }
+
+// The check boxes of a grid, of its header and rows, and of its filters, in a
+// drop-down and in the strip under it, are of the skin's CheckSize, as a
+// CheckBox is.
+func TestGridCheckBoxesTakeTheCheckSize(t *testing.T) {
+	l := Calm.Tokens(false)
+	l.CheckSize = 24 // over the text's height, which a box with a label keeps
+	g := widget.DataGridView(func(r *sizeRow) string { return r.ID },
+		widget.Column[sizeRow]{Title: "Name", Text: func(r *sizeRow) string { return r.Name }, Filterable: true},
+	).SetRows([]sizeRow{{"1", "Ada"}, {"2", "Grace"}, {"3", "Edsger"}}).CheckboxColumn().SetFilterDropDowns(true).SetFilterPanel(true).
+		SetColumnFilter("Name", widget.ColumnFilter{Contains: "a"})
+	tt := showSkin(t, g, 600, 400, New("Big", l, Calm.Tokens(true)), false, 1)
+	tt.Find(widget.ByRole(ui.RoleButton).Label("Filter Name")).Click()
+	tt.Frame()
+	var labels []string
+	for _, n := range tt.Nodes() {
+		if n.Role != ui.RoleCheckBox {
+			continue
+		}
+		labels = append(labels, n.Label)
+		if !same(n.Bounds.H, 24) {
+			t.Errorf("the check box %q is %v high, want 24", n.Label, n.Bounds.H)
+		}
+	}
+	for _, want := range []string{"Check all", "Check Ada", `Name contains "a"`, "Grace"} {
+		if !slices.Contains(labels, want) {
+			t.Errorf("no check box %q among %q", want, labels)
+		}
+	}
+}
