@@ -378,3 +378,19 @@ func TestFocusOnAnOverflowedToolButtonClicksNoOther(t *testing.T) {
 		t.Errorf("Focus() on the overflowed Bold, then Space, ran %s (focus %s)", ev, zFocused(tt))
 	}
 }
+
+// 2. A BreadCrumb narrower than its items keeps each item's text inside its
+// link: the fork shortens them; new draws them over each other.
+func TestBreadCrumbTextsStayInTheirLinks(t *testing.T) {
+	tt := zTester(t, BreadCrumb("C:", "Users", "ada", "Documents", "Projects", "mygo"), 200, 60)
+	nodes := tt.AccessAll()
+	for i, a := range nodes {
+		if a.Role != ui.RoleLink || i+1 >= len(nodes) || nodes[i+1].Role != ui.RoleText {
+			continue
+		}
+		txt := nodes[i+1]
+		if right, end := txt.Bounds.X+txt.Bounds.W, a.Bounds.X+a.Bounds.W; right > end+1 && !txt.Offscreen {
+			t.Errorf("crumb %q: text ends at %.0f, its link at %.0f", a.Name, right, end)
+		}
+	}
+}
