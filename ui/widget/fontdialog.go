@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -184,9 +183,9 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 			}
 		}
 	})
-	style := ListBox(func(s *fontStyle) string { return s.name }, func(s *fontStyle) string { return s.name }).SetItems(styles)
-	style.SetSelected(startStyle.name)
-	style.OnSelect(func(ks []string) {
+	styleList := ListBox(func(s *fontStyle) string { return s.name }, func(s *fontStyle) string { return s.name }).SetItems(styles)
+	styleList.SetSelected(startStyle.name)
+	styleList.OnSelect(func(ks []string) {
 		if len(ks) == 1 {
 			for _, s := range styles {
 				if s.name == ks[0] {
@@ -205,15 +204,12 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 		if f.Weight == 0 {
 			f.Weight = 400 // a font's 0 is the regular weight
 		}
-		e := ui.Text(c, sampleText).Font(f.Family).FontSize(f.Size).FontWeight(f.Weight)
+		e := ui.Text(sampleText).Style(style.Font(f.Family), style.FontSize(f.Size), style.FontWeight(style.Weight(f.Weight)), style.Italic(f.Italic))
 		if f.Features != "" {
-			e = e.FontFeatures(f.Features)
+			e.Style(style.FontFeatures(f.Features))
 		}
 		if f.Lang != "" {
-			e = e.Lang(f.Lang)
-		}
-		if f.Italic {
-			e = e.Italic()
+			e.Lang(f.Lang)
 		}
 		return e
 	}).SetSize(0, 80)
@@ -233,7 +229,7 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	column := func(label string, w Control) *BoxWidget {
 		return VBox(4).Add(Label(label)).Pack(w, true, true)
 	}
-	lists := HBox(12).Pack(VBox(4).Add(Label(l10n.FontFamily()), famBox).Pack(family, true, true), true, true).Pack(column(l10n.FontStyle(), style), true, true)
+	lists := HBox(12).Pack(VBox(4).Add(Label(l10n.FontFamily()), famBox).Pack(family, true, true), true, true).Pack(column(l10n.FontStyle(), styleList), true, true)
 	dlg = NewDialog(parent, title, "", 460, 460, VBox(12).Pack(lists, true, true).Add(Label(l10n.FontSize()), size, sample, bar))
 	return dlg, func() bool {
 		dlg.Run()

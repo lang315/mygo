@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,7 +27,7 @@ func typeHex(dt *DialogTester, s string) {
 }
 
 func TestColorDialogOKReturnsTheChosenColor(t *testing.T) {
-	cd := ColorDialog().SetColor(ui.Hex("#2563eb"))
+	cd := ColorDialog().SetColor(style.Hex("#2563eb"))
 	dt, done := runColor(t, cd)
 	hex := dt.Find(ByRole(ui.RoleTextField).Label("Hex"))
 	if hex.Value() != "#2563EB" && hex.Value() != "#2563eb" {
@@ -39,26 +38,26 @@ func TestColorDialogOKReturnsTheChosenColor(t *testing.T) {
 	if !<-done {
 		t.Fatal("OK answered false")
 	}
-	if got := cd.Color(); got != ui.Hex("#112233") {
+	if got := cd.Color(); got != style.Hex("#112233") {
 		t.Fatalf("Color %v, want the hex typed", got)
 	}
 }
 
 func TestColorDialogCancelKeepsTheColorTheDialogHad(t *testing.T) {
-	cd := ColorDialog().SetColor(ui.Hex("#2563eb"))
+	cd := ColorDialog().SetColor(style.Hex("#2563eb"))
 	dt, done := runColor(t, cd)
 	typeHex(dt, "#112233")
 	dt.Find(ByLabel("Cancel")).Click()
 	if <-done {
 		t.Fatal("Cancel answered true")
 	}
-	if cd.Color() != ui.Hex("#2563eb") {
+	if cd.Color() != style.Hex("#2563eb") {
 		t.Fatalf("Color %v after Cancel", cd.Color())
 	}
 }
 
 func TestColorDialogChoosingASwatchThenOKReturnsIt(t *testing.T) {
-	cd := ColorDialog().SetColor(ui.Hex("#000000"))
+	cd := ColorDialog().SetColor(style.Hex("#000000"))
 	dt, done := runColor(t, cd)
 	swatches := dt.FindAll(ByRole(ui.RoleButton))
 	var pick *Node
@@ -73,17 +72,17 @@ func TestColorDialogChoosingASwatchThenOKReturnsIt(t *testing.T) {
 	}
 	pick.Click()
 	dt.Find(ByLabel("OK")).Click()
-	if !<-done || cd.Color() == ui.Hex("#000000") {
+	if !<-done || cd.Color() == style.Hex("#000000") {
 		t.Fatalf("Color %v after choosing %q", cd.Color(), pick)
 	}
 }
 
 func TestColorDialogEscapeIsCancel(t *testing.T) {
-	cd := ColorDialog().SetColor(ui.Hex("#123456"))
+	cd := ColorDialog().SetColor(style.Hex("#123456"))
 	dt, done := runColor(t, cd)
 	typeHex(dt, "#654321")
 	dt.Escape()
-	if <-done || cd.Color() != ui.Hex("#123456") {
+	if <-done || cd.Color() != style.Hex("#123456") {
 		t.Fatalf("Escape: color %v", cd.Color())
 	}
 }
@@ -105,7 +104,7 @@ func TestColorDialogOKReturnsAnOpaqueColor(t *testing.T) {
 	typeHex(dt, "#11223380")
 	dt.Find(ByLabel("OK")).Click()
 	<-done
-	if got := cd.Color(); got != ui.Hex("#112233") {
+	if got := cd.Color(); got != style.Hex("#112233") {
 		t.Fatalf("Color %v: a half-opaque pick must come back opaque", got)
 	}
 }

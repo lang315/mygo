@@ -1,9 +1,8 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,18 +13,18 @@ import (
 // result has no transparency: the opacity slider and an alpha in the hex are
 // ignored, and Color is opaque.
 type ColorDialogWidget struct {
-	color ui.Color // under mu
+	color style.Color // under mu
 	title string
 }
 
 // ColorDialog makes a color dialog holding black.
 func ColorDialog() *ColorDialogWidget {
-	return &ColorDialogWidget{color: ui.RGB(0, 0, 0), title: l10n.ColorDialogTitle()}
+	return &ColorDialogWidget{color: style.RGB(0, 0, 0), title: l10n.ColorDialogTitle()}
 }
 
 // SetColor sets the color the next ShowDialog starts from. It does not
 // change a dialog that is open.
-func (d *ColorDialogWidget) SetColor(c ui.Color) *ColorDialogWidget {
+func (d *ColorDialogWidget) SetColor(c style.Color) *ColorDialogWidget {
 	mu.Lock()
 	d.color = c
 	mu.Unlock()
@@ -34,7 +33,7 @@ func (d *ColorDialogWidget) SetColor(c ui.Color) *ColorDialogWidget {
 
 // Color returns the color chosen by the last ShowDialog that answered OK,
 // or the one SetColor gave.
-func (d *ColorDialogWidget) Color() ui.Color {
+func (d *ColorDialogWidget) Color() style.Color {
 	mu.Lock()
 	defer mu.Unlock()
 	return d.color
@@ -62,15 +61,15 @@ func (d *ColorDialogWidget) ShowDialog(parent *Form) bool {
 // edited until OK.
 type colorPick struct {
 	common[colorPick]
-	value mirror[ui.Color]
+	value mirror[style.Color]
 }
 
 func (p *colorPick) build(c *ui.Context) ui.Element {
-	v, _ := p.value.bind()
-	return ui.ColorPicker(c, v).OnChange(onChange(&p.value, nil))
+	s := p.value.signal(&p.core, "color")
+	return ui.ColorPicker(s).OnChange(edited(&p.core, &p.value, s, new(func())))
 }
 
-func (p *colorPick) current() ui.Color {
+func (p *colorPick) current() style.Color {
 	mu.Lock()
 	defer mu.Unlock()
 	return p.value.value
@@ -86,7 +85,7 @@ func (d *ColorDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	pick.value.set(start)
 	pick.init(pick)
 	var dlg *Dialog
-	var picked *ui.Color // OK's answer
+	var picked *style.Color // OK's answer
 	bar := ButtonBox().Add(
 		Button(l10n.Cancel()).OnClick(func() { dlg.Close() }),
 		Button(l10n.Ok()).Suggested().OnClick(func() {

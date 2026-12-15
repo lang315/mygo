@@ -6,7 +6,7 @@ dialog drawn by ui, not the system's: a square of saturation and brightness,
 sliders of hue and opacity, the color in hex, and swatches of common colors.
 
 ```go
-cd := widget.ColorDialog().SetTitle("Tint").SetColor(ui.Hex("#2563eb"))
+cd := widget.ColorDialog().SetTitle("Tint").SetColor(style.Hex("#2563eb"))
 if cd.ShowDialog(form) {
 	apply(cd.Color())
 }
