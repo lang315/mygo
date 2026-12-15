@@ -219,6 +219,9 @@ type virtual[T any, K comparable] struct {
 	// pressing runs before a press on a row does anything (BeforePress).
 	pressing func()
 	stuck    *vrow[T, K]
+	// readBefore is the row the stuck header is read before, in the order
+	// of the items (readStuck), 0 for after all.
+	readBefore nodeID
 	// pageBox has a page from beyond the view take the list's frame too
 	// (PageByTheBox).
 	pageBox bool
@@ -377,6 +380,16 @@ func (v *virtual[T, K]) height(i int) float64 {
 		return float64(v.fixed)
 	}
 	return v.hs.height(i)
+}
+
+// readStuck returns the node of the header stuck at the top, which is its
+// rows' last child to paint over them, and the row assistive technology
+// reads it before, in the order of the items: 0 for none.
+func (v *virtual[T, K]) readStuck() (stuck, before nodeID) {
+	if v.stuck == nil {
+		return 0, 0
+	}
+	return v.stuck.node, v.readBefore
 }
 
 // isLine reports whether row i is one of lines.
@@ -1301,7 +1314,14 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.glideIn()
 	}
 	var next nodeID
+	v.readBefore = 0
 	if v.stuck != nil {
+		for _, r := range v.order {
+			if r.i > v.stuck.i {
+				v.readBefore = r.node
+				break
+			}
+		}
 		// The header stuck at the top paints over the rows scrolling
 		// under it, and takes the pointer there: it goes last.
 		if id := v.stuck.node; e.n(v.id).last != id {

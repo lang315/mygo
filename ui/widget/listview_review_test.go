@@ -260,3 +260,24 @@ func TestShiftClickChoosesFromThePivotAlone(t *testing.T) {
 		}
 	}
 }
+
+// 6. With groups, assistive technology reads the first group's header before
+// its rows.
+func TestGroupsFirstHeaderIsReadFirst(t *testing.T) {
+	for _, v := range []struct {
+		name string
+		c    Control
+	}{{"ListView", lvOf(12, ViewDetails).SetGroupBy(kindOf)}, {"DataGridView", dgvOf(12).SetGroupBy(kindOf)}} {
+		tt := tester(t, v.c)
+		tt.Frame()
+		var names []string
+		for _, a := range tt.AccessAll() {
+			if a.PosInSet > 0 && a.Bounds.H > 0 {
+				names = append(names, a.Name)
+			}
+		}
+		if len(names) == 0 || names[0] != "k0 (4)" {
+			t.Errorf("%s: the rows in the order read: %q; want k0 (4) first", v.name, names)
+		}
+	}
+}

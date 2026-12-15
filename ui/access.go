@@ -410,10 +410,29 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			scrolled = true
 		}
 		inText = inText || n.kind == kindText
+		// A list's header stuck at the top is read in the order of the
+		// rows, not last, where it paints.
+		var stuck, before nodeID
+		if x != nil && x.virt != nil {
+			if s, ok := x.virt.(interface{ readStuck() (nodeID, nodeID) }); ok {
+				if stuck, before = s.readStuck(); stuck != 0 && e.n(stuck).parent != id {
+					stuck = 0
+				}
+			}
+		}
 		for c := n.first; c != 0; c = e.n(c).next {
+			if c == stuck {
+				continue
+			}
+			if stuck != 0 && c == before && walk(stuck, at, off, gone, scrolled, inText, childRoles, clip) {
+				volatile = true
+			}
 			if walk(c, at, off, gone, scrolled, inText, childRoles, clip) {
 				volatile = true
 			}
+		}
+		if stuck != 0 && (before == 0 || e.n(before).parent != id) && walk(stuck, at, off, gone, scrolled, inText, childRoles, clip) {
+			volatile = true
 		}
 		if record {
 			e.recordAccess(id, n, start, len(t.Nodes), entry, entered, volatile)
