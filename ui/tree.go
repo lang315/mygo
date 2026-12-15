@@ -87,6 +87,8 @@ type treeModel[T any, K comparable] struct {
 	// the start of the rows in place of the indentation and the arrow.
 	indent float32
 	prefix func(r TreeRow)
+	// gap is the room between the indentation and the arrow (IndentGap).
+	gap float32
 }
 
 // treeRow is what a TreeRow reads.
@@ -175,7 +177,7 @@ func (t *treeModel[T, K]) start(r *vrow[treeEntry[T], K]) {
 	// The indentation and the arrow, apart from the row's gap.
 	Row().Style(style.NoShrink(true)).Children(func() {
 		if d := r.item.depth; d > 0 {
-			Box().Style(style.Width(float32(d) * t.indent))
+			Box().Style(style.Width(float32(d)*t.indent + t.gap))
 		}
 		arrow := Box().Style(treeArrowStyle.get())
 		if r.item.kids {

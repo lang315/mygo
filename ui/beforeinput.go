@@ -31,10 +31,10 @@ func (e *engine) inputComes() {
 }
 
 // BeforePress has fn run, on the window's thread, before a press of the pointer
-// on a row (a tree's arrow too) chooses or does anything: BeforeInput for the rows, whose click then
-// starts from the rows chosen now. The press goes to the row the user saw,
-// wherever fn moved it, and to none if fn took it away. Set it before the list
-// shows.
+// on a row, or on a tree's arrow, chooses or does anything: BeforeInput for
+// the rows, whose click then starts from the rows chosen now. The press goes
+// to the row the user saw, wherever fn moved it, and to none if fn took it
+// away. Set it before the list shows.
 func (l *ListElement[T, K]) BeforePress(fn func()) {
 	l.v.pressing = fn
 	x := l.c.e.x(l.id)

@@ -864,7 +864,9 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 		tr := ui.Tree(f.roots, same, f.children, f.row).Expanded(t.open.shown.keys()).Select(t.cursor)
 		// Its check box and text are read, as on the fork, where ui reads a tree
 		// item alone.
-		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside()
+		// Indented as the fork's rows, whose gap also spaced the indentation
+		// and the arrow apart.
+		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside().IndentGap(c.Theme().Space(1))
 		tr.BeforePress(func() { f.press(true) }) // a click on what the window shows chosen is no change to ui
 		if activate {
 			tr.OnActivate(t.activated)

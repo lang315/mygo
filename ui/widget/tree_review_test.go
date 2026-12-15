@@ -151,6 +151,18 @@ func TestTreeViewArrowClosingTheChoicesParentCollapsesFirst(t *testing.T) {
 }
 
 // Under a skin, a row in columns is the skin's RowHeight high, as without.
+func TestTreeViewColumnsRowsTakeTheSkinsHeight(t *testing.T) {
+	useCalm(t, true)
+	t.Cleanup(func() { useCalm(t, false) })
+	plain := tester(t, fiveRoots(false))
+	cols := tester(t, fiveRoots(true))
+	a, _ := plain.AccessByRole(ui.RoleTreeItem, "Root 1")
+	b, _ := cols.AccessByRole(ui.RoleTreeItem, "Root 1")
+	if a.Bounds.H != 30 || b.Bounds.H != 30 {
+		t.Errorf("under the calm skin: a row is %v high without columns, %v in columns; want the skin's 30", a.Bounds.H, b.Bounds.H)
+	}
+}
+
 // chosenColor returns the color of the right end of the chosen row label.
 func chosenColor(tt *ui.Tester, role ui.AccessRole, label string) string {
 	tt.Frame()
@@ -167,6 +179,29 @@ func chosenColor(tt *ui.Tester, role ui.AccessRole, label string) string {
 // gray, as while another control has the focus (the fork kept the accent).
 // Each level is indented as on the fork: the arrow of a node, or the text of
 // a leaf, starts where it did (from the row's left).
+func TestTreeViewLevelsIndentAsTheForks(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		tv   *TreeViewWidget[tnode, string]
+		want string
+	}{
+		{"plain", fiveRoots(false), "11 31 65"},
+		{"label edit", fiveRoots(false).SetLabelEdit(true), "11 31 65"},
+		{"check boxes", fiveRoots(false).CheckBoxes(), "11 31 64"},
+	} {
+		c.tv.Expand("R1", "R1.1")
+		tt := tester(t, c.tv)
+		var got []string
+		for _, n := range []string{"Root 1", "Kid 1.1", "Leaf a"} {
+			a, _ := tt.AccessByRole(ui.RoleTreeItem, n)
+			got = append(got, fmt.Sprint(inkStart(tt, a.Bounds, int(a.Bounds.X)+2)-int(a.Bounds.X)))
+		}
+		if s := fmt.Sprint(got); s != "["+c.want+"]" {
+			t.Errorf("%s: ink starts at %s on levels 1 to 3, want [%s]", c.name, s, c.want)
+		}
+	}
+}
+
 // With label edit on, a slow second click on the chosen node edits it only on
 // its text, not on the empty rest of the row.
 // Shift-click on an arrow opens that node alone, on every system: Alt-click
