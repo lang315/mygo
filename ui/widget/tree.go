@@ -883,6 +883,7 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 		tr.ChooseOneAsMany(noLine[K]())          // Shift, Cmd+A and Cmd-click as the fork's tree
 		tr.EditOnTheText()                       // a slow click edits on the node's text, as the fork's
 		tr.AltOpensAll()                         // Shift-click on an arrow opens the node alone, as the fork's
+		tr.PageByTheBox()                        // Page Down off the Mac as the fork's
 		if activate {
 			tr.OnActivate(t.activated)
 		}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -332,3 +333,22 @@ func TestTreeViewShiftClickOnAnArrowOpensTheNodeAlone(t *testing.T) {
 
 // Page Down and Page Up move the choice by the rows a page shows, as on the
 // fork: off the Mac (on the Mac they only scroll).
+func TestTreeViewPageKeysMoveAsTheForks(t *testing.T) {
+	tv := numberedTree(3, 60).ExpandAll()
+	tt := tester(t, tv)
+	click(t, tt, "Root 0")
+	want := []string{"r0.22", "r0.47", "r0.24"}
+	if platform.MacKeys {
+		want = []string{"r0", "r0", "r0"}
+	}
+	var got []string
+	for _, k := range []ui.Key{ui.KeyPageDown, ui.KeyPageDown, ui.KeyPageUp} {
+		tt.Key(0, k)
+		tt.Frame()
+		s, _ := tv.Selected()
+		got = append(got, s)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Page Down, Page Down, Page Up from Root 0 chose %v, want %v", got, want)
+	}
+}

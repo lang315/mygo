@@ -213,6 +213,9 @@ type virtual[T any, K comparable] struct {
 	// pressing runs before a press on a row does anything (BeforePress).
 	pressing func()
 	stuck    *vrow[T, K]
+	// pageBox has a page from beyond the view take the list's frame too
+	// (PageByTheBox).
+	pageBox bool
 	// side is what scrolls sideways (sideScroll), made by RowWidth.
 	side *sideScroll
 	// laidRow, when set, is told of a row placed and laid out in the view,
@@ -2253,6 +2256,9 @@ func (v *virtual[T, K]) page(i, d int) int {
 		return last
 	case d < 0 && i > first && i < v.last:
 		return first
+	}
+	if v.pageBox {
+		h += float64(v.e.absRect(v.id).H) - float64(v.h) // the frame too (PageByTheBox)
 	}
 	if d > 0 {
 		// Past a row taller than that, too.

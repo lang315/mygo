@@ -72,6 +72,15 @@ func (ch *choice[K]) lastOne() {
 	}
 }
 
+// PageByTheBox has Page Down and Page Up, off the Mac, go a page from a row
+// beyond the view by the list's whole height, its frame too, as the fork's
+// lists did: a row further than by the view alone. Set it before the list
+// shows.
+func (l *ListElement[T, K]) PageByTheBox() *ListElement[T, K] {
+	l.v.pageBox = true
+	return l
+}
+
 // EditOnTheText has a click on the row chosen edit its EditableText only on
 // the text's letters, not on the room its box fills after them, as WinForms'
 // TreeView edits a node's label. Set it before the list shows.
