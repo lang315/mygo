@@ -112,3 +112,66 @@ func TestShownPageTakesNoFocusItWasNotGiven(t *testing.T) {
 		})
 	}
 }
+
+// A page made and then hidden answers no access key, and its button, the
+// form's accept button, is no default of Enter; shown, both work.
+func TestHiddenPageAnswersNoKeys(t *testing.T) {
+	withMac(t, false)
+	saves, oks := 0, 0
+	save := Button("&Save").OnClick(func() { saves++ })
+	ok := Button("OK").OnClick(func() { oks++ })
+	nb := TabControl().AddPage("A", VBox(4).Add(TextBox().SetAccessibleName("field"))).AddPage("B", VBox(4).Add(save, ok))
+	f := NewForm("Hidden page keys", 400, 300).SetContent(nb).SetAcceptButton(ok)
+	tt := TestForm(t, f)
+	nb.SetPage(1)
+	tt.Settle()
+	nb.SetPage(0)
+	tt.Settle()
+	tt.Find(ByLabel("field")).Click()
+	tt.Key(ui.Alt, ui.KeyS)
+	tt.Key(0, ui.KeyEnter)
+	tt.Settle()
+	<-posted()
+	if saves != 0 || oks != 0 {
+		t.Errorf("on page A, Alt+S and Enter clicked the hidden page's Save %d and OK %d times", saves, oks)
+	}
+	nb.SetPage(1)
+	tt.Settle()
+	tt.Key(ui.Alt, ui.KeyS)
+	tt.Settle()
+	<-posted()
+	if saves != 1 {
+		t.Errorf("on page B, Alt+S clicked Save %d times, want 1", saves)
+	}
+}
+
+// One control on two pages, both made: it answers the user on the page
+// shown, which is the one control's state.
+func TestControlOnTwoPages(t *testing.T) {
+	tb := TextBox().SetAccessibleName("tb")
+	lb := newListBox().SetItems([]litem{{"a", "A"}, {"b", "B"}, {"c", "C"}})
+	page := VBox(4).Add(tb, lb.SetSize(200, 100))
+	nb := TabControl().AddPage("One", page).AddPage("Two", page)
+	tt := NewTester(t, nb, 400, 300)
+	for _, i := range []int{1, 0, 1} {
+		nb.SetPage(i)
+		tt.Settle()
+	}
+	tt.Find(ByLabel("tb")).Click()
+	tt.Type("xy")
+	tt.Find(ByRole(ui.RoleListItem).Label("B")).Click()
+	tt.Key(0, ui.KeyDown)
+	tt.Settle()
+	if got := lb.Selected(); tb.Text() != "xy" || len(got) != 1 || got[0] != "c" {
+		t.Errorf("on page Two: text %q, chosen %v; want xy and c", tb.Text(), got)
+	}
+	nb.SetPage(0)
+	tt.Settle()
+	tt.Find(ByLabel("tb")).Click()
+	tt.Type("z")
+	tt.Find(ByRole(ui.RoleListItem).Label("A")).Click()
+	tt.Settle()
+	if got := lb.Selected(); tb.Text() != "xyz" || len(got) != 1 || got[0] != "a" {
+		t.Errorf("on page One: text %q, chosen %v; want xyz and a", tb.Text(), got)
+	}
+}

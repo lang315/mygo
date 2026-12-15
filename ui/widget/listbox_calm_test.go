@@ -55,4 +55,10 @@ func TestListBoxChosenRowFollowsTheSkinAndTheFocus(t *testing.T) {
 	if same(got, skinhook.Get(true).RowSelected) || int(got.R)+int(got.G)+int(got.B) > 3*128 {
 		t.Errorf("dark, without the focus: the chosen row is %v, want the dark theme's gray", got)
 	}
+	// Another skin after the list showed: its color.
+	tt.Find(ByRole(ui.RoleListItem).Label("Item 2")).Click()
+	useSkinNamed(t, "Classic", false)
+	if got, want := row("Item 2"), skinhook.Get(true).RowSelected; !same(got, want) {
+		t.Errorf("Classic after Calm, dark, focused: the chosen row is %v, want Classic's %v", got, want)
+	}
 }
