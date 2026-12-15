@@ -56,3 +56,49 @@ func (ch *choice[K]) lastOne() {
 		}
 	}
 }
+
+// EditOnTheText has a click on the row chosen edit its EditableText only on
+// the text's letters, not on the room its box fills after them, as WinForms'
+// TreeView edits a node's label. Set it before the list shows.
+func (l *ListElement[T, K]) EditOnTheText() *ListElement[T, K] {
+	l.onInk = true
+	return l
+}
+
+// EditOnTheText has a click on the row chosen edit its EditableText only on
+// the text's letters, as a List's EditOnTheText does.
+func (o *OutlineTableElement[T, K]) EditOnTheText() *OutlineTableElement[T, K] {
+	o.table.Rows.EditOnTheText()
+	return o
+}
+
+// inkOf returns where the letters of the first text inside id are, or id's
+// bounds when it holds none: a click on the text of a row edits it, not one
+// on the room the text's box fills after it.
+func inkOf(e *engine, id nodeID) Rect {
+	t := textIn(e, id)
+	r := e.absRect(id)
+	if t == 0 || int(t) >= len(e.tcache) || e.tcache[t].l == nil || len(e.tcache[t].l.Lines) == 0 {
+		return r
+	}
+	r = e.absRect(t)
+	lines := e.tcache[t].l.Lines
+	x0, x1 := lines[0].X, lines[0].X+lines[0].Width
+	for _, ln := range lines[1:] {
+		x0, x1 = min(x0, ln.X), max(x1, ln.X+ln.Width)
+	}
+	return Rect{X: r.X + x0, Y: r.Y, W: x1 - x0, H: r.H}
+}
+
+// textIn returns the first text inside id, or id itself, 0 for none.
+func textIn(e *engine, id nodeID) nodeID {
+	if e.n(id).kind == kindText {
+		return id
+	}
+	for c := e.n(id).first; c != 0; c = e.n(c).next {
+		if t := textIn(e, c); t != 0 {
+			return t
+		}
+	}
+	return 0
+}

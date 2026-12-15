@@ -121,6 +121,7 @@ type ListElement[T any, K comparable] struct {
 	// edit, as a table's cursor cell's (CellSelect); without it, the
 	// first.
 	editors    map[nodeID][]*rowEditor
+	onInk      bool // a click edits on the text's letters alone (EditOnTheText)
 	rename     func()
 	pickEditor func(row nodeID, eds []*rowEditor) *rowEditor
 }
@@ -200,7 +201,11 @@ func (l *ListElement[T, K]) pressEdit(r *vrow[T, K], ev PointerEvent, chosen boo
 	}
 	var ed *rowEditor
 	for _, x := range l.editors[r.node] {
-		if e.absRect(x.text).Contains(ev.Window) {
+		at := e.absRect(x.text)
+		if l.onInk {
+			at = inkOf(e, x.text)
+		}
+		if at.Contains(ev.Window) {
 			ed = x
 		}
 	}

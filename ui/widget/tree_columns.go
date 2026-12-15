@@ -61,7 +61,8 @@ func treeInColumns[T any, K comparable](t *TreeViewWidget[T, K], columns []ui.Ta
 		o := ui.OutlineTable(f.roots, same, f.children, columns, cell).Expanded(t.open.shown.keys()).Select(t.cursor)
 		o.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside().IndentGap(c.Theme().Space(1))
 		o.BeforePress(func() { f.press(true) }) // a click on what the window shows chosen is no change to ui
-		o.ChooseOneAsMany(noLine[K]()) // Shift, Cmd+A and Cmd-click as the fork's tree
+		o.ChooseOneAsMany(noLine[K]())          // Shift, Cmd+A and Cmd-click as the fork's tree
+		o.EditOnTheText()                       // a slow click edits on the node's text, as the fork's
 		o.HeaderCell(func(cell ui.Element, _ int) { headerLook(c, cell) })
 		if lookOf(skinhook.KindGridHeader) != nil {
 			o.ColumnsToEdge() // the header's ground ends at the table's edge

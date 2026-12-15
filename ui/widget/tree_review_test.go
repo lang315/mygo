@@ -260,6 +260,40 @@ func TestTreeViewLevelsIndentAsTheForks(t *testing.T) {
 
 // With label edit on, a slow second click on the chosen node edits it only on
 // its text, not on the empty rest of the row.
+func TestTreeViewSlowClickEditsOnlyOnTheText(t *testing.T) {
+	slow := func(at func(tt *ui.Tester) (float32, float32)) []string {
+		edits := make(chan string, 8)
+		keep := true
+		tv := editTree(edits, &keep)
+		tt := tester(t, tv)
+		for range 2 {
+			x, y := at(tt)
+			clickPoint(tt, x, y)
+			tt.Advance(time.Second)
+			tt.Frame()
+		}
+		tt.Type("Gamma")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		<-posted()
+		var got []string
+		for len(edits) > 0 {
+			got = append(got, <-edits)
+		}
+		return got
+	}
+	if got := slow(func(tt *ui.Tester) (float32, float32) { return nodeTextAt(t, tt, "Beta") }); !slices.Equal(got, []string{"B Gamma"}) {
+		t.Errorf("two slow clicks on the text of Beta, then Gamma and Enter: edits %v, want [B Gamma]", got)
+	}
+	if got := slow(func(tt *ui.Tester) (float32, float32) {
+		r := find(t, tt, "Beta")
+		a, _ := tt.AccessByRole(ui.RoleTreeItem, "Beta")
+		return a.Bounds.X + a.Bounds.W - 30, r.Y + r.H/2
+	}); len(got) != 0 {
+		t.Errorf("two slow clicks on the empty right of Beta's row, then Gamma and Enter: edits %v, want none", got)
+	}
+}
+
 // Shift-click on an arrow opens that node alone, on every system: Alt-click
 // opens all inside (the keys keep ui's Shift off the Mac).
 // Page Down and Page Up move the choice by the rows a page shows, as on the
