@@ -254,3 +254,18 @@ func TestFontEditUnderCalm(t *testing.T) {
 		}
 	}
 }
+
+// In a row, a ButtonEdit, a TimeSpanEdit and a CalcEdit are about as wide as
+// a TextBox there, as their text input's natural width.
+func TestEditFrameWidthInARow(t *testing.T) {
+	useCalm(t, false)
+	row := HBox(6).Add(TextBox(), ButtonEdit(EditButton{Kind: EditEllipsis}), TimeSpanEdit(), CalcEdit())
+	tt := zTester(t, VBox(0).Add(row), 1400, 200)
+	f := tt.FindAll(ByRole(ui.RoleTextField))
+	box := f[0].Bounds().W
+	for i, name := range []string{"ButtonEdit", "TimeSpanEdit", "CalcEdit"} {
+		if w := f[i+1].Bounds().W; w < box-8 { // the fork: 220 beside 222
+			t.Errorf("%s's text is %v wide in a row, a TextBox %v", name, w, box)
+		}
+	}
+}

@@ -232,6 +232,7 @@ func (b *ButtonEditWidget) build(c *ui.Context) ui.Element {
 // and keeps its caret.
 func (b *core) editText(c *ui.Context, w Control, s *ui.Signal[string]) *ui.TextInputElement {
 	in := ui.TextInputBase(s)
+	in.ContentWidth(inputWidth) // a TextBox's width, in a row too
 	in.Style(style.Dynamic(func() style.Attr {
 		t := c.Theme()
 		return style.Of(style.Grow(1), style.MinWidth(0), style.Padding(t.Space(1.5), t.Space(2.5)))
