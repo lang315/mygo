@@ -48,6 +48,7 @@ type core struct {
 	wantFocus int  // Focus asked for the keyboard focus: the focusTurn then, 0 for no (focus.go)
 	still     bool // it takes no focus but where it has a click: no window follows its focus
 	names     bool // its build names the element, accName first
+	isGroup   bool // a group: SetAccessibleName names the element, not what takes the focus in it
 	control   bool // at least the skin's ControlHeight high (controlHeight)
 	tooltip   string
 	accName   string  // SetAccessibleName's
@@ -327,6 +328,10 @@ type lateParts struct {
 func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	mu.Lock()
 	name := !has.name && !b.names && b.accName != ""
+	named := has.field
+	if b.isGroup {
+		named = e
+	}
 	click := !has.click && b.click != nil
 	track := !has.focusOut && (b.onFocusOut != nil || b.rules != nil)
 	follow := !has.follow && (!b.still || b.click != nil || b.wantFocus != 0)
@@ -344,8 +349,9 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 		has.name = true
 		has.scope.Run(func() {
 			// The field that takes the focus, as the fork's: a date picker's
-			// date field, not the group around it. "" is the name of what it shows.
-			has.field.Label(read(b, func() string { return b.accName }))
+			// date field, not the row around it; a group itself. "" is the
+			// name of what it shows.
+			named.Label(read(b, func() string { return b.accName }))
 		})
 	}
 	if click {

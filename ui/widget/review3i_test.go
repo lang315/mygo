@@ -290,7 +290,8 @@ func TestDateOnlyAsHighAsATextBox(t *testing.T) {
 }
 
 // SetAccessibleName names the control's own node (the date field, the
-// stepper), not a group around it.
+// stepper, the text of an editFrame), not a row around it, as the fork's;
+// a group of controls is named as a group.
 func TestSetAccessibleNameNamesTheEditor(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -299,6 +300,15 @@ func TestSetAccessibleNameNamesTheEditor(t *testing.T) {
 	}{
 		{"DateTimePicker", ui.RolePopUpButton, DateTimePicker().SetAccessibleName("ZZ")},
 		{"DomainUpDown", ui.RoleStepper, DomainUpDown("a", "b").SetAccessibleName("ZZ")},
+		{"ButtonEdit", ui.RoleTextField, ButtonEdit(EditButton{Kind: EditEllipsis}).SetAccessibleName("ZZ")},
+		{"CalcEdit", ui.RoleTextField, CalcEdit().SetAccessibleName("ZZ")},
+		{"TimeSpanEdit", ui.RoleTextField, TimeSpanEdit().SetAccessibleName("ZZ")},
+		{"LookUpEdit", ui.RoleComboBox, custLookUp().SetAccessibleName("ZZ")},
+		{"LookUpEdit search", ui.RoleComboBox, custLookUp().SetSearchPanel(true).SetAccessibleName("ZZ")},
+		{"FontEdit", ui.RoleComboBox, FontEdit().SetAccessibleName("ZZ")},
+		// A group of controls is named as a group.
+		{"SplitButton", ui.RoleGroup, SplitButton("S").SetAccessibleName("ZZ")},
+		{"Sidebar", ui.RoleGroup, Sidebar().SetAccessibleName("ZZ")},
 	} {
 		tt := NewTester(t, VBox(0).Add(c.w), 0, 0)
 		if named := tt.FindAll(ByLabel("ZZ")); len(named) != 1 || named[0].Role() != c.role {
