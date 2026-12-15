@@ -371,6 +371,15 @@ func (el Element) HasPopup(kind Popup) Element {
 	return el.prop(func(a *accessProps) { a.popup, a.has = kind, a.has|propPopup })
 }
 
+// ClearKeyShortcuts takes back the keys KeyShortcuts told of el, as a key
+// tip that hides: el no longer has them.
+func (el Element) ClearKeyShortcuts() Element {
+	return el.prop(func(a *accessProps) {
+		a.keys = ""
+		a.has &^= propKeys
+	})
+}
+
 // KeyShortcuts tells assistive technology a key, with exactly the
 // modifiers mods, that presses or focuses the element, as ARIA's
 // aria-keyshortcuts: the window's shortcut that runs a toolbar button's

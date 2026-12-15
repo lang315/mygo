@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -11,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -52,7 +51,7 @@ func newRibbonKit(t *testing.T) *ribbonKit {
 	return k
 }
 
-func (k *ribbonKit) tester(w int) *ui.Tester {
+func (k *ribbonKit) tester(w float32) *ui.Tester {
 	tt := ui.NewTester(k.form.view, w, 400)
 	tt.Frame()
 	return tt
@@ -61,7 +60,7 @@ func (k *ribbonKit) tester(w int) *ui.Tester {
 // rnode returns the first node labelled label, of any role.
 func rnode(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label == label {
 			return n.Bounds
 		}
@@ -305,9 +304,7 @@ func TestRibbonCollapses(t *testing.T) {
 	if err := tt.Click("Home"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Home"); err != nil {
-		t.Fatal(err)
-	}
+	tt.ClickCount(rnode(t, tt, "Home").Center(), 2) // ui 1.0 takes the count from the system
 	tt.Frame()
 	if !k.r.Collapsed() || tt.HasText("Clipboard") {
 		t.Fatalf("a double click on Home: Collapsed %v, texts %q", k.r.Collapsed(), tt.Texts())
@@ -361,10 +358,8 @@ func TestRibbonDoubleClickWhileCollapsedExpands(t *testing.T) {
 	k := newRibbonKit(t)
 	k.r.SetCollapsed(true)
 	tt := k.tester(800)
-	for range 2 {
-		if err := tt.Click("Home"); err != nil {
-			t.Fatal(err)
-		}
+	for i := range 2 {
+		tt.ClickCount(rnode(t, tt, "Home").Center(), i+1) // ui 1.0 takes the count from the system
 	}
 	tt.Frame()
 	if k.r.Collapsed() || !tt.HasText("Clipboard") {
@@ -444,7 +439,7 @@ func TestRibbonAccess(t *testing.T) {
 	tt.Frame()
 	if !tt.Focused("Paste") {
 		var on []string
-		for _, n := range tt.Nodes() {
+		for _, n := range nodesOf(tt) {
 			if n.Focused {
 				on = append(on, n.Label)
 			}
@@ -476,7 +471,7 @@ func TestRibbonLeavesToolButtonsOutsideSmall(t *testing.T) {
 // the skin's Chrome, Surface without one, and the group titles' text,
 // TextMuted, reaches 4.5:1 on it.
 func TestRibbonFillsWithChrome(t *testing.T) {
-	check := func(t *testing.T, fill, muted ui.Color) {
+	check := func(t *testing.T, fill, muted style.Color) {
 		t.Helper()
 		k := newRibbonKit(t)
 		tt := k.tester(800)
@@ -510,7 +505,7 @@ func TestRibbonFillsWithChrome(t *testing.T) {
 	}
 }
 
-// ribbonRef is case 13's reference: a ui.TabsKeyed strip over a body.
+// ribbonRef is case 13's reference: a ui.TabsBase strip over a body.
 type ribbonRef struct {
 	common[ribbonRef]
 	sel    int
@@ -520,9 +515,15 @@ type ribbonRef struct {
 }
 
 func (x *ribbonRef) build(c *ui.Context) ui.Element {
-	return ui.Column(c).Children(func() {
-		ui.TabsKeyed(c, &x.sel, x.keys, x.labels)
-		render(c, x.body)
+	sel := ui.NewSignal(x.sel)
+	return ui.Column().Children(func() {
+		tabs := ui.TabsBase(sel)
+		tabs.List.Children(func() {
+			for _, l := range x.labels {
+				tabs.Tab().Children(func() { ui.Text(l) })
+			}
+		})
+		render(x.body, vertical, nil)
 	})
 }
 
@@ -715,9 +716,9 @@ func TestRibbonDoubleClickReleasedOffTheTab(t *testing.T) {
 	tt := k.tester(800)
 	home := nodeOf(t, tt, ui.RoleTab, "Home").Bounds
 	x, y := home.X+home.W/2, home.Y+home.H/2
-	tt.ClickAt(x, y)
-	tt.Press(x, y) // the double click: it collapses
-	tt.Release(700, 300)
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	tt.PressButton(ui.Point{X: x, Y: y}, 0, 2) // the double click: it collapses
+	tt.ReleaseButton(ui.Point{X: 700, Y: 300}, 0)
 	tt.Frame()
 	if !k.r.Collapsed() {
 		t.Fatal("the double click did not collapse the ribbon")

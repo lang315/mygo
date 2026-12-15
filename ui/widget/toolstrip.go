@@ -95,6 +95,8 @@ type ToolButtonWidget struct {
 	onChange func()
 	// destructive is Destructive's, for the overflow menu.
 	destructive bool
+	// large is set by a ribbon that draws it large (toolLarge).
+	large bool
 }
 
 // ToolButton makes a tool button showing text; "" with SetIcon is an
@@ -212,9 +214,12 @@ func (b *ToolButtonWidget) build(c *ui.Context) ui.Element {
 		}), func(f face) {
 			mu.Lock()
 			large := toolLarge
+			if !b.large {
+				large = nil
+			}
 			mu.Unlock()
 			if large != nil && (f.svg != nil || f.png != nil) {
-				large(c, e, b)
+				large(c, e, b, f)
 				return
 			}
 			b.drawFace(c, f, true, func() float32 {
@@ -242,10 +247,10 @@ func (b *ToolButtonWidget) onClicked() {
 	}
 }
 
-// toolLarge, while a ribbon builds its large items, draws a tool button's
-// face large: its icon above its text. nil draws it as a tool strip does.
-// Only views touch it, under mu, as axis.
-var toolLarge func(c *ui.Context, e ui.Element, b *ToolButtonWidget)
+// toolLarge draws the face of a tool button a ribbon has large (its large
+// field): its icon above its text. A ribbon sets it, so that an app with
+// none does not link it. Under mu.
+var toolLarge func(c *ui.Context, e ui.Element, b *ToolButtonWidget, f face)
 
 // DropDownButton makes a tool strip button showing text and an arrow, which
 // opens a menu of items.
