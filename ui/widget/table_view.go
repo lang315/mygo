@@ -229,7 +229,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		ci, ok := f.columnOf(col)
 		if !ok {
 			cell.Style(style.Gap(0)) // beside an empty title
-			cell.Role(ui.RoleGroup) // no column header: Check all is a check box, as on the fork
+			cell.Role(ui.RoleGroup)  // no column header: Check all is a check box, as on the fork
 			f.checkAllCell()
 		} else if filterHead != nil {
 			filterHead(f, cell, ci)
