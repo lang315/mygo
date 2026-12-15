@@ -440,12 +440,14 @@ func (lv *ListViewWidget[T, K]) item(f *gridFrame[T, K], item int, mode ViewMode
 		return
 	}
 	ln, t := f.line(item), lv.t
-	text := follow(ln, func(r *T) string {
-		if vis := t.visCols; len(vis) > 0 {
-			return t.cols[vis[0]].Text(r)
+	// The first column's text, hidden in Details or not, as the fork's.
+	first := func(r *T) string {
+		if len(t.cols) > 0 {
+			return t.cols[0].Text(r)
 		}
 		return ""
-	})
+	}
+	text := follow(ln, first)
 	img := follow(ln, func(r *T) *ui.Bitmap {
 		switch {
 		case lv.image != nil:
@@ -470,7 +472,7 @@ func (lv *ListViewWidget[T, K]) item(f *gridFrame[T, K], item int, mode ViewMode
 			ui.Row().Style(style.Align(style.Start)).Children(func() {
 				if checks {
 					// Idle, it has no panel but over a picture, to read there.
-					box := f.checkCell(item)
+					box := f.checkCell(item, first)
 					on := ln.checked.Get
 					box.FaceStyle(style.Dynamic(func() style.Attr {
 						if on() || img() != nil {
@@ -489,7 +491,7 @@ func (lv *ListViewWidget[T, K]) item(f *gridFrame[T, K], item int, mode ViewMode
 	// Details cell lays them out.
 	ui.Row().Style(style.AlignSelf(style.Stretch), style.Align(style.Center), style.Gap(th.Space(2)), style.PaddingLeft(th.Space(1))).Children(func() {
 		if checks {
-			f.checkCell(item)
+			f.checkCell(item, first)
 		}
 		icon(small)
 		ui.Text(text).Style(style.SingleLine(true))

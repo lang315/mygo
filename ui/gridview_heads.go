@@ -19,12 +19,16 @@ type gridHeads struct {
 }
 
 // Headers makes the items at the indexes heads returns, in order, headers:
-// each takes a row across the grid, as a group's title, and the items after
-// it start a row of their own. The keys and clicks pass over them, and they
-// are not chosen. heads is read as the items change, which is when it may.
-// Set it before the grid shows.
+// each takes a row across the grid, as high as what it shows, as a group's
+// title, and the items after it start a row of their own. The keys and
+// clicks pass over them, and they are not chosen. heads is read as the
+// items change, which is when it may. Set it before the grid shows.
 func (g *GridElement[T, K]) Headers(heads func() []int) *GridElement[T, K] {
 	g.hd = &gridHeads{heads: heads}
+	g.v.lines = func() []int {
+		g.hd.sync(len(g.items), g.gen, g.cols)
+		return g.hd.first
+	}
 	g.ch.skip = g.hd.isHead
 	step := g.step
 	g.ch.step = func(i int, k Key) int { return g.stepOver(step, i, k) }

@@ -208,7 +208,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		ci, ok := f.columnOf(col)
 		switch {
 		case !ok:
-			f.checkCell(item)
+			f.checkCell(item, t.firstShown)
 		case status != nil:
 			f.look = status(f, f.line(item), ci, func() { f.cell(item, ci) })
 		default:
@@ -627,20 +627,25 @@ func follow[T any, K comparable, V any](ln *gridLine[T, K], read func(r *T) V) f
 	}
 }
 
-// checkCell makes the check box of a row. It takes no focus: Space checks the
-// rows chosen.
-func (f *gridFrame[T, K]) checkCell(item int) ui.Element {
+// checkCell makes the check box of a row, named after the row's text. It takes
+// no focus: Space checks the rows chosen.
+func (f *gridFrame[T, K]) checkCell(item int, text func(*T) string) ui.Element {
 	ln, t := f.line(item), f.t
 	k := ln.key
 	mu.Lock()
 	ln.checked = ui.NewSignal(t.checked.value.Has(k.k))
 	mu.Unlock()
 	return checkSized(f.c, ui.Checkbox(ln.checked, ""), ln.checked.Get).Label(follow(ln, func(r *T) string {
-		if vis := t.visCols; len(vis) > 0 {
-			return "Check " + t.cols[vis[0]].Text(r)
-		}
-		return "Check "
+		return "Check " + text(r)
 	})).TabStop(false).KeepFocus().OnChange(func() { t.toggleCheck(k.k) })
+}
+
+// firstShown returns the text of r in the first column shown.
+func (t *DataGridViewWidget[T, K]) firstShown(r *T) string {
+	if vis := t.visCols; len(vis) > 0 {
+		return t.cols[vis[0]].Text(r)
+	}
+	return ""
 }
 
 // checkAllCell makes the header's check box, which checks the rows shown.

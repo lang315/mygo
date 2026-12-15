@@ -22,6 +22,11 @@ var (
 	gridCellStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(style.Grow(1), style.Width(0), themedRadius(6), style.Padding(6), style.Align(style.Center), style.Justify(style.Center), style.Overflow(style.Clip))
 	}}
+	// A header's cell (Headers) goes across the row, what it holds at
+	// its start.
+	gridHeadStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Grow(1), style.Width(0), style.Align(style.Stretch), style.Overflow(style.Clip))
+	}}
 )
 
 // GridElement is a GridView.
@@ -310,7 +315,12 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 	e := c.e
 	item := cr.item
 	k := g.key(item)
-	el := c.add(kindBox).baseStyle(gridCellStyle.get()).Role(RoleListItem)
+	head := g.hd != nil && g.hd.isHead(cr.i)
+	look := gridCellStyle.get()
+	if head {
+		look = gridHeadStyle.get()
+	}
+	el := c.add(kindBox).baseStyle(look).Role(RoleListItem)
 	id := el.id
 	cr.node, cr.gen = id, e.n(id).gen
 	x := e.x(id)
@@ -376,7 +386,7 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 			e.menuGone = true
 		}
 	}
-	if g.ch.sel != nil || g.ch.set != nil {
+	if !head && (g.ch.sel != nil || g.ch.set != nil) {
 		bindChosen(e, id, k, g.ch.chosen, g.focus, &g.styles)
 	}
 	el.Children(func() { cell(item, ListRow{gridCell[T, K]{g.ch, cr, k, el}}) })
