@@ -5,6 +5,7 @@ package widget
 import (
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -14,6 +15,9 @@ type yCount struct{ n atomic.Int32 }
 
 func (c *yCount) fn() func()  { return func() { c.n.Add(1) } }
 func (c *yCount) take() int32 { return c.n.Swap(0) }
+
+// yJan is the day of the cases: January 14, 2026, 14:30.
+var yJan = time.Date(2026, 1, 14, 14, 30, 0, 0, time.UTC)
 
 // A setter that leaves the open state as it is (ClosePopup while closed,
 // ShowPopup while open) does not make the user's next open or close lost.
@@ -98,4 +102,34 @@ func TestNoopPopupSetterKeepsUserChanges(t *testing.T) {
 			t.Error("the drop-down the user opened closed with a move")
 		}
 	})
+}
+
+// After a button showed the next month, the keys move in the month shown,
+// from the chosen day's number: Right goes to February 15, Enter chooses
+// February 14, Home February 1, PageDown March 14; Shift+PageDown does
+// nothing.
+func TestMonthCalendarKeysAfterPagingStayInTheMonthShown(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		mods ui.Modifiers
+		k    ui.Key
+		want string
+	}{
+		{"Right", 0, ui.KeyRight, "2026-02-15"},
+		{"Enter", 0, ui.KeyEnter, "2026-02-14"},
+		{"Home", 0, ui.KeyHome, "2026-02-01"},
+		{"PageDown", 0, ui.KeyPageDown, "2026-03-14"},
+		{"Shift+PageDown", ui.Shift, ui.KeyPageDown, "2026-01-14"},
+	} {
+		m := MonthCalendar().SetValue(yJan)
+		tt := zTester(t, VBox(4).Add(m), 500, 400)
+		tt.Find(ByLabel("January 14, 2026")).Click()
+		tt.Settle()
+		tt.Find(ByLabel("Next month")).Click()
+		tt.Settle()
+		zKey(tt, c.mods, c.k)
+		if got := m.Value().Format("2006-01-02"); got != c.want {
+			t.Errorf("Next month, then %s: %s, want %s", c.name, got, c.want)
+		}
+	}
 }

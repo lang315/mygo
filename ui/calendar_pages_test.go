@@ -38,19 +38,39 @@ func TestCalendarPagesShow(t *testing.T) {
 	}
 }
 
-// With PagesShow the keys move from the day chosen, not from the month the
-// buttons showed, as WinForms' MonthCalendar.
-func TestCalendarPagesShowKeysFromTheChosenDay(t *testing.T) {
-	date := NewSignal(time.Date(2026, 10, 29, 9, 41, 0, 0, time.UTC))
-	tt := NewTester(func() { Calendar(date).PagesShow() }, 400, 400)
-	if err := tt.Click("Next month"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Focus("November 2026"); err != nil { // the grid, named by the month it shows
-		t.Fatal(err)
-	}
-	tt.Key(0, KeyRight)
-	if want := time.Date(2026, 10, 30, 9, 41, 0, 0, time.UTC); !date.Peek().Equal(want) {
-		t.Fatalf("Next month, then Right: %v, want %v", date.Peek(), want)
+// With PagesShow, after the buttons showed another month, the keys move in
+// the month shown, from the chosen day's number there (the last day where the
+// month is shorter), as the fork's MonthCalendar; Shift with Page Up or Page
+// Down does nothing.
+func TestCalendarPagesShowKeysInTheMonthShown(t *testing.T) {
+	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 9, 41, 0, 0, time.UTC) }
+	for _, c := range []struct {
+		name string
+		from time.Time
+		mods Modifiers
+		key  Key
+		want time.Time
+	}{
+		{"Right", day(10, 29), 0, KeyRight, day(11, 30)},
+		{"Enter", day(10, 29), 0, KeyEnter, day(11, 29)},
+		{"Home", day(10, 29), 0, KeyHome, day(11, 1)},
+		{"PageDown", day(10, 29), 0, KeyPageDown, day(12, 29)},
+		{"Right, shorter", day(1, 31), 0, KeyRight, day(3, 1)},
+		{"Enter, shorter", day(1, 31), 0, KeyEnter, day(2, 28)},
+		{"Shift+PageDown", day(10, 29), Shift, KeyPageDown, day(10, 29)},
+	} {
+		date := NewSignal(c.from)
+		tt := NewTester(func() { Calendar(date).PagesShow() }, 400, 400)
+		if err := tt.Click("Next month"); err != nil {
+			t.Fatal(err)
+		}
+		shown := day(c.from.Month()+1, 1).Format("January 2006")
+		if err := tt.Focus(shown); err != nil { // the grid, named by the month it shows
+			t.Fatal(err)
+		}
+		tt.Key(c.mods, c.key)
+		if got := date.Peek(); !got.Equal(c.want) {
+			t.Errorf("%s: Next month, then the key: %v, want %v", c.name, got, c.want)
+		}
 	}
 }
