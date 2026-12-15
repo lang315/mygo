@@ -174,15 +174,20 @@ func (g *GridElement[T, K]) stepOver(step func(int, Key) int, i int, k Key) int 
 	return step(i, k)
 }
 
-// Place returns where the grid is scrolled, for SetPlace of the one made in
-// its place.
+// Place returns where the grid is scrolled, by the first item of its top
+// row, for SetPlace of the one made in its place.
 func (g *GridElement[T, K]) Place() ListPlace {
-	return ListPlace{g.v.anchor, g.v.off, g.v.following}
+	return ListPlace{g.firstOf(g.v.anchor), g.v.off, g.v.following, g.cellH}
 }
 
-// SetPlace scrolls a grid not shown yet where p is.
+// SetPlace scrolls a grid not shown yet where p is: to the row of the item
+// at the top of the grid p is of, whose cells may be of another size, as an
+// icon view's are in another view.
 func (g *GridElement[T, K]) SetPlace(p ListPlace) {
-	g.v.anchor, g.v.off, g.v.keyed = p.row, p.off, false
+	g.v.anchor, g.v.off, g.v.keyed = g.rowOf(min(max(p.row, 0), max(len(g.items)-1, 0))), p.off, false
+	if p.h != g.cellH {
+		g.v.off = 0
+	}
 }
 
 // BeforePress has fn run before a press of the pointer on an item chooses or

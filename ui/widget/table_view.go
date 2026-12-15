@@ -31,6 +31,8 @@ type gridFrame[T any, K comparable] struct {
 	c     *ui.Context
 	tb    *ui.TableElement[int, lineKey[K]]
 	shape gridShape // what it was made for
+	// kept is the place of a ListView's views that came to it (keep).
+	kept viewPlace[K]
 	// view is the element of the rows, which takes the focus; keys, in a
 	// view that is not a table, returns the keys it moves from.
 	view ui.Element
@@ -285,11 +287,21 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		})
 	}
 	t.events(f)
-	keep(t, "place", func() any { return tb.Place() }, func(v any) {
+	keep(t, "place", func() any {
+		p := tb.Place()
+		if t.icons == nil {
+			return p
+		}
+		return viewPlace[K]{details: &p, list: f.kept.list, keys: p.Keys(), mode: ViewDetails}
+	}, func(v any) {
 		switch p := v.(type) {
 		case ui.TablePlace[lineKey[K]]:
 			tb.SetPlace(p)
-		case viewPlace[K]: // of another view of a ListView
+		case viewPlace[K]: // of a ListView
+			f.kept = p
+			if p.details != nil {
+				tb.SetPlace(*p.details)
+			}
 			tb.Rows.SetChoiceKeys(p.keys)
 		}
 	})
@@ -307,13 +319,15 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	}
 }
 
-// viewPlace is what a view of a ListView that is not Details keeps across a
-// move: where it is scrolled, in mode, and the keys it moves from, which the
-// other views take on.
+// viewPlace is what a view of a ListView keeps across a move and a change of
+// view: where Details is scrolled, and the icon views, which share one place
+// by its first item, as the fork's, each kept while the other shows; the view
+// it was, mode; and the keys it moves from, which the other views take on.
 type viewPlace[K comparable] struct {
-	list ui.ListPlace
-	keys ui.ChoiceKeys[lineKey[K]]
-	mode ViewMode
+	details *ui.TablePlace[lineKey[K]]
+	list    *ui.ListPlace
+	keys    ui.ChoiceKeys[lineKey[K]]
+	mode    ViewMode
 }
 
 // follow has f take the changes of the grid as the widget's place p moves, or

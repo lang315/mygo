@@ -311,3 +311,66 @@ func TestRightClickBelowTheRowsOpensTheChoicesMenu(t *testing.T) {
 		}
 	}
 }
+
+// 1. A view scrolled, then another view, then back: the first view is where
+// it was.
+func TestListViewEachViewKeepsItsScroll(t *testing.T) {
+	for _, from := range allModes {
+		for _, to := range allModes {
+			if from == to {
+				continue
+			}
+			lv := lvOf(200, from.mode)
+			tt := tester(t, lv)
+			for range 5 {
+				tt.Scroll(point(400, 300), 0, 200)
+				tt.Frame()
+			}
+			was := firstShown(tt)
+			lv.SetView(to.mode)
+			tt.Frame()
+			tt.Frame()
+			lv.SetView(from.mode)
+			tt.Frame()
+			tt.Frame()
+			if got := firstShown(tt); got < was*3/4 {
+				t.Errorf("%s scrolled to %d, then %s and back: shows %d first", from.name, was, to.name, got)
+			}
+		}
+	}
+}
+
+// 1. The icon views share one place: a view opens at the items the other
+// showed first, or at the end if they are near it, as the fork's (LargeIcon
+// at the end shows 161..199; SmallIcon then 136..199, List 161..176).
+func TestListViewIconViewsOpenWhereTheOtherWas(t *testing.T) {
+	last := func(tt *ui.Tester) bool { b, ok := largestOf(tt, "Item 199"); return ok && b.Y+b.H <= 600 }
+	for _, from := range allModes[1:] {
+		for _, to := range allModes[1:] {
+			if from == to {
+				continue
+			}
+			for _, end := range []bool{false, true} {
+				lv := lvOf(200, from.mode)
+				tt := tester(t, lv)
+				clickItem(t, tt, "Item 03", 0)
+				if end {
+					tt.Key(0, ui.KeyEnd)
+				} else {
+					for range 5 {
+						tt.Scroll(point(400, 300), 0, 200)
+					}
+				}
+				tt.Frame()
+				was := firstShown(tt)
+				lv.SetView(to.mode)
+				tt.Frame()
+				tt.Frame()
+				got := firstShown(tt)
+				if got > was || got < was-14 && !(end && last(tt)) {
+					t.Errorf("%s showing %d first (at the end %v), then %s: shows %d first", from.name, was, end, to.name, got)
+				}
+			}
+		}
+	}
+}

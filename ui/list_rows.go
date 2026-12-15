@@ -44,12 +44,15 @@ type ListPlace struct {
 	row       int
 	off       float64
 	following bool
+	// h is the height of a grid's rows (GridElement.Place): a grid of
+	// other rows takes the row alone.
+	h float32
 }
 
 // Place returns where the list is scrolled, which may be gone, for SetPlace of
 // the one made in its place.
 func (l *ListElement[T, K]) Place() ListPlace {
-	return ListPlace{l.v.anchor, l.v.off, l.v.following}
+	return ListPlace{row: l.v.anchor, off: l.v.off, following: l.v.following}
 }
 
 // SetPlace scrolls a list not shown yet where p is.
