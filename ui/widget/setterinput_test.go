@@ -143,6 +143,8 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		node("click on the node it showed", fileTree().SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("B") }, click("Alpha"), "A [] []"),
 		node("Space", fileTree().CheckBoxes().SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetChecked([]string{"A"}, true) }, keys(ui.KeySpace), "A [] []"),
 		node("Right after Collapse", fileTree().Expand("A").SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.Collapse("A") }, keys(ui.KeyRight), "A [] [A]"),
+		node("in columns, arrow", fileTree().SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }}).Expand("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("A1") }, keys(ui.KeyDown), "A2 [] [A]"),
+		node("in columns, click on the node it showed", fileTree().SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }}).SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("B") }, click("Alpha"), "A [] []"),
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "RangeSpin", w: span, set: func() { span.SetValues(10, 20) }, do: click("maximum Increase"), got: func() any { lo, hi := span.Values(); return [2]float64{lo, hi} }, want: [2]float64{10, 21}, nofoci: true},
 	} {

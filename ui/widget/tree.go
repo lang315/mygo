@@ -883,7 +883,7 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 			// of what the row holds with ui's padding around it. After
 			// SelectionLook, which sets the rows' style again.
 			if tk, scale := skinOf(c); tk.RowHeight > 0 {
-				tr.RowStyle(style.Of(style.PaddingY(0), style.Height(tk.RowHeight*scale)))
+				tr.RowStyle(style.Of(style.PaddingY(0), style.MinHeight(tk.RowHeight*scale)))
 			}
 		}
 	}

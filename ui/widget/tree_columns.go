@@ -67,7 +67,14 @@ func treeInColumns[T any, K comparable](t *TreeViewWidget[T, K], columns []ui.Ta
 		}
 		if tk, scale := skinOf(c); tk != nil {
 			o.LeastHeights(tk.RowHeight*scale, tk.HeaderHeight*scale)
-			o.RowLook(style.Attr{}, tk.RowHover, tk.RowSelected, skinhook.RowText(tk))
+			// The skin's chosen row while the tree has the focus, light or
+			// dark as the theme turns; without the focus, ui's gray.
+			light, dark := skinhook.Get(false), skinhook.Get(true)
+			if light == nil || dark == nil {
+				light, dark = tk, tk
+			}
+			o.RowLook(style.Attr{}, tk.RowHover, style.Background(style.LightDark(light.RowSelected, dark.RowSelected)),
+				style.TextColor(style.LightDark(skinhook.RowText(light), skinhook.RowText(dark))))
 		}
 		mu.Lock()
 		activate := t.onActivate != nil

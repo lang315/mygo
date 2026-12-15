@@ -81,7 +81,14 @@ func TestTreeViewFocusIsOnTheNode(t *testing.T) {
 // ListBox's (report-3efix finding 1).
 func TestTreeViewChosenRowFollowsTheSkinAndTheFocus(t *testing.T) {
 	useCalm(t, true)
-	tv := numberedTree(10, 0).SetSelected("r2")
+	t.Run("plain", func(t *testing.T) { chosenRowFollowsTheSkin(t, numberedTree(10, 0)) })
+	t.Run("in columns", func(t *testing.T) {
+		chosenRowFollowsTheSkin(t, numberedTree(10, 0).SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }}))
+	})
+}
+
+func chosenRowFollowsTheSkin(t *testing.T, tv *TreeViewWidget[tnode, string]) {
+	tv.SetSelected("r2")
 	other := TextBox().SetAccessibleName("other")
 	tt := NewTester(t, VBox(4).Add(other, tv.SetSize(300, 200)), 400, 300)
 	row := func(label string) color.RGBA {
@@ -240,5 +247,26 @@ func TestTreeViewF2RightAfterASetter(t *testing.T) {
 	tt.Frame()
 	if got := soon(t, edits); got != "A Zed" {
 		t.Fatalf("F2 after SetSelected(A): OnAfterLabelEdit got %q, want A Zed", got)
+	}
+}
+
+// An UpdateNode of the node being edited leaves what the user typed: Enter
+// keeps it.
+func TestTreeViewLabelEditSurvivesAnUpdate(t *testing.T) {
+	edits := make(chan string, 8)
+	keep := true
+	tv := editTree(edits, &keep)
+	tt := tester(t, tv)
+	click(t, tt, "Beta")
+	tt.Key(0, ui.KeyF2)
+	tt.Frame()
+	tt.Type("Zed")
+	tt.Frame()
+	tv.UpdateNode("B", func(n *tnode) { n.name = "Beta two" })
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := soon(t, edits); got != "B Zed" {
+		t.Fatalf("Enter after an UpdateNode: OnAfterLabelEdit got %q, want B Zed", got)
 	}
 }

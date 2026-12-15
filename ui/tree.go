@@ -223,7 +223,9 @@ func (t *treeModel[T, K]) arrowBox(r *vrow[treeEntry[T], K], el Element) Element
 	}
 	e := t.c.e
 	el.OnClick(func() {
-		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&treeAllMod() != 0)
+		// Alt too everywhere: Alt-click (Option-click) on an arrow opens all
+		// inside on every system, as the fork's trees did.
+		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&(treeAllMod()|Alt) != 0)
 	})
 	t.expandable(r)
 	return el

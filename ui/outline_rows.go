@@ -37,9 +37,18 @@ func (o *OutlineTableElement[T, K]) HeaderCell(fn func(cell Element, col int)) *
 // Table's does.
 func (o *OutlineTableElement[T, K]) LeastHeights(row, head float32) { o.table.LeastHeights(row, head) }
 
-// RowLook styles the rows, as a Table's RowLook does.
-func (o *OutlineTableElement[T, K]) RowLook(s style.Attr, hover, chosen, text style.Color) {
-	o.table.RowLook(s, hover, chosen, text)
+// RowLook styles the rows, as a Table's RowLook does: s, and hover under
+// the pointer; the chosen rows show in the theme's gray while the table
+// has not the focus, and with focus (the accent's, as a List's, when
+// empty) while it has, as a List's SelectionLook. Set it before the table
+// shows.
+func (o *OutlineTableElement[T, K]) RowLook(s style.Attr, hover style.Color, focus ...style.Attr) {
+	o.table.RowLook(s, hover, style.Color{}, style.Color{})
+	l := o.table.Rows
+	l.selLook = focus
+	t := &l.c.e.styles
+	_, chosen := selectionStyles(style.Color{}, style.Color{})
+	l.styles[2] = t.pin(t.styleID(style.Of(l.rowStyle, s), style.Of(append([]style.Attr{chosen}, focus...)...)))
 }
 
 // ColumnsToEdge has the header's ground reach the table's end edge, as a
