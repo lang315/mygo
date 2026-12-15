@@ -1,9 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
+
+	"github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/ui"
@@ -46,28 +46,14 @@ type ButtonEditWidget struct {
 	onChange    func()
 	buttons     []EditButton
 	hidden      []bool // SetButtonVisible's
-	// Made once, so a frame at rest allocates nothing: the build's children,
-	// ui's OnChange callback, each button's click and face. icons are the
-	// buttons' SVGs, parsed in the first build.
-	edit     func()
-	children func()
-	clicks   []func()
-	faces    []func()
-	icons    []*ui.SVG
-	c        *ui.Context // the build's, under mu while building
 }
 
 // ButtonEdit makes an empty field with buttons at its end, in order.
 func ButtonEdit(buttons ...EditButton) *ButtonEditWidget {
 	b := &ButtonEditWidget{buttons: slices.Clone(buttons), hidden: make([]bool, len(buttons))}
-	b.clicks, b.faces = make([]func(), len(buttons)), make([]func(), len(buttons))
-	for i := range b.buttons {
-		b.clicks[i] = func() { mu.Lock(); b.press(i); mu.Unlock() }
-		b.faces[i] = func() { b.face(i) }
-	}
-	b.children = b.buildChildren
 	b.init(b)
 	b.lookAs(skinhook.KindField) // typed into, as a TextBox
+	b.control = true             // as high as a TextBox
 	return b
 }
 
@@ -174,6 +160,7 @@ func (b *ButtonEditWidget) press(i int) {
 		return
 	}
 	b.text.set("")
+	b.changed()
 	h, write, click := b.onChange, b.bound.write, k.OnClick
 	Post(func() {
 		if h != nil {
@@ -200,127 +187,121 @@ func (b *ButtonEditWidget) dropButton() int {
 }
 
 func (b *ButtonEditWidget) build(c *ui.Context) ui.Element {
-	t := c.Theme()
-	if b.icons == nil {
-		b.icons = make([]*ui.SVG, len(b.buttons))
-		for i, k := range b.buttons {
-			b.icons[i] = editIcon(k.Kind)
+	s := b.text.signal(&b.core, "text")
+	win := windowOf(c)
+	var in *ui.TextInputElement
+	frame := b.editFrame(c, func() {
+		in = b.editText(c, b, s)
+		in.Placeholder(read(&b.core, func() string { return b.placeholder }))
+		placeholderColor(c, in.Element)
+		in.ReadOnly(read(&b.core, func() bool { return b.readOnly }))
+		in.OnChange(edited(&b.core, &b.text, s, &b.onChange))
+		in.OnSubmit(func() { acceptForm(win) }) // Enter in the line clicks the form's accept button
+		in.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyEnter || k.Mods != ui.Ctrl {
+				return false
+			}
+			win.catchUp()
+			pressed := false
+			locked(func() {
+				if i := b.dropButton(); i >= 0 {
+					b.press(i)
+					pressed = true
+				}
+			})
+			return pressed
+		})
+		for i := range b.buttons {
+			k := b.buttons[i]
+			e := editButtonBase(c).Label(read(&b.core, func() string { return b.name(i) }))
+			e.Hidden(read(&b.core, func() bool { return b.hidden[i] || k.Kind == EditClear && s.Get() == "" }))
+			if k.Tooltip != "" {
+				e.Tooltip(k.Tooltip)
+			}
+			e.OnClick(func() {
+				win.catchUp()
+				locked(func() { b.press(i) })
+			})
+			e.Children(func() { editFace(c, k) })
 		}
-	}
-	b.c = c
-	frame := editFrame(c, b.children)
-	b.c = nil
-	b.edgeEditFrame(t, frame)
+	})
 	return frame
+}
+
+// editText is the text input of an editFrame, which takes the widget's focus
+// and keeps its caret.
+func (b *core) editText(c *ui.Context, w Control, s *ui.Signal[string]) *ui.TextInputElement {
+	in := ui.TextInputBase(s)
+	in.Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		return style.Of(style.Grow(1), style.MinWidth(0), style.Padding(t.Space(1.5), t.Space(2.5)))
+	}))
+	b.takesFocus(in.Element)
+	keepCaret(w, in.TextSelection, in.SetTextSelection)
+	return in
+}
+
+// acceptForm clicks the accept button of the form of win, if it can be.
+func acceptForm(win *window) {
+	var accept *ButtonWidget
+	locked(func() {
+		if f := win.form; f != nil {
+			accept = f.accept
+		}
+	})
+	if accept.canClick(win) {
+		accept.onClicked()
+	}
 }
 
 // editFrame is the frame of a field with buttons inside it, ButtonEdit's
-// and TimeSpanEdit's, as high as a TextBox; children builds the text and
-// the buttons.
-func editFrame(c *ui.Context, children func()) ui.Element {
-	t := c.Theme()
-	frame := ui.Row(c).Radius(t.Radius).Border(1, t.Outline()).Background(t.FieldFill()).
-		AlignItems(ui.Stretch).MinWidth(t.Space(35))
-	if h := t.Metrics.ControlHeight; h > 0 {
-		frame.MinHeight(h)
-	}
+// and TimeSpanEdit's, with a text input's look and edge: the accent while
+// the text has the focus. children makes the text and the buttons, which
+// stop before an ErrorProvider's mark at the end.
+func (b *core) editFrame(c *ui.Context, children func()) ui.Element {
+	frame := ui.Row().Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		return style.Of(style.Radius(t.Radius), style.BorderWidth(1), style.Align(style.Stretch), style.MinWidth(t.Space(35)), style.MinHeight(28))
+	}))
+	fieldLook(c, frame, true)
+	marked := read(b, func() bool { return b.errMsg != "" })
+	frame.Style(style.Dynamic(func() style.Attr {
+		if !marked() {
+			return style.Attr{}
+		}
+		return style.PaddingEnd(errorMarkSize + errorMarkInset + 2)
+	}))
 	frame.Children(children)
 	return frame
-}
-
-// edgeEditFrame gives an editFrame the edge of a text input's, the accent
-// while the text (inner) has the focus, and keeps the buttons off the error
-// mark. Under mu, building.
-func (b *core) edgeEditFrame(t *ui.Theme, frame ui.Element) {
-	switch {
-	case b.inner.Focused():
-		frame.Border(1, t.Accent)
-	case frame.Hovered():
-		frame.Border(1, t.Outline().Mix(t.Text, 0.25))
-	}
-	if b.errMsg != "" {
-		b.post = errorMarkRoom // the buttons stop before the mark
-	}
 }
 
 // editButtonBase is a button inside an editFrame: no stop of Tab, and a
 // click leaves the focus in the text.
 func editButtonBase(c *ui.Context) ui.Element {
-	t := c.Theme()
-	e := ui.ButtonBase(c).Unfocusable().KeepFocus().Role(ui.RoleButton).
-		Width(t.Space(6)).Shrink(0).Margin(t.Space(0.5)).Radius(t.Radius).
-		AlignItems(ui.Center).Justify(ui.Center)
-	switch {
-	case e.Pressed():
-		e.Background(t.SurfacePressed)
-	case e.Hovered():
-		e.Background(t.SurfaceHover)
-	}
+	e := ui.Box().Role(ui.RoleButton).KeepFocus()
+	e.Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		return style.Of(style.Width(t.Space(6)), style.NoShrink(true), style.Margin(t.Space(0.5)), style.Radius(t.Radius),
+			style.Align(style.Center), style.Justify(style.Center),
+			style.Hover(style.Background(t.SurfaceHover)), style.Pressed(style.Background(t.SurfacePressed)))
+	}))
 	return e
 }
 
-// errorMarkRoom pads a field's frame at its end for an ErrorProvider's
-// mark, which sits there, so that what the field shows at its end stops
-// before it.
-func errorMarkRoom(c *ui.Context, el ui.Element) {
-	side := 1
-	if c.Direction() == ui.RightToLeft {
-		side = 3
-	}
-	el.PaddingEnd(el.Paddings()[side] + errorMarkSize + errorMarkInset + 2)
-}
-
-// buildChildren builds the text and the buttons. Under mu, building.
-func (b *ButtonEditWidget) buildChildren() {
-	c, t := b.c, b.c.Theme()
-	p, changed := b.text.bind()
-	in := ui.TextInputBase(c, p).Grow(1).MinWidth(0).Padding(t.Space(1.5), t.Space(2.5))
-	b.inner = in
-	if b.placeholder != "" {
-		in.Placeholder(b.placeholder)
-		if tk, _ := skinOf(c); tk != nil {
-			in.PlaceholderColor(tk.TextPlaceholder)
-		}
-	}
-	in.ReadOnly(b.readOnly)
-	in.OnChange(editedOnce(&b.edit, &b.text, &b.bound, &b.onChange))
-	if changed && b.onChange != nil {
-		Post(b.onChange)
-	}
-	if h := formAccept; h != nil {
-		in.OnSubmit(h) // Enter in the line clicks the form's accept button
-	}
-	if i := b.dropButton(); i >= 0 && in.Shortcut(ui.Ctrl, ui.KeyEnter) {
-		b.press(i)
-	}
-	for i := range b.buttons {
-		if b.hidden[i] || b.buttons[i].Kind == EditClear && *p == "" {
-			continue
-		}
-		e := editButtonBase(c.Key(editKey(i)))
-		e.Label(b.name(i))
-		if tip := b.buttons[i].Tooltip; tip != "" {
-			e.Tooltip(tip)
-		}
-		e.OnClick(b.clicks[i]).Children(b.faces[i])
-	}
-}
-
-// editKey keys a ButtonEdit's button by its index, so that it keeps its
-// state while others hide.
-type editKey int
-
-// face draws button i's icon, or its Image. Under mu, building.
-func (b *ButtonEditWidget) face(i int) {
-	c, k := b.c, &b.buttons[i]
+// editFace draws the icon of a button of kind k, or its Image.
+func editFace(c *ui.Context, k EditButton) {
 	if k.Kind == EditGlyph {
-		side := iconSide(c) // a nil Image draws nothing
-		ui.Image(c, k.Image).Width(side).Height(side)
+		ui.Image(k.Image).Style(style.Dynamic(func() style.Attr { side := iconSide(c); return style.Of(style.Width(side), style.Height(side)) }))
 		return
 	}
-	if svg := b.icons[i]; svg != nil {
-		t := c.Theme()
-		ui.Icon(c, svg).FontSize(t.Space(3.5)).TextColor(t.TextMuted)
+	mu.Lock()
+	svg := editIcon(k.Kind)
+	mu.Unlock()
+	if svg != nil {
+		ui.Icon(svg).Style(style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			return style.Of(style.FontSize(t.Space(3.5)), style.TextColor(t.TextMuted))
+		}))
 	}
 }
 
