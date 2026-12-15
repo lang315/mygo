@@ -117,6 +117,9 @@ func TestListViewIconsShowTheFirstColumnHiddenOrNot(t *testing.T) {
 		if _, ok := largestOf(tt, "Check Item 01"); !ok {
 			t.Errorf("%s with Name hidden in Details: no box named Check Item 01", m.name)
 		}
+		if a, ok := tt.AccessByRole(ui.RoleListItem, "Item 01"); !ok || a.Bounds.H < 20 {
+			t.Errorf("%s with Name hidden in Details: no item named Item 01", m.name)
+		}
 	}
 }
 

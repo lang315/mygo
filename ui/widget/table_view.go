@@ -554,6 +554,9 @@ func (f *gridFrame[T, K]) label(item int) string {
 		g := f.groups[-1-item]
 		return groupText(g.Title, g.Len)
 	}
+	if f.t.icons != nil && f.shape.mode != ViewDetails && len(f.t.cols) > 0 {
+		return f.t.cols[0].Text(&f.rows[item]) // an icon's text, Details' columns hidden or not
+	}
 	if vis := f.t.visCols; len(vis) > 0 {
 		return f.t.cols[vis[0]].Text(&f.rows[item])
 	}
