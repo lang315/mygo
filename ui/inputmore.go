@@ -29,6 +29,7 @@ type inputExt struct {
 // inputState is what the features of input and focus beyond the
 // engine's own keep of the window (engine.inputs).
 type inputState struct {
+	danger map[nodeID]bool // ToolbarDanger's: the controls whose overflow items are Danger
 	// lastFocus follows the focus for FocusPlace, nil until one is made.
 	lastFocus *lastFocus
 	// focusBinds are the bindings of FocusBind, by signal; leaving counts

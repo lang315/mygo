@@ -257,11 +257,11 @@ var uiMethods = set(
 	"SelectionTextColor", "SetChanged", "SetChoiceKeys", "SetColumnWidth", "SetPlace",
 	"SetRowName", "SetTextSelection", "ShiftClickReplaces", "Shown", "Size", "Skip", "Sort",
 	"SortBy", "Step", "Style", "TabRowsFirst", "TabStop", "TextClient", "TextInputClient",
-	"TextInsetEnd", "TextRanges", "TextSelection", "Tooltip", "TooltipFollowsPointer",
-	"TooltipPlacement", "TooltipTruncated", "Totals", "TrackLines", "TrackScroll",
-	"Transitioning", "TruncateMiddle", "TruncateStart", "Truncated", "TypeToEdit",
-	"Unselectable", "Valid", "Validate", "Value", "VirtualColumns", "Visible", "WatchFocus",
-	"WindowToLocal",
+	"TextInsetEnd", "TextRanges", "TextSelection", "ToolbarDanger", "Tooltip",
+	"TooltipFollowsPointer", "TooltipPlacement", "TooltipTruncated", "Totals", "TrackLines",
+	"TrackScroll", "Transitioning", "TruncateMiddle", "TruncateStart", "Truncated",
+	"TypeToEdit", "Unselectable", "Valid", "Validate", "Value", "VirtualColumns", "Visible",
+	"WatchFocus", "WindowToLocal",
 )
 
 // elementReaders are Element's methods taking nothing and returning a value that is not an element.

@@ -99,6 +99,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	find, clear := SearchBox().SetText("abc"), SearchBox()
 	accKey := threeSections()
 	navKey, navClick := mailBar(), mailBar()
+	toolKey, toolClick := ToolButton("Bold").SetToggle(true), ToolButton("Wrap").SetToggle(true)
 	split := SplitContainer(Label("a"), Label("b"))
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
@@ -167,6 +168,8 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "Accordion Enter", w: accKey, set: func() { accKey.SetOpen(0) }, do: keys(ui.KeyEnter), got: func() any { return accKey.Open() }, want: -1},
 		{name: "NavBar Enter on a header", w: navKey, set: func() { navKey.SetGroupOpen(0, false) }, do: keys(ui.KeyEnter), got: func() any { return navKey.GroupOpen(0) }, want: true},
 		{name: "NavBar click on the header it showed", w: navClick, set: func() { navClick.SetGroupOpen(0, false) }, do: click("Mail"), got: func() any { return navClick.GroupOpen(0) }, want: true, nofoci: true},
+		{name: "ToolButton toggle Space", w: ToolStrip(toolKey), set: func() { toolKey.SetChecked(true) }, do: keys(ui.KeySpace), got: func() any { return toolKey.Checked() }, want: false},
+		{name: "ToolButton toggle click", w: ToolStrip(toolClick), set: func() { toolClick.SetChecked(true) }, do: click("Wrap"), got: func() any { return toolClick.Checked() }, want: false, nofoci: true},
 		{name: "RangeSpin", w: span, set: func() { span.SetValues(10, 20) }, do: click("maximum Increase"), got: func() any { lo, hi := span.Values(); return [2]float64{lo, hi} }, want: [2]float64{10, 21}, nofoci: true},
 	} {
 		t.Run(r.name, func(t *testing.T) {

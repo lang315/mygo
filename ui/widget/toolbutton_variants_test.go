@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,7 +35,7 @@ func TestToolButtonVariantsLookAsTheButtons(t *testing.T) {
 			}
 			fill := th.Danger // the dark theme's is darkened for its white text (TestDestructiveFillContrast)
 			if dark {
-				fill = th.Danger.Mix(ui.RGB(0, 0, 0), 0.16)
+				fill = th.Danger.Mix(style.RGB(0, 0, 0), 0.16)
 			}
 			if !near(got.rest, fill) {
 				t.Errorf("destructive %v: want the danger color %v, darkened in the dark theme", got.rest, fill)

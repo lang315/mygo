@@ -450,6 +450,9 @@ func (tb *toolbar) items(m *Menu, id nodeID) {
 			return
 		}
 		it := m.Item(label).Disabled(disabled).OnClick(func() { e.activate(id) })
+		if e.toolbarDanger(id) {
+			it.Danger()
+		}
 		if x.role == RoleToggleButton || x.role == RoleCheckBox || x.role == RoleSwitch {
 			it.Checked(n.state&stateChecked != 0)
 		}
