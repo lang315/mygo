@@ -1,45 +1,11 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"cmp"
-	"fmt"
-	"math"
-	"slices"
-	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
-
-// ViewMode is how a ListView shows its rows.
-type ViewMode int
-
-const (
-	// ViewDetails shows the rows in columns that sort, as a DataGridView does.
-	// It is the zero value: WinForms' default is large icons.
-	ViewDetails ViewMode = iota
-	// ViewLargeIcon shows each row as an icon over its text, in a grid.
-	ViewLargeIcon
-	// ViewSmallIcon shows each row as a small icon before its text, in a grid.
-	ViewSmallIcon
-	// ViewList shows each row as a small icon before its text, in one column.
-	ViewList
-)
-
-func (m ViewMode) String() string {
-	switch m {
-	case ViewDetails:
-		return "Details"
-	case ViewLargeIcon:
-		return "LargeIcon"
-	case ViewSmallIcon:
-		return "SmallIcon"
-	case ViewList:
-		return "List"
-	}
-	return fmt.Sprintf("ViewMode(%d)", int(m))
-}
 
 // ListViewWidget shows rows in the view the app or the user picks, as
 // WinForms' ListView: in columns (ViewDetails), as large or small icons in a
@@ -52,48 +18,14 @@ func (m ViewMode) String() string {
 type ListViewWidget[T any, K comparable] struct {
 	common[ListViewWidget[T, K]]
 	t        *DataGridViewWidget[T, K]
-	mode     ViewMode
-	image    func(*T) *ui.Bitmap
+	image    func(*T) *ui.Bitmap // SetImage's, nil for the first column's
 	iconSize float32
 	// colImage is the Image the first column had when the list view was made.
 	colImage func(*T) *ui.Bitmap
 	// imageSize is the side an image list says its images are drawn at, 0 for
 	// the defaults: iconSize for large icons, iconSide for the others.
 	imageSize float32
-
-	onSelect func([]K)
-
-	// cursorKey is the row the keys move from, and anchorKey the row Shift
-	// extends the choice from, in every view: they cross a switch of the view
-	// by key. fixed says a setter chose them, not ui's cursor and pivot.
-	cursorKey, anchorKey K
-	hasCursor, hasAnchor bool
-	fixed                bool
-	// last is the view built last, and focused whether it held the keyboard
-	// focus, to give it to the view that follows.
-	last    ViewMode
-	built   bool
-	focused bool
-
-	// The groups (SetGroupBy and SetGroupOrder) are the table's view's, which
-	// puts the rows of a group together and counts the headers in its lines;
-	// shown are those of the frame built last, for Groups. heads, headed and
-	// headVersion are the lines of the headers the icon grid was last told of.
-	groupBy     func(*T) string
-	groupOrder  []string
-	shown       []ListViewGroup
-	heads       []int
-	headed      bool
-	headVersion uint64
-
-	// overlay, set by SetEmptyState, builds the empty state over the icon
-	// grid, which then builds in a box of its own; Details shows the table's.
-	// Under mu.
-	overlay func(c *ui.Context)
-
-	// ui's, on the main thread:
-	grid   ui.GridState
-	cursor int
+	onSelect  func([]K)
 }
 
 // ListView makes a list view of rows told apart by key, whose Details
@@ -106,14 +38,16 @@ func ListView[T any, K comparable](key func(*T) K, cols ...Column[T]) *ListViewW
 // ListViewOf makes a list view of the rows of src, which other tables may
 // show too.
 func ListViewOf[T any, K comparable](src *RowSource[T, K], cols ...Column[T]) *ListViewWidget[T, K] {
-	lv := &ListViewWidget[T, K]{t: DataGridViewOf(src, cols...), iconSize: 48, cursor: -1}
+	lv := &ListViewWidget[T, K]{t: DataGridViewOf(src, cols...), iconSize: 48}
 	if len(cols) > 0 {
 		lv.colImage = cols[0].Image
 	}
 	lv.init(lv)
+	lv.fills = true
 	mu.Lock()
 	lv.t.watch = lv.watched
 	lv.t.framer = &lv.core
+	lv.t.icons = lv.icons
 	mu.Unlock()
 	return lv
 }
@@ -124,10 +58,6 @@ type ListViewGroup struct {
 	Title string
 	Count int
 }
-
-// groupKey is the key ui keeps for the header of a group: a type of its own,
-// so that no key of the app is equal to it.
-type groupKey struct{ title string }
 
 // SetGroupBy groups the rows of every view: fn returns the title of the group
 // of a row, under a header "Title (n)" that is not chosen, as the
@@ -141,10 +71,7 @@ type groupKey struct{ title string }
 // With groups, Selected and Checked return the keys in the order shown, which
 // is grouped in every view.
 func (lv *ListViewWidget[T, K]) SetGroupBy(fn func(*T) string) *ListViewWidget[T, K] {
-	lv.change(func() {
-		lv.groupBy = fn
-		lv.t.view.SetGroupBy(fn, lv.groupOrder...)
-	})
+	lv.t.SetGroupBy(fn)
 	return lv
 }
 
@@ -152,10 +79,7 @@ func (lv *ListViewWidget[T, K]) SetGroupBy(fn func(*T) string) *ListViewWidget[T
 // comes after those it does, by title, as a text column sorts, so that sorting
 // the table does not move the groups; a title that no row has shows no group.
 func (lv *ListViewWidget[T, K]) SetGroupOrder(titles ...string) *ListViewWidget[T, K] {
-	lv.change(func() {
-		lv.groupOrder = slices.Clone(titles)
-		lv.t.view.SetGroupBy(lv.groupBy, lv.groupOrder...)
-	})
+	lv.t.SetGroupOrder(titles...)
 	return lv
 }
 
@@ -164,16 +88,17 @@ func (lv *ListViewWidget[T, K]) SetGroupOrder(titles ...string) *ListViewWidget[
 func (lv *ListViewWidget[T, K]) Groups() []ListViewGroup {
 	mu.Lock()
 	defer mu.Unlock()
-	if lv.groupBy == nil {
+	f := lv.t.frame
+	if lv.t.groupBy == nil || f == nil {
 		// SetGroupBy(nil) takes effect at the next frame: the caller sees none.
 		return nil
 	}
-	return slices.Clone(lv.shown)
+	var gs []ListViewGroup
+	for _, g := range f.groups {
+		gs = append(gs, ListViewGroup{g.Title, g.Len})
+	}
+	return gs
 }
-
-// fillsAcross: a list view fills the cross axis of the box that holds it, so
-// it stays virtualized there, as the controls that hold many rows do.
-func (lv *ListViewWidget[T, K]) fillsAcross() bool { return true }
 
 // Details returns the DataGridView underneath, for the options of its
 // columns: sorting, Search, SetColumnsLayout, OnColumnsChange, BottomPanel and
@@ -185,7 +110,7 @@ func (lv *ListViewWidget[T, K]) Details() *DataGridViewWidget[T, K] { return lv.
 // SetView shows the rows in view m, keeping the choice and the checks, and
 // firing no event.
 func (lv *ListViewWidget[T, K]) SetView(m ViewMode) *ListViewWidget[T, K] {
-	lv.change(func() { lv.mode = m })
+	lv.t.change(func() { lv.t.mode = m })
 	return lv
 }
 
@@ -193,7 +118,7 @@ func (lv *ListViewWidget[T, K]) SetView(m ViewMode) *ListViewWidget[T, K] {
 func (lv *ListViewWidget[T, K]) View() ViewMode {
 	mu.Lock()
 	defer mu.Unlock()
-	return lv.mode
+	return lv.t.mode
 }
 
 // SetImage sets the icon of a row, for the icon views (large, 48 DIPs square
@@ -226,13 +151,13 @@ func (lv *ListViewWidget[T, K]) setImage(fn func(*T) *ui.Bitmap, side float32, i
 			}
 			lv.t.cols[0].Image = fn
 		}
+		lv.t.remade() // a cell with an image is made of more
 	})
-	lv.change(func() {})
 }
 
 // SetIconSize sets the side of the large icons in DIPs, 48 by default.
 func (lv *ListViewWidget[T, K]) SetIconSize(size float32) *ListViewWidget[T, K] {
-	lv.change(func() { lv.iconSize = max(size, 16) })
+	lv.t.change(func() { lv.iconSize = max(size, 16); lv.t.remade() })
 	return lv
 }
 
@@ -305,12 +230,11 @@ func (lv *ListViewWidget[T, K]) CountSelected() int { return lv.t.CountSelected(
 // is not a row is ignored.
 func (lv *ListViewWidget[T, K]) SetSelected(ks ...K) *ListViewWidget[T, K] {
 	t := lv.t
-	lv.change(func() {
+	t.change(func() {
 		t.setSelected(ks)
 		for _, k := range ks {
 			if _, ok := t.src.index[k]; ok {
-				lv.cursorKey, lv.hasCursor, lv.fixed = k, true, true
-				lv.anchorKey, lv.hasAnchor = k, true
+				t.lead, t.hasLead = k, true
 			}
 		}
 	})
@@ -388,339 +312,172 @@ func (lv *ListViewWidget[T, K]) watched(on, off []K) {
 	}
 }
 
-func (lv *ListViewWidget[T, K]) build(c *ui.Context) ui.Element {
-	t := lv.t
-	switched := lv.built && lv.last != lv.mode
-	lv.takeKeys()
-	wantFocus := switched && lv.focused
-	if lv.wantFocus && !c.Measuring() {
-		wantFocus, lv.wantFocus = true, false
-	}
-	var e ui.Element
-	if lv.mode == ViewDetails {
-		if switched || !lv.built {
-			lv.giveDetails()
-		}
-		e = render(c, t)
-		lv.noteGroups()
-		if wantFocus {
-			t.list.Focus(c) // the table, not the column around it and its panel
-		}
-	} else {
-		e = lv.buildIcons(c, wantFocus)
-	}
-	lv.last, lv.built = lv.mode, true
-	lv.focused = e.FocusWithin()
-	return e
-}
+// build shows the table's frame, which makes the view the rows show in: the
+// table in Details, or icons.
+func (lv *ListViewWidget[T, K]) build(c *ui.Context) ui.Element { return lv.t.build(c) }
 
-// keyOfRow returns the key of the row at position pos of the table in the last
-// frame built, whichever view built it. Under mu.
-func (lv *ListViewWidget[T, K]) keyOfRow(pos int) (k K, ok bool) {
-	if pos < 0 {
-		return k, false
-	}
-	if r := lv.t.rowAtPos(pos); r != nil {
-		return lv.t.key(r), true
-	}
-	return k, false
-}
-
-// takeKeys reads where the cursor and the pivot are, as keys, from the view
-// built last, which the next build gives to the view it builds. Under mu.
-func (lv *ListViewWidget[T, K]) takeKeys() {
-	if !lv.built {
-		return
-	}
-	// The lines of both views count the headers of the groups, the positions do
-	// not.
-	line, anchor := lv.cursor, lv.grid.Pivot()
-	if lv.last == ViewDetails {
-		line, anchor = lv.t.cursor, lv.t.list.Pivot()
-	}
-	cursor, pivot := lv.t.posAt(line), lv.t.posAt(anchor)
-	if lv.fixed {
-		lv.fixed = false
-		return
-	}
-	if k, ok := lv.keyOfRow(cursor); ok {
-		lv.cursorKey, lv.hasCursor = k, true
-	}
-	if k, ok := lv.keyOfRow(pivot); ok {
-		lv.anchorKey, lv.hasAnchor = k, true
-	}
-}
-
-// giveDetails puts the cursor and the pivot of the view built before into the
-// table, which ui keeps by key from there. Under mu.
-func (lv *ListViewWidget[T, K]) giveDetails() {
-	t := lv.t
-	t.catchUp()
-	t.sync()
-	t.cursor = -1
-	if lv.hasCursor {
-		t.cursor = t.lineOf(lv.cursorKey)
-	}
-	pivot := -1
-	if lv.hasAnchor {
-		pivot = t.lineOf(lv.anchorKey)
-	}
-	t.list.SetPivot(pivot)
-}
-
-// buildIcons builds the rows as a grid of items, with the table's bottom panel
-// under it, and the keys of the table's OnKey over it. Under mu.
-func (lv *ListViewWidget[T, K]) buildIcons(c *ui.Context, focus bool) ui.Element {
-	t := lv.t
-	// The table is not built, but its changes redraw this window.
-	keeping.hold(&t.core)
-	t.catchUp()
-	t.sync()
-	t.frame, t.kept, t.gone = t.src.rows, false, false
-	n := t.view.Places() // the rows, and a header for each group
-	lv.noteGroups()
-
-	lv.cursor = -1
-	if lv.hasCursor {
-		lv.cursor = t.lineOf(lv.cursorKey)
-	}
-	g := &lv.grid
-	if lv.hasAnchor {
-		g.SetPivot(t.lineOf(lv.anchorKey))
-	} else {
-		g.SetPivot(-1)
-	}
-	g.Key, g.Label, g.Selected, g.Header, g.RowVersion = t.keyAt, t.labelAt, &lv.cursor, nil, lv.itemVersion
-	if groups := t.view.Groups(); groups != nil {
-		g.Header = t.headerAt
-		// The grid is told where the headers are whenever they move, not left to
-		// ask for each of the n items.
-		if v := t.view.Version(); !lv.headed || lv.headVersion != v {
-			lv.heads = lv.heads[:0]
-			for k, gr := range groups {
-				lv.heads = append(lv.heads, gr.Start+k)
-			}
-			g.SetHeaders(lv.heads, n)
-			lv.headed, lv.headVersion = true, v
-		}
-	} else {
-		lv.headed = false
-	}
-	g.Selection = t.chosen.bind()
-	g.AccentChoice = true
-	g.Copy, g.ItemMenu = nil, nil
-	if t.copyFn != nil && !t.noCopy {
-		g.Copy = t.copyRows
-	}
-	switch menu := t.menu; {
-	case t.menuFunc != nil:
-		g.ItemMenu = t.lateMenu
-	case len(menu) > 0:
-		g.ItemMenu = func(m *ui.Menu, _ []int) { buildMenu(m, menu) }
-	}
-
-	side := cmp.Or(lv.imageSize, lv.iconSize)
-	minWidth, height := side+56, side+44
-	small := lv.mode == ViewSmallIcon || lv.mode == ViewList
-	if small {
-		icon := cmp.Or(lv.imageSize, iconSide(c))
-		minWidth, height = 180, max(30, icon+8)
-		if lv.mode == ViewList {
+// icons makes the view of the frame f that is not Details: a grid of items
+// over the lines of f, the headers of the groups across it. What the rows
+// show, what is chosen and checked and what the keys do are the frame's, as
+// in Details. On the window's thread.
+func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
+	t, c := lv.t, f.c
+	th, side := c.Theme(), iconSide(c)
+	mu.Lock()
+	mode, checks, empty := t.mode, t.checks, t.withEmpty
+	activate, copies, shortcuts, menu, menuFunc := t.onActivate, !t.noCopy, t.shortcuts, t.menu, t.menuFunc
+	large := cmp.Or(lv.imageSize, lv.iconSize)
+	small := cmp.Or(lv.imageSize, side)
+	mu.Unlock()
+	minWidth, height := large+56, large+44
+	if mode != ViewLargeIcon {
+		minWidth, height = 180, max(30, small+8)
+		if mode == ViewList {
 			minWidth = 1e6 // one column
-			if h := c.Theme().Metrics.RowHeight; h > 0 {
-				height = max(h, icon+8) // rows, as Details' (an icon view keeps its size)
+			if tk, scale := skinOf(c); tk != nil && tk.RowHeight > 0 {
+				height = max(tk.RowHeight*scale, small+8) // rows, as Details'
 			}
 		}
 	}
-	// The boxes of the large icons are the grid's, at the corner of the
-	// picture; the small items hold their own, in the row of the text.
-	g.Checked = nil
-	if t.checks {
-		checks := t.checked.bind() // takes what setters checked, for the boxes of every view
-		if !small {
-			g.Checked = checks
+	var box ui.Element
+	if empty != nil {
+		box = ui.Column().Style(style.Grow(1))
+	}
+	in := func(fn func()) {
+		if empty != nil {
+			box.Children(fn)
+		} else {
+			fn()
 		}
 	}
-	g.PlainChecks = lv.image == nil && (len(t.cols) == 0 || t.cols[0].Image == nil)
-	var grid ui.Element
-	col := ui.Column(c).Gap(8).Grow(1).Children(func() {
-		if lv.overlay == nil {
-			grid = lv.iconGrid(c, g, n, minWidth, height)
-		} else {
-			// The grid builds in a box of its own, rows or not, as a table
-			// with an empty state does.
-			ui.Column(c).Grow(1).Children(func() {
-				grid = lv.iconGrid(c, g, n, minWidth, height)
-				lv.overlay(c)
-			})
+	var g *ui.GridElement[int, lineKey[K]]
+	cell := func(item int, r ui.ListRow) {
+		lv.item(f, item, mode, large, small, checks)
+		if item < 0 {
+			return
 		}
-		if t.panel != nil {
-			t.counts()
-			render(c, t.panel)
+		switch {
+		case menuFunc != nil:
+			r.Element().ContextMenu(func(m *ui.Menu) { t.lateMenu(f, m, item, menuFunc) })
+		case len(menu) > 0:
+			r.Element().ContextMenu(func(m *ui.Menu) { buildMenu(m, menu) })
+		}
+	}
+	in(func() { g = ui.GridView(func() []int { f.moved.Get(); return f.order }, f.keyOf, cell) })
+	g.Style(style.Grow(1), style.Padding(0, th.Space(2)))
+	g.CellSize(minWidth, height).SelectMany(t.chosen.shown.keys()).ItemLabel(f.labelOf)
+	if f.shape.grouped {
+		g.Headers(func() []int {
+			t.asks += len(f.groups)
+			heads := make([]int, len(f.groups))
+			for k, gr := range f.groups {
+				heads[k] = gr.Start + k
+			}
+			return heads
+		})
+	}
+	f.view, f.keys, f.give = g.Element, g.ChoiceKeys, g.SetChoiceKeys
+	g.AccentChoice()
+	g.BeforePress(f.pressed)
+	g.OnChange(f.userChanged)
+	if activate != nil {
+		g.OnActivate(func(item int) {
+			if item >= 0 {
+				k := f.keyOf(item).k
+				Post(func() { activate(k) })
+			}
+		})
+	}
+	commands := []string{"selectAll"}
+	if copies {
+		commands = append(commands, "copy")
+		g.OnShortcut(ui.Cmd, ui.KeyC, func() { t.copyChosen(c) })
+	}
+	g.EditCommands(commands...)
+	for _, sc := range shortcuts { // before ui's keys
+		g.OnShortcut(sc.mods, sc.key, func() { Post(sc.fn) })
+	}
+	if checks { // before the app's: Space is the boxes'
+		g.OnShortcut(0, ui.KeySpace, func() { t.checkChosen() })
+	}
+	lv.frameList(c, g.Element)
+	keep(t, "place", func() any { return viewPlace[K]{g.Place(), g.ChoiceKeys(), mode} }, func(v any) {
+		switch p := v.(type) {
+		case viewPlace[K]:
+			if p.mode == mode {
+				g.SetPlace(p.list)
+			}
+			g.SetChoiceKeys(p.keys)
+		case ui.TablePlace[lineKey[K]]:
+			g.SetChoiceKeys(p.Keys())
 		}
 	})
-	for _, sc := range t.shortcuts {
-		fn := sc.fn
-		grid.OnShortcut(sc.mods, sc.key, func() { Post(fn) })
+	if empty != nil {
+		in(func() { empty(f) })
 	}
-	if t.checks && small {
-		grid.OnShortcut(0, ui.KeySpace, lv.toggleChecks)
-	}
-	if focus {
-		grid.Focus()
-	}
-	if fn := t.onActivate; fn != nil && grid.Submitted() && lv.cursor >= 0 {
-		if r := t.rowAt(lv.cursor); r != nil {
-			k := t.key(r)
-			Post(func() { fn(k) })
-		}
-	}
-	return col
 }
 
-// iconGrid builds the grid of the n items of the icon views, framed. Under mu,
-// while buildIcons builds.
-func (lv *ListViewWidget[T, K]) iconGrid(c *ui.Context, g *ui.GridState, n int, minWidth, height float32) ui.Element {
-	t := lv.t
-	grid := ui.GridView(c, g, n, minWidth, height, func(i int) { lv.item(c, i) }).Grow(1).Padding(0, c.Theme().Space(2)).
-		OnChange(func() { t.commit(&t.chosen) }).
-		OnCheckedChange(func() { t.commit(&t.checked) })
-	frameList(c, grid, &lv.style)
-	return grid
-}
-
-// itemVersion is ui's GridState.RowVersion: what the build of the item at i
-// reads of the view. For a row, the generation of its row in the source (a
-// row added, replaced or changed with UpdateRow has one of its own), how rows
-// look in this view (the view, the icon size, the image function and the
-// columns') and, in the small views, whether its own check box is on. For a
-// header, its title and its count. The choice, the cursor and the large views'
-// check boxes are the grid's own.
-func (lv *ListViewWidget[T, K]) itemVersion(i int) uint64 {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	t := lv.t
-	if gr, ok := t.headAt(i); ok {
-		h := uint64(gr.Len)*0x9e3779b97f4a7c15 ^ 0x27d4eb2f165667c5
-		for j := 0; j < len(gr.Title); j++ {
-			h = (h ^ uint64(gr.Title[j])) * 0x100000001b3
-		}
-		return h
-	}
-	r := t.rowAt(i)
-	if r == nil {
-		return 0
-	}
-	k := t.key(r)
-	place := 0
-	if lv.mode == ViewSmallIcon || lv.mode == ViewList {
-		place = 1 + int(lv.mode)
-		if t.checks && t.checked.shown.Has(k) {
-			place += 8
-		}
-	}
-	look := foldLook(t.look, uint64(lv.mode), uint64(math.Float32bits(lv.iconSize)), t.images.generation())
-	return versionOf(t.src.gens.of(k), look, place)
-}
-
-// toggleChecks is Space in the small views, whose boxes are the items' own: it
-// checks the rows chosen, or unchecks them when all are checked. On the main
-// thread.
-func (lv *ListViewWidget[T, K]) toggleChecks() {
-	t := lv.t
-	chosen := slices.Collect(t.chosen.shown.All())
-	checked := &t.checked.shown
-	all := len(chosen) > 0
-	for _, k := range chosen {
-		if !checked.Has(k) {
-			all = false
-			break
-		}
-	}
-	for _, k := range chosen {
-		if all {
-			checked.Remove(k)
-		} else {
-			checked.Add(k)
-		}
-	}
-	t.commit(&t.checked)
-}
-
-// item builds the content of the item shown at i: its icon and text. While the
-// view builds, or when ui lays out items it did not build then.
-func (lv *ListViewWidget[T, K]) item(c *ui.Context, i int) {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	t := lv.t
-	if gr, ok := t.headAt(i); ok {
-		groupHeader(c, t.labels.of(t.near, gr).text)
+// item makes what the cell of the line item shows: a group's header, or the
+// row's icon and the text of the first column, under it in large icons and
+// beside it in the others, with its check box.
+func (lv *ListViewWidget[T, K]) item(f *gridFrame[T, K], item int, mode ViewMode, large, small float32, checks bool) {
+	if item < 0 {
+		f.groupCell(item)
 		return
 	}
-	r := t.rowAt(i)
-	if r == nil || len(t.cols) == 0 {
-		ui.Text(c, "")
-		return
-	}
-	text := t.cols[0].Text(r)
-	var img *ui.Bitmap
-	switch {
-	case lv.image != nil:
-		img = lv.image(r)
-	case t.cols[0].Image != nil:
-		img = t.cols[0].Image(r)
-	}
-	th := c.Theme()
-	if lv.mode == ViewLargeIcon {
-		side := cmp.Or(lv.imageSize, lv.iconSize)
-		ui.Column(c).AlignItems(ui.Center).Gap(th.Space(1)).Padding(th.Space(1)).Children(func() {
-			if img != nil {
-				ui.Image(c, img).Size(side, side)
-			} else {
-				ui.Box(c).Size(side, side)
+	ln, t := f.line(item), lv.t
+	text := follow(ln, func(r *T) string {
+		if vis := t.visCols; len(vis) > 0 {
+			return t.cols[vis[0]].Text(r)
+		}
+		return ""
+	})
+	img := follow(ln, func(r *T) *ui.Bitmap {
+		switch {
+		case lv.image != nil:
+			return lv.image(r)
+		case len(t.cols) > 0 && t.cols[0].Image != nil:
+			return t.cols[0].Image(r)
+		}
+		return nil
+	})
+	icon := func(side float32) {
+		ui.Dynamic(func() {
+			if b := img(); b != nil {
+				ui.Image(b).Style(style.Size(side))
+			} else if mode == ViewLargeIcon {
+				ui.Box().Style(style.Size(side))
 			}
-			ui.Text(c, text).MaxLines(2).TextAlign(ui.Center)
+		})
+	}
+	th := f.c.Theme()
+	if mode == ViewLargeIcon {
+		ui.Column().Style(style.Align(style.Center), style.Gap(th.Space(1))).Children(func() {
+			ui.Row().Style(style.Align(style.Start)).Children(func() {
+				if checks {
+					// Idle, it has no panel but over a picture, to read there.
+					box := f.checkCell(item)
+					on := ln.checked.Get
+					box.FaceStyle(style.Dynamic(func() style.Attr {
+						if on() || img() != nil {
+							return style.Attr{}
+						}
+						return style.Background(style.RGBA(0, 0, 0, 0))
+					}))
+				}
+				icon(large)
+			})
+			ui.Text(text).Style(style.MaxLines(2), style.TextAlign(style.Center))
 		})
 		return
 	}
-	// One row that fills the item and centres what it holds, the box and the
-	// text on the same line, as a Details cell lays them out.
-	side := cmp.Or(lv.imageSize, iconSide(c))
-	ui.Row(c).Grow(1).AlignItems(ui.Center).Gap(th.Space(2)).PaddingStart(th.Space(2)).Children(func() {
-		if t.checks {
-			k := t.key(r)
-			on := t.checked.shown.Has(k)
-			ui.Checkbox(c, &on, "").Label("Check " + text).Unfocusable().OnChange(func() {
-				if on {
-					t.checked.shown.Add(k)
-				} else {
-					t.checked.shown.Remove(k)
-				}
-				t.commit(&t.checked)
-			})
+	// One row across the item, the box and the text on the line, as a
+	// Details cell lays them out.
+	ui.Row().Style(style.AlignSelf(style.Stretch), style.Align(style.Center), style.Gap(th.Space(2)), style.PaddingLeft(th.Space(1))).Children(func() {
+		if checks {
+			f.checkCell(item)
 		}
-		if img != nil {
-			ui.Image(c, img).Size(side, side)
-		}
-		ui.Text(c, text).SingleLine()
+		icon(small)
+		ui.Text(text).Style(style.SingleLine(true))
 	})
-}
-
-// groupHeader builds the header of a group, whose text (groupText) is its
-// title and its count, over a background that tells it from the rows.
-func groupHeader(c *ui.Context, text string) {
-	th := c.Theme()
-	ui.Row(c).Grow(1).AlignItems(ui.Center).PaddingStart(th.Space(2)).Background(th.SurfaceHover).Radius(th.Radius).Children(func() {
-		ui.Text(c, text).Bold().TextColor(th.TextMuted).SingleLine()
-	})
-}
-
-// noteGroups keeps the groups of the frame being built, for Groups. Under mu.
-func (lv *ListViewWidget[T, K]) noteGroups() {
-	lv.shown = lv.shown[:0]
-	for _, g := range lv.t.view.Groups() {
-		lv.shown = append(lv.shown, ListViewGroup{g.Title, g.Len})
-	}
 }

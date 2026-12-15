@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -9,6 +7,7 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -72,7 +71,7 @@ func TestListViewCheckBoxAndTextShareALineInEveryView(t *testing.T) {
 func TestListViewIdleCheckBoxesHaveNoPanelWithoutAPicture(t *testing.T) {
 	red := color.RGBA{200, 30, 30, 255}
 	redIn := func(lv *ListViewWidget[vitem, string]) int {
-		lv.Apply(NewStyle().Background(Fixed(ui.RGB(200, 30, 30))))
+		lv.Apply(NewStyle().Background(Fixed(style.RGB(200, 30, 30))))
 		lv.SetChecked([]string{"b"}, true) // any checked: every box shows
 		tt := tester(t, lv)
 		box := nodeOf(t, tt, ui.RoleCheckBox, "Check Apple")
@@ -191,7 +190,7 @@ func TestListViewShowsTheChecksASetterSetInEveryView(t *testing.T) {
 			if !box.Checked {
 				t.Fatalf("%s: the box of Banana, checked by a setter, shows unchecked", m.name)
 			}
-			tt.ClickAt(box.Bounds.X+box.Bounds.W/2, box.Bounds.Y+box.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: box.Bounds.X + box.Bounds.W/2, Y: box.Bounds.Y + box.Bounds.H/2})
 			tt.Frame()
 			if got := ev.drain(); len(got) != 1 || got[0] != "check b false" {
 				t.Fatalf("%s: clicking the box: events %v, want check b false", m.name, got)
@@ -205,7 +204,7 @@ func TestListViewShowsTheChecksASetterSetInEveryView(t *testing.T) {
 
 // focusedBoxes returns the check boxes that hold the keyboard focus.
 func focusedBoxes(tt *ui.Tester) (labels []string) {
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleCheckBox && n.Focused {
 			labels = append(labels, n.Label)
 		}
@@ -223,7 +222,7 @@ func TestListViewSmallItemsCheckBoxesTakeNoFocus(t *testing.T) {
 			tt := tester(t, lv)
 			click(t, tt, "Apple")
 			box := nodeOf(t, tt, ui.RoleCheckBox, "Check Banana")
-			tt.ClickAt(box.Bounds.X+box.Bounds.W/2, box.Bounds.Y+box.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: box.Bounds.X + box.Bounds.W/2, Y: box.Bounds.Y + box.Bounds.H/2})
 			tt.Frame()
 			if got := focusedBoxes(tt); len(got) != 0 {
 				t.Fatalf("the focus is on the box %v after a click on it", got)
@@ -253,7 +252,7 @@ func TestListViewSmallItemsCheckBoxesTakeNoFocus(t *testing.T) {
 			tt := tester(t, lv)
 			click(t, tt, "Apple")
 			box := nodeOf(t, tt, ui.RoleCheckBox, "Check Banana")
-			tt.ClickAt(box.Bounds.X+box.Bounds.W/2, box.Bounds.Y+box.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: box.Bounds.X + box.Bounds.W/2, Y: box.Bounds.Y + box.Bounds.H/2})
 			tt.Frame()
 			tt.Key(0, ui.KeySpace)
 			tt.Frame()

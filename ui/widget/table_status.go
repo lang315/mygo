@@ -48,6 +48,9 @@ func emptyOver(e *EmptyStateWidget, shows func() bool, top float32) {
 // bodyTop is the top of the body of the table in its box: under its border, its
 // header and the line under the header.
 func (f *gridFrame[T, K]) bodyTop() float32 {
+	if f.tb == nil {
+		return 0 // a view of a ListView with no header
+	}
 	if f.tallHead {
 		return 1 + f.headerHeight() + f.lineHeight() + 1
 	}

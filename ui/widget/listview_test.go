@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -113,7 +111,7 @@ func TestListViewCmdAndShiftChooseSeveralInEveryMode(t *testing.T) {
 			lv := newView().SetView(m.mode)
 			tt := tester(t, lv)
 			click(t, tt, "Apple")
-			if err := tt.ClickWith(ui.Cmd, "Cherry"); err != nil {
+			if err := clickWith(tt, ui.Cmd, "Cherry"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
@@ -124,7 +122,7 @@ func TestListViewCmdAndShiftChooseSeveralInEveryMode(t *testing.T) {
 				t.Fatalf("CountSelected %d", lv.CountSelected())
 			}
 			click(t, tt, "Banana")
-			if err := tt.ClickWith(ui.Shift, "Date"); err != nil {
+			if err := clickWith(tt, ui.Shift, "Date"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
@@ -195,7 +193,7 @@ func TestListViewSwitchingTheViewKeepsTheChoiceAndTheChecksByKeyAndFiresNothing(
 	ev := watched(lv)
 	tt := tester(t, lv)
 	click(t, tt, "Apple")
-	if err := tt.ClickWith(ui.Cmd, "Cherry"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "Cherry"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeySpace) // checks both
@@ -359,7 +357,7 @@ func TestListViewCopyFuncServesTheIconViewsToo(t *testing.T) {
 	lv := newView().CopyFunc(func(ks []string) string { return fmt.Sprint(ks) }).SetView(ViewLargeIcon)
 	tt := tester(t, lv)
 	click(t, tt, "Banana")
-	if err := tt.ClickWith(ui.Cmd, "Date"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "Date"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyC)

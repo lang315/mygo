@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -30,7 +28,7 @@ func TestListViewGroupsCopyMenuAndActivateActOnTheRows(t *testing.T) {
 			if got := tt.Clipboard(); got != "b" {
 				t.Fatalf("Copy of Banana copied %q, want \"b\"", got)
 			}
-			if err := tt.ClickWith(ui.Cmd, "Date"); err != nil {
+			if err := clickWith(tt, ui.Cmd, "Date"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()

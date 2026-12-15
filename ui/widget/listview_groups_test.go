@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -142,7 +140,7 @@ func TestListViewGroupsHeadersAreNotChosen(t *testing.T) {
 		t.Fatalf("a click on a header changed the choice to %v", got)
 	}
 	click(t, tt, "Apple")
-	if err := tt.ClickWith(ui.Shift, "Banana"); err != nil {
+	if err := clickWith(tt, ui.Shift, "Banana"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -157,8 +155,8 @@ func TestListViewGroupsHeadersAreReadByAssistiveTechnology(t *testing.T) {
 	lv := groupedView(ViewSmallIcon)
 	tt := tester(t, lv)
 	click(t, tt, "Cherry")
-	var header, row *ui.TestNode
-	nodes := tt.Nodes()
+	var header, row *TestNode
+	nodes := nodesOf(tt)
 	for i := range nodes {
 		if nodes[i].Role != ui.RoleListItem {
 			continue // the text inside it has the same label
@@ -173,7 +171,7 @@ func TestListViewGroupsHeadersAreReadByAssistiveTechnology(t *testing.T) {
 	if header == nil || header.Role != ui.RoleListItem || header.Selected || header.Checked {
 		t.Fatalf("the header node is %+v, want an item of the list, not chosen", header)
 	}
-	if row == nil || !row.Checked {
+	if row == nil || !row.Selected { // 1.0 reads a chosen row as selected, not checked
 		t.Fatalf("the Cherry node is %+v, want it chosen", row)
 	}
 }
@@ -183,7 +181,7 @@ func TestListViewGroupsKeepTheChoiceWhenTheViewSwitches(t *testing.T) {
 	lv := groupedView(ViewDetails)
 	tt := tester(t, lv)
 	click(t, tt, "Cherry")
-	if err := tt.ClickWith(ui.Shift, "Date"); err != nil {
+	if err := clickWith(tt, ui.Shift, "Date"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -196,7 +194,7 @@ func TestListViewGroupsKeepTheChoiceWhenTheViewSwitches(t *testing.T) {
 	if got := lv.Selected(); !slices.Equal(got, []string{"c", "d"}) {
 		t.Fatalf("after Details to LargeIcon: %v", got)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Apple"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "Apple"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

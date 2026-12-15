@@ -922,7 +922,7 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 		set.Len() // follows the whole set
 		return user{t.cursor.Get(), reactive.SetRevision(set)}
 	}, func(_, _ user) { take() })
-	ui.Watch(p.ver.Get, func(_, _ int) { f.update() })
+	ui.Watch(followImages(c, p, func() bool { return t.images != nil }), func(_, _ [2]int) { f.update() })
 	keep(t, "place", f.place, f.setPlace)
 	return f
 }

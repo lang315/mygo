@@ -642,7 +642,7 @@ func (l *ListBoxWidget[T, K]) show(c *ui.Context, grow style.Attr) *listFrame[T,
 		set.Len() // follows the whole set
 		return chosen{l.cursor.Get(), reactive.SetRevision(set)}
 	}, func(_, _ chosen) { take() })
-	ui.Watch(p.ver.Get, func(_, _ int) { f.update() })
+	ui.Watch(followImages(c, p, func() bool { return l.images != nil }), func(_, _ [2]int) { f.update() })
 	keep(l, "place", func() any { return e.Place() }, func(v any) { e.SetPlace(v.(ui.ListPlace)) })
 	return f
 }

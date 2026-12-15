@@ -224,6 +224,22 @@ type DataGridViewWidget[T any, K comparable] struct {
 
 	// follows is FollowEnd, and toEnd a ScrollToEnd the window is to make.
 	follows, toEnd bool
+
+	// A ListView's (listview.go): watch gets the keys the user chose and
+	// unchose, after OnSelectionChanged; images is the image list of the
+	// first column, whose generation versions the rows; framer is the control
+	// whose style frames the table; mode is the view the rows show in, and
+	// icons makes the views that are not Details.
+	watch  func(on, off []K)
+	images *ImageListWidget
+	framer *core
+	mode   ViewMode
+	icons  func(f *gridFrame[T, K])
+	asks   int // test hook: the lines a view looked at for its headers
+	// lead is the row a ListView's SetSelected chose last, which the keys of
+	// a view that is not Details move from, as of the frame that takes it.
+	lead    K
+	hasLead bool
 }
 
 // DataGridView makes a table of cols whose rows key tells apart. key runs under
@@ -610,7 +626,7 @@ func (t *DataGridViewWidget[T, K]) rowVersion(k K, i int) uint64 {
 	if t.numbered && t.bySource {
 		place = i + 1
 	}
-	return versionOf(t.src.gens.of(k), t.look, place)
+	return versionOf(t.src.gens.of(k), foldLook(t.look, t.images.generation()), place)
 }
 
 // keyAt returns the key of the row at row of the lines the window shows.

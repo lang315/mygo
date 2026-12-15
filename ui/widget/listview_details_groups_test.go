@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -91,7 +89,7 @@ func TestListViewDetailsHeadersAreNotChosen(t *testing.T) {
 		t.Fatalf("a click on a header changed the choice to %v", got)
 	}
 	click(t, tt, "Apple")
-	if err := tt.ClickWith(ui.Shift, "Banana"); err != nil {
+	if err := clickWith(tt, ui.Shift, "Banana"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -164,7 +162,7 @@ func TestListViewDetailsCopyMenuAndActivateActOnTheRows(t *testing.T) {
 	if got := tt.Clipboard(); got != "b" {
 		t.Fatalf("Copy of Banana copied %q, want \"b\"", got)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Date"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "Date"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -258,8 +256,8 @@ func TestListViewDetailsHeadersAreReadByAssistiveTechnology(t *testing.T) {
 	lv := groupedView(ViewDetails)
 	tt := tester(t, lv)
 	click(t, tt, "Cherry")
-	var header, row *ui.TestNode
-	nodes := tt.Nodes()
+	var header, row *TestNode
+	nodes := nodesOf(tt)
 	for i := range nodes {
 		switch {
 		case nodes[i].Label == "drupe (2)" && nodes[i].Role == ui.RoleRow:
@@ -271,7 +269,7 @@ func TestListViewDetailsHeadersAreReadByAssistiveTechnology(t *testing.T) {
 	if header == nil || header.Selected || header.Checked {
 		t.Fatalf("the header node is %+v, want one named \"drupe (2)\", not chosen", header)
 	}
-	if row == nil || !row.Checked {
+	if row == nil || !row.Selected { // 1.0 reads a chosen row as selected, not checked
 		t.Fatalf("the Cherry node is %+v, want it chosen", row)
 	}
 }
@@ -356,7 +354,7 @@ func TestListViewDetailsLinesStayThoseOfTheFrameSeen(t *testing.T) {
 	if got := t2.labelAt(5); got != "pome (1)" {
 		t.Errorf("the label of line 5 is %q, want the header pome (1) as the frame showed it", got)
 	}
-	if got := t2.keyAt(2); got != (groupKey{"drupe"}) {
+	if got := t2.frame.keyOf(t2.frame.order[2]); got.head == 0 { // ui's key of a header
 		t.Errorf("the key of line 2 is %v, want the header drupe", got)
 	}
 }

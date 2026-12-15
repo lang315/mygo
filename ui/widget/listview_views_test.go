@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -7,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,11 +52,10 @@ func TestListViewCommitKeepsASettersCheckOutOfTheUsersEvents(t *testing.T) {
 	tt.Frame() // the table takes them
 	ev.drain()
 	lv.SetChecked(keys[:1], true) // a setter checks k0
-	var kept ui.Selection[string]
-	kept.Add("k1")
-	kept.Add("k2")
 	mu.Lock()
-	lv.t.checked.shown.CopyFrom(&kept) // the user's whole-set change: only k1 and k2 stay checked
+	lv.t.checked.shown.Clear() // the user's whole-set change: only k1 and k2 stay checked
+	lv.t.checked.shown.Add("k1")
+	lv.t.checked.shown.Add("k2")
 	mu.Unlock()
 	lv.t.commit(&lv.t.checked)
 	got := ev.drain()
@@ -104,7 +102,7 @@ func TestListViewSwitchingTheViewCarriesFocusCursorAndAnchor(t *testing.T) {
 				lv.SetView(to.mode)
 				tt.Frame()
 				tt.Frame()
-				if err := tt.ClickWith(ui.Shift, "Date"); err != nil {
+				if err := clickWith(tt, ui.Shift, "Date"); err != nil {
 					t.Fatal(err)
 				}
 				tt.Frame()
@@ -163,7 +161,7 @@ func TestListViewChosenItemsShowInTheAccentInEveryView(t *testing.T) {
 
 // accentExtent returns the first and the last column of the accent in the
 // pixel row y of the window.
-func accentExtent(tt *ui.Tester, y int, accent ui.Color) (first, last int) {
+func accentExtent(tt *ui.Tester, y int, accent style.Color) (first, last int) {
 	img := tt.Image()
 	first, last = -1, -1
 	for x := range img.Bounds().Dx() {

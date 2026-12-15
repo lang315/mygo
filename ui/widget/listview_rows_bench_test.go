@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -26,7 +24,7 @@ func BenchmarkListViewRows(b *testing.B) {
 					b.ResetTimer()
 					for i := 0; b.Loop(); i++ {
 						if phase == "hover" {
-							tt.Move(200+float32(i%2), 200)
+							tt.MoveTo(ui.Point{X: 200 + float32(i%2), Y: 200})
 						}
 						tt.Frame()
 					}

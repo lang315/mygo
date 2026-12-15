@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -23,7 +21,7 @@ func TestListViewLocateIsPosOf(t *testing.T) {
 		t.Helper()
 		mu.Lock()
 		defer mu.Unlock()
-		gs := d.groupsOf()
+		gs := d.frame.groups
 		r := rand.New(rand.NewPCG(1, 2))
 		lines := d.view.Places()
 		for range 3000 {
@@ -31,7 +29,7 @@ func TestListViewLocateIsPosOf(t *testing.T) {
 			if r.IntN(3) == 0 && row > 0 {
 				row-- // near the last one asked, as a frame does
 			}
-			gotPos, gotGroup := d.locate(row)
+			gotPos, gotGroup := d.frame.locate(row)
 			wantPos, wantGroup := gs.PosOf(row)
 			if gotPos != wantPos || (wantPos < 0 && gotGroup != wantGroup) {
 				t.Fatalf("%s: locate(%d) = %d, %d; PosOf = %d, %d", when, row, gotPos, gotGroup, wantPos, wantGroup)

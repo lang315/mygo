@@ -31,6 +31,11 @@ type gridFrame[T any, K comparable] struct {
 	c     *ui.Context
 	tb    *ui.TableElement[int, lineKey[K]]
 	shape gridShape // what it was made for
+	// view is the element of the rows, which takes the focus; keys, in a
+	// view that is not a table, returns the keys it moves from.
+	view ui.Element
+	keys func() ui.ChoiceKeys[lineKey[K]]
+	give func(ui.ChoiceKeys[lineKey[K]])
 
 	// rows are the source's, and order the lines: the place in rows of a row,
 	// or -1-g for the header of the group g of groups. ui holds order, so the
@@ -112,6 +117,7 @@ type gridShape struct {
 	drag    rowsDrag
 	skin    int
 	scale   float32 // the OS's text scale, which sizes the rows and the icons
+	mode    ViewMode
 }
 
 // remade has the windows make the grid again: its columns, or what its rows
@@ -119,7 +125,7 @@ type gridShape struct {
 func (t *DataGridViewWidget[T, K]) remade() { t.made++ }
 
 func (t *DataGridViewWidget[T, K]) shape() gridShape {
-	s := gridShape{made: t.made, grouped: t.groupBy != nil}
+	s := gridShape{made: t.made, grouped: t.groupBy != nil, mode: t.mode}
 	if t.handDrag != nil {
 		s.drag = t.drags()
 	}
@@ -138,7 +144,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	p := t.follow(c)
 	// The rows shown until now, which go once these are made.
 	was := t.frame
-	focused := was != nil && was.c == c && was.tb != nil && was.tb.Rows.Focused()
+	focused := was != nil && was.c == c && was.view != (ui.Element{}) && was.view.Focused()
 	f.measure(f.indexKey()) // before the columns are made
 	mu.Lock()
 	t.frame = f
@@ -160,8 +166,18 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 			f.edits = append(f.edits, t.cols[i].edit != nil)
 		}
 	}
+	icons := t.icons
 	mu.Unlock()
 	f.update()
+	if shape.mode != ViewDetails && icons != nil {
+		icons(f)
+		f.follow(p)
+		t.framer.takesFocus(f.view)
+		if focused {
+			f.view.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+		return
+	}
 
 	if checks {
 		// The width of 1.0's check boxes and the cells' padding, as ui's
@@ -199,7 +215,10 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	}
 	in(func() { tb = ui.Table(func() []int { f.moved.Get(); return f.order }, f.keyOf, cols, cell) })
 	tb.Style(style.Grow(1))
-	f.tb = tb
+	f.tb, f.view = tb, tb.Rows.Element
+	if t.framer != nil {
+		t.framer.takesFocus(f.view) // a ListView's
+	}
 	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).RecordKeys().Columns(f.layout).
 		KeepOffset(true) // sorted again, the top row would take the view wherever it went
 	if f.editing != nil {
@@ -251,12 +270,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		tb.HeaderMenu(func(m *ui.Menu, col int) { headMenu(f, m, col) })
 	}
 	tb.OnChange(f.userChanged)
-	type change struct {
-		ver      int
-		locale   string // the panel's words are in the app's language
-		catalogs uint64
-	}
-	ui.Watch(func() change { return change{p.ver.Get(), c.Locale(), i18nlink.Version()} }, func(_, _ change) { f.update() })
+	f.follow(p)
 	if numbered {
 		ui.Watch(f.indexKey, func(k, _ indexKey) {
 			f.measure(k)
@@ -272,7 +286,14 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		})
 	}
 	t.events(f)
-	keep(t, "place", func() any { return tb.Place() }, func(v any) { tb.SetPlace(v.(ui.TablePlace[lineKey[K]])) })
+	keep(t, "place", func() any { return tb.Place() }, func(v any) {
+		switch p := v.(type) {
+		case ui.TablePlace[lineKey[K]]:
+			tb.SetPlace(p)
+		case viewPlace[K]: // of another view of a ListView
+			tb.Rows.SetChoiceKeys(p.keys)
+		}
+	})
 	if focused {
 		tb.Rows.Focus(ui.FocusOptions{PreventScroll: true}) // now, for a key that comes before the next frame
 	}
@@ -285,6 +306,28 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	if filterStrip != nil {
 		filterStrip()
 	}
+}
+
+// viewPlace is what a view of a ListView that is not Details keeps across a
+// move: where it is scrolled, in mode, and the keys it moves from, which the
+// other views take on.
+type viewPlace[K comparable] struct {
+	list ui.ListPlace
+	keys ui.ChoiceKeys[lineKey[K]]
+	mode ViewMode
+}
+
+// follow has f take the changes of the grid as the widget's place p moves, or
+// the language.
+func (f *gridFrame[T, K]) follow(p *place) {
+	type change struct {
+		ver      [2]int // and an image list's change, which is no widget's
+		locale   string // the panel's words are in the app's language
+		catalogs uint64
+	}
+	c, t := f.c, f.t
+	ver := followImages(c, p, func() bool { return t.images != nil })
+	ui.Watch(func() change { return change{ver(), c.Locale(), i18nlink.Version()} }, func(_, _ change) { f.update() })
 }
 
 // checkColumn is the ID of the column of check boxes, which no title is.
@@ -319,6 +362,7 @@ func (f *gridFrame[T, K]) update() {
 		all     ui.CheckState
 		edit    func()
 		fit     func()
+		lead    *K
 		sums    uint64
 	)
 	mu.Lock()
@@ -369,6 +413,13 @@ func (f *gridFrame[T, K]) update() {
 			layout = &l
 		}
 		follows = t.follows
+		if t.hasLead {
+			if f.give != nil {
+				k := t.lead
+				lead = &k
+			}
+			t.hasLead = false
+		}
 		if t.fit != nil {
 			fit = t.fit(f)
 		}
@@ -398,6 +449,10 @@ func (f *gridFrame[T, K]) update() {
 	if end {
 		f.tb.Rows.ScrollToEnd()
 	}
+	if lead != nil {
+		k := lineKey[K]{k: *lead}
+		f.give(ui.ChoiceKeys[lineKey[K]]{Cursor: k, Pivot: k, HasCursor: true, HasPivot: true})
+	}
 	if edit != nil {
 		if moved {
 			f.c.Post(edit) // once ui has the lines
@@ -410,7 +465,9 @@ func (f *gridFrame[T, K]) update() {
 	}
 	for i, k := range changed {
 		bump(f.lines[k].tick)
-		f.tb.SetRowName(k, names[i])
+		if f.tb != nil {
+			f.tb.SetRowName(k, names[i])
+		}
 	}
 	for _, ln := range checks {
 		ln.checked.Set(!ln.checked.Peek())
@@ -573,13 +630,13 @@ func follow[T any, K comparable, V any](ln *gridLine[T, K], read func(r *T) V) f
 
 // checkCell makes the check box of a row. It takes no focus: Space checks the
 // rows chosen.
-func (f *gridFrame[T, K]) checkCell(item int) {
+func (f *gridFrame[T, K]) checkCell(item int) ui.Element {
 	ln, t := f.line(item), f.t
 	k := ln.key
 	mu.Lock()
 	ln.checked = ui.NewSignal(t.checked.value.Has(k.k))
 	mu.Unlock()
-	checkSized(f.c, ui.Checkbox(ln.checked, ""), ln.checked.Get).Label(follow(ln, func(r *T) string {
+	return checkSized(f.c, ui.Checkbox(ln.checked, ""), ln.checked.Get).Label(follow(ln, func(r *T) string {
 		if vis := t.visCols; len(vis) > 0 {
 			return "Check " + t.cols[vis[0]].Text(r)
 		}
@@ -672,6 +729,10 @@ func (f *gridFrame[T, K]) userChanged() {
 
 // lead returns the key of the row the keys move from.
 func (f *gridFrame[T, K]) lead() (k lineKey[K], ok bool) {
+	if f.tb == nil {
+		ks := f.keys()
+		return ks.Cursor, ks.HasCursor
+	}
 	if i, ok := f.tb.Cursor(); ok {
 		return f.keyOf(f.order[i]), true
 	}

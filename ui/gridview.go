@@ -51,6 +51,8 @@ type GridElement[T any, K comparable] struct {
 	// ends without.
 	cells  map[K]*gridCellRow[T]
 	parked []*gridCellRow[T]
+	// hd, nil for none, is what Headers gave (gridview_heads.go).
+	hd *gridHeads
 }
 
 // gridCellRow is the cell made for an item of a GridView: its node, its
@@ -96,7 +98,12 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 	v.fixed = g.cellH
 	v.role = 0
 	v.same = func(a, b gridChunk) bool { return a == b }
-	v.at = func(i int) gridChunk { return gridChunk{i * g.cols, g.cols, g.gen} }
+	v.at = func(i int) gridChunk {
+		if g.hd != nil {
+			return g.chunkOf(i)
+		}
+		return gridChunk{i * g.cols, g.cols, g.gen}
+	}
 	v.rowStyle = e.styles.pin(e.styles.styleID(style.Direction(style.Horizontal), style.Align(style.Stretch)))
 	t := &e.styles
 	g.styles = chosenStyles{t.pin(t.styleID(gridCellStyle.get())), t.pin(t.styleID(gridCellStyle.get(), chosenDim.get())), t.pin(t.styleID(gridCellStyle.get(), chosenFocus.get()))}
@@ -107,17 +114,25 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 			return
 		}
 		// The rows in view keep their first items.
-		first := v.anchor * g.cols
+		first := g.firstOf(v.anchor)
 		g.cols = cols
 		v.count(g.rows())
-		v.anchor, v.off, v.keyed = first/cols, 0, false
+		v.anchor, v.off, v.keyed = g.rowOf(first), 0, false
 	}
 	v.mount = func(r *vrow[gridChunk, int]) {
 		st := t.styleID(style.Direction(style.Horizontal), style.Align(style.Stretch), style.Gap(e.style(el.id).Gap))
 		e.n(r.node).base = st
 		e.setStyle(r.node, st)
-		for j := r.item.start; j < r.item.start+r.item.cols; j++ {
-			if j >= len(g.items) {
+		end := len(g.items)
+		if g.hd != nil {
+			end = r.item.start + r.item.cols // up to the next header
+			if g.hd.isHead(r.item.start) {
+				g.placeCell(c, r.node, r.item.start, same, cell)
+				return
+			}
+		}
+		for j := r.item.start; j < r.item.start+g.cols; j++ {
+			if j >= end {
 				Box().Style(style.Grow(1), style.Width(0))
 				continue
 			}
@@ -158,7 +173,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		count: func() int { return len(g.items) },
 		key:   func(i int) K { return key(g.items[i]) },
 		gen:   func() uint32 { return g.gen },
-		show:  func(i int) { v.show(i/g.cols, 0) },
+		show:  func(i int) { v.show(g.rowOf(i), 0) },
 		step:  g.step,
 	}
 	el.OnFocus(func(on bool) { g.focus.Set(on) })
@@ -178,7 +193,28 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 }
 
 // rows returns how many rows the items take.
-func (g *GridElement[T, K]) rows() int { return (len(g.items) + g.cols - 1) / g.cols }
+func (g *GridElement[T, K]) rows() int {
+	if g.hd != nil {
+		return g.hd.sync(len(g.items), g.gen, g.cols)
+	}
+	return (len(g.items) + g.cols - 1) / g.cols
+}
+
+// rowOf returns the row of item i.
+func (g *GridElement[T, K]) rowOf(i int) int {
+	if g.hd != nil {
+		return g.hd.rowAt(len(g.items), g.gen, g.cols, i)
+	}
+	return i / g.cols
+}
+
+// firstOf returns the first item of row r.
+func (g *GridElement[T, K]) firstOf(r int) int {
+	if g.hd != nil {
+		return g.chunkOf(r).start
+	}
+	return r * g.cols
+}
 
 // cellOf returns the cell of node id, nil for none.
 func (g *GridElement[T, K]) cellOf(id nodeID) *gridCellRow[T] {
@@ -279,6 +315,10 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 		if ev.Button != 0 {
 			return
 		}
+		g.v.comes(ev)
+		if g.hd != nil && g.hd.isHead(cr.i) {
+			return // a header is not chosen
+		}
 		// The items may have changed since the cell was placed: the cell
 		// is its item's, wherever it went.
 		i, ok := g.current(cr.i, k)
@@ -320,6 +360,9 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 		})
 	}
 	e.x(id).menuPress = func(nodeID) {
+		if g.v.pressing != nil {
+			g.v.pressing()
+		}
 		if i, ok := g.current(cr.i, k); ok {
 			g.ch.menuPress(i)
 		} else {

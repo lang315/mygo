@@ -427,7 +427,7 @@ func (t *DataGridViewWidget[T, K]) commitLocked(s *keys[K], lead lineKey[K]) {
 func (t *DataGridViewWidget[T, K]) take(s *keys[K], lead lineKey[K]) {
 	s.gen++
 	t.changed()
-	watching := s == &t.chosen && t.onSelChanged != nil
+	watching := s == &t.chosen && (t.onSelChanged != nil || t.watch != nil) || s == &t.checked && t.onCheck != nil
 	var on, off []K
 	// Choosing every row changes ui's set at once too, as a click on one does:
 	// where the click made it all the rows shown, the two differ by the rows a
@@ -483,7 +483,14 @@ func (t *DataGridViewWidget[T, K]) take(s *keys[K], lead lineKey[K]) {
 		s.value.Remove(k)
 	}
 	s.shown.seen()
-	if len(on)+len(off) > 0 {
+	switch {
+	case len(on)+len(off) == 0:
+	case s == &t.checked:
+		t.fireCheck(on, off)
+	default:
 		t.selectionChanged()
+		if t.watch != nil {
+			t.watch(on, off)
+		}
 	}
 }
