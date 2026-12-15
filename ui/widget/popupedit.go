@@ -81,11 +81,22 @@ func (p *PopupEditWidget) build(c *ui.Context) ui.Element {
 	// equal, and a close by the user runs OnClosed.
 	ui.Watch(open.Get, func(on, _ bool) {
 		var fn func()
+		closed := false
 		locked(func() {
 			if user() && p.open.commit(&p.core, open) && !on {
-				fn = p.onClosed
+				fn, closed = p.onClosed, true
 			}
 		})
+		// A press outside that closed it on nothing that takes the focus
+		// leaves the focus in the field, as on the fork: after the press,
+		// which takes it off the field.
+		if closed {
+			c.Post(func() {
+				if c.FocusedElement() == (ui.Element{}) && field.Available() {
+					field.Focus()
+				}
+			})
+		}
 		if fn != nil {
 			Post(fn)
 		}

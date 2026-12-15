@@ -306,3 +306,54 @@ func TestSetAccessibleNameNamesTheEditor(t *testing.T) {
 		}
 	}
 }
+
+// A PopupEdit closed by a click outside keeps the focus on its field.
+func TestPopupEditOutsideClickKeepsFocus(t *testing.T) {
+	p := PopupEdit(CheckBox("Inside")).SetText("Columns")
+	tt := zTester(t, VBox(4).Add(p, Button("after")), 500, 400)
+	tt.Find(ByLabel("Columns")).Focus()
+	tt.Settle()
+	zKey(tt, 0, ui.KeyEnter)
+	if !p.IsOpen() {
+		t.Fatal("Enter did not open it")
+	}
+	tt.Tester.ClickAt(ui.Point{X: 490, Y: 390})
+	tt.Tester.Frame()
+	tt.Settle()
+	if p.IsOpen() || !tt.Find(ByLabel("Columns")).Focused() {
+		t.Errorf("after a click outside: open %v, focus %s; want closed, the field focused", p.IsOpen(), zFocused(tt))
+	}
+}
+
+// A click on a button outside an open PopupEdit closes it, clicks the button
+// and focuses it.
+func TestPopupEditClickOnAButtonOutside(t *testing.T) {
+	var clicks yCount
+	p := PopupEdit(CheckBox("Inside")).SetText("Columns")
+	tt := zTester(t, VBox(4).Add(p, Button("after").OnClick(clicks.fn())), 500, 400)
+	tt.Find(ByLabel("Columns")).Focus()
+	tt.Settle()
+	zKey(tt, 0, ui.KeyEnter)
+	tt.Find(ByLabel("after")).Click()
+	tt.Settle()
+	if p.IsOpen() || clicks.take() != 1 || !tt.Find(ByLabel("after")).Focused() {
+		t.Errorf("open %v, focus %s; want closed, the button clicked and focused", p.IsOpen(), zFocused(tt))
+	}
+}
+
+// A CalcEdit hidden and shown with its calculator open has the focus back in
+// its field.
+func TestCalcEditHideShowKeepsFocus(t *testing.T) {
+	e := CalcEdit().SetValue(5)
+	tt := zTester(t, VBox(4).Add(e, Button("after")), 500, 400)
+	tt.Find(ByRole(ui.RoleTextField)).Focus()
+	tt.Settle()
+	zKey(tt, ui.Alt, ui.KeyDown)
+	e.SetVisible(false)
+	tt.Settle()
+	e.SetVisible(true)
+	tt.Settle()
+	if !tt.Find(ByRole(ui.RoleTextField)).Focused() {
+		t.Errorf("after hide and show the focus is %s, want the field", zFocused(tt))
+	}
+}

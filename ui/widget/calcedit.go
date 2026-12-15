@@ -189,13 +189,25 @@ func (e *CalcEditWidget) build(c *ui.Context) ui.Element {
 	})
 	// A hide closes it as ClosePopup does, and so does disabling: the
 	// drop-down is an overlay, out of the disabled frame.
+	// A hide with the focus in the calculator has the field take it back as
+	// it shows again, as the fork's: the window keeps it for what hides with
+	// the focus, which the overlay is out of.
+	var calc ui.Element
 	off := read(&e.core, func() bool { return e.isHidden() || e.disabled })
+	hidden := read(&e.core, e.isHidden)
 	ui.Watch(func() bool { return off() && open.Get() }, func(close, _ bool) {
 		if close {
+			if hidden() && calc.FocusWithin() {
+				f := &win.focus
+				f.back, f.backTurn, f.backIn = in.Element, f.turn, nil
+			}
 			open.Set(false) // as the user's close: the watch above commits it
 		}
 	})
-	ui.PopoverBase(frame, open, func(panel ui.Element) { e.panel(c, panel, press) })
+	ui.PopoverBase(frame, open, func(panel ui.Element) {
+		calc = panel
+		e.panel(c, panel, press)
+	})
 	return frame
 }
 
