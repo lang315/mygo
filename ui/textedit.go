@@ -171,6 +171,8 @@ type textEdit struct {
 	// code makes the input a OneTimeCodeInput's, its text shown a rune
 	// a box (onetimecode.go).
 	code *codeHooks
+	// mask rewrites the user's edits and limits the caret (textedit_mask.go).
+	mask *textMask
 	// tracked tells where a text area's lines are (TrackLines), nil
 	// until asked; geo counts the changes of their places.
 	tracked *Signal[TextLines]
@@ -984,6 +986,7 @@ func (ed *textEdit) appChanged() {
 
 // moved repaints the input after the caret moved.
 func (ed *textEdit) moved() {
+	ed.limitCaret()
 	// The caret takes over from a ScrollTo on its way.
 	ed.e.stopScroll(ed.id)
 	ed.reveal = true

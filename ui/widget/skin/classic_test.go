@@ -100,7 +100,7 @@ func TestClassicDensity(t *testing.T) {
 	l, d := Classic.Tokens(false), Classic.Tokens(true)
 	l.ControlHeight, d.ControlHeight = 1, 1
 	tiny := New("tiny", l, d).WithLooks(Classic.Looks())
-	tt := widget.NewTester(t, portedForm(), 600, 700)
+	tt := widget.NewTester(t, sizeForm(), 600, 700)
 	Use(tiny)
 	tt.Frame()
 	content := widgetSizes(t, tt)["Button"]

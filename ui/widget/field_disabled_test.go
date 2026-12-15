@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,11 +12,11 @@ import (
 // is, in both appearances, and hovering it changes nothing.
 func TestDisabledDateTimePickerLooksLikeADisabledTextBox(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		sample := func(w Control, role ui.Role) (edge [3]ui.Color, hoverChanged bool) {
+		sample := func(w Control, role ui.AccessRole) (edge [3]style.Color, hoverChanged bool) {
 			tt := tester(t, w)
 			tt.SetDark(dark)
 			tt.Frame()
-			for _, n := range tt.Nodes() {
+			for _, n := range nodesOf(tt) {
 				if n.Role != role || n.Bounds.W == 0 {
 					continue
 				}
@@ -25,10 +24,10 @@ func TestDisabledDateTimePickerLooksLikeADisabledTextBox(t *testing.T) {
 				y := int(n.Bounds.Y + n.Bounds.H/2)
 				for i, dx := range []int{0, 1, 4} {
 					p := img.RGBAAt(int(n.Bounds.X)+dx, y)
-					edge[i] = ui.Color{R: p.R, G: p.G, B: p.B}
+					edge[i] = style.Color{R: p.R, G: p.G, B: p.B}
 				}
 				before := append([]byte(nil), img.Pix...)
-				tt.Move(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+				tt.MoveTo(ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2})
 				tt.Frame()
 				return edge, string(tt.Image().Pix) != string(before)
 			}

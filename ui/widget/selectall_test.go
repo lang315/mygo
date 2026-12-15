@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,9 +16,9 @@ func TestInputsAreFilledWithFieldAndButtonsWithSurface(t *testing.T) {
 		name  string
 		w     Control
 		label string
-		want  ui.Color
+		want  style.Color
 	}{
-		{"DomainUpDown", DomainUpDown("Mon", "Tue").SetSelectedItem("Tue"), "Tue", th.Field},
+		{"DomainUpDown", DomainUpDown("Mon", "Tue").SetSelectedItem("Tue"), "Tue", plainFieldDark}, // the fork's dark Theme.Field
 		{"Button", Button("Press"), "Press", th.Surface},
 	} {
 		tt := tester(t, c.w)

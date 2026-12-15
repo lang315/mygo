@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
@@ -101,6 +102,16 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	navKey, navClick := mailBar(), mailBar()
 	toolKey, toolClick := ToolButton("Bold").SetToggle(true), ToolButton("Wrap").SetToggle(true)
 	split := SplitContainer(Label("a"), Label("b"))
+	at := func(h int) time.Time { return time.Date(2026, 1, 5, h, 30, 0, 0, time.UTC) }
+	clock := DateTimePicker().SetFormat(TimeOnly).SetValue(at(14))
+	cal := MonthCalendar().SetValue(at(14))
+	day := DateTimePicker().SetFormat(DateOnly).SetValue(at(14))
+	updown := func(name string, do func(*ui.Tester), want string) row {
+		d := DomainUpDown("Mon", "Tue", "Wed", "Thu", "Fri").SetSelectedIndex(1)
+		return row{name: "DomainUpDown " + name, w: d, set: func() { d.SetSelectedIndex(3) }, do: do, got: func() any { return d.SelectedItem() }, want: want}
+	}
+	masked := MaskedTextBox("000-000")
+	edit := ButtonEdit(EditButton{Kind: EditEllipsis}).SetText("abc")
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
 		num("Up", false, nil, 50, keys(ui.KeyUp), 51),
@@ -154,6 +165,13 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		node("Right after Collapse", fileTree().Expand("A").SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.Collapse("A") }, keys(ui.KeyRight), "A [] [A]"),
 		node("in columns, arrow", fileTree().SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }}).Expand("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("A1") }, keys(ui.KeyDown), "A2 [] [A]"),
 		node("in columns, click on the node it showed", fileTree().SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }}).SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("B") }, click("Alpha"), "A [] []"),
+		{name: "DateTimePicker hours", w: clock, set: func() { clock.SetValue(at(9)) }, do: keys(ui.KeyUp), got: func() any { return clock.Value() }, want: at(10)},
+		{name: "MonthCalendar click on a day", w: cal, set: func() { cal.SetValue(at(9)) }, do: click("January 12, 2026"), got: func() any { return cal.Value() }, want: at(9).AddDate(0, 0, 7), nofoci: true},
+		{name: "DateTimePicker click on a day", w: day, first: keys(ui.KeyEnter), set: func() { day.SetValue(at(9)) }, do: click("January 12, 2026"), got: func() any { return day.Value() }, want: at(9).AddDate(0, 0, 7)},
+		updown("Up", keys(ui.KeyUp), "Wed"),
+		updown("arrow", click("Decrement"), "Fri"),
+		{name: "MaskedTextBox typing", w: masked, first: text("12"), set: func() { masked.SetText("45") }, do: text("1"), got: func() any { return masked.Text() }, want: "451"},
+		{name: "ButtonEdit typing", w: edit, first: keys(ui.KeyEnd), set: func() { edit.SetText("xyz") }, do: text("1"), got: func() any { return edit.Text() }, want: "xyz1"},
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "TrackBar arrow", w: track, set: func() { track.SetValue(50) }, do: keys(ui.KeyRight), got: func() any { return track.Value() }, want: 60.0},
 		{name: "TrackBar Page Up", w: paged, set: func() { paged.SetValue(50) }, do: keys(ui.KeyPageUp), got: func() any { return paged.Value() }, want: 70.0},

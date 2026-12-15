@@ -56,6 +56,9 @@ func (ed *textEdit) edit(a, b int, s string, k editKind) {
 	if a > b {
 		a, b = b, a
 	}
+	if ed.mask != nil && ed.rewrite(a, b, s, k) {
+		return
+	}
 	if ed.code != nil && s != "" {
 		// What the code takes of s, over what it replaces.
 		var ok bool
@@ -267,7 +270,7 @@ func (ed *textEdit) compose(s string, caret int, replace bool, from, to int) {
 	}
 	if replace && !ed.password {
 		ed.edit(ed.imeBase+from, ed.imeBase+to, "", editComposing)
-	} else if a, b := ed.sel(); a != b {
+	} else if a, b := ed.sel(); a != b && !ed.rewrites() {
 		ed.editSelection("", editComposing)
 	}
 	ed.setComposing(ed.markedRoom(ed.clean(s)))
@@ -295,7 +298,7 @@ func (ed *textEdit) blur() {
 }
 
 // focusIn shows the caret as the input takes the focus.
-func (ed *textEdit) focusIn() { ed.blink() }
+func (ed *textEdit) focusIn() { ed.limitCaret(); ed.blink() }
 
 func (ed *textEdit) inputState() platform.TextInputState {
 	if ed.readOnly {

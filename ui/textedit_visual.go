@@ -188,7 +188,7 @@ func (ed *textEdit) visualRanges() []text.Range {
 // one step of the history.
 func (ed *textEdit) editSelection(s string, k editKind) {
 	rs := ed.ranges()
-	if len(rs) <= 1 {
+	if len(rs) <= 1 || ed.rewrites() { // OnEdit sees the selection whole
 		a, b := ed.sel()
 		ed.edit(a, b, s, k)
 		return
