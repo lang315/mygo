@@ -1710,6 +1710,10 @@ type choice[K comparable] struct {
 	sel    *reactive.Signal[K]
 	appSel bool
 	set    *reactive.Set[K]
+	// oneAsMany has a choice of one take what chooses several, none being
+	// sel's key for none (ChooseOneAsMany).
+	oneAsMany bool
+	none      K
 	// selector tells each row whether it is chosen, waking two when the
 	// choice moves.
 	selector *reactive.Selector[K]
@@ -2007,7 +2011,9 @@ func (ch *choice[K]) click(i int, mods Modifiers) {
 	switch {
 	case ch.sel == nil && ch.set == nil:
 	case ch.set == nil:
-		ch.choose(i)
+		if !ch.clickOne(i, mods) {
+			ch.choose(i)
+		}
 	case mods&Shift != 0:
 		ch.extend(i, mods&Cmd != 0)
 	case mods&Cmd != 0:
@@ -2038,6 +2044,9 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 	case k.Key == KeyA && k.Mods == Cmd && multi:
 		ch.all()
 		return true
+	case k.Key == KeyA && k.Mods == Cmd && ch.oneAsMany && ch.sel != nil:
+		ch.lastOne()
+		return true
 	case k.Key == KeySpace && k.Mods == Ctrl && multi && !macKeys:
 		if in {
 			ch.toggle(cur)
@@ -2059,6 +2068,8 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 		how = move
 	case k.Mods == Shift && multi:
 		how = extend
+	case k.Mods == Shift && ch.oneAsMany:
+		how = move
 	case k.Mods == Cmd|Shift && ch.records != nil:
 		how = beside
 	case k.Mods == Ctrl && multi && !macKeys:

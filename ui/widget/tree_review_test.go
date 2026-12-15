@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -129,8 +130,63 @@ func TestTreeViewArrowClickRightAfterASetter(t *testing.T) {
 // Shift with the arrows, Home and End moves the one node chosen, and Cmd+A
 // chooses the last node, as on the fork, whose tree chose with a list
 // choosing several and kept the newest.
+func TestTreeViewShiftKeysAndSelectAllMoveTheOneChoice(t *testing.T) {
+	for _, cols := range []bool{false, true} {
+		for _, c := range []struct {
+			name string
+			mods ui.Modifiers
+			k    ui.Key
+			want string
+		}{
+			{"Shift+Down", ui.Shift, ui.KeyDown, "R2"}, {"Shift+Up", ui.Shift, ui.KeyUp, "R0"},
+			{"Shift+End", ui.Shift, ui.KeyEnd, "R4"}, {"Shift+Home", ui.Shift, ui.KeyHome, "R0"},
+			{"Cmd+A", ui.Cmd, ui.KeyA, "R4"},
+		} {
+			tv := fiveRoots(cols)
+			r := recordTree(tv)
+			tt := tester(t, tv)
+			click(t, tt, "Root 1")
+			r.take()
+			tt.Key(c.mods, c.k)
+			tt.Frame()
+			k, _ := tv.Selected()
+			if ev := r.take(); k != c.want || !slices.Equal(ev, []string{"sel:" + c.want + ":true"}) {
+				t.Errorf("columns=%v: %s from R1: Selected %q, events %v; want %q and its OnSelect", cols, c.name, k, ev, c.want)
+			}
+		}
+	}
+}
+
 // Cmd-click on the node chosen chooses none, and OnSelect says so; a Cmd-click
 // on another node chooses it.
+func TestTreeViewCmdClickOnTheChosenNodeChoosesNone(t *testing.T) {
+	for _, cols := range []bool{false, true} {
+		tv := fiveRoots(cols)
+		r := recordTree(tv)
+		tt := tester(t, tv)
+		click(t, tt, "Root 1")
+		r.take()
+		tt.Advance(2 * time.Second)
+		b := find(t, tt, "Root 1")
+		pressAt(tt, ui.Cmd, b.X+b.W/2, b.Y+b.H/2)
+		if _, ok := tv.Selected(); ok {
+			t.Errorf("columns=%v: Cmd-click on the chosen node left it chosen", cols)
+		}
+		if ev := r.take(); !slices.Equal(ev, []string{"sel::false"}) {
+			t.Errorf("columns=%v: Cmd-click on the chosen node: events %v, want [sel::false]", cols, ev)
+		}
+		tt.Advance(2 * time.Second)
+		b = find(t, tt, "Root 3")
+		pressAt(tt, ui.Cmd, b.X+b.W/2, b.Y+b.H/2)
+		if k, _ := tv.Selected(); k != "R3" {
+			t.Errorf("columns=%v: Cmd-click on Root 3 chose %q, want R3", cols, k)
+		}
+		if ev := r.take(); !slices.Equal(ev, []string{"sel:R3:true"}) {
+			t.Errorf("columns=%v: Cmd-click on Root 3: events %v, want [sel:R3:true]", cols, ev)
+		}
+	}
+}
+
 // The arrow closing the parent of the node chosen fires OnCollapse, then
 // OnSelect of the parent.
 func TestTreeViewArrowClosingTheChoicesParentCollapsesFirst(t *testing.T) {

@@ -650,6 +650,18 @@ func (t *TreeViewWidget[T, K]) takeUser() {
 		}
 	}
 	at := t.cursor.Peek()
+	if at == noLine[K]() && t.chosen.value.Len() > 0 && len(t.chosen.changed) == 0 && !t.chosen.dirty {
+		// The user chose none (a Cmd-click on the node chosen), not a setter
+		// the window has yet to show.
+		t.clearChosen()
+		t.chosen.changed, t.chosen.dirty = nil, false // ui holds cursor alone
+		t.changed()
+		if h := t.onSelect; h != nil {
+			var zero K
+			Post(func() { h(zero, false) })
+		}
+		return
+	}
 	if n := t.nodes[at.k]; n == nil || at.head != 0 || t.chosen.value.Has(at.k) {
 		return
 	}
@@ -868,6 +880,7 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 		// and the arrow apart.
 		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside().IndentGap(c.Theme().Space(1))
 		tr.BeforePress(func() { f.press(true) }) // a click on what the window shows chosen is no change to ui
+		tr.ChooseOneAsMany(noLine[K]()) // Shift, Cmd+A and Cmd-click as the fork's tree
 		if activate {
 			tr.OnActivate(t.activated)
 		}
