@@ -243,7 +243,7 @@ func TestTokensSizes(t *testing.T) {
 	if tk := skinhook.Get(false); tk == nil || tk.ControlHeight != 32 || tk.TabHeight != 44 || tk.CheckSize != 18 {
 		t.Errorf("tokens %+v, want ControlHeight 32, TabHeight 44, CheckSize 18", tk)
 	}
-	if h := buttonHeight(tt); !same(h, 32) {
+	if h := tt.Find(widget.ByLabel("OK")).Bounds().H; !same(h, 32) {
 		t.Errorf("a button is %v, want the ControlHeight 32", h)
 	}
 }
