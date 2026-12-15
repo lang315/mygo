@@ -175,9 +175,14 @@ func (g *GridElement[T, K]) stepOver(step func(int, Key) int, i int, k Key) int 
 }
 
 // Place returns where the grid is scrolled, by the first item of its top
-// row, for SetPlace of the one made in its place.
+// row, or of the next while less than half of it shows, for SetPlace of the
+// one made in its place.
 func (g *GridElement[T, K]) Place() ListPlace {
-	return ListPlace{g.firstOf(g.v.anchor), g.v.off, g.v.following, g.cellH}
+	row, off := g.v.anchor, g.v.off
+	if h := g.v.height(row); off > h/2 && row+1 < g.v.n {
+		row, off = row+1, off-h-float64(g.v.gap)
+	}
+	return ListPlace{g.firstOf(row), off, g.v.following, g.cellH}
 }
 
 // SetPlace scrolls a grid not shown yet where p is: to the row of the item
