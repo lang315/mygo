@@ -244,6 +244,56 @@ func Separator() *SeparatorWidget {
 
 func (s *SeparatorWidget) build(*ui.Context) ui.Element { return ui.Divider() }
 
+// keptPages shows the page of a sidebar or a tab control whose key shown
+// gives, made (buildPage) as it first shows and kept while another shows,
+// hidden: what is in it keeps its state, its edits and its scroll, and a
+// page shown again does not make its elements anew. Hidden, it takes no
+// room, no keys, no Tab and no focus of assistive technology. The focus it
+// held goes nowhere as it hides, and comes back to where it was as it shows
+// again, unless something took it meanwhile. A page whose key keys no
+// longer gives goes; page returns the control of a key, nil for none.
+func keptPages[K comparable](c *ui.Context, shown func() K, keys func() []K, page func(K) Control) {
+	var zero K
+	win := windowOf(c)
+	live := func(ks []K) []K {
+		now := keys()
+		return slices.DeleteFunc(ks, func(k K) bool { return !slices.Contains(now, k) })
+	}
+	made := ui.NewSignalFunc([]K(nil), slices.Equal[[]K])
+	ui.Watch(shown, func(k, _ K) {
+		if was := made.Peek(); k != zero && !slices.Contains(was, k) {
+			made.Set(append(live(slices.Clone(was)), k))
+		}
+	})
+	ui.For(func() []K { return live(slices.Clone(made.Get())) }, func(k K) K { return k }, func(k K) {
+		w := page(k)
+		if w == nil {
+			return
+		}
+		box := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0))
+		place, had := box.FocusPlace(), 0
+		ui.Watch(func() bool { return shown() == k }, func(on, _ bool) {
+			f := &win.focus
+			if !on {
+				had = 0
+				if place.Take() {
+					had = f.turn
+				}
+				box.Hidden(true)
+				return
+			}
+			box.Hidden(false)
+			if had != 0 && f.turn <= had && !win.c.Root().FocusWithin() {
+				if e := place.In(box); e != (ui.Element{}) {
+					f.back, f.backTurn = e, f.turn
+				}
+			}
+			had = 0
+		})
+		box.Children(func() { buildPage(w) })
+	})
+}
+
 // buildPage builds the page of a sidebar or a tab control. A page taller than
 // the room scrolls, as WinForms' AutoScroll does, in a scroller that lays it
 // out at least as high as the room (FillViewport), so that what grows or is
@@ -390,21 +440,24 @@ func (s *SidebarWidget) build(c *ui.Context) ui.Element {
 		}))
 		s.takesFocus(sb)
 	}, func() {
-		ui.DynamicOn(read(&s.core, func() page {
+		keptPages(c, read(&s.core, func() page {
 			if i := s.shown(measuring); i >= 0 {
 				return page{s.names[i], s.pages[i].base().id}
 			}
 			return page{}
-		}), func(p page) {
+		}), read(&s.core, func() []page {
+			ps := make([]page, len(s.names))
+			for i, name := range s.names {
+				ps[i] = page{name, s.pages[i].base().id}
+			}
+			return ps
+		}), func(p page) Control {
 			mu.Lock()
-			var w Control
-			if i := slices.Index(s.names, p.name); i >= 0 {
-				w = s.pages[i]
+			defer mu.Unlock()
+			if i := slices.Index(s.names, p.name); i >= 0 && s.pages[i].base().id == p.id {
+				return s.pages[i]
 			}
-			mu.Unlock()
-			if w != nil {
-				buildPage(w)
-			}
+			return nil
 		})
 	})
 	split.OnChange(edited(&s.core, &s.width, width, &none))

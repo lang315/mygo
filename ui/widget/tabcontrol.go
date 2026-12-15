@@ -197,16 +197,13 @@ func (n *TabControlWidget) build(c *ui.Context) ui.Element {
 				}
 			})
 		})
-		ui.DynamicOn(read(&n.core, n.shownKey), func(k *pageKey) {
+		keptPages(c, read(&n.core, n.shownKey), read(&n.core, func() []*pageKey { return slices.Clone(n.keys) }), func(k *pageKey) Control {
 			mu.Lock()
-			var w Control
+			defer mu.Unlock()
 			if i := slices.Index(n.keys, k); i >= 0 {
-				w = n.pages[i]
+				return n.pages[i]
 			}
-			mu.Unlock()
-			if w != nil {
-				buildPage(w)
-			}
+			return nil
 		})
 	})
 }
