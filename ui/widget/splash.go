@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"cmp"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +22,11 @@ type SplashScreen struct {
 	s      Splash       // Status follows SetStatus
 	win    *mygo.Window // nil until the window opens, and once closed
 	closed bool
+	status *ui.Signal[string] // the status line's, on the main thread
 }
+
+// invalidate redraws w, which a test watches.
+var invalidate = (*mygo.Window).Invalidate
 
 // ShowSplash shows s in a frameless window centered on the screen, above
 // other windows and with no taskbar button, while the app starts, as
@@ -70,6 +73,11 @@ func (sp *SplashScreen) SetStatus(text string) {
 	n := sp.win
 	mu.Unlock()
 	if n != nil {
+		n.Update(func() {
+			if sp.status != nil {
+				sp.status.Set(text)
+			}
+		})
 		invalidate(n)
 	}
 }
@@ -107,23 +115,29 @@ func (sp *SplashScreen) CloseWhenShown(f *Form) {
 	}
 }
 
-func (sp *SplashScreen) view(c *ui.Context) {
+func (sp *SplashScreen) view() {
+	c := ui.Current()
 	mu.Lock()
 	s := sp.s
 	mu.Unlock()
-	t := c.Theme()
-	ui.Column(c).Fill().Padding(t.Space(6)).Gap(t.Space(3)).Background(t.Background).Border(1, t.Border).
-		Children(func() {
-			if s.Image != nil {
-				// Scaled down to the room left, keeping its aspect ratio.
-				ui.Image(c, s.Image).Grow(1).Shrink(1).AlignSelf(ui.Center)
-			} else {
-				ui.Spacer(c)
-			}
-			if s.Title != "" {
-				ui.Text(c, s.Title).Bold().FontSize(t.FontSize * 1.5)
-			}
-			ui.Text(c, s.Status).TextColor(t.TextMuted).MaxLines(1).Role(ui.RoleStatus)
-			ui.Progress(c, -1)
-		})
+	if sp.status == nil {
+		sp.status = ui.NewSignal(s.Status)
+	}
+	ui.Column().Style(style.Size(style.Fill), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			return style.Of(style.Padding(t.Space(6)), style.Gap(t.Space(3)))
+		})).Children(func() {
+		if s.Image != nil {
+			// Scaled down to the room left, keeping its aspect ratio.
+			ui.Image(s.Image).Style(style.Grow(1), style.Shrink(1), style.AlignSelf(style.Center))
+		} else {
+			ui.Spacer()
+		}
+		if s.Title != "" {
+			ui.Text(s.Title).Style(style.FontWeight(style.Bold), style.Dynamic(func() style.Attr { return style.FontSize(c.Theme().FontSize * 1.5) }))
+		}
+		ui.Text(sp.status).Style(style.TextColor(style.Palette.TextMuted), style.MaxLines(1)).Role(ui.RoleStatus)
+		ui.ProgressBar(-1.0)
+	})
 }
