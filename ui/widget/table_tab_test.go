@@ -20,7 +20,7 @@ func TestTabReachesTheRows(t *testing.T) {
 		tt.Key(0, ui.KeyTab)
 		tt.Key(0, ui.KeyDown)
 		settlePosts(t, tt)
-		wantSelected(t, g, 1)
+		wantRowsSelected(t, g, 1)
 		if filters {
 			tt.Key(0, ui.KeyTab)
 			if !tt.Focused("Filter Name") {

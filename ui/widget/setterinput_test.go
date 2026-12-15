@@ -116,6 +116,8 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	calc := CalcEdit().SetValue(5)
 	pop := PopupEdit(CheckBox("Inside")).SetText("Columns")
 	mru := TextBox().SetText("old").SetMRU(3)
+	look, lookFind := custLookUp().SetSelected(1), searchLookUp()
+	reversed := func() []cust { c := custs(); return []cust{c[2], c[1], c[0]} }
 	for _, r := range []row{
 		num("Up", false, nil, 50, keys(ui.KeyUp), 51),
 		num("Up twice", false, nil, 50, func(tt *ui.Tester) { tt.Key(0, ui.KeyUp); tt.Key(0, ui.KeyUp) }, 52),
@@ -178,6 +180,8 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "TimeSpanEdit Increase", w: spanClick, first: keys(ui.KeyHome), set: func() { spanClick.SetValue(2 * time.Hour) }, do: click("Increase"), got: func() any { return spanClick.Value() }, want: 3 * time.Hour},
 		{name: "CalcEdit calculator", w: calc, set: func() { calc.SetValue(7) }, do: func(tt *ui.Tester) { tt.Key(ui.Alt, ui.KeyDown); tt.Frame(); tt.Type("+1=") }, got: func() any { return calc.Value() }, want: 8.0},
 		{name: "PopupEdit click on the field", w: pop, set: func() { pop.ShowPopup() }, do: click("Columns"), got: func() any { return pop.IsOpen() }, want: false, nofoci: true},
+		{name: "LookUpEdit typing", w: look, first: keys(ui.KeyEnd), set: func() { look.SetSelected(2) }, do: text("x"), got: func() any { mu.Lock(); defer mu.Unlock(); return look.input.value }, want: "Betax"},
+		{name: "LookUpEdit search, Enter after SetItems", w: lookFind, first: keys(ui.KeyDown, ui.KeyDown), set: func() { lookFind.SetItems(reversed()) }, do: keys(ui.KeyDown, ui.KeyEnter), got: func() any { k, _ := lookFind.Selected(); return k }, want: 3},
 		{name: "ButtonEdit typing", w: edit, first: keys(ui.KeyEnd), set: func() { edit.SetText("xyz") }, do: text("1"), got: func() any { return edit.Text() }, want: "xyz1"},
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "TrackBar arrow", w: track, set: func() { track.SetValue(50) }, do: keys(ui.KeyRight), got: func() any { return track.Value() }, want: 60.0},

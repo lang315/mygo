@@ -36,3 +36,29 @@ func TestTimeSpanDraftSurvivesAMove(t *testing.T) {
 		t.Fatalf("after a move the field shows %q, want 1:2", v)
 	}
 }
+
+// A LookUpEdit's typed text, not yet a choice, stays in its field as it
+// moves; with the search panel, the open drop-down stays open.
+func TestLookUpEditSurvivesAMove(t *testing.T) {
+	l := custLookUp()
+	from, to := VBox(0).Add(Label("first"), l), HBox(0).Add(Button("other"))
+	tt := NewTester(t, VBox(0).Add(from, to), 400, 400)
+	lookField(tt).Type("ac")
+	from.Remove(l)
+	to.Add(l)
+	tt.Settle()
+	if v := lookField(tt).Value(); v != "ac" {
+		t.Fatalf("after a move the field shows %q, want ac", v)
+	}
+
+	s := searchLookUp()
+	from, to = VBox(0).Add(Label("first"), s), HBox(0).Add(Button("other"))
+	tt = NewTester(t, VBox(0).Add(from, to), 400, 400)
+	lookField(tt).Click()
+	from.Remove(s)
+	to.Add(s)
+	tt.Settle()
+	if !lookOpen(tt) {
+		t.Fatal("after a move the drop-down is closed")
+	}
+}

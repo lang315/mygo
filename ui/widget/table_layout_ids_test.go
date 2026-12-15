@@ -61,7 +61,7 @@ func TestRowMenuIsOfTheRows(t *testing.T) {
 	if m := tt.Menu(); !slices.Equal(m, []string{"Open"}) {
 		t.Errorf("a right click on a row opened %q", m)
 	}
-	wantSelected(t, g, 2)
+	wantRowsSelected(t, g, 2)
 }
 
 // A grid that edits nothing has no current cell, whatever it was told of
@@ -70,7 +70,7 @@ func TestNoCurrentCellWithoutAnEditableColumn(t *testing.T) {
 	g := DataGridView(acctKey, Column[acct]{Title: "Name", Text: func(a *acct) string { return a.name }, Width: 160}).
 		SetRows([]acct{{1, "n001", 0}, {2, "n002", 1}}).OnCellEndEdit(func(int, string) {}).Expand()
 	tt := tester(t, g)
-	pick(t, tt, 0, "n002")
+	pickRow(t, tt, 0, "n002")
 	if k, col, ok := g.CurrentCell(); ok {
 		t.Errorf("the current cell is %d, %q", k, col)
 	}

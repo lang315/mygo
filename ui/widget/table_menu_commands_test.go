@@ -12,7 +12,7 @@ func TestGridTakesTheEditMenusCommands(t *testing.T) {
 	tt, g := placeGrid(t, nil)
 	g.SetClipboardCopy(false)
 	settlePosts(t, tt)
-	pick(t, tt, 0, "n005")
+	pickRow(t, tt, 0, "n005")
 	tt.SetClipboard("before")
 	tt.Command("copy")
 	tt.Key(ui.Cmd, ui.KeyC)

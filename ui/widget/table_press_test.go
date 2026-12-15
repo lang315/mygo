@@ -32,14 +32,14 @@ func TestClickRightAfterASetter(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tt, g := placeGrid(t, nil)
-			pick(t, tt, 0, "n001")
+			pickRow(t, tt, 0, "n001")
 			r := find(t, tt, c.row)
 			at := point(120, r.Y+r.H/2)
 			c.set(g)
 			tt.Press(at, c.mods) // no frame since the setter
 			tt.Release(at)
 			settlePosts(t, tt)
-			wantSelected(t, g, c.want...)
+			wantRowsSelected(t, g, c.want...)
 			tt.Key(0, ui.KeyDown) // the keys go on from the row clicked
 			settlePosts(t, tt)
 			if len(g.Selected()) != 1 {
@@ -49,12 +49,12 @@ func TestClickRightAfterASetter(t *testing.T) {
 	}
 	t.Run("the menu's row", func(t *testing.T) {
 		tt, g := placeGrid(t, func(g *DataGridViewWidget[acct, int]) { g.ContextMenu(MenuItem{Text: "Open"}) })
-		pick(t, tt, 0, "n001")
+		pickRow(t, tt, 0, "n001")
 		r := find(t, tt, "n001")
 		g.SetSelected(3)
 		tt.RightClickAt(point(r.X+r.W/2, r.Y+r.H/2))
 		settlePosts(t, tt)
-		wantSelected(t, g, 1)
+		wantRowsSelected(t, g, 1)
 	})
 	t.Run("a check box", func(t *testing.T) {
 		tt, g := placeGrid(t, nil)

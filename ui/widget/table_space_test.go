@@ -16,8 +16,8 @@ func TestSpaceIsTheCheckBoxes(t *testing.T) {
 		g.OnKey(ui.KeySpace, 0, func() { apps++ }).OnKey(ui.KeySpace, ui.Shift, func() { apps += 10 }).
 			OnCheck(func(int, bool) { checks++ })
 	})
-	pick(t, tt, 0, "n003")
-	pick(t, tt, ui.Shift, "n006")
+	pickRow(t, tt, 0, "n003")
+	pickRow(t, tt, ui.Shift, "n006")
 	g.SetChecked([]int{3, 4}, true)
 	settlePosts(t, tt)
 	tt.Key(0, ui.KeySpace)

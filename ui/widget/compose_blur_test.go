@@ -31,7 +31,7 @@ func TestTextBoxKeepsWhatIsComposed(t *testing.T) {
 func TestClickAwayFromAComposingCell(t *testing.T) {
 	var got []string // on the event goroutine
 	tt, g := placeGrid(t, nil)
-	pick(t, tt, 0, "n005")
+	pickRow(t, tt, 0, "n005")
 	g.OnSelectionChanged(func() { got = append(got, "selection") }).OnCellEndEdit(func(k int, _ string) {
 		r, _ := g.Row(k)
 		got = append(got, "end "+r.name)
@@ -41,11 +41,11 @@ func TestClickAwayFromAComposingCell(t *testing.T) {
 	settlePosts(t, tt)
 	tt.Compose("tiế", 3)
 	settlePosts(t, tt)
-	pick(t, tt, 0, "n008")
+	pickRow(t, tt, 0, "n008")
 	if r, _ := g.Row(5); r.name != "tiế" || g.IsEditing() {
 		t.Errorf("the cell holds %q, editing %v, want tiế written", r.name, g.IsEditing())
 	}
-	wantSelected(t, g, 8)
+	wantRowsSelected(t, g, 8)
 	if len(got) != 2 || got[0] != "end tiế" || got[1] != "selection" {
 		t.Errorf("events %q, want the edit's end, then the selection", got)
 	}

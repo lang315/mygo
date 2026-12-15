@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -14,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -75,7 +74,7 @@ func lookTester(t *testing.T, w Control) (*Tester, *ui.Theme) {
 	t.Helper()
 	calmOff()
 	th := new(ui.Theme)
-	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box(c) })
+	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box() })
 	tt := NewTester(t, VBox(0).Add(keep, w, Button("Other")), 400, 300)
 	tt.Settle()
 	return tt, th
@@ -199,9 +198,10 @@ func textInk(img *image.RGBA, r ui.Rect) float64 {
 // theme's page as the drop-down's.
 func refInk(t *testing.T, w int) float64 {
 	t.Helper()
-	ref := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-			ui.Text(c, "Code").FontWeight(w).SingleLine()
+	ref := ui.NewTester(func() {
+		c := ui.Current()
+		ui.Column().Style(style.Grow(1), style.Width(style.Percent(100)), style.Background(c.Theme().Background)).Children(func() {
+			ui.Text("Code").Style(style.FontWeight(style.Weight(w)), style.SingleLine(true))
 		})
 	}, 200, 100)
 	ref.Frame()
@@ -256,7 +256,7 @@ func TestLookUpEditNoColumnsFitsTheText(t *testing.T) {
 	lookField(tt).Click()
 	// The text's own width, measured apart: the box Find gives is laid out
 	// at its parent's width.
-	ref := ui.NewTester(func(c *ui.Context) { ui.Row(c).Children(func() { ui.Text(c, long) }) }, 600, 100)
+	ref := ui.NewTester(func() { ui.Row().Children(func() { ui.Text(long) }) }, 600, 100)
 	natural, _ := ref.Find(long)
 	list := tt.Find(ByRole(ui.RoleList)).Bounds()
 	if need := natural.W + 2*space(2.5) + 2*space(1); list.W < need-0.5 {
@@ -723,7 +723,7 @@ func TestLookUpEditEscapeAndClickOutside(t *testing.T) {
 	if !lookOpen(tt) {
 		t.Fatal("the drop-down did not open again")
 	}
-	tt.ClickAt(390, 290) // the page, below and beside everything
+	tt.ClickAt(ui.Point{X: 390, Y: 290}) // the page, below and beside everything
 	tt.Settle()
 	if lookOpen(tt) {
 		t.Fatal("a click outside did not close the drop-down")
@@ -911,10 +911,10 @@ func TestLookUpEditOnSelectCallsSetters(t *testing.T) {
 }
 
 // lookInk is the pixel of the text s farthest from bg: its ink.
-func lookInk(t *testing.T, tt *Tester, s string, bg ui.Color) ui.Color {
+func lookInk(t *testing.T, tt *Tester, s string, bg style.Color) style.Color {
 	t.Helper()
 	c := navInk(t, tt, s, bg)
-	return ui.Color{R: c.R, G: c.G, B: c.B, A: 255}
+	return style.RGB(c.R, c.G, c.B)
 }
 
 // Review Focus 4.
@@ -927,7 +927,7 @@ func TestLookUpEditContrast(t *testing.T) {
 			}
 			t.Run(fmt.Sprintf("%s/dark=%v", name, dark), func(t *testing.T) {
 				th := new(ui.Theme)
-				keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box(c) })
+				keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box() })
 				if skin != "" {
 					useSkinNamed(t, skin, false)
 				} else {
@@ -942,7 +942,7 @@ func TestLookUpEditContrast(t *testing.T) {
 				lookField(tt).Click()
 				list := tt.Find(ByRole(ui.RoleList)).Bounds()
 				px := tt.Image().RGBAAt(int(list.X+list.W-3), int(list.Y+list.H/2))
-				bg := ui.Color{R: px.R, G: px.G, B: px.B, A: 255}
+				bg := style.RGB(px.R, px.G, px.B)
 				for _, s := range []string{"Code", "City", "Hue", "C02"} {
 					if r := contrastOf(lookInk(t, tt, s, bg), bg); r < 4.5 {
 						t.Errorf("%q reaches %.2f:1 on the drop-down, less than 4.5", s, r)
@@ -959,7 +959,7 @@ func TestLookUpEditDisabled(t *testing.T) {
 	l := custLookUp().OnSelect(p.add).SetDisabled(true)
 	tt, _ := lookTester(t, l)
 	b := lookField(tt).Bounds()
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(b.Center())
 	tt.Settle()
 	if lookOpen(tt) {
 		t.Fatal("a click opened the drop-down of a disabled LookUpEdit")

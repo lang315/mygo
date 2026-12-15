@@ -35,8 +35,8 @@ func settlePosts(t *testing.T, tt *ui.Tester) {
 	tt.Frame()
 }
 
-// pick clicks the Name cell of the row of name s with mods.
-func pick(t *testing.T, tt *ui.Tester, mods ui.Modifiers, s string) {
+// pickRow clicks the Name cell of the row of name s with mods.
+func pickRow(t *testing.T, tt *ui.Tester, mods ui.Modifiers, s string) {
 	t.Helper()
 	r := find(t, tt, s)
 	at := point(120, r.Y+r.H/2)
@@ -48,7 +48,7 @@ func pick(t *testing.T, tt *ui.Tester, mods ui.Modifiers, s string) {
 	tt.Advance(time.Second) // the next click is no double click
 }
 
-func wantSelected(t *testing.T, g *DataGridViewWidget[acct, int], want ...int) {
+func wantRowsSelected(t *testing.T, g *DataGridViewWidget[acct, int], want ...int) {
 	t.Helper()
 	if got := g.Selected(); !slices.Equal(got, want) {
 		t.Errorf("selected %v, want %v", got, want)
@@ -75,15 +75,15 @@ func TestGridMadeAgainKeepsItsRow(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tt, g := placeGrid(t, nil)
-			pick(t, tt, 0, "n005")
+			pickRow(t, tt, 0, "n005")
 			c.set(g, tt)
 			settlePosts(t, tt)
 			tt.Key(ui.Shift, ui.KeyDown)
 			settlePosts(t, tt)
-			wantSelected(t, g, 5, 6)
+			wantRowsSelected(t, g, 5, 6)
 			tt.Key(0, ui.KeyDown)
 			settlePosts(t, tt)
-			wantSelected(t, g, 7)
+			wantRowsSelected(t, g, 7)
 			c.set(g, tt)
 			settlePosts(t, tt)
 			tt.Key(0, ui.KeyF2)
@@ -97,8 +97,8 @@ func TestGridMadeAgainKeepsItsRow(t *testing.T) {
 			settlePosts(t, tt)
 			c.set(g, tt)
 			settlePosts(t, tt)
-			pick(t, tt, ui.Shift, "n008")
-			wantSelected(t, g, 8)
+			pickRow(t, tt, ui.Shift, "n008")
+			wantRowsSelected(t, g, 8)
 		})
 	}
 }
@@ -127,19 +127,19 @@ func TestKeysGoOnAfterTheirRowIsDeleted(t *testing.T) {
 		for _, frame := range []bool{true, false} { // a frame between gives the same
 			t.Run(fmt.Sprint(c.name, frame), func(t *testing.T) {
 				tt, g := placeGrid(t, nil)
-				pick(t, tt, 0, "n005")
+				pickRow(t, tt, 0, "n005")
 				c.do(g, tt)
 				if frame {
 					settlePosts(t, tt)
 				}
 				tt.Key(0, c.key)
 				settlePosts(t, tt)
-				wantSelected(t, g, c.want)
+				wantRowsSelected(t, g, c.want)
 			})
 		}
 	}
 	tt, g := placeGrid(t, nil)
-	pick(t, tt, 0, "n005")
+	pickRow(t, tt, 0, "n005")
 	g.DeleteRows(5)
 	settlePosts(t, tt)
 	if k, col, ok := g.CurrentCell(); !ok || k != 6 || col != "Name" {
@@ -154,10 +154,10 @@ func TestGridExtendsTheChoice(t *testing.T) {
 	tt, g := placeGrid(t, nil)
 	g.SetSelected(4)
 	settlePosts(t, tt)
-	pick(t, tt, ui.Shift, "n008")
-	wantSelected(t, g, 8)
-	pick(t, tt, ui.Shift, "n010")
-	wantSelected(t, g, 8, 9, 10)
+	pickRow(t, tt, ui.Shift, "n008")
+	wantRowsSelected(t, g, 8)
+	pickRow(t, tt, ui.Shift, "n010")
+	wantRowsSelected(t, g, 8, 9, 10)
 
 	keys := func(ks ...ui.Key) {
 		for _, k := range ks {
@@ -166,15 +166,15 @@ func TestGridExtendsTheChoice(t *testing.T) {
 		}
 	}
 	tt, g = placeGrid(t, nil)
-	pick(t, tt, 0, "n003")
-	pick(t, tt, ui.Cmd, "n007")
-	pick(t, tt, ui.Cmd, "n005")
+	pickRow(t, tt, 0, "n003")
+	pickRow(t, tt, ui.Cmd, "n007")
+	pickRow(t, tt, ui.Cmd, "n005")
 	keys(ui.KeyDown, ui.KeyDown, ui.KeyDown)
-	wantSelected(t, g, 3, 5, 6, 7, 8)
+	wantRowsSelected(t, g, 3, 5, 6, 7, 8)
 	keys(ui.KeyUp, ui.KeyUp)
-	wantSelected(t, g, 3, 5, 6, 7)
+	wantRowsSelected(t, g, 3, 5, 6, 7)
 	keys(ui.KeyHome)
-	wantSelected(t, g, 1, 2, 3, 4, 5, 7)
+	wantRowsSelected(t, g, 1, 2, 3, 4, 5, 7)
 	keys(ui.KeyEnd)
 	if got := g.Selected(); len(got) != 57 || got[0] != 3 || got[1] != 5 {
 		t.Errorf("Cmd+Shift+End chose %v, want 3 and the rows from 5 on", got)
@@ -190,5 +190,5 @@ func TestGridExtendsTheChoice(t *testing.T) {
 	g.SetSelected(6, 9)
 	settlePosts(t, tt)
 	keys(ui.KeyUp)
-	wantSelected(t, g, 5, 6, 9)
+	wantRowsSelected(t, g, 5, 6, 9)
 }
