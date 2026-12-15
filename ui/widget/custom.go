@@ -1,6 +1,9 @@
 package widget
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget/internal/customhook"
+)
 
 // CustomWidget is a control that draws itself with ui, made by Custom.
 // Embed a *CustomWidget in a type of your own to make that type a Control,
@@ -75,4 +78,9 @@ func changeCustom(fn func()) {
 	customMu.Lock()
 	defer customMu.Unlock()
 	fn()
+}
+
+func init() {
+	customhook.Changes = func(w any) func() int { return w.(*CustomWidget).follow(ui.Current()).ver.Get }
+	customhook.Changed = func(w any) { w.(*CustomWidget).change(func() {}) }
 }

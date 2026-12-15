@@ -34,11 +34,13 @@ A `*Box` is a control: put it in a box or a form like any other.
   byte for byte.
 - `Edit(fn)` runs `fn` on the `*richtext.Document` (`d.ToggleBold()`,
   `d.Undo()`, `d.SetHeading(1)`) and redraws the windows that show the box, from
-  any goroutine, so the change appears and `OnChange` runs. `fn` runs with the
-  package's lock held: it must not call widget getters or setters.
-  `Document()` returns the document for reading (`Formatting`, `CanUndo`); a
-  change made on it directly is safe but is not drawn until some other frame
-  comes, as richtext says: use `Edit`.
+  any goroutine, so the change appears and `OnChange` runs. The document is
+  richtext's, used on the main thread: `fn` runs there, or on the thread of the
+  window showing the box as it takes the change, before the user's next key;
+  the getters tell what it did once it ran.
+  `Document()` returns the document for reading (`Formatting`, `CanUndo`) on
+  the main thread, as richtext says, after what the setters and `Edit` still
+  had to do; change it with `Edit`.
 - `SetReadOnly(true)`, `SetPlaceholder(s)`, `SetLabel(s)` (the accessible name,
   "Rich text" by default), `OnLink(fn)`.
 
