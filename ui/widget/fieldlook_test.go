@@ -94,6 +94,12 @@ func TestNumericUpDownArrowsAtTheMinimum(t *testing.T) {
 	if down := darkest(tt.Find(ByRole(ui.RoleButton).Label("Decrease")).Bounds()); down > 80 {
 		t.Errorf("enabled again, the down arrow's darkest pixel is %d, want the text's dark", down)
 	}
+	n.SetValue(0)
+	tt.Settle()
+	img = tt.Image()
+	if down := darkest(tt.Find(ByRole(ui.RoleButton).Label("Decrease")).Bounds()); down < 160 {
+		t.Errorf("at the minimum again, the down arrow's darkest pixel is %d, want it faint", down)
+	}
 }
 
 // Without a skin, an unchecked check box's or radio button's box is in the
