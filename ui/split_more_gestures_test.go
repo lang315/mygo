@@ -933,3 +933,41 @@ func TestSplitGapSamePassAndKey(t *testing.T) {
 		t.Fatalf("a move of a split with a gap allocates %v times, %v without", gapped, plain)
 	}
 }
+
+// The pointer grabs the divider anywhere over its 6 DIP handle, on
+// either side of its line, the second pane's half too, whether or not
+// the panes take presses themselves; and not past the handle.
+func TestSplitGripOverBothPanes(t *testing.T) {
+	for _, mk := range []struct {
+		name string
+		mk   splitMaker
+	}{{"Split", Split}, {"SplitVertical", SplitVertical}} {
+		for _, clickable := range []bool{false, true} {
+			// The divider's line is at 150 to 151, its handle 147.5 to 153.5.
+			for _, at := range []float32{147.6, 149, 150.5, 152, 153.4, 147, 154} {
+				size := NewSignal[float32](150)
+				pane := func(name string) func() {
+					return func() {
+						b := Box().Label(name).Style(style.Width(style.Fill), style.Height(style.Fill))
+						if clickable {
+							b.OnClick(func() {})
+						}
+					}
+				}
+				tt := NewTester(func() {
+					mk.mk(size, pane("first"), pane("second")).Style(style.Width(style.Fill), style.Height(style.Fill))
+				}, 400, 400)
+				from, to := Point{at, 100}, Point{at + 30, 100}
+				if mk.name == "SplitVertical" {
+					from, to = Point{100, at}, Point{100, at + 30}
+				}
+				tt.MoveTo(from)
+				splitDrag(tt, from, to)
+				grabbed, want := size.Peek() != 150, at > 147.5 && at < 153.5
+				if grabbed != want {
+					t.Errorf("%s, panes clickable %v: a press at %v grabbed the divider: %v, want %v", mk.name, clickable, at, grabbed, want)
+				}
+			}
+		}
+	}
+}
