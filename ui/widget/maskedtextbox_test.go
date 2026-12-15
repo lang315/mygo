@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -119,7 +118,7 @@ func TestMaskedTextBoxTypesThroughTheMask(t *testing.T) {
 	if box.Value() != "___-____" {
 		t.Fatalf("shows %q", box.Value())
 	}
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Type("12a34567")
 	if mt.TextWithLiterals() != "123-4567" || mt.Text() != "1234567" || !mt.MaskCompleted() || !mt.MaskFull() {
 		t.Fatalf("TextWithLiterals %q Text %q completed %v", mt.TextWithLiterals(), mt.Text(), mt.MaskCompleted())
@@ -163,7 +162,7 @@ func TestMaskedTextBoxSetTextPasteAndEvents(t *testing.T) {
 		t.Fatalf("paste with the literal: %q", got)
 	}
 	received(t, changed)
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	tt.SetClipboard("z")
 	box.Key(ui.Cmd, ui.KeyV) // no selection: the characters no slot takes are dropped
 	if r := received(t, rejected); r != 'z' {
@@ -191,7 +190,7 @@ func TestMaskedTextBoxCaretCrossesLiteralsForBackspaceAndDelete(t *testing.T) {
 	mt := MaskedTextBox("000-0000")
 	tt := NewTester(t, mt, 400, 120)
 	box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Type("1234567")
 	for range 4 {
 		box.Key(0, ui.KeyLeft) // the caret is right after the dash
@@ -200,7 +199,7 @@ func TestMaskedTextBoxCaretCrossesLiteralsForBackspaceAndDelete(t *testing.T) {
 	if got := mt.TextWithLiterals(); got != "124-567 " {
 		t.Fatalf("Backspace over the dash: %q", got)
 	}
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	for range 3 {
 		box.Key(0, ui.KeyRight) // right before the dash
 	}
@@ -218,7 +217,7 @@ func TestMaskedTextBoxUndoIsOneStepPerEdit(t *testing.T) {
 	mt := MaskedTextBox("00-00")
 	tt := NewTester(t, mt, 400, 120)
 	box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Type("12")
 	box.Key(ui.Cmd, ui.KeyA)
 	box.Type("9")
@@ -247,7 +246,7 @@ func TestMaskedTextBoxKeepsWhatWasTypedWhenAnInputMethodComposes(t *testing.T) {
 	mt := MaskedTextBox(">LLL")
 	tt := NewTester(t, mt, 400, 120)
 	box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	for _, w := range []string{"Đ", "ứ", "c"} {
 		tt.Tester.Compose(w, 1)
 		tt.Tester.Type(w)
@@ -304,7 +303,7 @@ func TestMaskedTextBoxKeepsATypedCharacterEqualToThePrompt(t *testing.T) {
 	mt := MaskedTextBox("CCC")
 	tt := NewTester(t, mt, 400, 120)
 	box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Type("a_b")
 	if got := mt.Text(); got != "a_b" {
 		t.Errorf("a typed _ in CCC: Text = %q, want a_b", got)
@@ -314,7 +313,7 @@ func TestMaskedTextBoxKeepsATypedCharacterEqualToThePrompt(t *testing.T) {
 	if got := mt.Text(); got != "a_b" {
 		t.Errorf("SetPromptChar: Text = %q, want a_b", got)
 	}
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Key(ui.Cmd, ui.KeyA)
 	box.Type("a-b")
 	if got := mt.Text(); got != "a-b" || !mt.MaskFull() {
@@ -382,9 +381,9 @@ func TestMaskedTextBoxKeepsASelectionAnInputMethodCannotReplace(t *testing.T) {
 	mt := MaskedTextBox(">LLL").OnMaskInputRejected(func(r rune) { rejected <- r })
 	tt := NewTester(t, mt, 400, 120)
 	box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Type("abc")
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Key(0, ui.KeyRight)
 	box.Key(ui.Shift, ui.KeyRight) // B selected
 	tt.Tester.Compose("1", 1)
@@ -410,9 +409,9 @@ func TestMaskedTextBoxRedoOfADeleteKeepsTheCaret(t *testing.T) {
 	mt := MaskedTextBox("000-000")
 	tt := NewTester(t, mt, 400, 120)
 	box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Type("12345")
-	box.Key(ui.Cmd, ui.KeyHome)
+	toTextStart(box)
 	box.Key(0, ui.KeyDelete)
 	if got := mt.TextWithLiterals(); got != "234-5  " {
 		t.Fatalf("after Delete: %q", got)
@@ -441,7 +440,7 @@ func TestMaskedTextBoxCaretStaysAtTheEndOfWhatWasTyped(t *testing.T) {
 		mt := MaskedTextBox(">LLLLLLLLLLLL").OnMaskInputRejected(func(rune) { rejected++ })
 		tt := NewTester(t, mt, 400, 120)
 		box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-		box.Key(ui.Cmd, ui.KeyHome)
+		toTextStart(box)
 		box.Type("ĐỨC")
 		box.Key(0, ui.KeyEnd)
 		// EVKey sends a letter as it is, and turns the letters before the
@@ -459,7 +458,7 @@ func TestMaskedTextBoxCaretStaysAtTheEndOfWhatWasTyped(t *testing.T) {
 		mt := MaskedTextBox("000000")
 		tt := NewTester(t, mt, 400, 120)
 		box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-		box.Key(ui.Cmd, ui.KeyHome)
+		toTextStart(box)
 		box.Type("12")
 		box.Key(0, ui.KeyRight).Key(0, ui.KeyRight).Key(0, ui.KeyRight)
 		box.Type("3")
@@ -475,7 +474,7 @@ func TestMaskedTextBoxCaretStaysAtTheEndOfWhatWasTyped(t *testing.T) {
 		mt := MaskedTextBox("000000")
 		tt := NewTester(t, mt, 400, 120)
 		box := tt.Find(ByRole(ui.RoleTextField)).Focus()
-		box.Key(ui.Cmd, ui.KeyHome)
+		toTextStart(box)
 		box.Type("1234")
 		box.Key(0, ui.KeyHome)
 		box.Type("9")
@@ -491,5 +490,16 @@ func TestMaskedTextBoxPhoneFillsFromTheParenthesis(t *testing.T) {
 	tt.Find(ByRole(ui.RoleTextField)).Click().Type("5551234567")
 	if got := mt.TextWithLiterals(); got != "(555) 123-4567" {
 		t.Fatalf("TextWithLiterals %q", got)
+	}
+}
+
+// toTextStart puts the caret at the start of the text with the platform's
+// key, Cmd+Up on macOS and Ctrl+Home elsewhere: ui 1.0 leaves Cmd+Home,
+// which the fork's tests pressed, to scroll on macOS.
+func toTextStart(n *Node) {
+	if platform.MacKeys {
+		n.Key(ui.Cmd, ui.KeyUp)
+	} else {
+		n.Key(ui.Ctrl, ui.KeyHome)
 	}
 }
