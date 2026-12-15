@@ -717,7 +717,7 @@ func (e *engine) tryFastArrange(id nodeID, w, h float32, needSameHeight bool, de
 	if n.kind != kindBox || n.flags&flagVirtual != 0 || n.dirtyKid == 0 || n.dirtyKid == dirtyKidMany {
 		return false
 	}
-	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
+	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil || x.fill != nil) {
 		return false
 	}
 	s := e.style(id)
@@ -1606,7 +1606,7 @@ func (e *engine) canDefer(id nodeID) bool {
 	if n.kind != kindBox || n.first == 0 || n.flags&(flagVirtual|flagMoving|flagEntering|flagExiting|flagPosed|flagCollapsing) != 0 {
 		return false
 	}
-	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
+	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil || x.fill != nil) {
 		return false
 	}
 	cm := &e.styles.meta[n.rstyle&styleSlotMask]
@@ -1693,7 +1693,7 @@ func (e *engine) isTightBoundary(id nodeID) bool {
 		n.flags&(flagVirtual|flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing) != 0 {
 		return false
 	}
-	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
+	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil || x.fill != nil) {
 		return false
 	}
 	s := e.style(id)
@@ -1770,7 +1770,7 @@ func (e *engine) tryArrangeSingleText(id nodeID, w, h float32) bool {
 		cn.flags&(flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing|flagPosed) != 0 {
 		return false
 	}
-	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil) {
+	if x := e.ext[id]; x != nil && (x.widget != nil || x.snap != nil || x.fill != nil) {
 		return false
 	}
 	s := e.style(id)

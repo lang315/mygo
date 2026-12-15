@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -187,5 +188,36 @@ func TestFillViewportMeasuresOnlyWhatChanged(t *testing.T) {
 	tt.Frame()
 	if f.h == mark {
 		t.Error("a new width did not measure the content again")
+	}
+}
+
+// A change deep in the content, which leaves the viewport's size as it was,
+// still lays the content out as high as the viewport.
+func TestFillViewportKeepsFillingAsTheContentChanges(t *testing.T) {
+	label, lines := NewSignal("one"), NewSignalFunc([]int{1}, slices.Equal[[]int])
+	tt := NewTester(func() {
+		Column().Style(style.Size(style.Fill)).Children(func() {
+			ScrollView().FillViewport().Style(style.Grow(1)).Children(func() {
+				Column().Style(style.Grow(1)).Children(func() {
+					Column().Children(func() {
+						Text(label.Get)
+						For(lines.Get, func(i int) int { return i }, func(i int) { Text(fmt.Sprint("line ", i)) })
+					})
+					Spacer()
+					Button("Apply")
+				})
+			})
+		})
+	}, 300, 300)
+	tt.Frame()
+	for i, s := range []string{"two", "three words here", "four", "five"} {
+		label.Set(s)
+		if i%2 == 1 {
+			lines.Set(append(slices.Clone(lines.Get()), len(lines.Get())+1))
+		}
+		tt.Frame()
+		if b := bottomOf(tt, "Apply"); b < 280 {
+			t.Fatalf("step %d: Apply ends at %v in a 300 high viewport, want the bottom", i, b)
+		}
 	}
 }

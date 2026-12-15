@@ -794,7 +794,7 @@ func (e *engine) mark(id nodeID, bits uint32) {
 	// cannot change: queue id directly and stop layout dirty propagation here.
 	if lay != 0 && n.parent != 0 && n.tight && !n.deferred && n.laid && e.insets.Bottom == 0 &&
 		n.flags&(flagVirtual|flagHidden|flagExiting|flagMoving|flagEntering|flagCollapsing) == 0 {
-		if x := e.ext[id]; x == nil || (x.widget == nil && x.snap == nil) {
+		if x := e.ext[id]; x == nil || (x.widget == nil && x.snap == nil && x.fill == nil) {
 			if wasLay == 0 {
 				e.tightDirty = append(e.tightDirty, id)
 			}
