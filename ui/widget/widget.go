@@ -41,10 +41,8 @@ type Control interface {
 type core struct {
 	id  int
 	ctl *Control // the control, boxed once for the rows of containers (boxed)
-	// views are the windows that show the widget or read it, and places the
-	// same, for changed, which runs for every row updated.
+	// views are the windows that show the widget or read it.
 	views     map[*ui.Context]*place
-	places    []*place
 	hidden    bool
 	disabled  bool
 	wantFocus int  // Focus asked for the keyboard focus: the focusTurn then, 0 for no (focus.go)

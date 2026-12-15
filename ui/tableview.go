@@ -46,7 +46,6 @@ type TableView[T any] struct {
 	// ins are buffers merges reuse. With no filter, perm is the order of
 	// all rows.
 	perm, out, spare, ins []int
-	lent                  bool // perm is another's to read too (Lend)
 	// While a filter hides rows, all is the order of every row when
 	// hasAll, kept up to date as perm is, so that a new filter goes
 	// through it instead of sorting the rows again; kept marks the rows a
@@ -327,14 +326,7 @@ func (v *TableView[T]) keptIn(out, order []int) []int {
 // changes only when the rows shown or their order do.
 func (v *TableView[T]) show(out []int) {
 	same := slices.Equal(out, v.perm)
-	if same {
-		v.out = out // perm stays, which may be lent
-	} else {
-		v.perm, v.out = out, v.perm
-		if v.lent {
-			v.out, v.lent = nil, false // written no more, until given back
-		}
-	}
+	v.perm, v.out = out, v.perm
 	// A row that changed group may stay where it was and move a boundary.
 	if v.makeGroups() || !same {
 		v.version++
@@ -402,7 +394,7 @@ func (v *TableView[T]) place(rows []T, order, out, rest, ins, dirty []int, keep 
 		}
 	}
 	slices.SortFunc(ins, by)
-	out = slices.Grow(out[:0], len(rest)+len(ins))
+	out = out[:0]
 	from := 0
 	for _, i := range ins {
 		at, _ := slices.BinarySearchFunc(rest[from:], i, by)

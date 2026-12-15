@@ -1,7 +1,6 @@
 package widget
 
 import (
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -264,7 +263,7 @@ func (b *core) changed() {
 	if b.row != nil {
 		b.row.follow()
 	}
-	for _, p := range b.places {
+	for _, p := range b.views {
 		if !p.moved {
 			p.moved = true
 			p.win.dirty = append(p.win.dirty, p)
@@ -284,7 +283,6 @@ func (b *core) follow(c *ui.Context) *place {
 			b.views = map[*ui.Context]*place{}
 		}
 		b.views[c] = p
-		b.places = append(b.places, p)
 	}
 	p.uses++
 	mu.Unlock()
@@ -293,7 +291,6 @@ func (b *core) follow(c *ui.Context) *place {
 		defer mu.Unlock()
 		if p.uses--; p.uses == 0 {
 			delete(b.views, c)
-			b.places = slices.DeleteFunc(b.places, func(o *place) bool { return o == p })
 		}
 	})
 	return p
