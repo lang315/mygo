@@ -361,3 +361,20 @@ func TestToolStripArrowsWrap(t *testing.T) {
 		t.Errorf("Right on More (the last): focus %s, want the first, New", f)
 	}
 }
+
+// 6. Focus() on a ToolButton gone into the overflow menu, then Space, does
+// not click another button.
+func TestFocusOnAnOverflowedToolButtonClicksNoOther(t *testing.T) {
+	var log zLog
+	s := zStripForm(&log, 120, 300)
+	tt := TestForm(t, s.f)
+	tt.Settle()
+	s.newB.Focus()
+	tt.Settle()
+	s.bold.Focus() // overflowed
+	tt.Settle()
+	zKey(tt, 0, ui.KeySpace)
+	if ev := log.take(); ev != "[]" {
+		t.Errorf("Focus() on the overflowed Bold, then Space, ran %s (focus %s)", ev, zFocused(tt))
+	}
+}

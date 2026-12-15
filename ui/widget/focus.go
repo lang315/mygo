@@ -176,6 +176,7 @@ func (w *window) giveFocus() {
 			b.wantFocus = 0
 		}
 		p := b.views[w.c]
+		off := b.disabled || b.disabledBy != nil && b.disabledBy() || b.isHidden()
 		mu.Unlock()
 		// Any of its places will do, the last first.
 		given := false
@@ -196,6 +197,11 @@ func (w *window) giveFocus() {
 		}
 		if given || !waits {
 			f.wanted = nil
+		} else if p != nil && len(p.at) > 0 && !off && w.c.Root().FocusWithin() {
+			// Made, shown and enabled, but hidden where it is, as a tool button
+			// in its strip's overflow menu: the focus leaves what had it, as the
+			// fork's went to it unseen, and keys go nowhere until it shows.
+			w.c.ClearFocus()
 		}
 	}
 	// A widget that cannot take the focus yet goes on waiting, and keeps no
