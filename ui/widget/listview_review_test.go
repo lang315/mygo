@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -232,12 +231,9 @@ func TestInactiveWindowKeepsTheChoicesColor(t *testing.T) {
 	useCalm(t, false)
 }
 
-// 9. macOS keys: Shift-click replaces the choice with the rows from the pivot
-// (the last Cmd-clicked) to the row clicked.
+// 9. Shift-click replaces the choice with the rows from the pivot (the last
+// Cmd-clicked) to the row clicked: on macOS too, where Finder keeps the rest.
 func TestShiftClickChoosesFromThePivotAlone(t *testing.T) {
-	if !platform.MacKeys {
-		t.Skip("macOS keys only: elsewhere Shift-click already replaces")
-	}
 	views := []struct {
 		name string
 		make func() (Control, func() []string)
