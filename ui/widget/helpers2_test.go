@@ -75,6 +75,12 @@ func clickWith(tt *ui.Tester, mods ui.Modifiers, s string) error {
 	return tt.Click(s)
 }
 
+// clickAtWith clicks at x, y with mods held.
+func clickAtWith(tt *ui.Tester, mods ui.Modifiers, x, y float32) {
+	tt.Press(point(x, y), mods)
+	tt.Release(point(x, y))
+}
+
 // shows reports whether an element labeled text shows.
 func shows(tt *ui.Tester, text string) bool {
 	_, ok := tt.Find(text)

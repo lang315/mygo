@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -10,16 +8,19 @@ import (
 
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// treeItem is what ui's outline holds for a node: its key, or the Loading
-// row below the node of that key (wait).
-type treeItem[K comparable] struct {
-	k    K
-	wait bool
-}
+// treeItem is what ui's tree holds for a node: its key, or, with head
+// waitRow, the Loading row below the node of that key.
+type treeItem[K comparable] = lineKey[K]
+
+// waitRow is the head of the Loading row of a node whose children load.
+const waitRow = 1
 
 // treeNode is a node of a TreeView: its data, where it hangs, and what is
 // known of its children.
@@ -63,7 +64,7 @@ type TreeViewWidget[T any, K comparable] struct {
 	// and checked: value is the tree's, and ui's copy of each is committed
 	// from at the start of the next build, which reports what the user
 	// changed.
-	open, chosen, checked keys[treeItem[K]]
+	open, chosen, checked keys[K]
 
 	onExpand, onCollapse func(K)
 	onSelect             func(K, bool)
@@ -79,7 +80,7 @@ type TreeViewWidget[T any, K comparable] struct {
 
 	// inColumns, set by SetColumns, builds the tree in columns (tree_columns.go);
 	// nil without columns, so that a tree never given any links none of it.
-	inColumns func(c *ui.Context) ui.Element
+	inColumns func(f *treeFrame[T, K]) (ui.Element, treeList[treeItem[K]])
 
 	// Set by SetSort, SetFilter and SetLabelEdit (tree_ops.go), nil until one
 	// is called, so that a tree never given any links none of it: shown gives
@@ -90,19 +91,25 @@ type TreeViewWidget[T any, K comparable] struct {
 	shown    func(parent K, root bool, kids []treeItem[K]) []treeItem[K]
 	reshape  func()
 	prepare  func()
-	labelRow func(c *ui.Context, it treeItem[K], text string) bool
+	labelRow func(f *treeFrame[T, K], ln *gridLine[T, K], text func() string) bool
 	opsAny   any
 
-	// ui's, on the main thread:
-	state  ui.OutlineState[treeItem[K]]
-	cursor int
+	// made counts the setters that change what the rows are made of, and
+	// shapes those that change which nodes show where: ui walks the nodes
+	// shown again only for the latter. Under mu.
+	made   int
+	shapes uint64
+
+	// cursor is the node ui shows chosen, noLine for none: ui's, on the main
+	// thread. frame is what the window built last shows.
+	cursor *ui.Signal[lineKey[K]]
+	frame  *treeFrame[T, K]
 }
 
 // TreeView makes a tree whose nodes, of type T, key tells apart by a key of
 // type K, and text shows. key and text run under the package's lock.
 func TreeView[T any, K comparable](key func(*T) K, text func(*T) string) *TreeViewWidget[T, K] {
-	t := &TreeViewWidget[T, K]{key: key, text: text, nodes: map[K]*treeNode[T, K]{}, cursor: -1}
-	t.state.RowVersion = t.itemVersion
+	t := &TreeViewWidget[T, K]{key: key, text: text, nodes: map[K]*treeNode[T, K]{}, cursor: ui.NewSignal(noLine[K]())}
 	t.init(t)
 	return t
 }
@@ -110,7 +117,7 @@ func TreeView[T any, K comparable](key func(*T) K, text func(*T) string) *TreeVi
 // SetImage shows an image before the text of each node, 16 DIPs square;
 // nil, or a nil image, for none. fn runs under the package's lock.
 func (t *TreeViewWidget[T, K]) SetImage(fn func(*T) *ui.Bitmap) *TreeViewWidget[T, K] {
-	t.change(func() { t.image, t.imageSize, t.images = fn, 0, nil; t.look++ })
+	t.change(func() { t.image, t.imageSize, t.images = fn, 0, nil; t.look++; t.made++ })
 	return t
 }
 
@@ -118,7 +125,7 @@ func (t *TreeViewWidget[T, K]) SetImage(fn func(*T) *ui.Bitmap) *TreeViewWidget[
 // key(node), drawn at the list's Size; no image for a key the list lacks. key
 // runs under the package's lock.
 func (t *TreeViewWidget[T, K]) SetImageList(il *ImageListWidget, key func(*T) string) *TreeViewWidget[T, K] {
-	t.change(func() { t.image, t.imageSize, t.images = ImagesBy(il, key), float32(il.Size()), il; t.look++ })
+	t.change(func() { t.image, t.imageSize, t.images = ImagesBy(il, key), float32(il.Size()), il; t.look++; t.made++ })
 	return t
 }
 
@@ -134,7 +141,7 @@ func (t *TreeViewWidget[T, K]) SetLoadingText(s string) *TreeViewWidget[T, K] {
 // checking a node checks no other (an app that wants that does it in OnCheck
 // with SetChecked).
 func (t *TreeViewWidget[T, K]) CheckBoxes() *TreeViewWidget[T, K] {
-	t.change(func() { t.checks = true; t.look++ })
+	t.change(func() { t.checks = true; t.look++; t.made++ })
 	return t
 }
 
@@ -211,6 +218,7 @@ func (t *TreeViewWidget[T, K]) SetRoots(roots []T) *TreeViewWidget[T, K] {
 
 // reshaped tells the sort and the filter that the nodes changed. Under mu.
 func (t *TreeViewWidget[T, K]) reshaped() {
+	t.shapes++
 	if h := t.reshape; h != nil {
 		h()
 	}
@@ -275,14 +283,14 @@ func (t *TreeViewWidget[T, K]) SetHasChildren(k K, has bool) *TreeViewWidget[T, 
 		if n.loaded {
 			return
 		}
-		it := treeItem[K]{k: k}
+		t.shapes++ // its arrow, and its Loading row
 		switch {
 		case !has:
 			n.pending = false
-			if t.open.value.Has(it) {
-				t.open.set(it, false)
+			if t.open.value.Has(k) {
+				t.open.set(k, false)
 			}
-		case t.open.value.Has(it) && !n.pending:
+		case t.open.value.Has(k) && !n.pending:
 			n.pending = true
 			if h := t.onExpand; h != nil {
 				Post(func() { h(k) })
@@ -315,7 +323,9 @@ func (t *TreeViewWidget[T, K]) UpdateNode(k K, fn func(*T)) *TreeViewWidget[T, K
 		if n := t.nodes[k]; n != nil {
 			fn(&n.data)
 			t.gens.bump(k)
-			t.reshaped()
+			if t.reshape != nil { // a sort or a filter may place it elsewhere
+				t.reshaped()
+			}
 		}
 	})
 	return t
@@ -335,9 +345,9 @@ func (t *TreeViewWidget[T, K]) RemoveNodes(ks ...K) *TreeViewWidget[T, K] {
 			gone := func(it treeItem[K]) bool { return it.k == k }
 			if n.child {
 				p := t.nodes[n.parent]
-				p.kids = slices.DeleteFunc(p.kids, gone)
+				p.kids = slices.DeleteFunc(slices.Clone(p.kids), gone) // never in place: ui may be reading them
 			} else {
-				t.roots = slices.DeleteFunc(t.roots, gone)
+				t.roots = slices.DeleteFunc(slices.Clone(t.roots), gone)
 			}
 			t.drop(treeItem[K]{k: k})
 		}
@@ -358,9 +368,9 @@ func (t *TreeViewWidget[T, K]) drop(it treeItem[K]) {
 	}
 	delete(t.nodes, it.k)
 	t.gens.drop(it.k)
-	for _, s := range []*keys[treeItem[K]]{&t.open, &t.chosen, &t.checked} {
-		if s.value.Has(it) {
-			s.set(it, false)
+	for _, s := range []*keys[K]{&t.open, &t.chosen, &t.checked} {
+		if s.value.Has(it.k) {
+			s.set(it.k, false)
 		}
 	}
 }
@@ -424,7 +434,7 @@ func (t *TreeViewWidget[T, K]) Expand(ks ...K) *TreeViewWidget[T, K] {
 	t.change(func() {
 		for _, k := range ks {
 			if n := t.nodes[k]; n != nil && n.branch() {
-				t.open.set(treeItem[K]{k: k}, true)
+				t.open.set(k, true)
 			}
 		}
 	})
@@ -436,8 +446,8 @@ func (t *TreeViewWidget[T, K]) Expand(ks ...K) *TreeViewWidget[T, K] {
 func (t *TreeViewWidget[T, K]) Collapse(ks ...K) *TreeViewWidget[T, K] {
 	t.change(func() {
 		for _, k := range ks {
-			if it := (treeItem[K]{k: k}); t.nodes[k] != nil && t.open.value.Has(it) {
-				t.open.set(it, false)
+			if t.nodes[k] != nil && t.open.value.Has(k) {
+				t.open.set(k, false)
 			}
 		}
 	})
@@ -449,7 +459,7 @@ func (t *TreeViewWidget[T, K]) ExpandAll() *TreeViewWidget[T, K] {
 	t.change(func() {
 		for k, n := range t.nodes {
 			if n.branch() {
-				t.open.set(treeItem[K]{k: k}, true)
+				t.open.set(k, true)
 			}
 		}
 	})
@@ -459,8 +469,8 @@ func (t *TreeViewWidget[T, K]) ExpandAll() *TreeViewWidget[T, K] {
 // CollapseAll closes every node, firing no event.
 func (t *TreeViewWidget[T, K]) CollapseAll() *TreeViewWidget[T, K] {
 	t.change(func() {
-		for _, it := range slices.Collect(t.open.value.All()) {
-			t.open.set(it, false)
+		for _, k := range slices.Collect(t.open.value.All()) {
+			t.open.set(k, false)
 		}
 	})
 	return t
@@ -470,7 +480,7 @@ func (t *TreeViewWidget[T, K]) CollapseAll() *TreeViewWidget[T, K] {
 func (t *TreeViewWidget[T, K]) IsExpanded(k K) bool {
 	mu.Lock()
 	defer mu.Unlock()
-	return t.open.value.Has(treeItem[K]{k: k})
+	return t.open.value.Has(k)
 }
 
 // Expanded returns the keys of the nodes open, in the order of the tree.
@@ -481,7 +491,7 @@ func (t *TreeViewWidget[T, K]) Expanded() []K {
 }
 
 // inOrder returns the keys of the nodes of in, depth first. Under mu.
-func (t *TreeViewWidget[T, K]) inOrder(in *ui.Selection[treeItem[K]]) []K {
+func (t *TreeViewWidget[T, K]) inOrder(in *keySet[K]) []K {
 	if in.Len() == 0 {
 		return nil
 	}
@@ -489,7 +499,7 @@ func (t *TreeViewWidget[T, K]) inOrder(in *ui.Selection[treeItem[K]]) []K {
 	var walk func(items []treeItem[K])
 	walk = func(items []treeItem[K]) {
 		for _, it := range items {
-			if in.Has(it) {
+			if in.Has(it.k) {
 				ks = append(ks, it.k)
 			}
 			if n := t.nodes[it.k]; n != nil {
@@ -505,19 +515,16 @@ func (t *TreeViewWidget[T, K]) inOrder(in *ui.Selection[treeItem[K]]) []K {
 func (t *TreeViewWidget[T, K]) Selected() (K, bool) {
 	mu.Lock()
 	defer mu.Unlock()
-	if it, ok := t.selection(); ok {
-		return it.k, true
+	return t.selection()
+}
+
+// selection returns the key of the node chosen. Under mu.
+func (t *TreeViewWidget[T, K]) selection() (K, bool) {
+	for k := range t.chosen.value.All() {
+		return k, true
 	}
 	var zero K
 	return zero, false
-}
-
-// selection returns the item chosen. Under mu.
-func (t *TreeViewWidget[T, K]) selection() (treeItem[K], bool) {
-	for it := range t.chosen.value.All() {
-		return it, true
-	}
-	return treeItem[K]{}, false
 }
 
 // SetSelected chooses the node of key k, and opens its ancestors so that it
@@ -529,10 +536,10 @@ func (t *TreeViewWidget[T, K]) SetSelected(k K) *TreeViewWidget[T, K] {
 			return
 		}
 		for p := n; p.child; p = t.nodes[p.parent] {
-			t.open.set(treeItem[K]{k: p.parent}, true)
+			t.open.set(p.parent, true)
 		}
 		t.clearChosen()
-		t.chosen.set(treeItem[K]{k: k}, true)
+		t.chosen.set(k, true)
 	})
 	return t
 }
@@ -545,8 +552,8 @@ func (t *TreeViewWidget[T, K]) ClearSelection() *TreeViewWidget[T, K] {
 
 // clearChosen takes every node out of the choice. Under mu.
 func (t *TreeViewWidget[T, K]) clearChosen() {
-	for _, it := range slices.Collect(t.chosen.value.All()) {
-		t.chosen.set(it, false)
+	for _, k := range slices.Collect(t.chosen.value.All()) {
+		t.chosen.set(k, false)
 	}
 }
 
@@ -561,7 +568,7 @@ func (t *TreeViewWidget[T, K]) Checked() []K {
 func (t *TreeViewWidget[T, K]) IsChecked(k K) bool {
 	mu.Lock()
 	defer mu.Unlock()
-	return t.checked.value.Has(treeItem[K]{k: k})
+	return t.checked.value.Has(k)
 }
 
 // SetChecked checks, or unchecks, the nodes of keys ks, firing no event. A
@@ -570,7 +577,7 @@ func (t *TreeViewWidget[T, K]) SetChecked(ks []K, on bool) *TreeViewWidget[T, K]
 	t.change(func() {
 		for _, k := range ks {
 			if t.nodes[k] != nil {
-				t.checked.set(treeItem[K]{k: k}, on)
+				t.checked.set(k, on)
 			}
 		}
 	})
@@ -612,134 +619,120 @@ func (t *TreeViewWidget[T, K]) OnCheck(fn func(k K, on bool)) *TreeViewWidget[T,
 // OnActivate runs fn on the event goroutine with the key of a node the user
 // double-clicked, or chose with Enter.
 func (t *TreeViewWidget[T, K]) OnActivate(fn func(k K)) *TreeViewWidget[T, K] {
-	t.change(func() { t.onActivate = fn })
+	t.change(func() {
+		if (fn == nil) != (t.onActivate == nil) {
+			t.made++ // Enter is the form's in a tree that does nothing with it
+		}
+		t.onActivate = fn
+	})
 	return t
 }
 
-// foldKeys brings s up to date with the changes the user made to shown, the
-// set ui held, since the last build, and returns the keys added and removed.
-// A key that valid rejects is taken back out of shown. Under mu.
-func foldKeys[I comparable](s *keys[I], shown *ui.Selection[I], valid func(I) bool) (on, off []I) {
-	ks, all := shown.TakeChanges()
-	if all {
-		// The changes of setters not yet handed to ui win over it.
-		var pending []bool
-		if !s.dirty {
-			for _, k := range s.changed {
-				pending = append(pending, s.value.Has(k))
-			}
-		}
-		for k := range shown.All() {
-			if !s.value.Has(k) {
-				on = append(on, k)
-			}
-		}
-		for k := range s.value.All() {
-			if !shown.Has(k) {
-				off = append(off, k)
-			}
-		}
-		s.value.CopyFrom(shown)
-		for i, k := range s.changed[:len(pending)] {
-			if pending[i] {
-				s.value.Add(k)
-			} else {
-				s.value.Remove(k)
-			}
-		}
-		if s.dirty {
-			s.changed, s.dirty = s.changed[:0], false
-		}
-		on = slices.DeleteFunc(on, func(k I) bool { return !s.value.Has(k) })
-		off = slices.DeleteFunc(off, func(k I) bool { return s.value.Has(k) })
-	} else {
-		for _, k := range ks {
-			switch {
-			case shown.Has(k) && !s.value.Has(k):
-				s.value.Add(k)
-				on = append(on, k)
-			case !shown.Has(k) && s.value.Has(k):
-				s.value.Remove(k)
-				off = append(off, k)
-			}
-		}
-	}
-	reject := func(k I) bool {
-		if valid(k) {
-			return false
-		}
-		shown.Remove(k)
-		s.value.Remove(k)
-		return true
-	}
-	return slices.DeleteFunc(on, reject), slices.DeleteFunc(off, reject)
-}
-
-// takeUser folds what the user did since the last build into the tree's
-// sets and posts the events. Under mu, at the start of a build.
+// takeUser takes what the user changed in ui, which expanded or collapsed
+// nodes, or moved the choice, and posts the events. What setters changed and
+// ui does not show yet stays as they made it. Under mu, on the main thread.
 func (t *TreeViewWidget[T, K]) takeUser() {
-	valid := func(it treeItem[K]) bool { return !it.wait && t.nodes[it.k] != nil }
-	on, off := foldKeys(&t.open, &t.state.Open, valid)
-	for _, it := range on {
-		n := t.nodes[it.k]
+	on, off := t.foldOpen()
+	for _, k := range on {
+		n := t.nodes[k]
 		fire := n.loaded || !n.pending
 		if !n.loaded && n.has {
 			n.pending = true
 		}
 		if h := t.onExpand; h != nil && fire {
-			k := it.k
 			Post(func() { h(k) })
 		}
 	}
 	if h := t.onCollapse; h != nil {
-		for _, it := range off {
-			k := it.k
+		for _, k := range off {
 			Post(func() { h(k) })
 		}
 	}
+	at := t.cursor.Peek()
+	if n := t.nodes[at.k]; n == nil || at.head != 0 || t.chosen.value.Has(at.k) {
+		return
+	}
+	t.chosen.value.Clear()
+	t.chosen.set(at.k, true)
+	t.chosen.changed, t.chosen.dirty = nil, false // ui holds cursor alone
+	t.changed()
+	if h := t.onSelect; h != nil {
+		k := at.k
+		Post(func() { h(k, true) })
+	}
+}
 
-	before, had := t.selection()
-	on, off = foldKeys(&t.chosen, &t.chosen.shown, valid)
+// foldOpen brings the nodes open up to date with ui's set, which the user
+// changed, and returns those the user opened and closed. A key that is no
+// node with children is taken back out of ui's set. Under mu.
+func (t *TreeViewWidget[T, K]) foldOpen() (on, off []K) {
+	s := &t.open
+	if reactive.SetRevision(s.shown.keys()) == s.shown.rev {
+		return nil, nil
+	}
+	pending := map[K]bool{}
+	for _, k := range s.changed {
+		pending[k] = true
+	}
+	var bad []K
+	for k := range s.shown.All() {
+		if n := t.nodes[k]; n == nil || !n.branch() {
+			bad = append(bad, k)
+		} else if !s.value.Has(k) && !pending[k] && !s.dirty {
+			on = append(on, k)
+		}
+	}
+	for k := range s.value.All() {
+		if !s.shown.Has(k) && !pending[k] && !s.dirty {
+			off = append(off, k)
+		}
+	}
+	for _, k := range bad {
+		s.shown.keys().Delete(lineKey[K]{k: k})
+	}
+	for _, k := range on {
+		s.value.Add(k)
+	}
+	for _, k := range off {
+		s.value.Remove(k)
+	}
+	s.shown.seen()
 	if len(on)+len(off) > 0 {
-		// One node is chosen: the newest of those the user added.
-		if t.chosen.value.Len() > 1 && len(on) > 0 {
-			keep := on[len(on)-1]
-			for _, it := range slices.Collect(t.chosen.value.All()) {
-				if it != keep {
-					t.chosen.value.Remove(it)
-					t.chosen.shown.Remove(it)
-				}
-			}
-		}
-		now, has := t.selection()
-		if h := t.onSelect; h != nil && (has != had || now != before) {
-			k := now.k
-			Post(func() { h(k, has) })
-		}
+		s.gen++
+		t.changed()
 	}
+	return on, off
+}
 
-	on, off = foldKeys(&t.checked, &t.checked.shown, valid)
-	if h := t.onCheck; h != nil {
-		for _, it := range on {
-			k := it.k
-			Post(func() { h(k, true) })
-		}
-		for _, it := range off {
-			k := it.k
-			Post(func() { h(k, false) })
-		}
+// check checks the node of key k, or unchecks it, as the user did, and posts
+// the event. Under mu.
+func (t *TreeViewWidget[T, K]) check(k K, on bool) {
+	if t.nodes[k] == nil || t.checked.value.Has(k) == on {
+		return // gone since, or it is
 	}
+	t.checked.set(k, on)
+	if h := t.onCheck; h != nil {
+		Post(func() { h(k, on) })
+	}
+	t.changed()
+}
+
+// toggleCheck is Space: it checks the node chosen, or unchecks it.
+func (t *TreeViewWidget[T, K]) toggleCheck() {
+	locked(func() {
+		if k, ok := t.selection(); ok {
+			t.check(k, !t.checked.value.Has(k))
+		}
+	})
 }
 
 // kidsOf is ui's children: nil for a leaf, the children of a node that has
 // them, and for a node whose children are not loaded the one Loading row.
+// Under mu. The slices it returns are never changed in place.
 func (t *TreeViewWidget[T, K]) kidsOf(it treeItem[K]) []treeItem[K] {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
 	n := t.nodes[it.k]
 	switch {
-	case it.wait || n == nil:
+	case it.head != 0 || n == nil:
 		return nil
 	case n.loaded:
 		kids := n.kids
@@ -752,24 +745,19 @@ func (t *TreeViewWidget[T, K]) kidsOf(it treeItem[K]) []treeItem[K] {
 		return kids
 	case n.has:
 		if n.wait == nil {
-			n.wait = []treeItem[K]{{k: it.k, wait: true}}
+			n.wait = []treeItem[K]{{k: it.k, head: waitRow}}
 		}
 		return n.wait
 	}
 	return nil
 }
 
-// skip is ui's ListState.Skip: the Loading row cannot be chosen.
-func (t *TreeViewWidget[T, K]) skip(row int) bool { return t.state.Item(row).wait }
-
-// labelAt is ui's label of the row shown at row: typing finds it, except the
-// Loading row (skip), and assistive technology reads it as the row's name.
-func (t *TreeViewWidget[T, K]) labelAt(row int) string {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	it := t.state.Item(row)
-	if it.wait {
+// labelOf is the label of an item: typing finds it, except the Loading row,
+// which cannot be chosen, and assistive technology reads it as the row's name.
+func (t *TreeViewWidget[T, K]) labelOf(it treeItem[K]) string {
+	mu.Lock()
+	defer mu.Unlock()
+	if it.head == waitRow {
 		return t.loadingText()
 	}
 	if n := t.nodes[it.k]; n != nil {
@@ -778,111 +766,299 @@ func (t *TreeViewWidget[T, K]) labelAt(row int) string {
 	return ""
 }
 
-// cursorRow returns the row of the last frame that shows the node chosen,
-// -1 for none. Under mu.
-func (t *TreeViewWidget[T, K]) cursorRow() int {
-	it, ok := t.selection()
-	if !ok {
-		return -1
-	}
-	s := &t.state
-	if c := t.cursor; c >= 0 && c < s.Rows() && s.Item(c) == it {
-		return c
-	}
-	for i := range s.Rows() {
-		if s.Item(i) == it {
-			return i
-		}
-	}
-	return -1
-}
-
-func (t *TreeViewWidget[T, K]) build(c *ui.Context) ui.Element {
-	t.takeUser()
-	if h := t.prepare; h != nil {
-		h()
-	}
-	s := &t.state
-	s.List.Selection = t.chosen.bind()
-	t.open.bindInto(&s.Open)
-	t.cursor = t.cursorRow()
-	s.List.Selected = &t.cursor
-	var e ui.Element
-	if t.inColumns != nil {
-		e = t.inColumns(c) // it sets Label and Skip from functions made once
-	} else {
-		s.List.Label, s.List.Skip = t.labelAt, t.skip
-		e = ui.Outline(c, s, t.shownRoots(), t.kidsOf, func(it treeItem[K]) { t.row(c, it) })
-	}
-	e.Grow(1)
-	frameList(c, e)
-	if fn := t.onActivate; fn != nil {
-		e.OnActivate(func(row int) {
-			if it := s.Item(row); !it.wait {
-				k := it.k
-				Post(func() { fn(k) })
-			}
-		})
-	}
-	return e
-}
-
 // localeSeed seeds the hash of the app's language in the version of the wait row.
 var localeSeed = maphash.MakeSeed()
 
-// itemVersion is ui's OutlineState.RowVersion: what the build of the row of it
-// reads of the tree: the generation of its node, how nodes look, and whether it
-// is checked (a check box shows it).
+// itemVersion is the version of what the row of it shows: the generation of
+// its node, and how nodes look. Under mu.
 func (t *TreeViewWidget[T, K]) itemVersion(it treeItem[K]) uint64 {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if it.wait {
+	if it.head == waitRow {
 		// The row says Loading in the app's language.
 		return versionOf(1<<62, t.look, 0) ^ maphash.String(localeSeed, i18n.Locale())
 	}
-	place := 0
-	if t.checks && t.checked.shown.Has(it) {
-		place = 1
-	}
-	return versionOf(t.gens.of(it.k), foldLook(t.look, t.images.generation()), place)
+	return versionOf(t.gens.of(it.k), foldLook(t.look, t.images.generation()), 0)
 }
 
-// row builds the content of the row of it, after its arrow: while the tree
-// builds, or when ui lays out rows it did not build then.
-func (t *TreeViewWidget[T, K]) row(c *ui.Context, it treeItem[K]) {
-	if lockOutsideView() {
-		defer mu.Unlock()
+// treeFrame is the tree as a window shows it, on the window's thread; what
+// reads a node, which UpdateNode changes in place, is under mu.
+type treeFrame[T any, K comparable] struct {
+	t    *TreeViewWidget[T, K]
+	c    *ui.Context
+	el   ui.Element
+	list treeList[treeItem[K]]
+
+	// shapes is the tree's that the window walked the nodes for, and shape
+	// wakes ui's walk.
+	shapes uint64
+	shape  *ui.Signal[int]
+
+	lines map[treeItem[K]]*gridLine[T, K] // the rows made
+	press func(bool)
+}
+
+// treeList is what a tree's frame uses of ui's list of its rows, whose items
+// are ui's own.
+type treeList[K comparable] interface {
+	SetRowName(k K, name string)
+	Place() ui.ListPlace
+	SetPlace(p ui.ListPlace)
+}
+
+// treeShape is what the elements of a tree are made for: a change of it makes
+// them again, where any other change only moves what they follow.
+type treeShape struct {
+	made, skin int
+	scale      float32 // the OS's text scale, which sizes the rows and the images
+}
+
+func (t *TreeViewWidget[T, K]) remake(c *ui.Context, place func()) {
+	shape := read(&t.core, func() treeShape { return treeShape{made: t.made} })
+	win := windowOf(c)
+	ui.DynamicOn(func() treeShape {
+		s := shape()
+		s.skin, s.scale = win.skin.Get(), c.Preferences().TextScale
+		return s
+	}, func(treeShape) { place() })
+}
+
+func (t *TreeViewWidget[T, K]) build(c *ui.Context) ui.Element {
+	// It fills the room it is given, as a ListBox does, unless it has a
+	// height of its own.
+	fill := style.Grow(read(&t.core, func() float32 {
+		if t.style.set&pHeight != 0 {
+			return 0
+		}
+		return 1
+	}))
+	return t.show(c, fill).el
+}
+
+// roots is ui's roots: the roots as they show, read again as the nodes change.
+func (f *treeFrame[T, K]) roots() []treeItem[K] {
+	f.shape.Get()
+	mu.Lock()
+	defer mu.Unlock()
+	return f.t.shownRoots()
+}
+
+// children is ui's children.
+func (f *treeFrame[T, K]) children(it treeItem[K]) []treeItem[K] {
+	mu.Lock()
+	defer mu.Unlock()
+	return f.t.kidsOf(it)
+}
+
+// show makes the tree, which grows as grow says, and what goes with it.
+func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T, K] {
+	f := &treeFrame[T, K]{t: t, c: c, shape: ui.NewSignal(0), lines: map[treeItem[K]]*gridLine[T, K]{}, press: pressed(c)}
+	p := t.follow(c)
+	mu.Lock()
+	t.frame = f
+	f.shapes = t.shapes
+	checks, activate, columns := t.checks, t.onActivate != nil, t.inColumns
+	mu.Unlock()
+	f.update()
+
+	var look func(...style.Attr)
+	if columns != nil {
+		f.el, f.list = columns(f)
+	} else {
+		same := func(it treeItem[K]) treeItem[K] { return it }
+		tr := ui.Tree(f.roots, same, f.children, f.row).Expanded(t.open.shown.keys()).Select(t.cursor)
+		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow })
+		if activate {
+			tr.OnActivate(t.activated)
+		}
+		tr.KeepRows()
+		f.el, f.list = tr.Element, tr.ListElement
+		look = func(a ...style.Attr) { tr.SelectionLook(a...) }
 	}
-	if it.wait {
-		ui.Text(c, t.loadingText()).SingleLine().TextColor(c.Theme().TextMuted)
+	e := f.el
+	e.KeepScrollbars(true) // as the fork's lists: also with the pointer elsewhere
+	if tk, _ := skinOf(c); tk != nil && look != nil {
+		// The skin's chosen row while the tree has the focus, light or dark as
+		// the theme turns; without the focus, ui's gray, as a ListBox's.
+		light, dark := skinhook.Get(false), skinhook.Get(true)
+		if light == nil || dark == nil {
+			light, dark = tk, tk
+		}
+		look(style.Background(style.LightDark(light.RowSelected, dark.RowSelected)),
+			style.TextColor(style.LightDark(skinhook.RowText(light), skinhook.RowText(dark))))
+	}
+	e.Style(grow)
+	t.frameList(c, e)
+	// The name and the tooltip are the tree's, not a box's around it.
+	ui.Watch(read(&t.core, func() string { return t.accName }), func(name, was string) {
+		if name != was {
+			e.Label(name)
+		}
+	})
+	e.Description(read(&t.core, t.tip))
+	if checks {
+		e.OnShortcut(0, ui.KeySpace, t.toggleCheck)
+	}
+	type user struct {
+		at   treeItem[K]
+		open uint64
+	}
+	take := func() { locked(t.takeUser) }
+	e.OnChange(take)
+	ui.Watch(func() user {
+		set := t.open.shown.keys()
+		set.Len() // follows the whole set
+		return user{t.cursor.Get(), reactive.SetRevision(set)}
+	}, func(_, _ user) { take() })
+	ui.Watch(p.ver.Get, func(_, _ int) { f.update() })
+	keep(t, "place", func() any { return f.list.Place() }, func(v any) { f.list.SetPlace(v.(ui.ListPlace)) })
+	return f
+}
+
+// activated posts OnActivate for the node of it, double-clicked or chosen
+// with Enter.
+func (t *TreeViewWidget[T, K]) activated(it treeItem[K]) {
+	if it.head != 0 {
 		return
 	}
-	n := t.nodes[it.k]
-	if n == nil {
-		return
+	mu.Lock()
+	fn := t.onActivate
+	mu.Unlock()
+	if fn != nil {
+		k := it.k
+		Post(func() { fn(k) })
 	}
-	text := t.text(&n.data)
-	if t.checks {
-		on := t.checked.shown.Has(it)
-		ui.Checkbox(c, &on, "").Label(text).OnChange(func() {
-			if on {
-				t.checked.shown.Add(it)
-			} else {
-				t.checked.shown.Remove(it)
+}
+
+// update takes the changes made to the tree since it last ran: which nodes
+// show where, what the rows made show, and what setters chose, opened and
+// checked.
+func (f *treeFrame[T, K]) update() {
+	t := f.t
+	var (
+		reshaped bool
+		changed  []*gridLine[T, K]
+		names    []string          // theirs
+		checks   []*gridLine[T, K] // whose check is not what they show
+		at       = noLine[K]()
+	)
+	func() {
+		mu.Lock()
+		defer mu.Unlock() // the program's functions may panic
+		if h := t.prepare; h != nil {
+			h()
+		}
+		if reshaped = f.shapes != t.shapes; reshaped {
+			f.shapes = t.shapes
+		}
+		for it, ln := range f.lines {
+			n := t.nodes[it.k]
+			if n == nil {
+				continue // ui drops it as it walks the nodes again
 			}
-		})
-	}
-	if t.image != nil {
-		if bmp := t.image(&n.data); bmp != nil {
-			side := cmp.Or(t.imageSize, iconSide(c))
-			ui.Image(c, bmp).Size(side, side)
+			if it.head == 0 {
+				ln.r = &n.data
+			}
+			if v := t.itemVersion(it); v != ln.ver {
+				name := t.loadingText()
+				if it.head == 0 {
+					name = t.text(ln.r)
+				}
+				ln.ver, changed, names = v, append(changed, ln), append(names, name)
+			}
+			if ln.checked != nil && ln.checked.Peek() != t.checked.value.Has(it.k) {
+				checks = append(checks, ln)
+			}
+		}
+		if k, ok := t.selection(); ok {
+			at = treeItem[K]{k: k}
+		}
+		t.chosen.changed, t.chosen.dirty = nil, false   // ui holds cursor alone
+		t.checked.changed, t.checked.dirty = nil, false // the rows read value
+	}()
+	reactive.Batch(func() {
+		t.cursor.Set(at)
+		t.open.bind()
+		if reshaped {
+			bump(f.shape)
+		}
+	})
+	for i, ln := range changed {
+		bump(ln.tick)
+		if f.list != nil {
+			f.list.SetRowName(ln.key, names[i])
 		}
 	}
-	if h := t.labelRow; h != nil && h(c, it, text) {
+	for _, ln := range checks {
+		ln.checked.Set(!ln.checked.Peek())
+	}
+}
+
+// row makes the content of the row of it, after its arrow, which goes on
+// showing it as it changes.
+func (f *treeFrame[T, K]) row(it treeItem[K], r ui.TreeRow) {
+	r.Element().OnPress(f.press) // a click on what the window shows chosen is no change to ui
+	t, c := f.t, f.c
+	ln := &gridLine[T, K]{key: it, tick: ui.NewSignal(0)}
+	mu.Lock()
+	n := t.nodes[it.k]
+	if n == nil {
+		mu.Unlock()
 		return
 	}
-	ui.Text(c, text).SingleLine()
+	if it.head == 0 {
+		ln.r = &n.data
+	}
+	ln.ver = t.itemVersion(it)
+	if t.checks && it.head == 0 {
+		ln.checked = ui.NewSignal(t.checked.value.Has(it.k))
+	}
+	image, side, label := t.image, t.imageSize, t.labelRow
+	mu.Unlock()
+	f.lines[it] = ln
+	ui.OnCleanup(func() {
+		if f.lines[it] == ln {
+			delete(f.lines, it)
+		}
+	})
+	if it.head == waitRow {
+		ui.Text(func() string {
+			ln.tick.Get()
+			mu.Lock()
+			defer mu.Unlock()
+			return t.loadingText()
+		}).Style(style.SingleLine(true), style.TextColor(c.Theme().TextMuted))
+		return
+	}
+	side = cmp.Or(side, iconSide(c))
+	text := follow(ln, t.text)
+	ui.Row().Style(style.Dynamic(func() style.Attr {
+		out := []style.Attr{style.Align(style.Center), style.Gap(c.Theme().Space(1)), style.Grow(1)}
+		if tk, scale := skinOf(c); tk != nil && tk.RowHeight > 0 {
+			out = append(out, style.MinHeight(tk.RowHeight*scale))
+		}
+		return style.Of(out...)
+	})).Children(func() {
+		if ln.checked != nil {
+			// It takes no focus: Space checks the node chosen.
+			k := it.k
+			checkSized(c, ui.Checkbox(ln.checked, ""), ln.checked.Get).Label(text).TabStop(false).KeepFocus().OnChange(func() {
+				locked(func() { t.check(k, !t.checked.value.Has(k)) })
+			})
+		}
+		if image != nil {
+			ui.Dynamic(func() {
+				if b := follow(ln, image)(); b != nil {
+					ui.Image(b).Style(style.Size(side))
+				}
+			})
+		}
+		if label != nil && label(f, ln, text) {
+			return
+		}
+		e := ui.Text(text).Style(style.SingleLine(true))
+		if ln.checked != nil {
+			e.AccessHidden(true) // the item, not its text, is the node
+		}
+	})
 }
 
 func (t *TreeViewWidget[T, K]) fillsAcross() bool { return true }

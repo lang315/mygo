@@ -72,6 +72,12 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	item := func(name string, l *ListBoxWidget[litem, string], set func(*ListBoxWidget[litem, string]), do func(*ui.Tester), want string) row {
 		return row{name: "ListBox " + name, w: l, set: func() { set(l) }, do: do, got: func() any { return fmt.Sprint(l.Selected(), l.Checked()) }, want: want}
 	}
+	node := func(name string, tv *TreeViewWidget[tnode, string], set func(*TreeViewWidget[tnode, string]), do func(*ui.Tester), want string) row {
+		return row{name: "TreeView " + name, w: tv, set: func() { set(tv) }, do: do, got: func() any {
+			k, _ := tv.Selected()
+			return fmt.Sprint(k, " ", tv.Checked(), " ", tv.Expanded())
+		}, want: want}
+	}
 	group, flat := RadioGroup(false, opts...), RadioGroup(false, opts...)
 	one, two := RadioButton("One").SetChecked(true), RadioButton("Two")
 	heard, other := RadioButton("One").SetChecked(true), RadioButton("Two")
@@ -133,6 +139,10 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		item("click on the item it showed", fruitBox().SetSelected("a"), func(l *ListBoxWidget[litem, string]) { l.SetSelected("c") }, click("Apple"), "[a] []"),
 		item("Space", newChecked().SetItems(fruit).SetSelected("a"), func(l *ListBoxWidget[litem, string]) { l.SetChecked([]string{"a"}, true) }, keys(ui.KeySpace), "[a] []"),
 		item("Cmd-click", fruitBox().Multi().SetSelected("a"), func(l *ListBoxWidget[litem, string]) { l.SetSelected("c") }, func(tt *ui.Tester) { clickWith(tt, ui.Cmd, "Date") }, "[c d] []"),
+		node("arrow", fileTree().Expand("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("A1") }, keys(ui.KeyDown), "A2 [] [A]"),
+		node("click on the node it showed", fileTree().SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("B") }, click("Alpha"), "A [] []"),
+		node("Space", fileTree().CheckBoxes().SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetChecked([]string{"A"}, true) }, keys(ui.KeySpace), "A [] []"),
+		node("Right after Collapse", fileTree().Expand("A").SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.Collapse("A") }, keys(ui.KeyRight), "A [] [A]"),
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "RangeSpin", w: span, set: func() { span.SetValues(10, 20) }, do: click("maximum Increase"), got: func() any { lo, hi := span.Values(); return [2]float64{lo, hi} }, want: [2]float64{10, 21}, nofoci: true},
 	} {
