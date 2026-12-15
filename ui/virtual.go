@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"slices"
+	"sort"
 	"time"
 
 	"github.com/egoist/mygo/internal/reactive"
@@ -140,6 +141,11 @@ type virtual[T any, K comparable] struct {
 	spaced   float32
 	hs       rowHeights
 	overscan int
+	// lines, with fixed, returns the rows, in order, that are as high as
+	// their content instead, lineH, measured as the first of them is laid
+	// out (fixed until then): a grid's headers (GridElement.Headers).
+	lines func() []int
+	lineH float32
 
 	// The place: the anchor row, of anchorKey when keyed, and how far its
 	// top is above the view's.
@@ -213,6 +219,9 @@ type virtual[T any, K comparable] struct {
 	// pressing runs before a press on a row does anything (BeforePress).
 	pressing func()
 	stuck    *vrow[T, K]
+	// readBefore is the row the stuck header is read before, in the order
+	// of the items (readStuck), 0 for after all.
+	readBefore nodeID
 	// pageBox has a page from beyond the view take the list's frame too
 	// (PageByTheBox).
 	pageBox bool
@@ -343,7 +352,7 @@ func (v *virtual[T, K]) total() float64 {
 		return 0
 	}
 	if v.fixed > 0 {
-		return float64(v.n)*float64(v.fixed+v.gap) - float64(v.gap)
+		return v.top(v.n) - float64(v.gap)
 	}
 	v.hs.n = v.n
 	return v.hs.top(v.n, float64(v.gap)) - float64(v.gap)
@@ -352,7 +361,12 @@ func (v *virtual[T, K]) total() float64 {
 // top returns where row i starts in the content.
 func (v *virtual[T, K]) top(i int) float64 {
 	if v.fixed > 0 {
-		return float64(i) * float64(v.fixed+v.gap)
+		y := float64(i) * float64(v.fixed+v.gap)
+		if v.lines != nil {
+			k, _ := slices.BinarySearch(v.lines(), i)
+			y -= float64(k) * float64(v.fixed-v.lineHeight())
+		}
+		return y
 	}
 	return v.hs.top(i, float64(v.gap))
 }
@@ -360,9 +374,40 @@ func (v *virtual[T, K]) top(i int) float64 {
 // height returns the height of row i, known or estimated.
 func (v *virtual[T, K]) height(i int) float64 {
 	if v.fixed > 0 {
+		if v.isLine(i) {
+			return float64(v.lineHeight())
+		}
 		return float64(v.fixed)
 	}
 	return v.hs.height(i)
+}
+
+// readStuck returns the node of the header stuck at the top, which is its
+// rows' last child to paint over them, and the row assistive technology
+// reads it before, in the order of the items: 0 for none.
+func (v *virtual[T, K]) readStuck() (stuck, before nodeID) {
+	if v.stuck == nil {
+		return 0, 0
+	}
+	return v.stuck.node, v.readBefore
+}
+
+// isLine reports whether row i is one of lines.
+func (v *virtual[T, K]) isLine(i int) bool {
+	if v.lines == nil {
+		return false
+	}
+	_, ok := slices.BinarySearch(v.lines(), i)
+	return ok
+}
+
+// lineHeight returns the height of the rows of lines: fixed until one is
+// measured.
+func (v *virtual[T, K]) lineHeight() float32 {
+	if v.lineH > 0 {
+		return v.lineH
+	}
+	return v.fixed
 }
 
 // rowAt returns the row at y in the content.
@@ -371,6 +416,9 @@ func (v *virtual[T, K]) rowAt(y float64) int {
 		return 0
 	}
 	if v.fixed > 0 {
+		if v.lines != nil {
+			return max(0, min(sort.Search(v.n, func(i int) bool { return v.top(i+1) > y }), v.n-1))
+		}
 		return max(0, min(int(y/float64(v.fixed+v.gap)), v.n-1))
 	}
 	return max(0, min(v.hs.rowAt(y, float64(v.gap)), v.n-1))
@@ -815,6 +863,12 @@ func (v *virtual[T, K]) outOfCover(i int, y float64, dir int) (float64, bool) {
 // narrowest too.
 func (v *virtual[T, K]) full(r *vrow[T, K]) float32 {
 	if v.fixed > 0 {
+		if v.isLine(r.i) {
+			if v.lineH == 0 {
+				v.lineH = max(v.e.heightAt(r.node, v.rowWidth(), inf), 1)
+			}
+			return v.lineH
+		}
 		return v.fixed
 	}
 	return v.e.heightAt(r.node, v.rowWidth(), inf)
@@ -1260,7 +1314,14 @@ func (v *virtual[T, K]) layout(full bool) {
 		v.glideIn()
 	}
 	var next nodeID
+	v.readBefore = 0
 	if v.stuck != nil {
+		for _, r := range v.order {
+			if r.i > v.stuck.i {
+				v.readBefore = r.node
+				break
+			}
+		}
 		// The header stuck at the top paints over the rows scrolling
 		// under it, and takes the pointer there: it goes last.
 		if id := v.stuck.node; e.n(v.id).last != id {
@@ -1551,7 +1612,7 @@ func (v *virtual[T, K]) stick(l, t float32) {
 // re-aims, until the rows placed measure it again.
 func (v *virtual[T, K]) measuredHeight(j int, mounts *int) (float64, bool) {
 	if v.fixed > 0 {
-		return float64(v.fixed), false
+		return v.height(j), false
 	}
 	it := v.at(j)
 	if r := v.rows[v.keyOf(it)]; r == nil || r.i != j || r.made != v.gen && (v.same == nil || !v.same(r.item, it)) {
@@ -1723,6 +1784,9 @@ type choice[K comparable] struct {
 	// sel's key for none (ChooseOneAsMany).
 	oneAsMany bool
 	none      K
+	// shiftReplaces has Shift-click choose from the pivot in place of all
+	// others on macOS too (ShiftClickReplaces).
+	shiftReplaces bool
 	// selector tells each row whether it is chosen, waking two when the
 	// choice moves.
 	selector *reactive.Selector[K]
@@ -1908,8 +1972,11 @@ func (ch *choice[K]) skipped(i int) bool { return ch.skip != nil && ch.skip(i) }
 // extend chooses the items from the pivot to i, as Shift does: on macOS
 // in place of those it last chose, elsewhere in place of all others
 // unless keep.
-func (ch *choice[K]) extend(i int, keep bool) {
-	if keep && !macKeys && ch.records != nil {
+func (ch *choice[K]) extend(i int, keep bool) { ch.extendAs(i, keep, macKeys) }
+
+// extendAs is extend, on macOS's terms if mac.
+func (ch *choice[K]) extendAs(i int, keep, mac bool) {
+	if keep && !mac && ch.records != nil {
 		ch.extendBeside(i, false)
 		return
 	}
@@ -1920,7 +1987,7 @@ func (ch *choice[K]) extend(i int, keep bool) {
 		return
 	}
 	lo, hi := min(p, i), max(p, i)
-	trackRange := !macKeys && !keep && ch.rangeTracked
+	trackRange := !mac && !keep && ch.rangeTracked
 	reactive.Batch(func() {
 		if trackRange {
 			gen := ch.gen()
@@ -1933,7 +2000,7 @@ func (ch *choice[K]) extend(i int, keep bool) {
 		}
 		ch.rangeSet = nil
 		switch {
-		case macKeys:
+		case mac:
 			last := max(0, min(p+ch.span, n-1))
 			for j := min(p, last); j <= max(p, last); j++ {
 				if (j < lo || j > hi) && s.Set(ch.key(j), false) {
@@ -2024,7 +2091,7 @@ func (ch *choice[K]) click(i int, mods Modifiers) {
 			ch.choose(i)
 		}
 	case mods&Shift != 0:
-		ch.extend(i, mods&Cmd != 0)
+		ch.extendAs(i, mods&Cmd != 0, macKeys && (!ch.shiftReplaces || mods&Cmd != 0))
 	case mods&Cmd != 0:
 		ch.toggle(i)
 	default:

@@ -33,6 +33,7 @@ func TestMain(m *testing.M) {
 func tester(t *testing.T, w Control) *ui.Tester {
 	t.Helper()
 	tt := ui.NewTester(content(w), 800, 600)
+	t.Cleanup(tt.Close) // else the package's windows keep its view, and its rows, to the end of the run
 	tt.Frame()
 	return tt
 }

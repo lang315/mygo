@@ -23,10 +23,16 @@ func (c *Context) BeforeInput(fn func()) {
 	e.beforeInput = fn
 }
 
-// inputComes runs what BeforeInput set.
+// inputComes runs what BeforeInput set, and lays out what it made anew
+// before the input goes to it, as a press after a layer went does
+// (layer.go): a grid made in place of another knows its columns, whose rows
+// its arrows move by.
 func (e *engine) inputComes() {
 	if e.beforeInput != nil {
 		e.handle(e.beforeInput)
+		if !e.closed && !e.closing && e.laidW > 0 && e.laidH > 0 && e.needsLayout() {
+			e.layout()
+		}
 	}
 }
 

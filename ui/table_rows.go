@@ -161,7 +161,8 @@ func (tb *TableElement[T, K]) RowLines() {
 // RowLook styles the rows with s, fills the one under the pointer with hover
 // unless it is chosen, and those chosen with chosen, their text in text: each
 // color left unset is the theme's, the accent's of a List for the last two.
-// Set it before the table shows.
+// The rows' SelectionLook, set before it, styles those chosen while the
+// table has the focus over that. Set it before the table shows.
 func (tb *TableElement[T, K]) RowLook(s style.Attr, hover, chosen, text style.Color) {
 	l := tb.Rows
 	if !hover.IsSet() {
@@ -170,6 +171,9 @@ func (tb *TableElement[T, K]) RowLook(s style.Attr, hover, chosen, text style.Co
 	t := &l.c.e.styles
 	s = style.Of(l.rowStyle, s)
 	dim, focus := selectionStyles(chosen, text)
+	if l.selLook != nil {
+		focus = style.Of(append([]style.Attr{focus}, l.selLook...)...)
+	}
 	l.styles = chosenStyles{t.pin(t.styleID(s, style.Hover(style.Background(hover)))), t.pin(t.styleID(s, dim)), t.pin(t.styleID(s, focus))}
 	l.v.rowStyle = l.styles[0]
 	tb.t.chosenText = text

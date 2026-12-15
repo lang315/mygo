@@ -965,7 +965,8 @@ func TestAClosedWindowIsFreedWhateverItsControlsKept(t *testing.T) {
 		var win weak.Pointer[ui.Context]
 		func() {
 			box := VBox(0).Add(w, Button("other"))
-			tt := tester(t, box)
+			tt := ui.NewTester(content(box), 800, 600) // not tester's: its Cleanup would keep it to the test's end
+			tt.Frame()
 			for c := range w.views {
 				win = weak.Make(c)
 			}

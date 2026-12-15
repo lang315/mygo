@@ -64,6 +64,7 @@ func treeInColumns[T any, K comparable](t *TreeViewWidget[T, K], columns []ui.Ta
 		o.ChooseOneAsMany(noLine[K]())          // Shift, Cmd+A and Cmd-click as the fork's tree
 		o.EditOnTheText()                       // a slow click edits on the node's text, as the fork's
 		o.AltOpensAll()                         // Shift-click on an arrow opens the node alone, as the fork's
+		o.KeepLookInactive()                    // not gray in an inactive window, as the fork's
 		o.HeaderCell(func(cell ui.Element, _ int) { headerLook(c, cell) })
 		if lookOf(skinhook.KindGridHeader) != nil {
 			o.ColumnsToEdge() // the header's ground ends at the table's edge

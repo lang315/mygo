@@ -22,6 +22,11 @@ var (
 	gridCellStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(style.Grow(1), style.Width(0), themedRadius(6), style.Padding(6), style.Align(style.Center), style.Justify(style.Center), style.Overflow(style.Clip))
 	}}
+	// A header's cell (Headers) goes across the row, what it holds at
+	// its start.
+	gridHeadStyle = &lazyStyle{make: func() style.Attr {
+		return style.Of(style.Grow(1), style.Width(0), style.Align(style.Stretch), style.Overflow(style.Clip))
+	}}
 )
 
 // GridElement is a GridView.
@@ -53,6 +58,8 @@ type GridElement[T any, K comparable] struct {
 	parked []*gridCellRow[T]
 	// hd, nil for none, is what Headers gave (gridview_heads.go).
 	hd *gridHeads
+	// away keeps the focused look in an inactive window (KeepLookInactive).
+	away bool
 }
 
 // gridCellRow is the cell made for an item of a GridView: its node, its
@@ -183,7 +190,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		show:  func(i int) { v.show(g.rowOf(i), 0) },
 		step:  g.step,
 	}
-	el.OnFocus(func(on bool) { g.focus.Set(on) })
+	e.followFocusOwned(el.id, func(on bool) { g.focus.Set(on || g.away && e.awayFrom(el.id)) })
 	el.OnKey(func(k KeyEvent) bool { return g.ch.keyDown(k) || v.pageKeys(k) })
 	// The menu key opens the menu of the item chosen.
 	e.x(el.id).widget = g
@@ -310,7 +317,12 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 	e := c.e
 	item := cr.item
 	k := g.key(item)
-	el := c.add(kindBox).baseStyle(gridCellStyle.get()).Role(RoleListItem)
+	head := g.hd != nil && g.hd.isHead(cr.i)
+	look := gridCellStyle.get()
+	if head {
+		look = gridHeadStyle.get()
+	}
+	el := c.add(kindBox).baseStyle(look).Role(RoleListItem)
 	id := el.id
 	cr.node, cr.gen = id, e.n(id).gen
 	x := e.x(id)
@@ -376,7 +388,7 @@ func (g *GridElement[T, K]) mountCell(c *Context, cr *gridCellRow[T], cell func(
 			e.menuGone = true
 		}
 	}
-	if g.ch.sel != nil || g.ch.set != nil {
+	if !head && (g.ch.sel != nil || g.ch.set != nil) {
 		bindChosen(e, id, k, g.ch.chosen, g.focus, &g.styles)
 	}
 	el.Children(func() { cell(item, ListRow{gridCell[T, K]{g.ch, cr, k, el}}) })

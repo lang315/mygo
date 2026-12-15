@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // ListBoxWidget shows items in a scrolling list, as WinForms' ListBox, and
@@ -596,13 +595,10 @@ func (l *ListBoxWidget[T, K]) show(c *ui.Context, grow style.Attr) *listFrame[T,
 		// The skin's chosen row while the list has the focus, light or
 		// dark as the theme turns; without the focus, ui's gray, as the
 		// fork's.
-		light, dark := skinhook.Get(false), skinhook.Get(true)
-		if light == nil || dark == nil {
-			light, dark = tk, tk
-		}
-		e.SelectionLook(style.Background(style.LightDark(light.RowSelected, dark.RowSelected)),
-			style.TextColor(style.LightDark(skinhook.RowText(light), skinhook.RowText(dark))))
+		_, chosen, text := skinRowColors(tk)
+		e.SelectionLook(style.Background(chosen), style.TextColor(text))
 	}
+	e.KeepLookInactive() // not gray in an inactive window, as the fork's
 	e.Style(grow)
 	l.frameList(c, e.Element)
 	// The name and the tooltip are the list's, not a box's around it.

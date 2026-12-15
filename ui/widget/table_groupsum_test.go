@@ -83,8 +83,10 @@ func nodesPrint(tt *ui.Tester) string {
 }
 
 // mainPrint is nodesPrint of gsGrid(gsCols()...) in profTester, as ui 1.0's
-// table makes it (main's own table made "53:156ca18c5dce3755").
-const mainPrint = "53:57fdd1415ed49dd"
+// table makes it (main's own table made "53:156ca18c5dce3755"), with the
+// first group's header, stuck at the top, read before its rows (review 3g):
+// "53:57fdd1415ed49dd" read it last.
+const mainPrint = "53:356622a57d51658f"
 
 // headLine returns the bounds of the text of the group header head, as
 // "Doc (3)".

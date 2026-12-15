@@ -204,3 +204,26 @@ func (o *OutlineTableElement[T, K]) ChosenDraft() (string, bool) { return o.tabl
 func (o *OutlineTableElement[T, K]) EditChosenFrom(draft string) bool {
 	return o.table.Rows.EditChosenFrom(draft)
 }
+
+// KeepLookInactive is a List's KeepLookInactive for the table's rows. Set it
+// before the table shows.
+func (o *OutlineTableElement[T, K]) KeepLookInactive() *OutlineTableElement[T, K] {
+	o.table.Rows.KeepLookInactive()
+	return o
+}
+
+// ShiftClickReplaces has a Shift-click choose the items from the pivot, the
+// last clicked, to the one clicked in place of all others on macOS too, as
+// the fork's lists did, not only in place of those Shift chose last, as
+// Finder does. Set it before the list shows.
+func (l *ListElement[T, K]) ShiftClickReplaces() *ListElement[T, K] {
+	l.ch.shiftReplaces = true
+	return l
+}
+
+// ShiftClickReplaces is a List's ShiftClickReplaces for the grid. Set it
+// before the grid shows.
+func (g *GridElement[T, K]) ShiftClickReplaces() *GridElement[T, K] {
+	g.ch.shiftReplaces = true
+	return g
+}

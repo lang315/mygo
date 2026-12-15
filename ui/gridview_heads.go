@@ -3,6 +3,8 @@ package ui
 import (
 	"slices"
 	"sort"
+
+	"github.com/egoist/mygo/style"
 )
 
 // gridHeads is what Headers gives a GridView: the items that head a group,
@@ -19,12 +21,16 @@ type gridHeads struct {
 }
 
 // Headers makes the items at the indexes heads returns, in order, headers:
-// each takes a row across the grid, as a group's title, and the items after
-// it start a row of their own. The keys and clicks pass over them, and they
-// are not chosen. heads is read as the items change, which is when it may.
-// Set it before the grid shows.
+// each takes a row across the grid, as high as what it shows, as a group's
+// title, and the items after it start a row of their own. The keys and
+// clicks pass over them, and they are not chosen. heads is read as the
+// items change, which is when it may. Set it before the grid shows.
 func (g *GridElement[T, K]) Headers(heads func() []int) *GridElement[T, K] {
 	g.hd = &gridHeads{heads: heads}
+	g.v.lines = func() []int {
+		g.hd.sync(len(g.items), g.gen, g.cols)
+		return g.hd.first
+	}
 	g.ch.skip = g.hd.isHead
 	step := g.step
 	g.ch.step = func(i int, k Key) int { return g.stepOver(step, i, k) }
@@ -168,15 +174,25 @@ func (g *GridElement[T, K]) stepOver(step func(int, Key) int, i int, k Key) int 
 	return step(i, k)
 }
 
-// Place returns where the grid is scrolled, for SetPlace of the one made in
-// its place.
+// Place returns where the grid is scrolled, by the first item of its top
+// row, or of the next while less than half of it shows, for SetPlace of the
+// one made in its place.
 func (g *GridElement[T, K]) Place() ListPlace {
-	return ListPlace{g.v.anchor, g.v.off, g.v.following}
+	row, off := g.v.anchor, g.v.off
+	if h := g.v.height(row); off > h/2 && row+1 < g.v.n {
+		row, off = row+1, off-h-float64(g.v.gap)
+	}
+	return ListPlace{g.firstOf(row), off, g.v.following, g.cellH}
 }
 
-// SetPlace scrolls a grid not shown yet where p is.
+// SetPlace scrolls a grid not shown yet where p is: to the row of the item
+// at the top of the grid p is of, whose cells may be of another size, as an
+// icon view's are in another view.
 func (g *GridElement[T, K]) SetPlace(p ListPlace) {
-	g.v.anchor, g.v.off, g.v.keyed = p.row, p.off, false
+	g.v.anchor, g.v.off, g.v.keyed = g.rowOf(min(max(p.row, 0), max(len(g.items)-1, 0))), p.off, false
+	if p.h != g.cellH {
+		g.v.off = 0
+	}
 }
 
 // BeforePress has fn run before a press of the pointer on an item chooses or
@@ -231,8 +247,25 @@ func (p TablePlace[K]) Keys() ChoiceKeys[K] {
 	return ChoiceKeys[K]{Cursor: p.cursor, HasCursor: p.ok, Pivot: p.pivotKey, HasPivot: p.pivoted}
 }
 
+// SelectionLook styles the items chosen while the grid has the focus with
+// look, over the accent, as a List's SelectionLook does; with AccentChoice,
+// also those of a grid without it. Set it before the grid shows.
+func (g *GridElement[T, K]) SelectionLook(look ...style.Attr) *GridElement[T, K] {
+	t := &g.c.e.styles
+	g.styles[2] = t.pin(t.styleID(gridCellStyle.get(), style.Of(append([]style.Attr{chosenFocus.get()}, look...)...)))
+	return g
+}
+
+// KeepLookInactive is a List's KeepLookInactive for the grid. Set it before
+// the grid shows.
+func (g *GridElement[T, K]) KeepLookInactive() *GridElement[T, K] {
+	g.away = true
+	return g
+}
+
 // AccentChoice shows the items chosen in the accent with the focus or
-// without, as an icon view does. Set it before the grid shows.
+// without, as an icon view does. Set it after SelectionLook, before the
+// grid shows.
 func (g *GridElement[T, K]) AccentChoice() *GridElement[T, K] {
 	g.styles[1] = g.styles[2]
 	return g

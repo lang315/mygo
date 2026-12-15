@@ -29,13 +29,18 @@ func useLooks(t *testing.T, looks map[string]string) {
 	t.Cleanup(calmOff)
 }
 
-// useCalm turns Calm on or off, failing the test without UseCalm.
+// useCalm turns Calm on or off, failing the test without UseCalm. Turned on,
+// it goes off as the test ends, so that no test after it runs under Calm
+// (go test -shuffle).
 func useCalm(t *testing.T, on bool) {
 	t.Helper()
 	if UseCalm == nil {
 		t.Fatal("UseCalm is not set: usecalm_external_test.go is not built")
 	}
 	UseCalm(on)
+	if on {
+		t.Cleanup(calmOff)
+	}
 }
 
 // calmOff turns every skin off, for a Cleanup.

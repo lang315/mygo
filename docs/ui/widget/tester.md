@@ -22,7 +22,8 @@ func TestSignIn(t *testing.T) {
 `NewTester(t, control, w, h)` draws one control; `TestForm(t, form)` draws a
 form's view, with its header, tool strip and status strip; `TestDialog(t, d)`
 is a `TestForm` whose `Run` blocks without a window (see `Dialog`). `t` is
-any `widget.TB`: `*testing.T` and `*testing.B`.
+any `widget.TB`: `*testing.T` and `*testing.B`. Each closes its window as the
+test ends (`t.Cleanup`), which frees what its controls hold.
 
 ## Finding
 

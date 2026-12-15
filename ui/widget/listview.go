@@ -389,7 +389,14 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 		})
 	}
 	f.view, f.keys, f.give = g.Element, g.ChoiceKeys, g.SetChoiceKeys
+	if tk, _ := skinOf(c); tk != nil {
+		// The skin's chosen row, as Details', focused or not, as the fork's.
+		_, chosen, text := skinRowColors(tk)
+		g.SelectionLook(style.Background(chosen), style.TextColor(text))
+	}
 	g.AccentChoice()
+	g.KeepLookInactive()
+	g.ShiftClickReplaces()
 	g.BeforePress(f.pressed)
 	g.ExtendWithCmd()
 	g.OnChange(f.userChanged)
@@ -415,11 +422,16 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 	}
 	g.KeepScrollbars(true) // as the fork's lists: also with the pointer elsewhere
 	t.frameList(c, g.Element, &lv.core)
-	keep(t, "place", func() any { return viewPlace[K]{g.Place(), g.ChoiceKeys(), mode} }, func(v any) {
+	t.listMenu(f, g.Element, menu, menuFunc)
+	keep(t, "place", func() any {
+		p := g.Place()
+		return viewPlace[K]{details: f.kept.details, list: &p, keys: g.ChoiceKeys(), mode: mode}
+	}, func(v any) {
 		switch p := v.(type) {
 		case viewPlace[K]:
-			if p.mode == mode {
-				g.SetPlace(p.list)
+			f.kept = p
+			if p.list != nil {
+				g.SetPlace(*p.list)
 			}
 			g.SetChoiceKeys(p.keys)
 		case ui.TablePlace[lineKey[K]]:
@@ -440,12 +452,14 @@ func (lv *ListViewWidget[T, K]) item(f *gridFrame[T, K], item int, mode ViewMode
 		return
 	}
 	ln, t := f.line(item), lv.t
-	text := follow(ln, func(r *T) string {
-		if vis := t.visCols; len(vis) > 0 {
-			return t.cols[vis[0]].Text(r)
+	// The first column's text, hidden in Details or not, as the fork's.
+	first := func(r *T) string {
+		if len(t.cols) > 0 {
+			return t.cols[0].Text(r)
 		}
 		return ""
-	})
+	}
+	text := follow(ln, first)
 	img := follow(ln, func(r *T) *ui.Bitmap {
 		switch {
 		case lv.image != nil:
@@ -470,7 +484,7 @@ func (lv *ListViewWidget[T, K]) item(f *gridFrame[T, K], item int, mode ViewMode
 			ui.Row().Style(style.Align(style.Start)).Children(func() {
 				if checks {
 					// Idle, it has no panel but over a picture, to read there.
-					box := f.checkCell(item)
+					box := f.checkCell(item, first)
 					on := ln.checked.Get
 					box.FaceStyle(style.Dynamic(func() style.Attr {
 						if on() || img() != nil {
@@ -489,7 +503,7 @@ func (lv *ListViewWidget[T, K]) item(f *gridFrame[T, K], item int, mode ViewMode
 	// Details cell lays them out.
 	ui.Row().Style(style.AlignSelf(style.Stretch), style.Align(style.Center), style.Gap(th.Space(2)), style.PaddingLeft(th.Space(1))).Children(func() {
 		if checks {
-			f.checkCell(item)
+			f.checkCell(item, first)
 		}
 		icon(small)
 		ui.Text(text).Style(style.SingleLine(true))

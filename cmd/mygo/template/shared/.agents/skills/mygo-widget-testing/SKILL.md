@@ -34,7 +34,7 @@ func TestSignIn(t *testing.T) {
 }
 ```
 
-- `widget.NewTester(t, control, w, h)` draws one control. `widget.TestForm(t, form)` draws a form's view with its header, tool strip and status strip. `t` is a `*testing.T` or `*testing.B`.
+- `widget.NewTester(t, control, w, h)` draws one control. `widget.TestForm(t, form)` draws a form's view with its header, tool strip and status strip. `t` is a `*testing.T` or `*testing.B`; the Tester closes as the test ends.
 - Make the controls, then the tester. Assert on the controls' getters (`widget.TextBoxWidget.Text`) as well as on what the tester reads.
 
 ## Finding

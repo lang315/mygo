@@ -1204,6 +1204,11 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 	}
 	old := e.focused
 	e.focused, e.focusVisible = id, keyboard
+	if id != 0 || !e.unfocused {
+		e.away = 0
+	} else if old != 0 {
+		e.away = old
+	}
 	// The button Space holds down clicks no more as it goes up, though
 	// the focus may come back before it does.
 	e.spaceUp(false)

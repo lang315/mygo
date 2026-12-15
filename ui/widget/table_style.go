@@ -20,22 +20,40 @@ func (f *gridFrame[T, K]) dress(grid bool) {
 	if grid || lookOf(skinhook.KindGridHeader) != nil { // a header's ground and edges end there too
 		tb.ColumnsToEdge()
 	}
-	var hover, chosen, text style.Color
+	var hover, text style.Color
 	if tk, scale := skinOf(c); tk != nil {
-		hover, chosen, text = tk.RowHover, tk.RowSelected, skinhook.RowText(tk)
+		var chosen style.Color
+		hover, chosen, text = skinRowColors(tk)
 		tb.LeastHeights(tk.RowHeight*scale, tk.HeaderHeight*scale)
+		// The skin's chosen row while the table has the focus, ui's gray
+		// without, as the fork's.
+		tb.Rows.SelectionLook(style.Background(chosen), style.TextColor(text))
 	}
 	f.sectionLook(grid)
 	if f.tallHead {
 		tb.HeaderHeight(f.headerHeight() + f.lineHeight())
 	}
-	tb.RowLook(style.Attr{}, hover, chosen, text)
+	tb.RowLook(style.Attr{}, hover, style.Color{}, text)
+	tb.Rows.KeepLookInactive()   // as the fork's, not gray in an inactive window
+	tb.Rows.ShiftClickReplaces() // as the fork's, also on macOS
 	tb.KeepScrollbars(true)
 	if t.framer != nil {
 		t.frameList(c, tb.Element, t.framer) // a ListView's style frames it too
 	} else {
 		t.frameList(c, tb.Element)
 	}
+}
+
+// skinRowColors returns the colors of tk's rows under the pointer and
+// chosen, and of the chosen rows' text, each light or dark as the theme
+// turns.
+func skinRowColors(tk *skinhook.Tokens) (hover, chosen, text style.Color) {
+	light, dark := skinhook.Get(false), skinhook.Get(true)
+	if light == nil || dark == nil {
+		light, dark = tk, tk
+	}
+	return style.LightDark(light.RowHover, dark.RowHover), style.LightDark(light.RowSelected, dark.RowSelected),
+		style.LightDark(skinhook.RowText(light), skinhook.RowText(dark))
 }
 
 // sectionLook has the headers of the groups go across the rows, as high as they

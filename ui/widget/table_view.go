@@ -31,6 +31,8 @@ type gridFrame[T any, K comparable] struct {
 	c     *ui.Context
 	tb    *ui.TableElement[int, lineKey[K]]
 	shape gridShape // what it was made for
+	// kept is the place of a ListView's views that came to it (keep).
+	kept viewPlace[K]
 	// view is the element of the rows, which takes the focus; keys, in a
 	// view that is not a table, returns the keys it moves from.
 	view ui.Element
@@ -208,7 +210,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		ci, ok := f.columnOf(col)
 		switch {
 		case !ok:
-			f.checkCell(item)
+			f.checkCell(item, t.firstShown)
 		case status != nil:
 			f.look = status(f, f.line(item), ci, func() { f.cell(item, ci) })
 		default:
@@ -285,11 +287,21 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		})
 	}
 	t.events(f)
-	keep(t, "place", func() any { return tb.Place() }, func(v any) {
+	keep(t, "place", func() any {
+		p := tb.Place()
+		if t.icons == nil {
+			return p
+		}
+		return viewPlace[K]{details: &p, list: f.kept.list, keys: p.Keys(), mode: ViewDetails}
+	}, func(v any) {
 		switch p := v.(type) {
 		case ui.TablePlace[lineKey[K]]:
 			tb.SetPlace(p)
-		case viewPlace[K]: // of another view of a ListView
+		case viewPlace[K]: // of a ListView
+			f.kept = p
+			if p.details != nil {
+				tb.SetPlace(*p.details)
+			}
 			tb.Rows.SetChoiceKeys(p.keys)
 		}
 	})
@@ -307,13 +319,15 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	}
 }
 
-// viewPlace is what a view of a ListView that is not Details keeps across a
-// move: where it is scrolled, in mode, and the keys it moves from, which the
-// other views take on.
+// viewPlace is what a view of a ListView keeps across a move and a change of
+// view: where Details is scrolled, and the icon views, which share one place
+// by its first item, as the fork's, each kept while the other shows; the view
+// it was, mode; and the keys it moves from, which the other views take on.
 type viewPlace[K comparable] struct {
-	list ui.ListPlace
-	keys ui.ChoiceKeys[lineKey[K]]
-	mode ViewMode
+	details *ui.TablePlace[lineKey[K]]
+	list    *ui.ListPlace
+	keys    ui.ChoiceKeys[lineKey[K]]
+	mode    ViewMode
 }
 
 // follow has f take the changes of the grid as the widget's place p moves, or
@@ -540,6 +554,9 @@ func (f *gridFrame[T, K]) label(item int) string {
 		g := f.groups[-1-item]
 		return groupText(g.Title, g.Len)
 	}
+	if f.t.icons != nil && f.shape.mode != ViewDetails && len(f.t.cols) > 0 {
+		return f.t.cols[0].Text(&f.rows[item]) // an icon's text, Details' columns hidden or not
+	}
 	if vis := f.t.visCols; len(vis) > 0 {
 		return f.t.cols[vis[0]].Text(&f.rows[item])
 	}
@@ -627,20 +644,25 @@ func follow[T any, K comparable, V any](ln *gridLine[T, K], read func(r *T) V) f
 	}
 }
 
-// checkCell makes the check box of a row. It takes no focus: Space checks the
-// rows chosen.
-func (f *gridFrame[T, K]) checkCell(item int) ui.Element {
+// checkCell makes the check box of a row, named after the row's text. It takes
+// no focus: Space checks the rows chosen.
+func (f *gridFrame[T, K]) checkCell(item int, text func(*T) string) ui.Element {
 	ln, t := f.line(item), f.t
 	k := ln.key
 	mu.Lock()
 	ln.checked = ui.NewSignal(t.checked.value.Has(k.k))
 	mu.Unlock()
 	return checkSized(f.c, ui.Checkbox(ln.checked, ""), ln.checked.Get).Label(follow(ln, func(r *T) string {
-		if vis := t.visCols; len(vis) > 0 {
-			return "Check " + t.cols[vis[0]].Text(r)
-		}
-		return "Check "
+		return "Check " + text(r)
 	})).TabStop(false).KeepFocus().OnChange(func() { t.toggleCheck(k.k) })
+}
+
+// firstShown returns the text of r in the first column shown.
+func (t *DataGridViewWidget[T, K]) firstShown(r *T) string {
+	if vis := t.visCols; len(vis) > 0 {
+		return t.cols[vis[0]].Text(r)
+	}
+	return ""
 }
 
 // checkAllCell makes the header's check box, which checks the rows shown.
