@@ -96,6 +96,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	stars := Rating(5).SetValue(1)
 	bold, italic := CheckButton("Bold"), CheckButton("Italic")
 	segs, shown := Segmented("A", "B", "C"), Segmented("A", "B", "C")
+	find, clear := SearchBox().SetText("abc"), SearchBox()
 	split := SplitContainer(Label("a"), Label("b"))
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
@@ -159,6 +160,8 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "CheckButton click", w: italic, set: func() { italic.SetChecked(true) }, do: click("Italic"), got: func() any { return italic.Checked() }, want: false, nofoci: true},
 		{name: "Segmented arrow", w: segs, set: func() { segs.SetSelected(1) }, do: keys(ui.KeyRight), got: func() any { return segs.Selected() }, want: 2},
 		{name: "Segmented click on the segment it showed", w: shown, set: func() { shown.SetSelected(2) }, do: click("A"), got: func() any { return shown.Selected() }, want: 0, nofoci: true},
+		{name: "SearchBox typing", w: find, first: keys(ui.KeyEnd), set: func() { find.SetText("xyz") }, do: text("1"), got: func() any { return find.Text() }, want: "xyz1"},
+		{name: "SearchBox Escape", w: clear, set: func() { clear.SetText("xyz") }, do: keys(ui.KeyEscape), got: func() any { return clear.Text() }, want: ""},
 		{name: "RangeSpin", w: span, set: func() { span.SetValues(10, 20) }, do: click("maximum Increase"), got: func() any { lo, hi := span.Values(); return [2]float64{lo, hi} }, want: [2]float64{10, 21}, nofoci: true},
 	} {
 		t.Run(r.name, func(t *testing.T) {

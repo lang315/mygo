@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -65,7 +64,7 @@ func TestSearchBoxPlaceholderShowsWhenEmpty(t *testing.T) {
 // Added: the placeholder takes the skin's TextPlaceholder, as a TextBox's.
 func TestSearchBoxPlaceholderTakesTheSkin(t *testing.T) {
 	light, _ := useTestSkin(t)
-	light.TextPlaceholder = ui.Hex("#ff00aa")
+	light.TextPlaceholder = style.Hex("#ff00aa")
 	tt := NewTester(t, SearchBox().SetPlaceholder("HHHH HHHH"), 400, 120)
 	tt.Settle()
 	if n := countNear(tt.Image(), ui.Rect{}, true, light.TextPlaceholder, 40); n < 10 {

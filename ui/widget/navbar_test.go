@@ -67,17 +67,6 @@ func item(tt *Tester, s string) *Node { return tt.Find(ByRole(ui.RoleButton).Lab
 // header finds the header named s.
 func header(tt *Tester, s string) *Node { return tt.Find(ByRole(ui.RoleDisclosure).Label(s)) }
 
-// currents are the names of the elements that are the current page.
-func currents(tt *Tester) []string {
-	var names []string
-	for _, a := range tt.AccessAll() {
-		if a.Current == ui.CurrentPage {
-			names = append(names, a.Name)
-		}
-	}
-	return names
-}
-
 // closeRuns lets a group's close or open run to its end.
 func closeRuns(tt *Tester) {
 	tt.Settle() // a frame starts it: a setter's change shows in the next

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -15,21 +13,19 @@ import (
 type BreadCrumbWidget struct {
 	common[BreadCrumbWidget]
 	items    []string
-	chosen   int // ui's, which only the drawing thread touches
 	onSelect func(i int)
-	pick     func() // picked, made once
 }
 
 // BreadCrumb makes a path of items, the first first.
 func BreadCrumb(items ...string) *BreadCrumbWidget {
-	b := &BreadCrumbWidget{items: slices.Clone(items), chosen: -1}
+	b := &BreadCrumbWidget{items: slices.Clone(items)}
 	b.init(b)
 	return b
 }
 
 // SetItems replaces the items.
 func (b *BreadCrumbWidget) SetItems(items ...string) *BreadCrumbWidget {
-	items = slices.Clone(items) // ui reads the slice while it draws
+	items = slices.Clone(items) // the windows read the slice as they show it
 	b.change(func() { b.items = items })
 	return b
 }
@@ -42,9 +38,8 @@ func (b *BreadCrumbWidget) OnSelect(fn func(i int)) *BreadCrumbWidget {
 	return b
 }
 
-// picked is ui's OnChange callback, made once.
-func (b *BreadCrumbWidget) picked() {
-	i := b.chosen
+// picked is ui's choose callback: it runs the OnSelect of the moment.
+func (b *BreadCrumbWidget) picked(i int) {
 	mu.Lock()
 	fn := b.onSelect
 	mu.Unlock()
@@ -54,8 +49,5 @@ func (b *BreadCrumbWidget) picked() {
 }
 
 func (b *BreadCrumbWidget) build(c *ui.Context) ui.Element {
-	if b.pick == nil {
-		b.pick = b.picked
-	}
-	return ui.Breadcrumbs(c, b.items, &b.chosen).OnChange(b.pick)
+	return ui.Breadcrumbs(read(&b.core, func() []string { return b.items }), b.picked)
 }
