@@ -501,9 +501,10 @@ func (ed *textEdit) editKey(k KeyEvent) bool {
 	case k.Key == KeyEnd && mods == 0:
 		_, e := ed.lineEdges(ed.caret)
 		move(e)
-	case k.Key == KeyHome && mods == Ctrl, mac && k.Key == KeyUp && mods == Super:
+	// Cmd+Home and Cmd+End in a line too, on macOS, as before 1.0.
+	case k.Key == KeyHome && (mods == Ctrl || mac && mods == Super && !ed.multi), mac && k.Key == KeyUp && mods == Super:
 		move(0)
-	case k.Key == KeyEnd && mods == Ctrl, mac && k.Key == KeyDown && mods == Super:
+	case k.Key == KeyEnd && (mods == Ctrl || mac && mods == Super && !ed.multi), mac && k.Key == KeyDown && mods == Super:
 		move(n)
 	case (k.Key == KeyUp || k.Key == KeyDown) && mods == word:
 		// By paragraphs, as the rich text editor (package richtext): up
