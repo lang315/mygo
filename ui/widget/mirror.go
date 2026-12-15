@@ -70,3 +70,21 @@ func (m *mirror[T]) commit(b *core, s *ui.Signal[T]) bool {
 	b.changed()
 	return true
 }
+
+// userChange returns, for a Watch of s, m's signal of a window, a check of
+// whether the change s just took is the user's: a setter's value coming back
+// is not, nor what s held while a setter's was on its way, which follows.
+// For values ui edits without an OnChange, as a popover's open state. The
+// check runs under mu.
+func (m *mirror[T]) userChange() func() bool {
+	mu.Lock()
+	seen := m.sets
+	mu.Unlock()
+	return func() bool {
+		if m.sets != seen {
+			seen = m.sets
+			return false
+		}
+		return true
+	}
+}

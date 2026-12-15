@@ -174,9 +174,12 @@ func (e *CalcEditWidget) build(c *ui.Context) ui.Element {
 	}
 	// The user's open and close are the widget's, a setter's come back equal;
 	// the calculator starts from the value as it opens.
+	user := e.open.userChange()
 	ui.Watch(open.Get, func(on, _ bool) {
 		locked(func() {
-			e.open.commit(&e.core, open)
+			if user() {
+				e.open.commit(&e.core, open)
+			}
 			was := e.wasOpen
 			e.wasOpen = on
 			if on && !was {

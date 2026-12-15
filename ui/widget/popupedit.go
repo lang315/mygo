@@ -79,10 +79,11 @@ func (p *PopupEditWidget) build(c *ui.Context) ui.Element {
 	})
 	// The user's open and close are the widget's; a setter's come back
 	// equal, and a close by the user runs OnClosed.
+	user := p.open.userChange()
 	ui.Watch(open.Get, func(on, _ bool) {
 		var fn func()
 		locked(func() {
-			if p.open.commit(&p.core, open) && !on {
+			if user() && p.open.commit(&p.core, open) && !on {
 				fn = p.onClosed
 			}
 		})
