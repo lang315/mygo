@@ -119,7 +119,9 @@ func splitButton(c *Context, label string, primary bool) SplitButtonParts {
 	if primary {
 		ink = l.primaryInk
 	}
-	g := c.add(kindBox).baseStyle(group).Role(RoleGroup)
+	// Its parts run across, Left and Right moving between them: told, the
+	// group reads unnamed too.
+	g := c.add(kindBox).baseStyle(group).Role(RoleGroup).Orientation(Horizontal)
 	id := g.id
 	// The segments are square where they meet, rounded inside the
 	// group's border elsewhere.
@@ -158,20 +160,15 @@ func splitButton(c *Context, label string, primary bool) SplitButtonParts {
 	}
 	e.roveIn(id)
 	arrow := p.Arrow.id
-	// Alt+Down opens the menu from Button, as on a menu button.
-	p.Button.OnKey(func(k KeyEvent) bool {
-		if k.Key != KeyDown || k.Mods != Alt {
-			return false
-		}
-		if x := e.ext[arrow]; x != nil && x.onKey != nil && e.n(arrow).flags&(flagDisabled|flagRemoved) == 0 {
-			return x.onKey(KeyEvent{Key: KeyDown})
-		}
-		return false
-	})
+	// Alt+Down opens the menu from either part, as on a menu button.
 	g.OnKey(func(k KeyEvent) bool {
 		switch k.Key {
 		case KeyLeft, KeyRight, KeyHome, KeyEnd:
 			return e.groupKey(id, k, false)
+		case KeyDown:
+			if x := e.ext[arrow]; k.Mods == Alt && x != nil && x.onKey != nil && e.n(arrow).flags&(flagDisabled|flagRemoved) == 0 {
+				return x.onKey(KeyEvent{Key: KeyDown})
+			}
 		}
 		return false
 	})

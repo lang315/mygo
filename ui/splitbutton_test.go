@@ -103,6 +103,11 @@ func TestSplitButtonKeys(t *testing.T) {
 	if len(tt.Menu()) != 2 {
 		t.Fatalf("Down on the arrow opened %q", tt.Menu())
 	}
+	tt.CloseMenu()
+	tt.Key(Alt, KeyDown)
+	if len(tt.Menu()) != 2 {
+		t.Fatalf("Alt+Down on the arrow opened %q", tt.Menu())
+	}
 	if err := tt.ChooseMenuItem("Save As…"); err != nil {
 		t.Fatal(err)
 	}
@@ -303,5 +308,16 @@ func TestSplitButtonMenuBase(t *testing.T) {
 	tt.Click("More options")
 	if open.Peek() || tt.HasText("Save As…") {
 		t.Error("a disabled arrow opened its menu")
+	}
+}
+
+// TestSplitButtonGroupReadsUnnamed: assistive technology sees the group
+// around the two parts with no name given too.
+func TestSplitButtonGroupReadsUnnamed(t *testing.T) {
+	tt := NewTester(func() { SplitButton("Save") }, 400, 100)
+	acc := tt.Access()
+	b := accessNode(t, acc, platform.RoleButton, "Save")
+	if b.Parent < 0 || acc.Nodes[b.Parent].Role != platform.RoleGroup {
+		t.Fatalf("Save is in no group: parent %d", b.Parent)
 	}
 }

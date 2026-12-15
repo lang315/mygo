@@ -301,3 +301,23 @@ func TestFocusComesBackAfterHideAndShow(t *testing.T) {
 		t.Errorf("a box hidden and shown, then Right on its TrackBar: %g, want 50 (focus %s)", inner.Value(), zFocused(tt))
 	}
 }
+
+// 7. Alt+Down on a SplitButton's arrow part opens its menu.
+func TestSplitButtonArrowAltDownOpensTheMenu(t *testing.T) {
+	sb := SplitButton("Save", MenuItem{Text: "Save as"})
+	tt := zTester(t, sb, 400, 200)
+	tt.Find(ByLabel("More options")).Focus()
+	tt.Settle()
+	zKey(tt, ui.Alt, ui.KeyDown)
+	if len(tt.Menu()) == 0 {
+		t.Errorf("Alt+Down on the arrow part opened no menu (focus %s)", zFocused(tt))
+	}
+}
+
+// 9. Assistive technology sees a SplitButton's two parts in a group.
+func TestSplitButtonPartsAreAGroup(t *testing.T) {
+	tt := zTester(t, SplitButton("Save"), 400, 100)
+	if !tt.Has(ByRole(ui.RoleGroup)) {
+		t.Errorf("no group around the split button's parts")
+	}
+}
