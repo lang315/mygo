@@ -55,6 +55,7 @@ func (s *ToolStripWidget) build(c *ui.Context) ui.Element {
 			})
 		})
 	})
+	bar.ToolbarWraps(true) // as the fork's strip, a FocusGroup
 	// Its controls as high as the highest, as the fork's strip drew them.
 	return bar.Style(style.Align(style.Stretch), style.Dynamic(func() style.Attr {
 		tk, scale := skinOf(c)

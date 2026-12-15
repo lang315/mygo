@@ -347,3 +347,17 @@ func TestTrackBarKeyStepsAsTheForks(t *testing.T) {
 		}
 	}
 }
+
+// 8. Right on the last item of a tool strip wraps to the first.
+func TestToolStripArrowsWrap(t *testing.T) {
+	var log zLog
+	s := zStripForm(&log, 120, 300)
+	tt := TestForm(t, s.f)
+	tt.Settle()
+	tt.Find(ByLabel("More")).Focus()
+	tt.Settle()
+	zKey(tt, 0, ui.KeyRight)
+	if f := zFocused(tt); f != `button "New"` {
+		t.Errorf("Right on More (the last): focus %s, want the first, New", f)
+	}
+}
