@@ -248,6 +248,13 @@ func renderCell(w Control, d direction, grows func() grow, cell func(e ui.Elemen
 			}
 		}
 	}
+	// Before the build, whose bindings may make what has the focus anew as
+	// the widget changes, as BreadCrumb's links: the element hides with it.
+	ui.Watch(read(b, b.isHidden), func(now, _ bool) {
+		if now && e != (ui.Element{}) {
+			p.win.hides(e)
+		}
+	})
 	if follows {
 		// Out of what remake makes anew, where ui itself keeps the focus.
 		b.keepFocus(w, p.win, func() (ui.Element, *ui.FocusPlace) { return e, focus })

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -154,9 +155,12 @@ func TestSetContentBackKeepsState(t *testing.T) {
 		t.Fatalf("row 25 at %v after scrolling down, was %v: the list did not scroll", before, top)
 	}
 	w.SetContent(Label("other"))
-	frame(fw)
+	wait.Until(t, "other shown", func() bool { frame(fw); return labelY(fw, "other") >= 0 })
 	w.SetContent(s)
-	frame(fw)
+	// A window that took changes for a while takes the next after a breath
+	// (window.come), which a slow run, as under -race, can reach: the frame
+	// may come first.
+	wait.Until(t, "row 25 shown again", func() bool { frame(fw); return labelY(fw, "row 25") >= 0 })
 	if after := labelY(fw, "row 25"); after != before {
 		t.Fatalf("row 25 at %v after swapping the content back, was %v", after, before)
 	}

@@ -74,7 +74,7 @@ func Breadcrumbs[V ListValue[string]](items V, choose func(i int)) Element {
 					if i == len(list)-1 {
 						last := c.add(kindBox).baseStyle(indicatorLooksOf().crumbLastStyle).Role(RoleText).Label(item)
 						e.x(last.id).widget = crumbs{}
-						last.Children(func() { Text(item) })
+						last.Children(func() { crumbText(item) })
 						continue
 					}
 					b := c.add(kindBox).baseStyle(indicatorLooksOf().crumbStyle).Focusable().Role(RoleLink).Label(item)
@@ -83,7 +83,7 @@ func Breadcrumbs[V ListValue[string]](items V, choose func(i int)) Element {
 							choose(i)
 						}
 					})
-					b.Children(func() { Text(item) })
+					b.Children(func() { crumbText(item) })
 				}
 				return struct{}{}
 			})
@@ -91,6 +91,10 @@ func Breadcrumbs[V ListValue[string]](items V, choose func(i int)) Element {
 	})
 	return el
 }
+
+// crumbText is an item's text, which a path too narrow for its items
+// shortens, ending it with "…", rather than letting it run over the next.
+func crumbText(item string) { Text(item).Style(style.SingleLine(true)) }
 
 // Stepper returns a pair of arrows changing value by step between lo and
 // hi, as AppKit's stepper beside a field: a click on an arrow steps up or

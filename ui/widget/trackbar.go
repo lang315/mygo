@@ -72,6 +72,13 @@ func (t *TrackBarWidget) build(c *ui.Context) ui.Element {
 	} else {
 		e = ui.Slider(v, lo, hi)
 	}
+	// The fork's amounts: the arrows a step, or a hundredth of the range,
+	// Page Up and Page Down a tenth, at least a step.
+	arrow := step
+	if arrow <= 0 {
+		arrow = (hi - lo) / 100
+	}
+	e.SliderSteps(arrow, max(arrow, (hi-lo)/10))
 	return e.OnChange(edited(&t.core, &t.value, v, &t.onChange)).OnPress(pressed(c))
 }
 

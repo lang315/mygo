@@ -30,9 +30,25 @@ func (c *Context) BeforeInput(fn func()) {
 func (e *engine) inputComes() {
 	if e.beforeInput != nil {
 		e.handle(e.beforeInput)
-		if !e.closed && !e.closing && e.laidW > 0 && e.laidH > 0 && e.needsLayout() {
+		if !e.closed && !e.closing && e.laidW > 0 && e.laidH > 0 && (e.needsLayout() || len(e.beforeLayout) > 0) {
 			e.layout()
+			// The focus in what a Dynamic made anew comes to the element
+			// in its place (flow.go) before the input, which goes to it.
+			e.laidOut()
 		}
+	}
+}
+
+// laidOut runs what waited for the frame's layout, as an element focusing
+// itself as it shows (AutoFocus), and lays out what it changed.
+func (e *engine) laidOut() {
+	if len(e.beforeLayout) > 0 {
+		fns := e.beforeLayout
+		e.beforeLayout = nil
+		for _, fn := range fns {
+			fn()
+		}
+		e.layout()
 	}
 }
 

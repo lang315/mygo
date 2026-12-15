@@ -1087,16 +1087,7 @@ func (e *engine) frame(now time.Time) {
 	if inspectorBuilt && e.insp != nil {
 		e.insp.laidOut()
 	}
-	if len(e.beforeLayout) > 0 {
-		// What waited for the frame, as an element focusing itself as it
-		// shows (AutoFocus).
-		fns := e.beforeLayout
-		e.beforeLayout = nil
-		for _, fn := range fns {
-			fn()
-		}
-		e.layout()
-	}
+	e.laidOut()
 	if e.revealFocus {
 		// The keyboard came up: what it covers of the input in use shows.
 		e.revealFocus = false

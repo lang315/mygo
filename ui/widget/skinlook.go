@@ -139,11 +139,20 @@ func checkedLook(c *ui.Context, on bool) style.Attr {
 	}
 	tk, _ := skinOf(c)
 	if tk == nil {
-		fill := style.Background(c.Theme().SurfacePressed)
-		return style.Of(fill, style.Hover(fill), style.Pressed(fill))
+		return pressedLook(c, on)
 	}
 	fill := style.Background(tk.Accent.Border)
 	return style.Of(fill, style.BorderWidth(1), style.BorderColor(tk.Accent.Base), style.Hover(fill), style.Pressed(fill))
+}
+
+// pressedLook is the look of a toggle that is on, hovered too, for a
+// Dynamic style: the theme's pressed face.
+func pressedLook(c *ui.Context, on bool) style.Attr {
+	if !on {
+		return style.Attr{}
+	}
+	fill := style.Background(c.Theme().SurfacePressed)
+	return style.Of(fill, style.Hover(fill), style.Pressed(fill))
 }
 
 // checkSized gives e, a check box or a radio button, the skin's CheckSize at

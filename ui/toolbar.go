@@ -108,12 +108,18 @@ func Toolbar(fn func()) Element {
 			return false
 		}
 		to := at
-		// Right to left, Left goes on.
+		// Right to left, Left goes on; ToolbarWraps's, round past an end.
 		switch e.lineKey(id, k.Key) {
 		case KeyRight:
 			to = min(at+1, len(items)-1)
+			if tb.wraps && at == len(items)-1 {
+				to = 0
+			}
 		case KeyLeft:
 			to = max(at-1, 0)
+			if tb.wraps && at == 0 {
+				to = len(items) - 1
+			}
 		case KeyHome:
 			to = 0
 		case KeyEnd:
@@ -137,6 +143,18 @@ type toolbar struct {
 	more  Element
 	over  []hid
 	extra []func(m *Menu)
+	wraps bool // ToolbarWraps's
+}
+
+// ToolbarWraps has the arrows of the Toolbar el go round, Right from its
+// last control to its first and Left back, where they stop at its ends.
+func (el Element) ToolbarWraps(on bool) Element {
+	if id := el.node(); id != 0 {
+		if tb, ok := el.c.e.x(id).widget.(*toolbar); ok {
+			tb.wraps = on
+		}
+	}
+	return el
 }
 
 // ToolbarOverflow adds rows to the overflow menu of the Toolbar it is

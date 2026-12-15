@@ -193,7 +193,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "ButtonEdit typing", w: edit, first: keys(ui.KeyEnd), set: func() { edit.SetText("xyz") }, do: text("1"), got: func() any { return edit.Text() }, want: "xyz1"},
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "TrackBar arrow", w: track, set: func() { track.SetValue(50) }, do: keys(ui.KeyRight), got: func() any { return track.Value() }, want: 60.0},
-		{name: "TrackBar Page Up", w: paged, set: func() { paged.SetValue(50) }, do: keys(ui.KeyPageUp), got: func() any { return paged.Value() }, want: 70.0},
+		{name: "TrackBar Page Up", w: paged, set: func() { paged.SetValue(50) }, do: keys(ui.KeyPageUp), got: func() any { return paged.Value() }, want: 60.0},
 		{name: "RangeTrackBar arrow", w: twin, set: func() { twin.SetValues(30, 80) }, do: keys(ui.KeyRight), got: func() any { lo, hi := twin.Values(); return [2]float64{lo, hi} }, want: [2]float64{31, 80}},
 		{name: "Rating arrow", w: stars, set: func() { stars.SetValue(3) }, do: keys(ui.KeyRight), got: func() any { return stars.Value() }, want: 4},
 		{name: "CheckButton Space", w: bold, set: func() { bold.SetChecked(true) }, do: keys(ui.KeySpace), got: func() any { return bold.Checked() }, want: false},

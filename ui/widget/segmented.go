@@ -18,6 +18,7 @@ type SegmentedWidget struct {
 func Segmented(labels ...string) *SegmentedWidget {
 	s := &SegmentedWidget{labels: labels}
 	s.init(s)
+	s.control = true // as high as a Button
 	return s
 }
 

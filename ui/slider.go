@@ -15,11 +15,27 @@ import (
 // ends on each side so that it stays on the track.
 const knobW, knobH = 20, 16
 
-// sliderStep is the widget of a slider, telling assistive technology the
-// step its keys move it by.
-type sliderStep float64
+// sliderStep is the widget of a slider: how far its arrows and Page Up and
+// Page Down move it, the arrows' told to assistive technology.
+type sliderStep struct{ arrow, page float64 }
 
-func (s sliderStep) describe(n *platform.AccessNode) { n.Step = float64(s) }
+func (s *sliderStep) describe(n *platform.AccessNode) { n.Step = s.arrow }
+
+// SliderSteps has the arrows of a Slider or a StepSlider move it by arrow,
+// and Page Up and Page Down by page, in place of a twentieth and a fifth of
+// its range (for a StepSlider, its step and a fifth in steps); the value
+// they reach still snaps to the steps. Assistive technology hears arrow as
+// the step. It does nothing to other elements.
+//
+//	ui.Slider(app.volume, 0, 100).SliderSteps(1, 10)
+func (el Element) SliderSteps(arrow, page float64) Element {
+	if id := el.node(); id != 0 {
+		if s, ok := el.c.e.x(id).widget.(*sliderStep); ok {
+			s.arrow, s.page = arrow, page
+		}
+	}
+	return el
+}
 
 // StepSlider returns a slider setting value to lo or a multiple of step
 // from it, up to hi, with a tick mark at each while they are few enough
@@ -48,12 +64,13 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 	if keyStep <= 0 {
 		keyStep = (hi - lo) / 20
 	}
-	e.x(id).widget = sliderStep(keyStep)
 	// Page Up and Page Down move by a fifth of the range, in steps.
 	pageStep := (hi - lo) / 5
 	if step > 0 {
 		pageStep = max(step, math.Round(pageStep/step)*step)
 	}
+	steps := &sliderStep{keyStep, pageStep}
+	e.x(id).widget = steps
 	set := func(v float64) { setByUser(e, id, value, snap(max(lo, min(v, hi)), lo, hi, step)) }
 	el.OnPointer(func(ev PointerEvent) {
 		if ev.Button != 0 && (ev.Kind == PointerPress || ev.Kind == PointerMove) {
@@ -83,13 +100,13 @@ func slider(c *Context, value *Signal[float64], lo, hi, step float64) Element {
 		}
 		switch e.lineKey(id, k.Key) {
 		case KeyLeft, KeyDown:
-			set(value.Peek() - keyStep)
+			set(value.Peek() - steps.arrow)
 		case KeyRight, KeyUp:
-			set(value.Peek() + keyStep)
+			set(value.Peek() + steps.arrow)
 		case KeyPageDown:
-			set(value.Peek() - pageStep)
+			set(value.Peek() - steps.page)
 		case KeyPageUp:
-			set(value.Peek() + pageStep)
+			set(value.Peek() + steps.page)
 		case KeyHome:
 			set(lo)
 		case KeyEnd:

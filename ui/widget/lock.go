@@ -88,6 +88,9 @@ type place struct {
 	// focusAt is what takesFocusAt gave, nil for a widget with one element that
 	// takes the focus, on the window's thread.
 	focusAt func() ui.Element
+	// stripped says the widget is a control of a ToolStrip, whose overflow
+	// menu may hide it, on the window's thread.
+	stripped bool
 }
 
 // building holds customMu until the function it returns runs, for a build of a

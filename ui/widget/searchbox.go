@@ -22,6 +22,7 @@ type SearchBoxWidget struct {
 func SearchBox() *SearchBoxWidget {
 	s := &SearchBoxWidget{}
 	s.init(s)
+	s.control = true // as high as a TextBox
 	s.lookAs(skinhook.KindField)
 	return s
 }

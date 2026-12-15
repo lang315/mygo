@@ -21,6 +21,7 @@ type CheckButtonWidget struct {
 func CheckButton(text string) *CheckButtonWidget {
 	b := &CheckButtonWidget{text: text}
 	b.init(b)
+	b.control = true // as high as a Button
 	b.selected = func() bool { return b.on.value }
 	return b
 }

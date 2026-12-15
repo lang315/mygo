@@ -330,3 +330,24 @@ func TestToolbarHiddenButtonFace(t *testing.T) {
 		t.Error("the toggle group's button shown later is not a segment")
 	}
 }
+
+// TestToolbarWraps: with ToolbarWraps, Right on the last control goes to
+// the first, and Left on the first to the last.
+func TestToolbarWraps(t *testing.T) {
+	tt := NewTester(func() {
+		Toolbar(func() {
+			Button("Bold")
+			Button("Italic")
+		}).ToolbarWraps(true)
+	}, 400, 100)
+	tt.Click("Italic")
+	for _, step := range []struct {
+		key  Key
+		want string
+	}{{KeyRight, "Bold"}, {KeyLeft, "Italic"}, {KeyLeft, "Bold"}} {
+		tt.Key(0, step.key)
+		if !focused(tt, step.want) {
+			t.Fatalf("%v did not move to %s", step.key, step.want)
+		}
+	}
+}
