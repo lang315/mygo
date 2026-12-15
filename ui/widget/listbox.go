@@ -798,7 +798,7 @@ func (f *listFrame[T, K]) row(item int, r ui.ListRow) {
 	})).Children(func() {
 		if ln.checked != nil {
 			// It takes no focus: Space checks the items chosen.
-			checkSized(c, ui.Checkbox(ln.checked, "")).Label(text).TabStop(false).KeepFocus().OnChange(func() {
+			checkSized(c, ui.Checkbox(ln.checked, ""), ln.checked.Get).Label(text).TabStop(false).KeepFocus().OnChange(func() {
 				locked(func() { l.check([]K{k.k}, !l.checked.value.Has(k.k)) })
 			})
 		}

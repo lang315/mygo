@@ -119,7 +119,7 @@ func (b *CheckBoxWidget) OnChange(fn func()) *CheckBoxWidget {
 func (b *CheckBoxWidget) build(c *ui.Context) ui.Element {
 	s := b.on.signal(&b.core, "on")
 	label, key, _ := parseMnemonic(b.text)
-	e := checkSized(c, ui.Checkbox(s, label)).OnChange(toggled(&b.core, &b.on, s, &b.onChange))
+	e := checkSized(c, ui.Checkbox(s, label), s.Get).OnChange(toggled(&b.core, &b.on, s, &b.onChange))
 	if key != 0 {
 		registerMnemonic(func() rune { return key }, e, false, func() {
 			e.Focus()
@@ -229,7 +229,7 @@ func (g *CheckBoxGroupWidget) build(c *ui.Context) ui.Element {
 	return line().Style(style.Gap(func() float32 { return c.Theme().Space(3) })).Children(func() {
 		for i, o := range g.opts {
 			s := g.on[i].signal(&g.core, "on"+strconv.Itoa(i))
-			checkSized(c, ui.Checkbox(s, o.Text)).OnChange(toggled(&g.core, &g.on[i], s, &g.onChange))
+			checkSized(c, ui.Checkbox(s, o.Text), s.Get).OnChange(toggled(&g.core, &g.on[i], s, &g.onChange))
 		}
 	})
 }
@@ -272,7 +272,7 @@ func (g *RadioGroupWidget) build(c *ui.Context) ui.Element {
 	cb, press := edited(&g.core, &g.value, s, &g.onChange), pressed(c)
 	e := ui.RadioGroup(func() {
 		for _, o := range g.opts {
-			checkSized(c, ui.Radio(s, o.Value, o.Text)).OnChange(cb).OnPress(press)
+			checkSized(c, ui.Radio(s, o.Value, o.Text), func() bool { return s.Get() == o.Value }).OnChange(cb).OnPress(press)
 		}
 	})
 	if g.dir == horizontal {
@@ -376,7 +376,7 @@ func (r *RadioButtonWidget) OnChange(fn func()) *RadioButtonWidget {
 func (r *RadioButtonWidget) build(c *ui.Context) ui.Element {
 	s := r.on.signal(&r.core, "on")
 	label, key, _ := parseMnemonic(r.text)
-	e := checkSized(c, ui.Radio(s, radioOn, label)).OnChange(r.edited(s)).OnPress(pressed(c))
+	e := checkSized(c, ui.Radio(s, radioOn, label), func() bool { return s.Get() == radioOn }).OnChange(r.edited(s)).OnPress(pressed(c))
 	if key != 0 {
 		registerMnemonic(func() rune { return key }, e, false, func() {
 			e.Focus()

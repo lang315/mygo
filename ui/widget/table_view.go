@@ -579,7 +579,7 @@ func (f *gridFrame[T, K]) checkCell(item int) {
 	mu.Lock()
 	ln.checked = ui.NewSignal(t.checked.value.Has(k.k))
 	mu.Unlock()
-	checkSized(f.c, ui.Checkbox(ln.checked, "")).Label(follow(ln, func(r *T) string {
+	checkSized(f.c, ui.Checkbox(ln.checked, ""), ln.checked.Get).Label(follow(ln, func(r *T) string {
 		if vis := t.visCols; len(vis) > 0 {
 			return "Check " + t.cols[vis[0]].Text(r)
 		}
@@ -589,7 +589,7 @@ func (f *gridFrame[T, K]) checkCell(item int) {
 
 // checkAllCell makes the header's check box, which checks the rows shown.
 func (f *gridFrame[T, K]) checkAllCell() {
-	checkSized(f.c, ui.CheckboxState(f.all, "")).Label("Check all").TabStop(false).KeepFocus().OnPress(pressed(f.c)).OnChange(func() {
+	checkSized(f.c, ui.CheckboxState(f.all, ""), func() bool { return f.all.Get() != ui.CheckOff }).Label("Check all").TabStop(false).KeepFocus().OnPress(pressed(f.c)).OnChange(func() {
 		f.t.checkRows(0, len(f.order)-1, f.all.Peek() == ui.CheckOn)
 	})
 }

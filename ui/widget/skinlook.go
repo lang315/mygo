@@ -147,11 +147,18 @@ func checkedLook(c *ui.Context, on bool) style.Attr {
 }
 
 // checkSized gives e, a check box or a radio button, the skin's CheckSize at
-// the text scale.
-func checkSized(c *ui.Context, e ui.Element) ui.Element {
+// the text scale; without a skin, while on says it is not checked, its box is
+// in the controls' outline, as the fork's.
+func checkSized(c *ui.Context, e ui.Element, on func() bool) ui.Element {
 	return e.FaceStyle(style.Dynamic(func() style.Attr {
 		tk, scale := skinOf(c)
-		if tk == nil || tk.CheckSize <= 0 {
+		if tk == nil {
+			if on() {
+				return style.Attr{} // ui's fill, without a border
+			}
+			return style.BorderColor(skinRole(roleControlBorder, c.Theme()))
+		}
+		if tk.CheckSize <= 0 {
 			return style.Attr{}
 		}
 		return style.Of(style.Width(tk.CheckSize*scale), style.Height(tk.CheckSize*scale))
