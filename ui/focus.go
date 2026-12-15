@@ -473,8 +473,16 @@ func (e *engine) anchorOf(root nodeID) nodeID {
 // list keeps its accent while a menu opened from a row has the keys, as
 // the platforms' lists do. A modal layer, as a dialog, takes the keys
 // from it.
-func (e *engine) focusOwned(id nodeID) bool {
-	at := e.focused
+func (e *engine) focusOwned(id nodeID) bool { return e.owns(e.focused, id) }
+
+// awayFrom reports whether the window, as it lost the keyboard, took the
+// focus from id or from inside it (away), and has not given it elsewhere.
+func (e *engine) awayFrom(id nodeID) bool {
+	return e.unfocused && e.away != 0 && e.owns(e.away, id)
+}
+
+// owns reports whether at, the focus, is id's, as focusOwned says.
+func (e *engine) owns(at, id nodeID) bool {
 	for range 1000 { // against cycles of anchors
 		if at == 0 || e.n(at).flags&flagRemoved != 0 {
 			return false

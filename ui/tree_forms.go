@@ -204,3 +204,10 @@ func (o *OutlineTableElement[T, K]) ChosenDraft() (string, bool) { return o.tabl
 func (o *OutlineTableElement[T, K]) EditChosenFrom(draft string) bool {
 	return o.table.Rows.EditChosenFrom(draft)
 }
+
+// KeepLookInactive is a List's KeepLookInactive for the table's rows. Set it
+// before the table shows.
+func (o *OutlineTableElement[T, K]) KeepLookInactive() *OutlineTableElement[T, K] {
+	o.table.Rows.KeepLookInactive()
+	return o
+}

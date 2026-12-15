@@ -11,3 +11,12 @@ func (l *ListElement[T, K]) SelectionLook(look ...style.Attr) *ListElement[T, K]
 	l.setRowStyle(l.rowStyle)
 	return l
 }
+
+// KeepLookInactive keeps the rows chosen in their look with the focus while
+// the window, without the keyboard, took the focus from the list, until it
+// goes elsewhere: as the fork's lists, an inactive window's list that had
+// the focus does not turn gray. Set it before the list shows.
+func (l *ListElement[T, K]) KeepLookInactive() *ListElement[T, K] {
+	l.away = true
+	return l
+}

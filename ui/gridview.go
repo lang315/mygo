@@ -58,6 +58,8 @@ type GridElement[T any, K comparable] struct {
 	parked []*gridCellRow[T]
 	// hd, nil for none, is what Headers gave (gridview_heads.go).
 	hd *gridHeads
+	// away keeps the focused look in an inactive window (KeepLookInactive).
+	away bool
 }
 
 // gridCellRow is the cell made for an item of a GridView: its node, its
@@ -188,7 +190,7 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		show:  func(i int) { v.show(g.rowOf(i), 0) },
 		step:  g.step,
 	}
-	el.OnFocus(func(on bool) { g.focus.Set(on) })
+	e.followFocusOwned(el.id, func(on bool) { g.focus.Set(on || g.away && e.awayFrom(el.id)) })
 	el.OnKey(func(k KeyEvent) bool { return g.ch.keyDown(k) || v.pageKeys(k) })
 	// The menu key opens the menu of the item chosen.
 	e.x(el.id).widget = g

@@ -3,6 +3,8 @@ package ui
 import (
 	"slices"
 	"sort"
+
+	"github.com/egoist/mygo/style"
 )
 
 // gridHeads is what Headers gives a GridView: the items that head a group,
@@ -235,8 +237,25 @@ func (p TablePlace[K]) Keys() ChoiceKeys[K] {
 	return ChoiceKeys[K]{Cursor: p.cursor, HasCursor: p.ok, Pivot: p.pivotKey, HasPivot: p.pivoted}
 }
 
+// SelectionLook styles the items chosen while the grid has the focus with
+// look, over the accent, as a List's SelectionLook does; with AccentChoice,
+// also those of a grid without it. Set it before the grid shows.
+func (g *GridElement[T, K]) SelectionLook(look ...style.Attr) *GridElement[T, K] {
+	t := &g.c.e.styles
+	g.styles[2] = t.pin(t.styleID(gridCellStyle.get(), style.Of(append([]style.Attr{chosenFocus.get()}, look...)...)))
+	return g
+}
+
+// KeepLookInactive is a List's KeepLookInactive for the grid. Set it before
+// the grid shows.
+func (g *GridElement[T, K]) KeepLookInactive() *GridElement[T, K] {
+	g.away = true
+	return g
+}
+
 // AccentChoice shows the items chosen in the accent with the focus or
-// without, as an icon view does. Set it before the grid shows.
+// without, as an icon view does. Set it after SelectionLook, before the
+// grid shows.
 func (g *GridElement[T, K]) AccentChoice() *GridElement[T, K] {
 	g.styles[1] = g.styles[2]
 	return g

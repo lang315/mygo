@@ -389,7 +389,13 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 		})
 	}
 	f.view, f.keys, f.give = g.Element, g.ChoiceKeys, g.SetChoiceKeys
+	if tk, _ := skinOf(c); tk != nil {
+		// The skin's chosen row, as Details', focused or not, as the fork's.
+		_, chosen, text := skinRowColors(tk)
+		g.SelectionLook(style.Background(chosen), style.TextColor(text))
+	}
 	g.AccentChoice()
+	g.KeepLookInactive()
 	g.BeforePress(f.pressed)
 	g.ExtendWithCmd()
 	g.OnChange(f.userChanged)

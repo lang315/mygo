@@ -136,3 +136,97 @@ func TestListViewIconHeadersAreALineHigh(t *testing.T) {
 		}
 	}
 }
+
+// 3. Under the calm skin the chosen row of Details, or of a DataGridView, is
+// the theme's gray while the list has no focus, the skin's color with it, dark
+// in the dark theme, as the fork's.
+func TestCalmTableChosenRowFollowsTheFocusAndTheTheme(t *testing.T) {
+	useCalm(t, true)
+	t.Cleanup(func() { useCalm(t, false) })
+	for _, view := range []struct {
+		name string
+		make func() Control
+	}{
+		{"ListView", func() Control { return lvOf(10, ViewDetails).SetSelected("i02") }},
+		{"DataGridView", func() Control { return dgvOf(10).SetSelected("i02") }},
+	} {
+		other := TextBox().SetAccessibleName("other")
+		tt := tester(t, VBox(4).Add(other, view.make()))
+		never := itemColor(tt, "Item 02")
+		clickItem(t, tt, "Item 02", 0)
+		focused := itemColor(tt, "Item 02")
+		tt.SetDark(true)
+		dark := itemColor(tt, "Item 02")
+		o, _ := largestOf(tt, "other")
+		clickPoint(tt, o.X+5, o.Y+o.H/2)
+		darkOther := itemColor(tt, "Item 02")
+		tt.SetDark(false)
+		if never != "dfe3e9" || focused != "d6e5f8" || dark != "252f3c" || darkOther != "343a42" {
+			t.Errorf("%s: chosen never focused %s, focused %s, dark %s, dark unfocused %s; want the fork's dfe3e9, d6e5f8, 252f3c, 343a42",
+				view.name, never, focused, dark, darkOther)
+		}
+	}
+}
+
+// 4. Under the calm skin the icon views choose in the skin's color, as
+// Details does with the focus, and keep it without, as the fork's.
+func TestCalmListViewIconsChooseInTheSkinsColor(t *testing.T) {
+	useCalm(t, true)
+	t.Cleanup(func() { useCalm(t, false) })
+	for _, m := range allModes[1:] {
+		other := TextBox().SetAccessibleName("other")
+		lv := lvOf(10, m.mode).SetSelected("i02")
+		tt := tester(t, VBox(4).Add(other, lv))
+		never := itemColor(tt, "Item 02")
+		clickItem(t, tt, "Item 02", 0)
+		focused := itemColor(tt, "Item 02")
+		tt.SetDark(true)
+		dark := itemColor(tt, "Item 02")
+		tt.SetDark(false)
+		if never != "d6e5f8" || focused != "d6e5f8" || dark != "252f3c" {
+			t.Errorf("%s: chosen never focused %s, focused %s, dark %s; want the skin's d6e5f8, d6e5f8, 252f3c", m.name, never, focused, dark)
+		}
+	}
+}
+
+// 10. With the window inactive, a list that had the focus keeps its chosen
+// rows in the focused color, as the fork's: gray is for a list without the
+// focus alone.
+func TestInactiveWindowKeepsTheChoicesColor(t *testing.T) {
+	type list struct {
+		name   string
+		make   func() Control
+		chosen string
+	}
+	lists := []list{
+		{"DataGridView", func() Control { return dgvOf(10) }, "Item 02"},
+		{"ListBox", func() Control {
+			return newListBox().SetItems([]litem{{"a", "Item 01"}, {"b", "Item 02"}})
+		}, "Item 02"},
+		{"CheckedListBox", func() Control {
+			return newChecked().SetItems([]litem{{"a", "Item 01"}, {"b", "Item 02"}})
+		}, "Item 02"},
+		{"TreeView", func() Control { return fiveRoots(false) }, "Root 2"},
+		{"TreeView columns", func() Control { return fiveRoots(true) }, "Root 2"},
+	}
+	for _, m := range allModes {
+		lists = append(lists, list{"ListView " + m.name, func() Control { return lvOf(10, m.mode) }, "Item 02"})
+	}
+	for _, calm := range []bool{false, true} {
+		useCalm(t, calm)
+		for _, l := range lists {
+			tt := tester(t, l.make())
+			clickItem(t, tt, l.chosen, 0)
+			active := itemColor(tt, l.chosen)
+			tt.SetFocused(false)
+			if got := itemColor(tt, l.chosen); got != active {
+				t.Errorf("calm=%v %s: the window inactive, the chosen row is %s; want %s, as with the window active", calm, l.name, got, active)
+			}
+			tt.SetFocused(true)
+			if got := itemColor(tt, l.chosen); got != active {
+				t.Errorf("calm=%v %s: the window active again, the chosen row is %s; want %s", calm, l.name, got, active)
+			}
+		}
+	}
+	useCalm(t, false)
+}

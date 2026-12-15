@@ -322,6 +322,11 @@ type engine struct {
 	// once a text input is made, follows it changing (caret.go); blink
 	// blinks the focused text input's caret.
 	unfocused bool
+	// away is the element that had the focus as the window lost the
+	// keyboard and the focus with it (Tester.SetFocused), until the focus
+	// goes elsewhere: a list keeps its chosen rows' focused look meanwhile
+	// (ListElement.KeepLookInactive).
+	away nodeID
 	// byPos are the keys held whose press stood for its place on the
 	// keyboard (byPosition), which their releases stand for too.
 	byPos    []Key

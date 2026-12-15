@@ -232,8 +232,9 @@ func chosenColor(tt *ui.Tester, role ui.AccessRole, label string) string {
 	return fmt.Sprintf("%02x%02x%02x", p.R, p.G, p.B)
 }
 
-// In an inactive window the chosen row shows as a ListBox's does: in ui's
-// gray, as while another control has the focus (the fork kept the accent).
+// In an inactive window the chosen row shows as a ListBox's does: as the
+// fork's, both keep the color they had with the focus (review 3g's decision
+// for every list, which reverses review 3f's gray).
 func TestTreeViewInactiveWindowShowsTheChoiceAsAListBox(t *testing.T) {
 	for _, calm := range []bool{false, true} {
 		useCalm(t, calm)
@@ -248,7 +249,7 @@ func TestTreeViewInactiveWindowShowsTheChoiceAsAListBox(t *testing.T) {
 			click(t, tt, "Root 2")
 			active := chosenColor(tt, ui.RoleTreeItem, "Root 2")
 			tt.SetFocused(false)
-			if got := chosenColor(tt, ui.RoleTreeItem, "Root 2"); got != list || got == active {
+			if got := chosenColor(tt, ui.RoleTreeItem, "Root 2"); got != list || got != active {
 				t.Errorf("calm=%v columns=%v: the window inactive, the chosen row is %s (%s active); want the ListBox's %s",
 					calm, cols, got, active, list)
 			}
