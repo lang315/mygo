@@ -192,14 +192,6 @@ func TestFontDialogShowsTheSampleTextItIsGiven(t *testing.T) {
 	<-done
 }
 
-func manyFamilies() []ui.FontFamily {
-	var many []ui.FontFamily
-	for i := range 300 {
-		many = append(many, ui.FontFamily{Name: fmt.Sprintf("Fam%03d", i)})
-	}
-	return many
-}
-
 func TestFontDialogScrollsToTheCurrentFamilyWhenItOpens(t *testing.T) {
 	fd := FontDialog().SetFont(ui.Font{Family: "Fam290", Size: 12})
 	fd.families = manyFamilies

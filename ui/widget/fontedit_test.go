@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -351,7 +349,7 @@ func TestFontEditDisabled(t *testing.T) {
 	f := newFontEdit(func() []ui.FontFamily { reads.Add(1); return fontFamilies() }).SetDisabled(true)
 	tt := fontTester(t, f)
 	r := fontField(tt).Bounds()
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(r.Center())
 	tt.Settle()
 	tt.Key(0, ui.KeyDown)
 	tt.Key(ui.Alt, ui.KeyDown)
@@ -366,7 +364,7 @@ func TestFontEditDisabled(t *testing.T) {
 func TestFontEditLooksAsATextBox(t *testing.T) {
 	calmOff()
 	th := new(ui.Theme)
-	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box(c) })
+	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box() })
 	box := TextBox().SetText("Arial").SetSize(300, 0)
 	f := newFontEdit(fontFamilies).SetFamily("Arial").SetSize(300, 0)
 	tt := NewTester(t, VBox(0).Add(keep, box, f), 400, 200)
@@ -378,8 +376,8 @@ func TestFontEditLooksAsATextBox(t *testing.T) {
 		t.Fatalf("the FontEdit's frame is %v high (field %v and its edge), a TextBox %v", r.H+2, r.H, boxH)
 	}
 	edge := func() color.RGBA { return tt.Image().RGBAAt(0, int(r.Y+r.H/2)) }
-	if c := edge(); !near(c, th.Outline().Over(th.FieldFill())) && !near(c, th.Outline().Over(th.Background)) {
-		t.Fatalf("the frame's edge is %v, want the outline %v", c, th.Outline())
+	if c := edge(); !near(c, plainOutline.Over(plainField)) && !near(c, plainOutline.Over(th.Background)) {
+		t.Fatalf("the frame's edge is %v, want the outline %v", c, plainOutline)
 	}
 	in.Focus()
 	if c := edge(); !near(c, th.Accent) {
@@ -620,4 +618,13 @@ func TestFontEditAllocNothingAtRest(t *testing.T) {
 		t.Fatalf("a frame of the FontEdit at rest allocates %v, more than a TextBox's %v", got, want)
 	}
 	t.Logf("a frame allocates %v, a TextBox's %v", got, want)
+}
+
+// manyFamilies are 300 families, Fam000 to Fam299.
+func manyFamilies() []ui.FontFamily {
+	var many []ui.FontFamily
+	for i := range 300 {
+		many = append(many, ui.FontFamily{Name: fmt.Sprintf("Fam%03d", i)})
+	}
+	return many
 }

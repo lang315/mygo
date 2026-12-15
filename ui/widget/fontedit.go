@@ -1,12 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -17,37 +15,47 @@ import (
 // first, then those that hold it (DevExpress's FontEdit).
 type FontEditWidget struct {
 	common[FontEditWidget]
-	family   string // under mu
+	family   string
 	fixed    bool
+	fixes    int // how many times fixed changed: the rows of before are stale
 	onChange func()
 	families func() []ui.FontFamily // ui.FontFamilies, read at the first open
 	all      []ui.FontFamily        // what families gave, sorted; nil until then
-	// What only the drawing thread touches, under mu while building.
-	open      bool // ui's Popover writes it while the view builds
-	seenHides int  // the hides the last build saw: a hide closes the drop-down
-	query     string
-	matched   bool   // shown holds the matches of seenQuery
-	seenQuery string // the query shown matches
-	shown     []int  // the indexes in all of the rows
-	hl        int    // the index in shown of the row highlighted, -1 for none
-	list      ui.ListState
-	c         *ui.Context // the context of the last build, for the rows ui lays out after it
-	in        ui.Element  // the search box of the last build, whose active descendant the highlighted row is
-	// The functions handed to ui, made once.
-	children func()
-	text     func()
-	panel    func(panel ui.Element)
-	row      func(i int)
+	open     mirror[bool]
+	drop     searchDrop
 }
 
 // FontEdit makes an empty font family field. The families are read when
 // its drop-down first opens.
 func FontEdit() *FontEditWidget {
-	f := &FontEditWidget{families: ui.FontFamilies, hl: -1}
-	f.children = f.buildField
-	f.text = f.buildText
-	f.panel = f.buildPopup
-	f.row = f.buildRow
+	f := &FontEditWidget{families: ui.FontFamilies}
+	f.drop = searchDrop{
+		b: &f.core, open: &f.open,
+		value: func() string { return f.family },
+		ver:   func() int { return f.fixes },
+		match: f.matching,
+		first: func(q string, rows []int) int {
+			switch {
+			case q != "" && len(rows) > 0:
+				return 0 // Enter picks the first match
+			case q == "":
+				for j, i := range rows {
+					if strings.EqualFold(f.all[i].Name, f.family) { // without regard to case, as the text system does
+						return j
+					}
+				}
+			}
+			return -1
+		},
+		pick: f.pick,
+		cells: func(i int) {
+			mu.Lock()
+			name := f.all[i].Name // all never changes once read
+			mu.Unlock()
+			ui.Text(name).Style(style.Font(name), style.SingleLine(true))
+		},
+		width: func(c *ui.Context) float32 { return c.Theme().Space(60) },
+	}
 	f.init(f)
 	f.lookAs(skinhook.KindField)
 	return f
@@ -66,7 +74,12 @@ func (f *FontEditWidget) SetFamily(name string) *FontEditWidget {
 // SetFixedPitchOnly lists only monospaced families, as FontDialog's
 // SetFixedPitchOnly. It does not change the family chosen.
 func (f *FontEditWidget) SetFixedPitchOnly(on bool) *FontEditWidget {
-	f.change(func() { f.fixed, f.matched = on, false })
+	f.change(func() {
+		if on != f.fixed {
+			f.fixed = on
+			f.fixes++
+		}
+	})
 	return f
 }
 
@@ -77,171 +90,57 @@ func (f *FontEditWidget) OnChange(fn func()) *FontEditWidget {
 	return f
 }
 
-// fontEditRows is how many rows the drop-down shows at most.
-const fontEditRows = 10
-
 func (f *FontEditWidget) build(c *ui.Context) ui.Element {
-	f.c = c // kept: the rows ui lays out after the build read it
-	frame := editFrame(c, f.children)
-	f.edgeEditFrame(c.Theme(), frame) // the chevron stops before the error mark
-	return frame
-}
-
-// buildField builds the field: the family, which a click, Enter, Space,
-// Down or Alt+Down opens the drop-down from. Under mu, building.
-func (f *FontEditWidget) buildField() {
-	c, t := f.c, f.c.Theme()
-	if f.seenHides != f.hides { // out of sight since the last build: it closes
-		f.open, f.seenHides = false, f.hides
-	}
-	field := ui.ButtonBase(c).Role(ui.RoleComboBox).Value(f.family).Grow(1).
-		Padding(t.Space(1.5), t.Space(3)).Gap(t.Space(2)).AlignItems(ui.Center).Justify(ui.SpaceBetween)
-	f.inner = field
-	field.Children(f.text)
-	opened := false
-	if field.Clicked() {
-		f.open = !f.open // a press on the field is not outside the drop-down: it toggles
-		opened = f.open
-	} else if !f.open && (field.Shortcut(ui.Alt, ui.KeyDown) || field.Shortcut(0, ui.KeyDown)) {
-		f.open, opened = true, true
-	}
-	if opened {
-		f.query, f.hl, f.matched, f.list = "", -1, false, ui.ListState{}
-	}
-	field.Expanded(f.open)
-	if f.open {
-		ui.PopoverBase(c, field, &f.open, f.panel)
-	}
-}
-
-// buildText builds what the field holds: the family, in the default face.
-// Under mu, building.
-func (f *FontEditWidget) buildText() {
-	c, t := f.c, f.c.Theme()
-	ui.Text(c, f.family).SingleLine().AccessHidden(true) // the field's value
-	ui.Icon(c, chevronDown).FontSize(t.Space(3)).TextColor(t.TextMuted)
-}
-
-// buildPopup builds the drop-down: the search box and a list of the
-// matching families, which builds only those in view. Under mu, building.
-func (f *FontEditWidget) buildPopup(panel ui.Element) {
-	c, t := f.c, f.c.Theme()
-	comboPanel(c, panel)
-	panel.Gap(t.Space(1)).Width(t.Space(60)).MinWidth(f.inner.Bounds().W) // at least as wide as the field, as ui's combo box
-	if f.all == nil {
-		f.all = sortFamilies(f.families())
-	}
-	in := ui.TextInput(c, &f.query).AutoFocus().Label(l10n.Search()).Placeholder(l10n.Search())
-	f.in = in
-	if !f.matched || f.query != f.seenQuery {
-		f.shown = f.matching(f.query)
-		f.matched, f.seenQuery, f.hl = true, f.query, -1
-		switch {
-		case f.query != "" && len(f.shown) > 0:
-			f.hl = 0 // Enter picks the first match
-		case f.query == "":
-			for i, k := range f.shown {
-				if strings.EqualFold(f.all[k].Name, f.family) { // without regard to case, as the text system does
-					f.hl = i
-				}
-			}
-		}
-		f.list.ScrollTo(max(f.hl, 0), ui.Start)
-	}
-	n := len(f.shown)
-	if in.Shortcut(0, ui.KeyDown) && f.hl < n-1 {
-		f.hl++
-		f.list.ScrollIntoView(f.hl)
-	}
-	if in.Shortcut(0, ui.KeyUp) && f.hl > 0 {
-		f.hl--
-		f.list.ScrollIntoView(f.hl)
-	}
-	if in.Submitted() && f.hl >= 0 { // hl < n: the matches reset it
-		f.pick(f.shown[f.hl])
-		return
-	}
-	if n == 0 {
-		ui.Text(c, l10n.NoResults()).TextColor(t.TextMuted).Padding(t.Space(1.5), t.Space(2.5))
-		return
-	}
-	rh := t.Metrics.RowHeight
-	if rh <= 0 {
-		rh = t.Space(7)
-	}
-	ui.List(c, &f.list, n, f.row).Height(float32(min(n, fontEditRows)) * rh)
-}
-
-// buildRow builds the row of the list at i, the family's name in its own
-// family: while the list builds, or when ui lays out rows it did not build
-// then.
-func (f *FontEditWidget) buildRow(i int) {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	c, t := f.c, f.c.Theme()
-	name := f.all[f.shown[i]].Name // shown changes only while building, which gives ui its length
-	row := ui.Row(c).Padding(t.Space(1.5), t.Space(2.5)).Radius(t.Radius)
-	if h := t.Metrics.RowHeight; h > 0 {
-		row.MinHeight(h).PaddingY(0).AlignItems(ui.Center)
-	}
-	if i == f.hl {
-		f.in.ActiveDescendant(row) // assistive technology reads the row the arrows are on
-	}
-	if i == f.hl || row.Hovered() {
-		bg, fg := highlightOf(t)
-		row.Background(bg).TextColor(fg)
-	}
-	if row.Clicked() {
-		f.pick(f.shown[i])
-	}
-	row.Children(func() { ui.Text(c, name).Font(name).SingleLine() })
+	return f.editFrame(c, func() { f.drop.build(c) }) // the chevron stops before the error mark
 }
 
 // matching returns the indexes in all of the families listed (monospaced
 // ones alone with fixed pitch only) that start with q, case ignored, then
-// of those that hold it; all of them for an empty q. Under mu.
+// of those that hold it; all of them for an empty q. It reads the families
+// the first time. Under mu.
 func (f *FontEditWidget) matching(q string) []int {
-	out := f.shown[:0]
-	for i, fam := range f.all {
-		if (!f.fixed || fam.Monospaced) && hasFoldedPrefix(fam.Name, q) {
-			out = append(out, i)
-		}
+	if f.all == nil {
+		f.all = sortFamilies(f.families())
 	}
-	if q == "" {
-		return out
-	}
+	var starts, holds []int
 	lq := strings.ToLower(q)
 	for i, fam := range f.all {
-		if (!f.fixed || fam.Monospaced) && !hasFoldedPrefix(fam.Name, q) && strings.Contains(strings.ToLower(fam.Name), lq) {
-			out = append(out, i)
+		switch {
+		case f.fixed && !fam.Monospaced:
+		case hasFoldedPrefix(fam.Name, q):
+			starts = append(starts, i)
+		case q != "" && strings.Contains(strings.ToLower(fam.Name), lq):
+			holds = append(holds, i)
 		}
 	}
-	return out
+	return append(starts, holds...)
 }
 
-// pick chooses the family of index i in all, as the user did, closes the
-// drop-down, and runs OnChange and the binding's write if that changed the
-// family. Under mu, building.
-func (f *FontEditWidget) pick(i int) {
-	f.open = false
+// pick chooses the family of index i in all, as the user did, with the
+// rows of version v, and returns OnChange's run and the binding's write if
+// that changed the family. Under mu.
+func (f *FontEditWidget) pick(v, i int) func() {
+	if v != f.fixes || i >= len(f.all) {
+		return nil
+	}
 	name := f.all[i].Name
 	if name == f.family {
-		return
+		return nil
 	}
 	f.family = name
+	f.changed()
 	h, write := f.onChange, f.bound.write
 	if h == nil && write == nil {
-		return
+		return nil
 	}
-	Post(func() {
+	return func() {
 		if h != nil {
 			h()
 		}
 		if write != nil {
 			write(name)
 		}
-	})
+	}
 }
 
 // sortFamilies sorts fs as ui.FontFamilies does: the registered families
@@ -265,3 +164,13 @@ func sortFamilies(fs []ui.FontFamily) []ui.FontFamily {
 
 func (f *FontEditWidget) bindValue() string  { return f.Family() }
 func (f *FontEditWidget) bindApply(v string) { f.SetFamily(v) }
+
+// hasFoldedPrefix reports whether s starts with prefix, without regard to
+// case, by runes: "đ" and "Đ" match.
+func hasFoldedPrefix(s, prefix string) bool {
+	r, p := []rune(s), []rune(prefix)
+	if len(r) < len(p) {
+		return false
+	}
+	return strings.EqualFold(string(r[:len(p)]), prefix)
+}

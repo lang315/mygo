@@ -247,16 +247,6 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	}
 }
 
-// hasFoldedPrefix reports whether s starts with prefix, without regard to
-// case, by runes: "đ" and "Đ" match.
-func hasFoldedPrefix(s, prefix string) bool {
-	r, p := []rune(s), []rune(prefix)
-	if len(r) < len(p) {
-		return false
-	}
-	return strings.EqualFold(string(r[:len(p)]), prefix)
-}
-
 // indexFamily returns the place of the family called name in fs, without
 // regard to case as the text system does, or -1.
 func indexFamily(fs []ui.FontFamily, name string) int {
