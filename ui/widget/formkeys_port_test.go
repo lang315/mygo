@@ -1,6 +1,10 @@
 package widget
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // The form's accept button taken away by another goroutine between the check
 // of its key and its click clicks nothing, and does not panic on the window's
@@ -16,7 +20,7 @@ func TestADefaultButtonTakenAwayAfterItsCheckIsNotClicked(t *testing.T) {
 		win = p.win
 	}
 	mu.Unlock()
-	when, act := defaultKey(win, &f.accept)
+	when, act := defaultKey(win, ui.KeyEnter, &f.accept)
 	if !when() {
 		t.Fatal("the accept button cannot take Enter")
 	}

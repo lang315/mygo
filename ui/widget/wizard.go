@@ -1,9 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,7 +36,26 @@ func Wizard() *WizardWidget {
 	w.prev = Button(l10n.Previous()).OnClick(w.goBack)
 	w.next = Button(l10n.Next()).OnClick(w.forward).Suggested()
 	w.cancel = Button(l10n.Cancel()).OnClick(w.quit)
+	mu.Lock()
+	w.setFills(true) // it stretches across, as the fork's wizard did
+	w.sync()
+	mu.Unlock()
 	return w
+}
+
+// sync gives the bar and the buttons the step: Previous off on the first,
+// Next off without steps and Done on the last. Under mu.
+func (w *WizardWidget) sync() {
+	n, i := len(w.pages), w.bar.step
+	w.prev.text, w.cancel.text = l10n.Previous(), l10n.Cancel()
+	w.next.text = l10n.Next()
+	if i >= n-1 {
+		w.next.text = l10n.Done()
+	}
+	w.prev.disabled, w.next.disabled = i == 0, n == 0
+	for _, b := range []*core{&w.bar.core, &w.prev.core, &w.next.core, &w.cancel.core} {
+		b.changed()
+	}
 }
 
 // AddStep adds a step titled title, which shows content.
@@ -44,6 +64,7 @@ func (w *WizardWidget) AddStep(title string, content Control) *WizardWidget {
 		w.bar.setSteps(append(w.bar.steps, title))
 		w.pages = append(w.pages, content)
 		adopt(&w.core, content)
+		w.sync()
 	})
 	return w
 }
@@ -54,7 +75,7 @@ func (w *WizardWidget) Step() int { mu.Lock(); defer mu.Unlock(); return w.bar.s
 // SetStep shows step i, the nearest step for an index out of range. It runs
 // neither OnValidate nor OnStepChange.
 func (w *WizardWidget) SetStep(i int) *WizardWidget {
-	w.change(func() { w.bar.setStep(i) })
+	w.change(func() { w.bar.setStep(i); w.sync() })
 	return w
 }
 
@@ -105,6 +126,7 @@ func (w *WizardWidget) goNext() {
 	w.change(func() {
 		if w.bar.step == i { // else the app moved it while OnValidate ran
 			w.bar.setStep(i + 1)
+			w.sync()
 			moved = true
 		}
 	})
@@ -119,6 +141,7 @@ func (w *WizardWidget) goBack() {
 	w.change(func() {
 		if w.bar.step > 0 {
 			w.bar.setStep(w.bar.step - 1)
+			w.sync()
 			moved = true
 		}
 	})
@@ -141,44 +164,58 @@ func (w *WizardWidget) post(fn *func()) {
 }
 
 func (w *WizardWidget) build(c *ui.Context) ui.Element {
-	n, i := len(w.pages), w.bar.step
-	last := i >= n-1
-	// The buttons' fields, not their setters: build holds mu.
-	w.prev.text, w.cancel.text = l10n.Previous(), l10n.Cancel()
-	w.next.text = l10n.Next()
-	if last {
-		w.next.text = l10n.Done()
+	root := ui.Column().Style(style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(3)) }))
+	// Enter is Next and Escape Cancel wherever the focus is in the window,
+	// before the form's accept and cancel buttons, but in a text field
+	// outside the wizard, whose Enter is the form's.
+	takes := func() bool {
+		mu.Lock()
+		off := w.disabled
+		mu.Unlock()
+		return !off && (root.FocusWithin() || !c.FocusTakesText())
 	}
-	w.prev.disabled, w.next.disabled = i == 0, n == 0
-	if !w.disabled {
-		if c.Shortcut(0, ui.KeyEnter) {
-			Post(w.forward)
+	ui.ShortcutWhen(0, ui.KeyEnter, takes, func() { Post(w.forward) })
+	ui.ShortcutWhen(0, ui.KeyEscape, takes, func() { Post(w.quit) })
+	// The form's buttons and the Enter of a field in a page ask it first.
+	win := windowOf(c)
+	keyed := func(k ui.Key, act bool) bool {
+		if !takes() {
+			return false
 		}
-		if c.Shortcut(0, ui.KeyEscape) {
-			Post(w.quit)
+		if act {
+			if k == ui.KeyEnter {
+				Post(w.forward)
+			} else {
+				Post(w.quit)
+			}
 		}
+		return true
 	}
-	t := c.Theme()
-	return ui.Column(c).Gap(t.Space(3)).Children(func() {
-		render(c, w.bar)
-		if i < n {
-			// Enter in a text field of the page, which takes it, is Next too.
-			outer := formAccept
-			formAccept = w.enter
-			buildPage(c, w.pages[i])
-			formAccept = outer
-		} else {
-			ui.Box(c).Grow(1)
-		}
-		ui.Row(c).Gap(t.Space(2)).Justify(ui.End).Children(func() {
-			render(c, w.prev)
-			render(c, w.next)
-			render(c, w.cancel)
+	win.keyed = append(win.keyed, &keyed)
+	ui.OnCleanup(func() {
+		win.keyed = slices.DeleteFunc(win.keyed, func(f *func(ui.Key, bool) bool) bool { return f == &keyed })
+	})
+	return root.Children(func() {
+		render(w.bar, vertical, nil)
+		ui.DynamicOn(read(&w.core, func() Control {
+			if i := w.bar.step; i < len(w.pages) {
+				return w.pages[i]
+			}
+			return nil
+		}), func(page Control) {
+			if page == nil {
+				ui.Box().Style(style.Grow(1))
+				return
+			}
+			buildPage(page)
+		})
+		ui.Row().Style(style.Justify(style.End), style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(2)) })).Children(func() {
+			render(w.prev, horizontal, nil)
+			render(w.next, horizontal, nil)
+			render(w.cancel, horizontal, nil)
 		})
 	})
 }
-
-func (w *WizardWidget) fillsAcross() bool { return true }
 
 func (w *WizardWidget) children() []Control {
 	return append([]Control{w.bar, w.prev, w.next, w.cancel}, w.pages...)

@@ -42,7 +42,10 @@ type window struct {
 	state *ui.Signal[int] // moves at a change that is no widget's (Change)
 	// builds counts the builds of Custom controls running, one inside another:
 	// the outermost holds customMu. The window's thread alone reads it.
-	builds   int
+	builds int
+	// keyed are the wizards' Enter and Escape, which they take before the
+	// form's buttons, on the window's thread (takenKey).
+	keyed    []*func(k ui.Key, act bool) bool
 	focus    focusState
 	arrivals []*arrival // what shows anew since the last take (keep)
 	kept     []weak.Pointer[kept]

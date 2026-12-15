@@ -243,6 +243,9 @@ func (b *core) editText(c *ui.Context, w Control, s *ui.Signal[string]) *ui.Text
 
 // acceptForm clicks the accept button of the form of win, if it can be.
 func acceptForm(win *window) {
+	if win.takenKey(ui.KeyEnter, true) {
+		return
+	}
 	var accept *ButtonWidget
 	locked(func() {
 		if f := win.form; f != nil {

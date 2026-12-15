@@ -78,7 +78,7 @@ func (w *Form) formKeys(win *window) {
 		key ui.Key
 		b   **ButtonWidget
 	}{{ui.KeyEnter, &w.accept}, {ui.KeyEscape, &w.cancel}} {
-		when, act := defaultKey(win, k.b)
+		when, act := defaultKey(win, k.key, k.b)
 		ui.ShortcutWhen(0, k.key, when, act)
 	}
 	type chord struct {
@@ -106,9 +106,9 @@ func (w *Form) formKeys(win *window) {
 // defaultKey returns when the key of a default button, *b, is the button's in
 // win, and what it does then. Each reads the button once: a setter on another
 // goroutine may take it away between the two.
-func defaultKey(win *window, b **ButtonWidget) (when func() bool, act func()) {
+func defaultKey(win *window, key ui.Key, b **ButtonWidget) (when func() bool, act func()) {
 	button := func() *ButtonWidget { mu.Lock(); defer mu.Unlock(); return *b }
-	return func() bool { return button().canClick(win) }, func() {
+	return func() bool { return !win.takenKey(key, false) && button().canClick(win) }, func() {
 		if b := button(); b != nil {
 			b.onClicked()
 		}
@@ -124,4 +124,16 @@ func (w *Form) shortcut(mods ui.Modifiers, key ui.Key) func() {
 		}
 	}
 	return nil
+}
+
+// takenKey reports whether a wizard of the window takes key, Enter or Escape,
+// before the form's buttons, and with act, posts what it does with it. It
+// runs on the window's thread.
+func (w *window) takenKey(key ui.Key, act bool) bool {
+	for _, f := range w.keyed {
+		if (*f)(key, act) {
+			return true
+		}
+	}
+	return false
 }

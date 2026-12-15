@@ -87,7 +87,7 @@ func (e *TextBoxWidget) submitted(win *window, s *ui.Signal[string]) {
 	})
 	if h != nil {
 		Post(h)
-	} else if accept.canClick(win) {
+	} else if !win.takenKey(ui.KeyEnter, true) && accept.canClick(win) {
 		accept.onClicked()
 	}
 }
