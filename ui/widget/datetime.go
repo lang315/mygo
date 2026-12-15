@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -69,50 +68,69 @@ func (p *DateTimePickerWidget) OnChange(fn func()) *DateTimePickerWidget {
 	return p
 }
 
+// remake makes the picker anew as SetFormat changes its fields.
+func (p *DateTimePickerWidget) remake(c *ui.Context, place func()) {
+	ui.DynamicOn(read(&p.core, func() DateTimeFormat { return p.format }), func(DateTimeFormat) { place() })
+}
+
 func (p *DateTimePickerWidget) build(c *ui.Context) ui.Element {
-	v, changed := p.value.bind()
-	var moved bool
-	// The app's height wins over the theme's Metrics, which the fields take
-	// as their least: they fill the picker instead (style.go's apply).
-	fill := p.style.set&pHeight != 0 && c.Theme().Metrics != (ui.Metrics{})
-	// The skin's Field look styles each field, the boxes typed into: Apply
-	// styles the row around them.
-	look := lookOf(skinhook.KindField)
-	field := func(e ui.Element) ui.Element {
-		if fill {
-			e.MinHeight(0).HeightPercent(100)
+	v := p.value.signal(&p.core, "value")
+	changed := edited(&p.core, &p.value, v, &p.onChange)
+	mu.Lock()
+	format := p.format
+	mu.Unlock()
+	row := ui.Row()
+	row.Style(style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(2)) }))
+	row.Children(func() {
+		if format != TimeOnly {
+			in := ui.DateInput(v).OnChange(changed)
+			p.takesFocus(in)
+			p.field(c, in)
 		}
-		if look != nil {
-			st := look.effective(c.Theme().Dark, e.Hovered(), false, e.Focused(), e.Pressed(), p.disabled)
-			st.apply(c, e, p.textKey)
-		}
-		return e
-	}
-	row := ui.Row(c).Gap(c.Theme().Space(2)).Children(func() {
-		if p.format != TimeOnly {
-			in := field(ui.DateInput(c, v))
-			p.inner = in
-			moved = in.Changed() || moved
-		}
-		if p.format != DateOnly {
-			moved = field(ui.TimeInput(c, v)).Changed() || moved
+		if format != DateOnly {
+			// Its value, the time, keeps the field in the tree of assistive
+			// technology, as on the fork: a group without one is left out.
+			p.field(c, ui.TimeInput(v).OnChange(changed).Value(func() string {
+				if c.Region().Get().HourCycle == 12 {
+					return v.Get().Format("3:04 PM")
+				}
+				return v.Get().Format("15:04")
+			}))
 		}
 	})
-	reportDate(&p.value, changed, moved, p.onChange)
 	return row
 }
 
-// reportDate runs h, on the event goroutine, when the user changed the
-// date m holds: ui changed it since the last build (changed) or in this
-// one (moved). Under mu, while building.
-func reportDate(m *mirror[time.Time], changed, moved bool, h func()) {
-	if moved {
-		m.value, m.dirty = m.shown, false
-		changed = true
-	}
-	if changed && h != nil {
-		Post(h)
-	}
+// field gives e, a field of the picker, the skin's Field look, which styles
+// each box typed into while Apply styles the row around them, and the skin's
+// ControlHeight. The app's height wins over that height: the fields fill
+// the picker instead. Without a skin they keep their size.
+func (p *DateTimePickerWidget) field(c *ui.Context, e ui.Element) {
+	fieldLook(c, e, true) // a TextBox's border and background
+	follow := windowOf(c).skin
+	disabled := read(&p.core, func() bool { return p.disabled })
+	e.Style(style.Dynamic(func() style.Attr {
+		follow.Get()
+		tk, _ := skinOf(c)
+		if tk == nil {
+			return style.Attr{}
+		}
+		var a style.Attr
+		mu.Lock()
+		own := p.style.set&pHeight != 0
+		mu.Unlock()
+		if own {
+			a = style.Of(style.MinHeight(0), style.Height(style.Percent(100)))
+		} else {
+			a = partHeight(c)
+		}
+		if look := lookOf(skinhook.KindField); look != nil {
+			t, hc := c.Theme(), c.Preferences().HighContrast
+			focused := look.v[vFocused] != nil && e.Focused()
+			a = style.Of(a, stateAttrs(t, hc, look, nil, ownEdges{e.BorderWidths(), e.Radii()}, looked{focused: focused, disabled: disabled()}))
+		}
+		return a
+	}))
 }
 
 // MonthCalendarWidget shows a month and chooses a day of a time.Time. It
@@ -153,8 +171,7 @@ func (m *MonthCalendarWidget) OnChange(fn func()) *MonthCalendarWidget {
 }
 
 func (m *MonthCalendarWidget) build(c *ui.Context) ui.Element {
-	v, changed := m.value.bind()
-	e := ui.Calendar(c, v)
-	reportDate(&m.value, changed, e.Changed(), m.onChange)
-	return e
+	v := m.value.signal(&m.core, "value")
+	// As wide as its days in a stretching container, as the fork's.
+	return ui.Calendar(v).PagesShow().Style(style.Width(style.Fit)).OnChange(edited(&m.core, &m.value, v, &m.onChange))
 }

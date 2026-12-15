@@ -50,6 +50,7 @@ type calendar struct {
 	// browse says that the keys and the buttons move the cursor without
 	// choosing; choose runs as a day is chosen.
 	browse bool
+	pages  bool // PagesShow's
 	choose func(day time.Time)
 	grid   Element
 	// changed runs as the user changes the date, for the OnChange of
@@ -138,9 +139,9 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 	v.keys(grid, move, choose, nil)
 	grid.Children(func() {
 		Row().Style(dateLooks().calendarHead).Children(func() {
-			monthButton(c, v.f, true).OnClick(func() { move(v.monthsAway(-1)) })
+			monthButton(c, v.f, true).OnClick(func() { cal.page(v, move, -1) })
 			Text(title).Style(dateLooks().calendarTitle)
-			monthButton(c, v.f, false).OnClick(func() { move(v.monthsAway(1)) })
+			monthButton(c, v.f, false).OnClick(func() { cal.page(v, move, 1) })
 		})
 		v.weeks(0, func(i int64, day func() int64) Element {
 			cell := c.add(kindBox).baseStyle(dateLooks().calendarDayStyle).Role(RoleButton)

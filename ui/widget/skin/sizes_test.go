@@ -11,8 +11,8 @@ type sizeRow struct{ ID, Name string }
 
 type sizeItem struct{ ID string }
 
-// portedForm is sizeForm without what ui 1.0 has not yet: the DateTimePicker.
-func portedForm() widget.Control {
+// sizeForm holds one of each widget TestCalmSizesWidgets measures.
+func sizeForm() widget.Control {
 	grid := widget.DataGridView(func(r *sizeRow) string { return r.ID },
 		widget.Column[sizeRow]{Title: "Name", Text: func(r *sizeRow) string { return r.Name }},
 	).SetRows([]sizeRow{{"1", "Ada"}, {"2", "Grace"}, {"3", "Edsger"}}).SetSize(0, 180)
@@ -23,14 +23,14 @@ func portedForm() widget.Control {
 		widget.TextBox(),
 		widget.ComboBox(widget.Option{Value: "a", Text: "A"}),
 		widget.NumericUpDown(0, 10, 1),
+		widget.DateTimePicker(),
 		widget.CheckBox(""),
 		grid,
 		tree,
 	)
 }
 
-// widgetSizes measures the heights of the widgets of sizeForm, and of those of
-// portedForm, which leaves the others out.
+// widgetSizes measures the heights of the widgets of sizeForm.
 func widgetSizes(t *testing.T, tt *widget.Tester) map[string]float32 {
 	t.Helper()
 	got := map[string]float32{}
@@ -56,37 +56,29 @@ func widgetSizes(t *testing.T, tt *widget.Tester) map[string]float32 {
 			got["DateTimePicker date"] = n.Bounds.H
 		}
 	}
-	for _, n := range tt.Nodes() {
-		switch n.Role {
-		case ui.RoleGroup:
-			got["DateTimePicker time"] = n.Bounds.H
-		case ui.RoleTreeItem:
-			got["TreeView row"] = n.Bounds.H
-		}
-	}
+	got["DateTimePicker time"] = first("time", ui.RoleGroup, "", true).Bounds.H
 	// Without a label, the check box is its box.
 	box := first("CheckBox", ui.RoleCheckBox, "", true).Bounds
 	got["CheckBox box"] = box.H // its row stretches across the box: the width is the form's
 	got["DataGridView header"] = first("header", ui.RoleColumnHeader, "Name", false).Bounds.H
 	got["DataGridView row"] = first("row", ui.RoleRow, "Grace", false).Bounds.H
+	got["TreeView row"] = first("tree row", ui.RoleTreeItem, "Leaf", false).Bounds.H
 	return got
 }
 
-// same reports whether a and b are the same size, to rounding.
-func same(a, b float32) bool { return a-b < 0.01 && b-a < 0.01 }
-
 // After Use(Calm) the widgets take Calm's metrics, and after Use(nil) their
-// plain sizes back.
+// plain sizes back. Plain, on macOS at f9ec6f97: 29.31 high for the
+// controls, a check box of 16, rows and header 32.
 func TestCalmSizesWidgets(t *testing.T) {
 	t.Cleanup(func() { Use(nil) })
-	tt := widget.NewTester(t, portedForm(), 600, 700)
+	tt := widget.NewTester(t, sizeForm(), 600, 700)
 	tt.Frame()
 	plain := widgetSizes(t, tt)
 	Use(Calm)
 	tt.Frame()
 	got := widgetSizes(t, tt)
 	for name, want := range map[string]float32{
-		"Button": 36, "TextBox": 36, "ComboBox": 36, "NumericUpDown": 36,
+		"Button": 36, "TextBox": 36, "ComboBox": 36, "NumericUpDown": 36, "DateTimePicker date": 36, "DateTimePicker time": 36,
 		"CheckBox box": 15, "DataGridView header": 30, "DataGridView row": 30, "TreeView row": 30,
 	} {
 		if !same(got[name], want) {
@@ -124,7 +116,7 @@ func TestSizesWidgets(t *testing.T) {
 		}
 		l, d := s.Tokens(false), s.Tokens(true)
 		l.ControlHeight, d.ControlHeight = 1, 1
-		tt := widget.NewTester(t, portedForm(), 600, 700)
+		tt := widget.NewTester(t, sizeForm(), 600, 700)
 		Use(New("tiny", l, d).WithLooks(s.Looks()))
 		tt.Frame()
 		content := widgetSizes(t, tt)
@@ -133,25 +125,26 @@ func TestSizesWidgets(t *testing.T) {
 		got := widgetSizes(t, tt)
 		// widgetSizes measures a NumericUpDown by its arrows inside a border
 		// of 1; under a look's wider border, by the room between the
-		// ComboBox above it and the CheckBox below, gaps of 8.
-		var combo, check ui.Rect
+		// ComboBox above it and the DateTimePicker below, gaps of 8.
+		var combo, date ui.Rect
 		for _, n := range tt.Nodes() {
 			switch {
-			case n.Role == ui.RolePopUpButton:
+			case n.Role == ui.RolePopUpButton && n.Label == "":
 				combo = n.Bounds
-			case n.Role == ui.RoleCheckBox:
-				check = n.Bounds
+			case n.Role == ui.RolePopUpButton:
+				date = n.Bounds
 			}
 		}
-		got["NumericUpDown"] = check.Y - 8 - (combo.Y + combo.H + 8)
+		got["NumericUpDown"] = date.Y - 8 - (combo.Y + combo.H + 8)
 		want := map[string]float32{
-			"CheckBox box": tk.check, "DataGridView header": tk.header, "DataGridView row": tk.row, "TreeView row": tk.row,
+			"CheckBox box": tk.check, "DataGridView header": tk.header,
+			"DataGridView row": tk.row, "TreeView row": tk.row,
 		}
-		for _, name := range []string{"Button", "TextBox", "ComboBox", "NumericUpDown"} {
+		for _, name := range []string{"Button", "TextBox", "ComboBox", "NumericUpDown", "DateTimePicker date", "DateTimePicker time"} {
 			want[name] = max(tk.control, content[name])
 		}
-		if len(want) != 8 {
-			t.Fatalf("%d sizes, want 8", len(want))
+		if len(want) != 10 {
+			t.Fatalf("%d sizes, want 10", len(want))
 		}
 		for name, w := range want {
 			if !same(got[name], w) {
@@ -160,6 +153,9 @@ func TestSizesWidgets(t *testing.T) {
 		}
 	})
 }
+
+// same reports whether a and b are the same size, to rounding.
+func same(a, b float32) bool { return a-b < 0.01 && b-a < 0.01 }
 
 // An app's own size wins over the skin's metrics in either direction, and a
 // MinHeight the app sets still applies.
@@ -198,6 +194,41 @@ func TestWidgetSetSizeWinsOverMetrics(t *testing.T) {
 		below := tt.Find(widget.ByLabel("below")).Bounds().Y
 		part := tt.Find(c.part).Bounds()
 		t.Logf("%s, SetSize(0, 24) with Calm: the next control starts at %v; a part inside is %v high", c.name, below, part.H)
+	}
+}
+
+// A DateTimePicker's own height wins over the skin's metrics: its date and
+// time fields fill it, inside its bounds. Without a skin they keep their
+// size, as before Metrics.
+func TestDateTimePickerSetSizeWinsOverMetrics(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	// fields returns the heights of a picker's date and time fields, with the
+	// app's height h (none when 0), and where the control below it starts.
+	fields := func(h float32) (date, tm ui.Rect, below float32) {
+		p := widget.DateTimePicker()
+		if h > 0 {
+			p.SetSize(0, h)
+		}
+		tt := widget.NewTester(t, widget.VBox(0).Add(p, widget.Label("below")), 300, 200)
+		tt.Frame()
+		for _, n := range tt.Nodes() {
+			if n.Role == ui.RolePopUpButton {
+				date = n.Bounds
+			}
+		}
+		return date, tt.Find(widget.ByRole(ui.RoleGroup)).Bounds(), tt.Find(widget.ByLabel("below")).Bounds().Y
+	}
+	pd, pt, _ := fields(0)
+	d, tm, _ := fields(24)
+	if !same(d.H, pd.H) || !same(tm.H, pt.H) {
+		t.Errorf("without a skin, SetSize(0, 24): the fields are %v and %v high, want %v and %v as without SetSize", d.H, tm.H, pd.H, pt.H)
+	}
+	Use(Calm)
+	d, tm, below := fields(24)
+	for name, r := range map[string]ui.Rect{"date": d, "time": tm} {
+		if !same(r.H, 24) || r.Y < 0 || r.Y+r.H > below+0.01 {
+			t.Errorf("with Calm, SetSize(0, 24): the %s field is %v, want 24 high inside the picker (next control at %v)", name, r, below)
+		}
 	}
 }
 

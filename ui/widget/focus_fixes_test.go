@@ -81,6 +81,9 @@ func TestSharedKeyMovesFromAListIntoEveryInputKind(t *testing.T) {
 		"NumericUpDown":    func() Control { return NumericUpDown(0, 10, 1) },
 		"ComboBox":         func() Control { return ComboBox(Option{"a", "Apple"}) },
 		"EditableComboBox": func() Control { return ComboBox(Option{"a", "Apple"}).Editable() },
+		"DateTimePicker":   func() Control { return DateTimePicker() },
+		"DateOnly":         func() Control { return DateTimePicker().SetFormat(DateOnly) },
+		"TimeOnly":         func() Control { return DateTimePicker().SetFormat(TimeOnly) },
 	}
 	for name, mk := range kinds {
 		t.Run(name, func(t *testing.T) {
@@ -97,6 +100,7 @@ func TestFocusOfAnInputKindTakesTheFocusFromAList(t *testing.T) {
 	withMac(t, false)
 	kinds := map[string]func() Control{
 		"EditableComboBox": func() Control { return ComboBox(Option{"a", "Apple"}).Editable() },
+		"DateTimePicker":   func() Control { return DateTimePicker() },
 	}
 	for name, mk := range kinds {
 		t.Run(name, func(t *testing.T) {
@@ -123,6 +127,7 @@ func TestSharedKeyMovesOutOfEveryInputKind(t *testing.T) {
 	kinds := map[string]func() Control{
 		"NumericUpDown":    func() Control { return NumericUpDown(0, 10, 1) },
 		"EditableComboBox": func() Control { return ComboBox(Option{"a", "Apple"}).Editable() },
+		"DateTimePicker":   func() Control { return DateTimePicker() },
 	}
 	for name, mk := range kinds {
 		t.Run(name, func(t *testing.T) {

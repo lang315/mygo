@@ -138,7 +138,7 @@ func TestCompactLayout(t *testing.T) {
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
 	l.ControlHeight, d.ControlHeight = 1, 1
 	tiny := New("tiny", l, d)
-	tt := widget.NewTester(t, portedForm(), 600, 700)
+	tt := widget.NewTester(t, sizeForm(), 600, 700)
 	// content is the Button's own height at the text scale: its text and
 	// padding alone.
 	content := func(scale float32) float32 {
