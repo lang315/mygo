@@ -69,7 +69,8 @@ func (ed *textEdit) commitComposition() {
 	s := ed.composing
 	ed.setComposing("")
 	ed.composeAt, ed.composeSel = 0, TextInputRange{}
-	ed.edit(ed.caret, ed.caret, s, editComposing)
+	a, b := ed.commitRange()
+	ed.edit(a, b, s, editComposing)
 }
 
 func (ed *textEdit) TextForRange(r TextInputRange) (string, TextInputRange) {
@@ -131,7 +132,8 @@ func (ed *textEdit) ReplaceText(r *TextInputRange, s string) {
 		// What was composed, committed as s.
 		ed.setComposing("")
 		ed.composeAt, ed.composeSel = 0, TextInputRange{}
-		ed.edit(ed.caret, ed.caret, s, editComposing)
+		a, b := ed.commitRange()
+		ed.edit(a, b, s, editComposing)
 	case r == nil && ed.tx:
 		// The input method ended the composition before its commit
 		// delivered the text, as GTK's fcitx module does: the
@@ -187,7 +189,9 @@ func (ed *textEdit) SetMarkedText(r *TextInputRange, s string, selected TextInpu
 			ed.tx, ed.txStep = true, false
 		}
 		if a != z && r == nil {
-			ed.editSelection("", editComposing)
+			if !ed.rewrites() {
+				ed.editSelection("", editComposing)
+			}
 		} else if a != z {
 			ed.edit(a, z, "", editComposing)
 		} else {

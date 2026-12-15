@@ -58,7 +58,7 @@ func (t *TextInputElement) CaretLimit(fn func(text string) int) *TextInputElemen
 // fn has it, and reports whether fn took it.
 func (ed *textEdit) rewrite(a, b int, s string, k editKind) bool {
 	fn := ed.mask.edit
-	if fn == nil || len(ed.ranges()) > 1 {
+	if fn == nil {
 		return false
 	}
 	was := ed.whole()
@@ -80,6 +80,15 @@ func (ed *textEdit) rewrite(a, b int, s string, k editKind) bool {
 // leaves the selection, which its commit replaces as OnEdit has it (a mask
 // may refuse it), or which stays as it is cancelled.
 func (ed *textEdit) rewrites() bool { return ed.mask != nil && ed.mask.edit != nil }
+
+// commitRange is what a composition's commit replaces: the selection a
+// rewriting input kept while it composed (rewrites), else the caret.
+func (ed *textEdit) commitRange() (int, int) {
+	if ed.rewrites() {
+		return ed.sel()
+	}
+	return ed.caret, ed.caret
+}
 
 // limitCaret keeps a caret with nothing selected at CaretLimit's furthest.
 func (ed *textEdit) limitCaret() {
