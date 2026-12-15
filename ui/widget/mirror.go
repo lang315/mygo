@@ -1,8 +1,6 @@
 package widget
 
 import (
-	"weak"
-
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,42 +12,48 @@ import (
 // each other.
 type mirror[T comparable] struct {
 	value T
+	// sets counts the setters' calls: one that gives back the value from before
+	// the user's edit, which no window took yet, is news to the window.
+	sets uint32
 }
 
 // set changes the value. Under mu.
-func (m *mirror[T]) set(v T) { m.value = v }
+func (m *mirror[T]) set(v T) {
+	m.value = v
+	m.sets++
+}
 
 // signal returns the signal the elements of b, being built in the current
 // window, edit as m, part naming it among the widget's values. It is the same
 // signal each time the widget shows in that window, so that a text input made
 // anew goes on with the caret, the selection and the history of edits of the
 // one before (ui.FocusPlace carries them only to an input editing the same
-// signal), and the window forgets it as it closes: what was typed, as a
-// password, does not outlive it. It holds no lock, as a build.
+// signal), also in the window it moves to, and the window forgets it as it
+// closes: what was typed, as a password, does not outlive it. It holds no lock,
+// as a build.
 func (m *mirror[T]) signal(b *core, part string) *ui.Signal[T] {
 	win := windowOf(ui.Current())
-	cur := read(b, func() T { return m.value })
+	type now struct {
+		value T
+		sets  uint32
+	}
+	cur := read(b, func() now { return now{m.value, m.sets} })
 	var s *ui.Signal[T]
-	key := keptKey{"value:" + part, weak.Make(win)}
-	if k := b.kept[key]; k != nil && !win.measuring {
-		s = k.v.(*ui.Signal[T])
-	} else {
+	if !win.measuring {
+		s, _ = win.claim(b, "value:"+part).(*ui.Signal[T])
+	}
+	if s == nil {
 		mu.Lock()
 		v := m.value
 		mu.Unlock()
 		s = ui.NewSignal(v)
-		if !win.measuring {
-			if b.kept == nil {
-				b.kept = map[keptKey]*kept{}
-			}
-			k := &kept{b, key, s}
-			b.kept[key] = k
-			win.keeps(k)
-		}
+	}
+	if !win.measuring {
+		win.hold(b, "value:"+part, s)
 	}
 	// The first apply sets what the window kept to the value of now, which a
 	// setter changed meanwhile.
-	ui.Watch(cur, func(v, _ T) { s.Set(v) })
+	ui.Watch(cur, func(v, _ now) { s.Set(v.value) })
 	return s
 }
 

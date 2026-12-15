@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -20,7 +19,7 @@ func (n *TabControlWidget) SetClosable(on bool) *TabControlWidget {
 		case !on:
 			n.closable = nil
 		case n.closable == nil:
-			n.closable = closableTabs(n)
+			n.closable = newClosableTabs(n)
 		}
 	})
 	return n
@@ -65,113 +64,84 @@ func (n *TabControlWidget) askClose(k *pageKey) {
 	})
 }
 
-// closableTabs returns the closable build of n (TabControlWidget.closable):
-// the strip of tabs, each with an x, and the keys on col, around the strip
-// and the page. It makes its functions once, and its keys only when the
-// pages change, so that a frame makes none.
-func closableTabs(n *TabControlWidget) func(c *ui.Context, col ui.Element, p *int) ui.Element {
-	// held is the tab the middle button pressed on the last frame: a press
-	// closes on its first frame alone. keys are n.keys as ui takes them, a
-	// new slice when they change: ui keeps the last frame's. Under mu.
-	var (
-		held *pageKey
-		keys []any
-	)
-	closeShown := func() {
-		mu.Lock()
-		var k *pageKey
-		if len(n.keys) > 0 { // no tab has the focus then, but a panic here would hold mu
-			k = n.keys[n.shownIndex()]
-		}
-		mu.Unlock()
-		if k != nil {
-			n.askClose(k)
-		}
-	}
-	step := func(d int) func() {
-		return func() {
-			var switched func()
-			n.change(func() {
-				if l := len(n.pages); l > 1 {
-					n.page.set((n.shownIndex() + d + l) % l)
-					switched = n.onSwitch
+// closableTabs is what SetClosable adds to a TabControl: functions, so that an
+// app whose tabs do not close links none of it.
+type closableTabs struct {
+	// key takes the keys of the control.
+	key func(k ui.KeyEvent) bool
+	// tab fills the tab of the page k, which shows label, with its x, and looks
+	// is its look.
+	tab  func(c *ui.Context, k *pageKey, tab ui.Element, label func() string)
+	look func(c *ui.Context, tab ui.Element, on, disabled func() bool)
+}
+
+func newClosableTabs(n *TabControlWidget) *closableTabs {
+	return &closableTabs{
+		key: func(k ui.KeyEvent) bool {
+			switch {
+			case k.Mods == ui.Ctrl && k.Key == ui.KeyF4:
+				mu.Lock()
+				shown := n.shownKey()
+				mu.Unlock()
+				if shown != nil {
+					n.askClose(shown)
+				}
+			case k.Mods == ui.Ctrl && k.Key == ui.KeyTab:
+				n.step(1)
+			case k.Mods == ui.Ctrl|ui.Shift && k.Key == ui.KeyTab:
+				n.step(-1)
+			default:
+				return false
+			}
+			return true
+		},
+		tab: func(c *ui.Context, k *pageKey, tab ui.Element, label func() string) {
+			tab.Style(style.Gap(func() float32 { return c.Theme().Space(1.5) })).OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress && ev.Button == 2 {
+					n.askClose(k)
+				}
+			}).Children(func() {
+				ui.Text(label).Style(style.SingleLine(true))
+				// The tab is named by its label alone, as without the x, which
+				// Ctrl+F4 stands for.
+				ui.Box().Label(l10n.Close()).AccessHidden(true).TabStop(false).KeepFocus().OnClick(func() { n.askClose(k) }).
+					Style(style.Dynamic(func() style.Attr {
+						t := c.Theme()
+						return style.Of(style.Padding(t.Space(0.5)), style.Radius(t.Radius), style.Hover(style.Background(t.Text.Alpha(0.12))))
+					})).Children(func() {
+					ui.Icon(closeIcon).Style(style.FontSize(func() float32 { return 12 * c.Preferences().TextScale }))
+				})
+			})
+		},
+		look: func(c *ui.Context, tab ui.Element, on, disabled func() bool) {
+			skin := windowOf(c).skin
+			ui.DynamicOn(func() bool { skin.Get(); return lookOf(skinhook.KindTabHeader) != nil }, func(look bool) {
+				if look {
+					headerTab(c, tab, on, disabled)
+				} else {
+					documentTab(c, tab, on)
 				}
 			})
-			if switched != nil {
-				Post(switched)
-			}
-		}
-	}
-	next, prev := step(1), step(-1)
-	return func(c *ui.Context, col ui.Element, p *int) ui.Element {
-		fresh := len(keys) != len(n.keys)
-		for i := 0; !fresh && i < len(keys); i++ {
-			fresh = keys[i] != n.keys[i]
-		}
-		if fresh {
-			keys = make([]any, len(n.keys))
-			for i, k := range n.keys {
-				keys[i] = k // a tab keeps the focus of its page, whatever its index
-			}
-		}
-		t := c.Theme()
-		// A disabled control's keys do nothing: nothing in it has the focus.
-		col.OnShortcut(ui.Ctrl, ui.KeyF4, closeShown).OnShortcut(ui.Ctrl, ui.KeyTab, next).OnShortcut(ui.Ctrl|ui.Shift, ui.KeyTab, prev)
-		look := lookOf(skinhook.KindTabHeader)
-		side := 12 * c.Preferences().TextScale
-		tabs := ui.TabsKeyedBase(c, p, keys)
-		var pressing *pageKey
-		tabs.List.Gap(t.Space(1)).Children(func() {
-			for i, label := range n.labels {
-				k, on := n.keys[i], i == *p
-				var tab ui.Element
-				if look != nil {
-					tab = n.headerTab(c, tabs, i, on, keys, look)
-				} else {
-					tab = documentTab(c, tabs, i, on)
-				}
-				if b, ok := tab.PressedButton(); ok && b == 2 {
-					pressing = k
-					if held != k {
-						n.askClose(k)
-					}
-				}
-				// Named by its label alone, as without the x, which Ctrl+F4 stands for.
-				tab.Label(label).Gap(t.Space(1.5)).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, label).SingleLine()
-					x := ui.ButtonBase(c).Label(l10n.Close()).Padding(t.Space(0.5)).Radius(t.Radius)
-					if x.Hovered() {
-						x.Background(t.Text.Alpha(0.12))
-					}
-					x.Children(func() { ui.Icon(c, closeIcon).FontSize(side) })
-					if x.Clicked() {
-						n.askClose(k)
-					}
-				})
-			}
-		})
-		held = pressing
-		return tabs.List // a click's choice: build sees it, as it sees Tabs clamp
+		},
 	}
 }
 
-// documentTab makes tab i of tabs as a document's, on while open: the open
-// one filled as the page under it, with a line on its top and sides, the
-// others unfilled until hovered. It uses no accent, which a window that is
-// not active fades. The caller gives it its children. Under mu.
-func documentTab(c *ui.Context, tabs ui.TabsParts, i int, on bool) ui.Element {
-	t := c.Theme()
-	tab := tabs.Tab(i).Padding(t.Space(2), t.Space(2), t.Space(2), t.Space(3)).Radius(t.Radius, t.Radius, 0, 0)
-	if h := t.Metrics.TabHeight; h > 0 {
-		tab.MinHeight(h)
-	}
-	switch {
-	case on:
-		tab.Background(t.Background).BorderWidth(1, 1, 0, 1).BorderColor(t.Border).TextColor(t.Text).FontWeight(600)
-	case tab.Hovered():
-		tab.Background(t.SurfaceHover).TextColor(t.Text)
-	default:
-		tab.TextColor(t.TextMuted)
-	}
-	return tab
+// documentTab gives tab the look of a document's, on while open: the open one
+// filled as the page under it, with a line on its top and sides, the others
+// unfilled until hovered. It uses no accent, which a window that is not active
+// fades.
+func documentTab(c *ui.Context, tab ui.Element, on func() bool) {
+	tab.Style(style.Direction(style.Horizontal), style.Align(style.Center), style.NoShrink(true), style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		a := []style.Attr{style.Padding(t.Space(2), t.Space(2), t.Space(2), t.Space(3)), style.Radius(t.Radius, t.Radius, 0, 0)}
+		if tk, scale := skinOf(c); tk != nil && tk.TabHeight > 0 {
+			a = append(a, style.MinHeight(style.Px(tk.TabHeight*scale)))
+		}
+		if on() {
+			a = append(a, style.Background(t.Background), style.BorderWidth(1, 1, 0, 1), style.BorderColor(t.Border), style.TextColor(t.Text), style.FontWeight(style.Semibold))
+		} else {
+			a = append(a, style.TextColor(t.TextMuted), style.Hover(style.Background(t.SurfaceHover), style.TextColor(t.Text)))
+		}
+		return style.Of(a...)
+	}))
 }

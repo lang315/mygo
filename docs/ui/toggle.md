@@ -56,6 +56,17 @@ signal over when clicked, `Checked` while on, for a toggle of your own
 design (`s.Checked(…)` in its style); see
 [custom widgets](custom-widgets.md).
 
+`ui.ToggleFace(on, label)` looks as a button, on or off, and leaves how it
+shows that it is on to the app. In a `Toggle`, that look shows over a
+background the app gives it for every state.
+
+`FaceStyle` styles the box of a `Checkbox`, the dot of a `Radio` or the track of a
+`Switch`, apart from its label, as its size for a design of your own:
+
+```go
+ui.Checkbox(on, "Wrap lines").FaceStyle(style.Width(14), style.Height(14))
+```
+
 ## Accessibility
 
 Assistive technology sees a toggle button, checked while pressed, named by

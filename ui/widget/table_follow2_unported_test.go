@@ -3,7 +3,6 @@
 package widget
 
 import (
-	"sync"
 	"testing"
 )
 
@@ -44,21 +43,4 @@ func TestListViewFollowEndAcrossViews(t *testing.T) {
 	if !inView(tt, "r0250") {
 		t.Fatalf("back in Details, following, r0250 not in view")
 	}
-}
-
-func TestFollowEndSettersFromAWorkerDoNotRaceUnported(t *testing.T) {
-	lb := newListBox().SetItems(followItems(1, 200)).Expand()
-	tt := tester(t, lb)
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := range 200 {
-			lb.FollowEnd(i%2 == 0).ScrollToEnd()
-		}
-	}()
-	for range 100 {
-		tt.Frame()
-	}
-	wg.Wait()
 }

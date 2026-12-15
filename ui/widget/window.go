@@ -44,15 +44,18 @@ type Form struct {
 	bars          []*barView    // the MenuBars shown, where the form answers their keys
 	focused       *core         // the control with an OnFocusOut that has the keyboard focus
 	shortcuts     []formShortcut
-	accept        *ButtonWidget // Enter clicks it
-	cancel        *ButtonWidget // Escape clicks it
-	fit           bool          // a dialog of height 0: Show measures its content
-	fitScroll     bool          // the content is higher than the screen: it scrolls
-	refit         int           // SetSize(width, 0) on a shown form: the width to fit the height at, on the next frame
-	sizes         uint64        // SetSize calls so far: a refit measured before a later one does not resize
-	tester        *Tester       // TestForm's: a refit resizes its viewport
-	announce      string        // a validation message for the view to announce
-	onShown       func()        // SplashScreen.CloseWhenShown's: run once, when the window next shows
+	accept        *ButtonWidget     // Enter clicks it
+	cancel        *ButtonWidget     // Escape clicks it
+	fit           bool              // a dialog of height 0: Show measures its content
+	fitScroll     bool              // the content is higher than the screen: it scrolls
+	refit         int               // SetSize(width, 0) on a shown form: the width to fit the height at, on the next frame
+	sizes         uint64            // SetSize calls so far: a refit measured before a later one does not resize
+	tester        *Tester           // TestForm's: a refit resizes its viewport
+	announce      string            // a validation message for the view to announce
+	toasts        []toastOp         // ShowToast and CloseToast since the window last took its changes, to hand to ui
+	wait          *waitText         // ShowWait's, nil when not waiting
+	titleTabs     *TabControlWidget // SetTitleTabs's: the header bar shows its tabs (tabform.go)
+	onShown       func()            // SplashScreen.CloseWhenShown's: run once, when the window next shows
 }
 
 // quit quits the app; tests replace it.
@@ -532,6 +535,15 @@ func (w *Form) view() {
 	if win.measuring {
 		return // a measure leaves it to the window
 	}
+	for _, hook := range []*func(*ui.Context, *Form){&toastHook, &waitHook} {
+		ui.Show(func() bool {
+			win.state.Get()
+			p.ver.Get()
+			mu.Lock()
+			defer mu.Unlock()
+			return *hook != nil
+		}, func() { (*hook)(c, w) })
+	}
 	ui.Watch(p.ver.Get, func(int, int) {
 		mu.Lock()
 		s := w.announce
@@ -601,9 +613,7 @@ func (h *HeaderBarWidget) build(c *ui.Context) ui.Element {
 				}
 				return style.Px(max(b.Left-b.Right, 0))
 			})).Children(func() {
-			ui.For(read(&h.core, items), func(w *Control) int { return (*w).base().id }, func(w *Control) {
-				render(*w, horizontal, nil)
-			})
+			h.items(items)
 		})
 	}
 	// A minimum, not a fixed height: a subtitle or a child taller than the bar
@@ -617,23 +627,37 @@ func (h *HeaderBarWidget) build(c *ui.Context) ui.Element {
 		return look
 	}))
 	return row.Children(func() {
-		side(true, style.Start, func() []*Control { return boxedAll(h.start) })
-		// Padding here, not on the row: only the title and subtitle grow the
-		// bar by it. One line each, so a long title or subtitle cannot grow the bar
-		// (a measure has no title bar, so a wrapped bar would cut a fitted window).
-		ui.Column().Style(style.Align(style.Center), style.PaddingY(space(1))).Children(func() {
-			ui.Text(read(&h.win.core, func() string { return h.win.title })).Style(style.FontWeight(style.Bold), style.MaxLines(1))
-			ui.Show(read(&h.core, func() bool { return h.subtitle != "" }), func() {
-				ui.Text(read(&h.core, func() string { return h.subtitle })).
-					Style(style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
+		ui.DynamicOn(read(&h.win.core, func() *TabControlWidget { return h.win.titleTabs }), func(n *TabControlWidget) {
+			if n != nil {
+				mu.Lock()
+				tabs := headerTabs
+				mu.Unlock()
+				tabs(c, h, n)
+				return
+			}
+			side(true, style.Start, func() []*Control { return boxedAll(h.start) })
+			// Padding here, not on the row: only the title and subtitle grow the
+			// bar by it. One line each, so a long title or subtitle cannot grow the bar
+			// (a measure has no title bar, so a wrapped bar would cut a fitted window).
+			ui.Column().Style(style.Align(style.Center), style.PaddingY(space(1))).Children(func() {
+				ui.Text(read(&h.win.core, func() string { return h.win.title })).Style(style.FontWeight(style.Bold), style.MaxLines(1))
+				ui.Show(read(&h.core, func() bool { return h.subtitle != "" }), func() {
+					ui.Text(read(&h.core, func() string { return h.subtitle })).
+						Style(style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
+				})
+			})
+			side(false, style.End, func() []*Control {
+				end := boxedAll(h.end)
+				slices.Reverse(end)
+				return end
 			})
 		})
-		side(false, style.End, func() []*Control {
-			end := boxedAll(h.end)
-			slices.Reverse(end)
-			return end
-		})
 	})
+}
+
+// items makes the widgets get returns in the bar's row.
+func (h *HeaderBarWidget) items(get func() []*Control) {
+	ui.For(read(&h.core, get), func(w *Control) int { return (*w).base().id }, func(w *Control) { render(*w, horizontal, nil) })
 }
 
 // boxedAll returns ws for the rows of a container (boxed). Under mu.
@@ -699,7 +723,28 @@ func (w *Form) measureFit(width int, over *mygo.Window) (h int, scroll bool) {
 	if over != nil {
 		disp = mygo.Screen.DisplayMatching(over.Bounds())
 	}
-	h = int(math.Ceil(float64(ui.View(w.measured).MeasureHeight(float32(width), float32(disp.ScaleFactor)))))
+	measure := func() int {
+		return int(math.Ceil(float64(ui.View(w.measured).MeasureHeight(float32(width), float32(disp.ScaleFactor)))))
+	}
+	h = measure()
+	// A sidebar's dialog fits its tallest page, not the one shown first: the
+	// others are measured, built headless once, each in its turn.
+	mu.Lock()
+	sidebars := w.sidebars()
+	mu.Unlock()
+	for _, sb := range sidebars {
+		mu.Lock()
+		pages := sb.pagesToMeasure()
+		mu.Unlock()
+		for _, name := range append(pages, "") {
+			mu.Lock()
+			sb.measurePage(name)
+			mu.Unlock()
+			if name != "" {
+				h = max(h, measure())
+			}
+		}
+	}
 	if limit := disp.WorkArea.Height - fitMargin; limit > 0 && h > limit {
 		h, scroll = limit, true
 	}
@@ -707,7 +752,74 @@ func (w *Form) measureFit(width int, over *mygo.Window) (h int, scroll bool) {
 	defer mu.Unlock()
 	// The window is no lower than its minimum (SetMinimumSize).
 	h = max(h, w.minH)
+	// A sidebar that is the whole content scrolls its pages inside it, and the
+	// sidebar's list stays in view: the dialog does not scroll as a whole,
+	// unless a page is a viewport and so does not scroll itself.
+	if sb := soleSidebar(w.root); sb != nil && scroll {
+		scroll = !sb.scrollsPages()
+	}
 	return h, scroll
+}
+
+// sidebar is what a form asks of a Sidebar, which an app without one does not
+// link. Its methods run under mu.
+type sidebar interface {
+	Control
+	// pagesToMeasure returns the names of the pages but the one shown, and
+	// measurePage has a measure show one, "" the one shown.
+	pagesToMeasure() []string
+	measurePage(name string)
+	// scrollsPages reports whether each of its pages scrolls inside it.
+	scrollsPages() bool
+}
+
+// sidebars returns the sidebars of the form's controls, hidden ones too.
+// Under mu.
+func (w *Form) sidebars() []sidebar {
+	var out []sidebar
+	seen := map[*core]bool{}
+	var walk func(Control)
+	walk = func(c Control) {
+		if c == nil || seen[c.base()] {
+			return
+		}
+		seen[c.base()] = true
+		if sb, ok := c.(sidebar); ok {
+			out = append(out, sb)
+		}
+		if h, ok := c.(interface{ children() []Control }); ok {
+			for _, k := range h.children() {
+				walk(k)
+			}
+		}
+	}
+	walk(w.root) // the header, tool strip and status strip hold no sidebars
+	return out
+}
+
+// soleSidebar returns the sidebar that is the content of root: root itself, or
+// the one thing but labels in a box (a dialog's title, subtitle and content).
+// Under mu.
+func soleSidebar(root Control) sidebar {
+	if sb, ok := root.(sidebar); ok {
+		return sb
+	}
+	b, ok := root.(*BoxWidget)
+	if !ok {
+		return nil
+	}
+	var found sidebar
+	for _, it := range b.items {
+		if _, ok := it.w.(*LabelWidget); ok {
+			continue
+		}
+		sb, ok := it.w.(sidebar)
+		if !ok || found != nil {
+			return nil
+		}
+		found = sb
+	}
+	return found
 }
 
 func (h *HeaderBarWidget) children() []Control { return append(slices.Clone(h.start), h.end...) }

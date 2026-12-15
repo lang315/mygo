@@ -164,6 +164,9 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 	var first, second uint32
 	count := 0
 	allShared := true
+	// aliased says that n.app is the style of a layer, kept as the only one:
+	// changed in place (own), it is no more the style of before.
+	aliased := false
 	for _, l := range ls {
 		v := uint32(l)
 		if v == 0 {
@@ -176,6 +179,7 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 		}
 		if t.hashed[v&styleSlotMask] == hashOwn {
 			allShared = false
+			aliased = aliased || v == n.app
 		}
 		count++
 	}
@@ -230,10 +234,7 @@ func (e *engine) mergeLayers(id nodeID) uint32 {
 	if sa.HasStates(m.p()) {
 		t.canonStates(m)
 	}
-	// Not where the app's style is the first layer's own, as of a Dynamic that
-	// was alone until now: its binding changes it in place, under what was
-	// composed of it.
-	if n.app != 0 && n.app != first && t.valid(n.app) && t.get(n.app).equal(m) {
+	if n.app != 0 && !aliased && t.valid(n.app) && t.get(n.app).equal(m) {
 		if !reused {
 			t.unreserve(slot)
 		}

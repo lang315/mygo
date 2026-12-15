@@ -32,7 +32,7 @@ var autocomplete func(value *ui.Signal[string], suggestions func() []string) *ui
 
 // suggest makes a text input suggesting what suggestions returns below it.
 func suggest(value *ui.Signal[string], suggestions func() []string) *ui.TextInputElement {
-	return ui.Autocomplete(value, suggestions)
+	return ui.Autocomplete(value, suggestions, ui.AutocompleteOptions{MatchWidth: true})
 }
 
 // SetSuggestions suggests items below the box, those containing what was
@@ -303,17 +303,23 @@ func fieldBorder(c *ui.Context, el ui.Element) {
 // says SelectAll asked for it, and takes the request back: once, in the next
 // frame the control shows in.
 func selectAllOnce[E any](b *core, on *bool, s *ui.Signal[string], sel func(start, end int) E) {
-	if windowOf(ui.Current()).measuring {
+	c := ui.Current()
+	if windowOf(c).measuring {
 		return
 	}
+	all := func() { sel(0, utf8.RuneCountInString(s.Peek())) }
+	made := false
 	ui.Watch(read(b, func() bool { return *on }), func(v, _ bool) {
 		if v {
-			sel(0, utf8.RuneCountInString(s.Peek()))
+			if all(); !made {
+				c.Post(all) // the caret the window kept of the one before comes after the build
+			}
 			mu.Lock()
 			*on = false
 			mu.Unlock()
 		}
 	})
+	made = true
 }
 
 // keepCaret hands the caret and the selection of a text input over to the one

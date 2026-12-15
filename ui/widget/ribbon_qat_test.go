@@ -10,7 +10,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/allocrun"
-	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -683,27 +682,6 @@ func TestRibbonQATInHeaderBar(t *testing.T) {
 	if n := fw.Drags(); n != 1 {
 		t.Fatalf("a press on the empty bar between Save and the title dragged the window %d times, want 1", n)
 	}
-}
-
-// settleFake draws the frames fw's view asks for.
-func settleFake(fw *fake.Window) {
-	mygo.RunOnMain(func() {
-		for range 10 {
-			if !fw.FakeSurface().Frame() {
-				return
-			}
-		}
-	})
-}
-
-// pressFake presses and releases the first button at x, y in fw's view.
-func pressFake(fw *fake.Window, x, y float32) {
-	mygo.RunOnMain(func() {
-		s := fw.FakeSurface()
-		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(x), Y: float64(y)})
-		s.Send(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(x), Y: float64(y)})
-		s.Frame()
-	})
 }
 
 // Own case: of two ribbons with a QAT in a form with a header bar, the first

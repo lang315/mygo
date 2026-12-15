@@ -70,17 +70,6 @@ func rnode(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	return ui.Rect{}
 }
 
-// countNodes counts the nodes of role r labelled label.
-func countNodes(tt *ui.Tester, r ui.Role, label string) int {
-	n := 0
-	for _, x := range tt.Nodes() {
-		if x.Role == r && x.Label == label {
-			n++
-		}
-	}
-	return n
-}
-
 // ribbonRedInk returns the box of the pixels in r near ribbonRed: Paste's icon.
 func ribbonRedInk(img *image.RGBA, r ui.Rect) (box ui.Rect, ok bool) {
 	x0, y0, x1, y1 := math.MaxInt, math.MaxInt, -1, -1

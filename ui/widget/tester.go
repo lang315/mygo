@@ -32,6 +32,7 @@ type Tester struct {
 	tb   TB
 	w, h int
 	form *Form // TestForm's
+	c    *ui.Context
 }
 
 // NewTester returns a Tester of c in a window of w by h DIPs (0 for 600
@@ -45,7 +46,8 @@ func newTester(t TB, view func(), w, h int) *Tester {
 	if h <= 0 {
 		h = 800
 	}
-	tt := &Tester{Tester: ui.NewTester(view, float32(w), float32(h)), tb: t, w: w, h: h}
+	tt := &Tester{tb: t, w: w, h: h}
+	tt.Tester = ui.NewTester(func() { tt.c = ui.Current(); view() }, float32(w), float32(h))
 	tt.Frame()
 	return tt
 }
@@ -76,6 +78,9 @@ func (t *Tester) Settle() {
 		done := make(chan struct{})
 		Post(func() { close(done) })
 		<-done
+		if w := windowOf(t.c); w != nil {
+			w.catchUp() // what it put off for its frames to come (window.come)
+		}
 		t.Frame()
 		if postCount() == before+1 { // the marker alone
 			return
@@ -139,7 +144,7 @@ type TestNode struct {
 	Bounds ui.Rect
 	// Min, Max and Now are the range and value of a slider or progress.
 	Min, Max, Now float64
-	// The states of the element.
+	// The states of the element. The tab chosen is Checked, and Selected.
 	Disabled, Checked, Mixed, Selected, Expanded, ReadOnly, Focused bool
 	// Scrolls is set on an element inside a scroll area, which
 	// Tester.ScrollIntoView brings into view; Bounds is empty while it is out.
@@ -159,15 +164,16 @@ func (t *Tester) Nodes() []TestNode {
 		out[i] = TestNode{
 			ID: n.ID, Role: n.Role, Label: n.Label, Value: n.Value, Bounds: a.Bounds,
 			Min: n.Min, Max: n.Max, Now: n.Now,
-			Disabled: a.Disabled, Checked: a.Checked, Mixed: a.Mixed, Selected: a.Selected,
+			Disabled: a.Disabled, Checked: a.Checked || n.Role == ui.RoleTab && a.Selected, Mixed: a.Mixed, Selected: a.Selected,
 			Expanded: a.Expanded, ReadOnly: a.ReadOnly, Focused: a.Focused,
 			Scrolls: n.Actions&platform.ActionScrollIntoView != 0, focusable: n.States&platform.AccessFocusable != 0,
 		}
-		// The window's edges clip nothing: what only they cut keeps its box.
+		// The window's edges clip nothing: what only they cut keeps its box. A
+		// scroll area cuts what it holds, though its edge is the window's.
 		box := ui.Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)}
 		in := t.inWindow(box)
 		gone := in == ui.Rect{} && (a.Bounds.W <= 0 || a.Bounds.H <= 0) && !out[i].Scrolls
-		if gone || in != (ui.Rect{}) && a.Bounds == in {
+		if gone || !out[i].Scrolls && in != (ui.Rect{}) && a.Bounds == in {
 			out[i].Bounds = box
 		}
 	}

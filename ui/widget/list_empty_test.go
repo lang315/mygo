@@ -1,15 +1,13 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"fmt"
 	"image/color"
-	"strings"
 	"sync"
 	"testing"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,7 +16,7 @@ import (
 
 const listEmptyTitle = "Chưa có mục nào"
 
-var emptyRed = ui.RGB(255, 0, 0)
+var emptyRed = style.RGB(255, 0, 0)
 
 // redState is an empty state filled red, whose box redBox finds in the image.
 func redState() *EmptyStateWidget {
@@ -60,24 +58,22 @@ func titles(tt *ui.Tester) int {
 	return n
 }
 
-func emptyView() *ListViewWidget[vitem, string] { return newView().SetRows(nil) }
-
 // listNode is the node of the list control, of role RoleList.
-func listNode(t *testing.T, tt *ui.Tester) ui.TestNode {
+func listNode(t *testing.T, tt *ui.Tester) TestNode {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleList {
 			return n
 		}
 	}
 	t.Fatal("no list node")
-	return ui.TestNode{}
+	return TestNode{}
 }
 
 // focusInList reports whether the keyboard focus is on the list, table or
 // grid, or one of its items, rows or cells.
 func focusInList(tt *ui.Tester) bool {
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if !n.Focused {
 			continue
 		}
@@ -201,7 +197,7 @@ func TestListBoxEmptyStateNil(t *testing.T) {
 		t.Fatal("SetEmptyState(nil) still draws it")
 	}
 	plain := tester(t, newListBox().SetSize(300, 200))
-	got, want := tt.Nodes(), plain.Nodes()
+	got, want := nodesOf(tt), nodesOf(plain)
 	if len(got) != len(want) {
 		t.Fatalf("%d nodes after SetEmptyState(nil), %d in a list that never had one", len(got), len(want))
 	}
@@ -223,89 +219,6 @@ func TestListBoxEmptyStateNil(t *testing.T) {
 	}
 }
 
-// Case 5: in Details the state sits under the header row, as the grid's: its
-// top is the header's bottom + 1, and the headers stay.
-func TestListViewDetailsEmptyStateUnderTheHeaders(t *testing.T) {
-	calmOff()
-	lv := emptyView().SetEmptyState(redState()).SetSize(400, 300)
-	tt := tester(t, VBox(0).Add(lv).Padding(20))
-	if !tt.HasText(listEmptyTitle) || !tt.HasText("Name") || !tt.HasText("Kind") {
-		t.Fatalf("an empty Details view shows %q, want the headers and the empty state", tt.Texts())
-	}
-	head := nodeOf(t, tt, ui.RoleColumnHeader, "Name").Bounds
-	if red := redBox(t, tt); !approx(red.Y, head.Y+head.H+1) {
-		t.Errorf("the empty state's top is %v, the header's bottom %v: want it 1 under", red.Y, head.Y+head.H)
-	}
-}
-
-// Case 6: in an icon view the state covers the whole item area, from the
-// list's top.
-func TestListViewIconEmptyStateCoversTheGrid(t *testing.T) {
-	calmOff()
-	for _, m := range allModes[1:] {
-		t.Run(m.name, func(t *testing.T) {
-			lv := emptyView().SetView(m.mode).SetEmptyState(redState()).SetSize(400, 300)
-			tt := tester(t, VBox(0).Add(lv).Padding(20))
-			if red, grid := redBox(t, tt), listBox(t, tt); !sameBox(red, grid) {
-				t.Errorf("the empty state's box is %v, the grid's %v: want the same within 1 DIP", red, grid)
-			}
-		})
-	}
-}
-
-// Case 7: switched from Details to each icon view and back with no rows, the
-// state shows in each, once.
-func TestListViewEmptyStateAcrossViews(t *testing.T) {
-	calmOff()
-	lv := emptyView().SetEmptyState(redState()).Expand()
-	tt := tester(t, lv)
-	for _, m := range append(allModes, allModes[0]) {
-		lv.SetView(m.mode)
-		tt.Frame()
-		if n := titles(tt); n != 1 {
-			t.Errorf("%s: the empty state's title shows %d times, want once (%q)", m.name, n, tt.Texts())
-		}
-	}
-}
-
-// Case 8: rows take the state away in every view; deleting them all brings it
-// back, and nil removes it.
-func TestListViewEmptyStateGoesWithRows(t *testing.T) {
-	calmOff()
-	for _, m := range allModes {
-		t.Run(m.name, func(t *testing.T) {
-			lv := newView().SetView(m.mode).SetEmptyState(redState()).Expand()
-			tt := tester(t, lv)
-			if tt.HasText(listEmptyTitle) {
-				t.Fatal("the empty state shows over rows")
-			}
-			click(t, tt, "Banana")
-			lv.DeleteRows("a", "b", "c", "d")
-			tt.Frame()
-			if !tt.HasText(listEmptyTitle) {
-				t.Fatalf("a list view whose rows were all deleted shows %q, want its empty state", tt.Texts())
-			}
-			// The view's element stays where it is, rows or not: it keeps the
-			// focus as the state comes and goes.
-			if !focusInList(tt) {
-				t.Error("the view lost the focus as its empty state came")
-			}
-			lv.SetRows(fruits)
-			tt.Frame()
-			if !focusInList(tt) {
-				t.Error("the view lost the focus as its empty state went")
-			}
-			lv.Clear()
-			tt.Frame()
-			lv.SetEmptyState(nil)
-			tt.Frame()
-			if tt.HasText(listEmptyTitle) {
-				t.Fatal("SetEmptyState(nil) still draws it")
-			}
-		})
-	}
-}
-
 // Case 9: the state's action runs when clicked, in a ListBox and in each view
 // of a ListView, and Tab reaches it.
 func TestListEmptyStateAction(t *testing.T) {
@@ -315,9 +228,6 @@ func TestListEmptyStateAction(t *testing.T) {
 		return redState().SetAction("Thêm", func() { ran <- name })
 	}
 	lists := map[string]Control{"ListBox": newListBox().SetEmptyState(state("ListBox")).Expand()}
-	for _, m := range allModes {
-		lists[m.name] = emptyView().SetView(m.mode).SetEmptyState(state(m.name)).Expand()
-	}
 	for name, l := range lists {
 		t.Run(name, func(t *testing.T) {
 			tt := tester(t, l)
@@ -348,10 +258,6 @@ func TestListEmptyStateHidden(t *testing.T) {
 	calmOff()
 	lists := map[string]func(*EmptyStateWidget) Control{
 		"ListBox": func(e *EmptyStateWidget) Control { return newListBox().SetEmptyState(e).Expand() },
-		"Details": func(e *EmptyStateWidget) Control { return emptyView().SetEmptyState(e).Expand() },
-		"LargeIcon": func(e *EmptyStateWidget) Control {
-			return emptyView().SetView(ViewLargeIcon).SetEmptyState(e).Expand()
-		},
 	}
 	for name, mk := range lists {
 		t.Run(name, func(t *testing.T) {
@@ -375,8 +281,8 @@ func TestListEmptyStateHidden(t *testing.T) {
 // a ListBox's element is the list itself. (The studio's shots check the rest.)
 func TestListsWithoutEmptyStateBuildAsBefore(t *testing.T) {
 	calmOff()
-	lb, lv := newListBox().SetSize(300, 200), newView().SetView(ViewLargeIcon)
-	if lb.overlay != nil || lv.overlay != nil || lv.t.withEmpty != nil {
+	lb := newListBox().SetSize(300, 200)
+	if lb.overlay != nil {
 		t.Fatal("a list without SetEmptyState has a hook")
 	}
 	tt := tester(t, VBox(0).Add(lb).Padding(20))
@@ -393,8 +299,7 @@ func TestListBoxEmptyStateClippedAtTextScale(t *testing.T) {
 		return EmptyState(listEmptyTitle, "Thêm một mục để bắt đầu, rồi chọn nó trong danh sách.").SetAction("Thêm", func() {})
 	}
 	lists := map[string]Control{
-		"ListBox":            newListBox().SetSize(300, 100).SetEmptyState(state()),
-		"ListView LargeIcon": emptyView().SetView(ViewLargeIcon).SetSize(300, 100).SetEmptyState(state()),
+		"ListBox": newListBox().SetSize(300, 100).SetEmptyState(state()),
 	}
 	for name, l := range lists {
 		t.Run(name, func(t *testing.T) {
@@ -433,19 +338,17 @@ func TestListBoxEmptyStateFrameYieldsToOwnStyle(t *testing.T) {
 func TestListEmptyStateFromGoroutines(t *testing.T) {
 	calmOff()
 	lb := newListBox().Expand()
-	lv := emptyView().SetView(ViewLargeIcon)
-	tt := tester(t, VBox(0).Add(lb, lv))
+	tt := tester(t, VBox(0).Add(lb))
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		for i := range 40 {
-			var a, b *EmptyStateWidget // one state a list: a widget shows in one place
+			var a *EmptyStateWidget
 			if i%2 == 0 {
-				a, b = redState(), redState()
+				a = redState()
 			}
 			lb.SetEmptyState(a)
-			lv.SetEmptyState(b)
 		}
 	}()
 	go func() {
@@ -453,9 +356,7 @@ func TestListEmptyStateFromGoroutines(t *testing.T) {
 		for i := range 40 {
 			k := fmt.Sprint(i)
 			lb.AddItem(litem{k, k})
-			lv.AddRow(vitem{id: k, name: k})
 			lb.RemoveItems(k)
-			lv.DeleteRows(k)
 		}
 	}()
 	for range 40 {
@@ -466,28 +367,6 @@ func TestListEmptyStateFromGoroutines(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(listEmptyTitle) {
 		t.Fatalf("after the goroutines, the empty list box shows %q", tt.Texts())
-	}
-}
-
-// Review Focus 3: a ListView with groups and no rows draws no group header
-// under the state, in every view.
-func TestListViewGroupsEmptyState(t *testing.T) {
-	calmOff()
-	for _, m := range allModes {
-		t.Run(m.name, func(t *testing.T) {
-			lv := newView().SetGroupBy(func(v *vitem) string { return v.kind }).SetView(m.mode).SetEmptyState(redState()).Expand()
-			tt := tester(t, lv)
-			lv.Clear()
-			tt.Frame()
-			if !tt.HasText(listEmptyTitle) {
-				t.Fatalf("an empty grouped view shows %q, want its empty state", tt.Texts())
-			}
-			for _, s := range tt.Texts() {
-				if strings.Contains(s, "(") {
-					t.Errorf("a group header %q shows with no rows", s)
-				}
-			}
-		})
 	}
 }
 
@@ -504,8 +383,7 @@ func TestListEmptyStateFrameAllocs(t *testing.T) {
 		return tt
 	}
 	for name, pair := range map[string][2]Control{
-		"ListBox":   {newListBox().Expand(), newListBox().SetEmptyState(redState()).Expand()},
-		"LargeIcon": {emptyView().SetView(ViewLargeIcon), emptyView().SetView(ViewLargeIcon).SetEmptyState(redState())},
+		"ListBox": {newListBox().Expand(), newListBox().SetEmptyState(redState()).Expand()},
 	} {
 		plain, with := mk(pair[0]), mk(pair[1])
 		p, w := allocrun.Least(30, plain.Frame), allocrun.Least(30, with.Frame)
@@ -528,7 +406,7 @@ func TestListBoxEmptyStateNeverBuiltWithItems(t *testing.T) {
 		t.Fatal("the state shows over an item")
 	}
 	mu.Lock()
-	built := e.base().el != (ui.Element{})
+	built := len(e.base().views) > 0
 	mu.Unlock()
 	if built {
 		t.Fatal("the state was built though the list never was empty")

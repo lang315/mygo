@@ -82,8 +82,8 @@ func TestNumericUpDownKeysAndArrowsStep(t *testing.T) {
 // at the end of the box, as high as it.
 func TestNumericUpDownPaddingLeavesTheArrowsAtTheEdge(t *testing.T) {
 	n := NumericUpDown(0, 10, 1).Apply(NewStyle().Padding(2)).SetAccessibleName("Count")
-	tt := tester(t, HBox(0).Add(n))
-	box, _ := tt.Find("Count")
+	tt := tester(t, HBox(0).Add(VBox(0).Add(n).SetAccessibleName("Box"))) // as large as the number's box, which has no name
+	box, _ := tt.Find("Box")
 	// The arrows' own names hold the number's: ui 1.0 joins none.
 	up, _ := tt.Find("Count Increase")
 	down, _ := tt.Find("Count Decrease")

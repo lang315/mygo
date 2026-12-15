@@ -8,42 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestRowVersionListBox(t *testing.T) {
-	lb := fruitBox()
-	tt := tester(t, lb)
-	before := versionsOf(&lb.list, 4)
-	lb.UpdateItem("b", func(i *litem) { i.name = "Blueberry" })
-	tt.Frame()
-	after := versionsOf(&lb.list, 4)
-	wantChanged(t, "UpdateItem(b)", before, after, 1)
-	before = after
-	lb.AddItems([]litem{{"c", "Cherry!"}})
-	tt.Frame()
-	after = versionsOf(&lb.list, 4)
-	wantChanged(t, "AddItems of an existing key", before, after, 2)
-	before = after
-	lb.SetImage(func(*litem) *ui.Bitmap { return nil })
-	tt.Frame()
-	after = versionsOf(&lb.list, 4)
-	wantChanged(t, "SetImage", before, after, 0, 1, 2, 3)
-	before = after
-	lb.SetItems(fruit)
-	tt.Frame()
-	after = versionsOf(&lb.list, 4)
-	wantChanged(t, "SetItems", before, after, 0, 1, 2, 3)
-}
-
-// A check box shows whether the item is checked: checking one changes its row.
-func TestRowVersionCheckedListBox(t *testing.T) {
-	lb := newChecked().SetItems(fruit)
-	tt := tester(t, lb)
-	before := versionsOf(&lb.list, 4)
-	lb.SetChecked([]string{"c"}, true)
-	tt.Frame()
-	after := versionsOf(&lb.list, 4)
-	wantChanged(t, "SetChecked(c)", before, after, 2)
-}
-
 func TestRowVersionListView(t *testing.T) {
 	lv := newView()
 	tt := tester(t, lv)

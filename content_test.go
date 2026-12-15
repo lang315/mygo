@@ -465,10 +465,12 @@ func TestContentClosedWindowLetsItsBitmapsGo(t *testing.T) {
 			}
 			st = nil // the app lets go of its state, and keeps the window
 			onMain(func() {})
-			for range 3 {
+			// How many collections it takes is the runtime's: finalizers run
+			// between them.
+			if !wait.Poll(func() bool {
 				runtime.GC()
-			}
-			if state.Value() != nil || bitmap.Value() != nil || pix.Value() != nil {
+				return state.Value() == nil && bitmap.Value() == nil && pix.Value() == nil
+			}) {
 				t.Errorf("after the window closed: view's state kept %v, bitmap kept %v, pixels kept %v",
 					state.Value() != nil, bitmap.Value() != nil, pix.Value() != nil)
 			}

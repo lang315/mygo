@@ -69,11 +69,23 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	menu := ComboBox(opts...).AddSubmenu("More", nil, Option{"m", "Mango"}).SetValue("a")
 	titled := ComboBox(opts...).AddSection("Citrus", nil, Option{"l", "Lemon"}).SetSectionValue("Citrus", "ci").SetValue("ci")
 	lines := MultilineTextBox().SetText("abc")
+	item := func(name string, l *ListBoxWidget[litem, string], set func(*ListBoxWidget[litem, string]), do func(*ui.Tester), want string) row {
+		return row{name: "ListBox " + name, w: l, set: func() { set(l) }, do: do, got: func() any { return fmt.Sprint(l.Selected(), l.Checked()) }, want: want}
+	}
 	group, flat := RadioGroup(false, opts...), RadioGroup(false, opts...)
 	one, two := RadioButton("One").SetChecked(true), RadioButton("Two")
 	heard, other := RadioButton("One").SetChecked(true), RadioButton("Two")
 	left, elsewhere := NumericUpDown(0, 100, 1).SetValue(5), TextBox().SetText("elsewhere")
 	span := RangeSpin(0, 100, 0, 100, 1, "", "")
+	pages := func(name string, do func(*ui.Tester), want int) row {
+		n := TabControl().AddPage("A", Label("a")).AddPage("B", Label("b")).AddPage("C", Label("c"))
+		return row{name: "TabControl " + name, w: n, set: func() { n.SetPage(1) }, do: do, got: func() any { return n.Page() }, want: want}
+	}
+	side := func(name string, do func(*ui.Tester), want string) row {
+		s := Sidebar().Add("a", "A", Label("a")).Add("b", "B", Label("b")).Add("c", "C", Label("c"))
+		return row{name: "Sidebar " + name, w: s, set: func() { s.Select("b") }, do: do, got: func() any { return s.Selected() }, want: want}
+	}
+	split := SplitContainer(Label("a"), Label("b"))
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
 		num("Up", false, nil, 50, keys(ui.KeyUp), 51),
@@ -113,6 +125,15 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "NumericUpDown left over a number out of range", w: VBox(0).Add(left, elsewhere), first: text("420"), set: func() { left.SetValue(50) }, do: func(tt *ui.Tester) {
 			tt.ClickAt(ui.Point{X: 20, Y: 40})
 		}, got: func() any { return left.Value() }, want: 50.0},
+		pages("arrow", keys(ui.KeyRight), 2),
+		pages("click on the tab it showed", click("A"), 0),
+		side("arrow", keys(ui.KeyDown), "c"),
+		side("click on the item it showed", click("A"), "a"),
+		item("arrow", fruitBox(), func(l *ListBoxWidget[litem, string]) { l.SetSelected("c") }, keys(ui.KeyDown), "[d] []"),
+		item("click on the item it showed", fruitBox().SetSelected("a"), func(l *ListBoxWidget[litem, string]) { l.SetSelected("c") }, click("Apple"), "[a] []"),
+		item("Space", newChecked().SetItems(fruit).SetSelected("a"), func(l *ListBoxWidget[litem, string]) { l.SetChecked([]string{"a"}, true) }, keys(ui.KeySpace), "[a] []"),
+		item("Cmd-click", fruitBox().Multi().SetSelected("a"), func(l *ListBoxWidget[litem, string]) { l.SetSelected("c") }, func(tt *ui.Tester) { clickWith(tt, ui.Cmd, "Date") }, "[c d] []"),
+		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "RangeSpin", w: span, set: func() { span.SetValues(10, 20) }, do: click("maximum Increase"), got: func() any { lo, hi := span.Values(); return [2]float64{lo, hi} }, want: [2]float64{10, 21}, nofoci: true},
 	} {
 		t.Run(r.name, func(t *testing.T) {

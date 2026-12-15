@@ -415,7 +415,7 @@ func TestTagSelectIdleAllocations(t *testing.T) {
 		return ui.Row().Style(style.Wrap(true), style.Gap(func() float32 { return c.Theme().Space(1.5) })).Children(func() {
 			for i, o := range opts {
 				s := ui.NewSignal(on[i].value)
-				ui.Toggle(s, o.Text).OnChange(h).Style(style.Dynamic(func() style.Attr { return skinChecked(c, s.Get()) }))
+				ui.ToggleFace(s, o.Text).OnChange(h).Style(style.Dynamic(func() style.Attr { return checkedLook(c, s.Get()) }))
 			}
 		})
 	})

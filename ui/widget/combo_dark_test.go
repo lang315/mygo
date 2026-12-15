@@ -14,8 +14,8 @@ func TestComboBoxFollowsTheTheme(t *testing.T) {
 			}
 			tt.SetDark(dark)
 		}
-		settle(t, tt)
-		settle(t, grid)
+		settlePosts(t, tt)
+		settlePosts(t, grid)
 		c[0] = tt.Image().RGBAAt(60, 6)
 		at := find(t, grid, "Search")
 		c[1] = grid.Image().RGBAAt(int(at.X)-280, int(at.Y)+6)

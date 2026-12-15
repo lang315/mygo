@@ -43,7 +43,7 @@ func ButtonBox() *BoxWidget {
 func newBox(d direction, spacing int) *BoxWidget {
 	b := &BoxWidget{dir: d, spacing: float32(spacing)}
 	b.init(b)
-	b.fillsAsHeld, b.still = true, true
+	b.fillsAsHeld, b.viewsAsHeld, b.still = true, true, true
 	return b
 }
 
@@ -81,6 +81,9 @@ type member interface {
 
 // adopt tells w it joins parent, and orphan that it left it. Under mu.
 func adopt(parent *core, w Control) {
+	if w == nil {
+		return
+	}
 	if m, ok := w.(member); ok {
 		m.joined(parent)
 	}
@@ -95,9 +98,15 @@ func adopt(parent *core, w Control) {
 	if in.fills {
 		parent.held(1)
 	}
+	if in.scrolls() && !in.hidden {
+		parent.heldViewport(1)
+	}
 }
 
 func orphan(parent *core, w Control) {
+	if w == nil {
+		return
+	}
 	if m, ok := w.(member); ok {
 		m.left()
 	}
@@ -107,6 +116,9 @@ func orphan(parent *core, w Control) {
 			in.holders = slices.Delete(in.holders, i, i+1)
 			if in.fills {
 				parent.held(-1)
+			}
+			if in.scrolls() && !in.hidden {
+				parent.heldViewport(-1)
 			}
 			return
 		}
@@ -136,8 +148,16 @@ func (b *core) setFills(on bool) {
 	if b.fills == on {
 		return
 	}
+	was := b.scrolls()
 	b.fills = on
 	b.changed()
+	b.tellHolders(on, (*core).held)
+	b.scrollsNow(was)
+}
+
+// tellHolders tells the containers holding the control that it counts among
+// what tell counts, or no more. Under mu.
+func (b *core) tellHolders(on bool, tell func(*core, int)) {
 	n := 1
 	if !on {
 		n = -1
@@ -145,10 +165,47 @@ func (b *core) setFills(on bool) {
 	b.holders = slices.DeleteFunc(b.holders, func(h weak.Pointer[core]) bool {
 		p := h.Value()
 		if p != nil {
-			p.held(n)
+			tell(p, n)
 		}
 		return p == nil // the program dropped the container
 	})
+}
+
+// scrolls reports whether the control, as a page, scrolls itself (buildPage):
+// what stretches of itself (setFills), and a Custom control, whose element is
+// opaque, as a ui.List in it would be laid out unbounded; a box, a group box or
+// a card do while something they hold that shows does. Under mu.
+func (b *core) scrolls() bool { return b.viewport || b.fills && !b.fillsAsHeld }
+
+// scrollsNow tells the containers holding the control that it scrolls itself,
+// or no more, where it did not as was says. Under mu.
+func (b *core) scrollsNow(was bool) {
+	if on := b.scrolls(); on != was && !b.hidden { // a hidden list asks for nothing
+		b.tellHolders(on, (*core).heldViewport)
+	}
+}
+
+// heldViewport tells a container that n more of what it holds scroll
+// themselves, or fewer. Under mu.
+func (b *core) heldViewport(n int) {
+	b.viewports += n
+	if on := b.viewports > 0; b.viewsAsHeld && on != b.viewport {
+		was := b.scrolls()
+		b.viewport = on
+		b.changed()
+		b.scrollsNow(was)
+	}
+}
+
+// setHidden is SetVisible's. Under mu.
+func (b *core) setHidden(v bool) {
+	if b.hidden == v {
+		return
+	}
+	b.hidden = v
+	if b.scrolls() {
+		b.tellHolders(!v, (*core).heldViewport)
+	}
 }
 
 func (b *BoxWidget) add(it boxItem) {
@@ -238,15 +295,15 @@ func (b *BoxWidget) laidOut() []boxRow {
 }
 
 func (b *BoxWidget) build(c *ui.Context) ui.Element {
-	e := ui.Row()
+	line := ui.Row
 	if b.dir == vertical {
-		e = ui.Column()
+		line = ui.Column
 	}
 	repacks := ui.NewMemo(read(&b.core, func() int { return b.repacks }))
 	items := func() {
 		ui.For(read(&b.core, b.laidOut), boxRow.id, func(r boxRow) { b.row(r, repacks) })
 	}
-	return e.BaseStyle(b.baseStyle(), style.Gap(b.spacing)).Children(func() {
+	return line().BaseStyle(b.baseStyle(), style.Gap(b.spacing)).Children(func() {
 		if !b.buttons {
 			items()
 			return
@@ -284,10 +341,11 @@ func (b *BoxWidget) row(r boxRow, repacks *ui.Memo[int]) {
 		// The room is a box of the box's own direction, so that what it holds
 		// stretches across the box, not along it.
 		in := (*r.w).base()
-		room := ui.Column()
+		line := ui.Column
 		if b.dir == horizontal {
-			room = ui.Row()
+			line = ui.Row
 		}
+		room := line()
 		room.Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center),
 			style.Dynamic(read(in, in.stretch)))
 		room.Hidden(read(in, func() bool { return in.hidden })) // a hidden widget takes no room

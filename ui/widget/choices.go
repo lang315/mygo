@@ -436,7 +436,7 @@ func applyShows(c *ComboBoxWidget, always bool) {
 			on = on || ok && p.ctl == s.ctl && p.value == o.Value
 		}
 		if b := s.ctl.base(); b.hidden == on {
-			b.hidden = !on // SetVisible's, under the lock held
+			b.setHidden(!on) // SetVisible's, under the lock held
 			b.changed()
 		}
 	}
@@ -640,7 +640,7 @@ func sectionHeader(ctx *ui.Context, s comboSection) {
 // only.
 func sectionTitle(ctx *ui.Context, s comboSection, header bool) {
 	if s.icon != nil {
-		side := iconSide(ctx)
+		side := func() float32 { return iconSide(ctx) }
 		ui.Image(s.icon).Style(style.Width(side), style.Height(side))
 	}
 	e := ui.Text(s.title).Style(style.FontWeight(style.Bold))
@@ -787,7 +787,7 @@ type ProgressBarWidget struct {
 func ProgressBar() *ProgressBarWidget {
 	p := &ProgressBarWidget{}
 	p.init(p)
-	p.still = true
+	p.still, p.names = true, true
 	return p
 }
 
@@ -807,7 +807,7 @@ func (p *ProgressBarWidget) SetText(s string) *ProgressBarWidget {
 func (p *ProgressBarWidget) build(c *ui.Context) ui.Element {
 	fraction, text := read(&p.core, func() float64 { return p.fraction }), read(&p.core, func() string { return p.text })
 	return ui.Column().Style(style.Gap(func() float32 { return c.Theme().Space(1) })).Children(func() {
-		ui.ProgressBar(fraction)
+		ui.ProgressBar(fraction).Label(read(&p.core, func() string { return p.accName }))
 		ui.Show(func() bool { return text() != "" }, func() {
 			ui.Text(text).Style(style.Dynamic(func() style.Attr { return style.TextColor(c.Theme().TextMuted) }))
 		})

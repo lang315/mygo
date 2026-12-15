@@ -23,7 +23,7 @@ func TestGroupHeaderIsARowOfTheGrid(t *testing.T) {
 				g.SetGroupBy(func(a *acct) string { return "All" })
 				c.mod(g)
 			})
-			settle(t, tt)
+			settlePosts(t, tt)
 			head, first, second := nodeNamed(t, tt, ui.RoleRow, "All (60)"), nodeNamed(t, tt, ui.RoleRow, "n001"), nodeNamed(t, tt, ui.RoleRow, "n002")
 			if want := second.Y - first.Y; head.H != want || first.Y-head.Y != want {
 				t.Errorf("the header is %v, the first row %v, the second %v: want all %v high", head, first, second, want)

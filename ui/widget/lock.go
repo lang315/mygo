@@ -49,11 +49,16 @@ type window struct {
 	// mnemonics are the keys the controls shown answer with Alt, on the window's
 	// thread alone (registerMnemonic).
 	mnemonics []*mnemonic
+	// strips are those of the TabControls shown, the outer before what its
+	// pages hold, on the window's thread alone.
+	strips []tabStrip
 	// form is the form whose view this is, nil for any other view. Under mu.
 	form *Form
 	// measuring says that the view is made to be measured, in no window: it
 	// does nothing that a window is to do once.
 	measuring bool
+	// titled is the strip of tabs its title bar shows, nil for none.
+	titled *ui.Signal[*titleStrip]
 
 	// When the last take ended, when the streak of takes it is in began, and
 	// how many that has (come), on the window's thread alone.
@@ -80,6 +85,9 @@ type place struct {
 	// field is what takesFocus gave in the build of the widget's element, which
 	// bind takes, on the window's thread.
 	field ui.Element
+	// focusAt is what takesFocusAt gave, nil for a widget with one element that
+	// takes the focus, on the window's thread.
+	focusAt func() ui.Element
 }
 
 // building holds customMu until the function it returns runs, for a build of a
@@ -105,7 +113,7 @@ func enterWindow(c *ui.Context) *window {
 	mu.Lock()
 	w := windows[c]
 	if w == nil {
-		w = &window{c: c, owner: reactive.NewDetached(), skin: ui.NewSignal(0), state: ui.NewSignal(0)}
+		w = &window{c: c, owner: reactive.NewDetached(), skin: ui.NewSignal(0), state: ui.NewSignal(0), titled: ui.NewSignal[*titleStrip](nil)}
 		windows[c] = w
 	}
 	w.views++

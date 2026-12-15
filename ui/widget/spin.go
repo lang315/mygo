@@ -28,6 +28,7 @@ func NumericUpDown(min, max, step float64) *NumericUpDownWidget {
 	s.value.set(min)
 	s.init(s)
 	s.lookAs(skinhook.KindField)
+	s.control = true // as high as a TextBox
 	return s
 }
 
@@ -187,7 +188,7 @@ func (b *core) spinBox(c *ui.Context, v *ui.Signal[float64], lo, hi, step float6
 			in = ui.TextInput(text)
 		}
 		b.takesFocus(in.Element)
-		in.Label(name) // as the row's: Find finds the row first
+		in.Label(name)
 		in.Range(lo, hi, v).Step(step)
 		in.Style(style.Dynamic(func() style.Attr {
 			t := c.Theme()
@@ -237,9 +238,12 @@ func (b *core) spinBox(c *ui.Context, v *ui.Signal[float64], lo, hi, step float6
 		}))
 		return row.Role(ui.RoleGroup).Label(name).Children(func() {
 			input()
+			high := style.Dynamic(func() style.Attr { return partHeight(c) })
+			in.Style(high)
 			for _, d := range []float64{-step, step} { // − then +, whatever the sign of step
 				ui.Button([2]string{"−", "+"}[btoi(d > 0)]).Label(named(label[d > 0])).Disabled(disabled(d)).
-					OnClick(func() { stepBy(d) })
+					OnClick(func() { stepBy(d) }).
+					Style(style.Dynamic(func() style.Attr { return style.Padding(c.Theme().Space(1), c.Theme().Space(2)) }), high)
 			}
 		})
 	}
@@ -251,7 +255,7 @@ func (b *core) spinBox(c *ui.Context, v *ui.Signal[float64], lo, hi, step float6
 			style.FocusWithin(style.BorderColor(t.Accent)))
 	}))
 	fieldBorder(c, row)
-	return row.Role(ui.RoleGroup).Label(name).Children(func() {
+	return row.Children(func() {
 		input()
 		arrows := ui.Column().Style(style.Dynamic(func() style.Attr {
 			line := style.BorderWidth(0, 0, 0, 1) // between the text and the arrows

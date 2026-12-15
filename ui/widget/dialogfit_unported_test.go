@@ -49,6 +49,9 @@ func TestDialogFitMeasureIsInert(t *testing.T) {
 	}
 }
 
+// Red on ui 1.0, though ListBox is ported: in a dialog fitted to its content
+// (height 0) the list is as high as all its items, under the form's scroll
+// view, and EnsureVisible scrolls the list, not the view around it.
 // A request made before Show is for the real window, not for the headless
 // build that measures: it fires there, once, whatever the dialog's height.
 func TestDialogFitLeavesOneShotRequestsToTheRealWindowUnported(t *testing.T) {

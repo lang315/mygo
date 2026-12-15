@@ -253,21 +253,38 @@ func (b *core) styleAttrs(t *ui.Theme, highContrast bool, e ownEdges, focused bo
 	outer := styling
 	styling = b.status // the status roles resolve to the control's own
 	defer func() { styling = outer }()
-	selected := b.selected != nil && b.selected()
+	var own *Style
+	if b.styled {
+		own = &b.style
+	}
+	return stateAttrs(t, highContrast, look, own, e, looked{selected: b.selected != nil && b.selected(), focused: focused})
+}
+
+// looked is how what a look styles stands, beside the states ui resolves: a
+// part of a control that is disabled with it, and no element of ui's that is,
+// shows its Disabled variant by disabled.
+type looked struct{ selected, focused, disabled bool }
+
+// stateAttrs returns look under own, either nil for none, as attributes: the
+// state at rest, and one for each state ui resolves as it paints.
+func stateAttrs(t *ui.Theme, highContrast bool, look, own *Style, e ownEdges, l looked) style.Attr {
+	if look == nil && own == nil {
+		return style.Attr{}
+	}
 	state := func(hover, pressed, disabled bool) []style.Attr {
 		var p props
 		if look != nil {
-			p = look.effective(t.Dark, hover, selected, focused, pressed, disabled)
+			p = look.effective(t.Dark, hover, l.selected, l.focused, pressed, disabled)
 		}
-		if b.styled {
-			own := b.style.effective(t.Dark, hover, selected, focused, pressed, disabled)
-			p.over(&own)
+		if own != nil {
+			over := own.effective(t.Dark, hover, l.selected, l.focused, pressed, disabled)
+			p.over(&over)
 		}
 		return p.attrs(t, highContrast, e)
 	}
-	out := append(state(false, false, false),
-		style.Hover(state(true, false, false)...), style.Pressed(state(true, true, false)...))
-	if b.shows(vDisabled) {
+	out := append(state(false, false, l.disabled),
+		style.Hover(state(true, false, l.disabled)...), style.Pressed(state(true, true, l.disabled)...))
+	if look != nil && look.v[vDisabled] != nil || own != nil && own.v[vDisabled] != nil {
 		out = append(out, style.Disabled(state(false, false, true)...))
 	}
 	return style.Of(out...)

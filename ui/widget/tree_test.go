@@ -27,15 +27,6 @@ func fileTree() *TreeViewWidget[tnode, string] {
 	return t
 }
 
-// lockHeld reports whether the package lock is held, by the caller.
-func lockHeld() bool {
-	if mu.TryLock() {
-		mu.Unlock()
-		return false
-	}
-	return true
-}
-
 // arrow returns where the arrow of the top-level row showing text is. Find
 // gives the whole row, not its text: the row has 8 DIPs of padding, then the
 // arrow, 16 wide.

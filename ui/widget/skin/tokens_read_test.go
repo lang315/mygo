@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package skin
 
 import (

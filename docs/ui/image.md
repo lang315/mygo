@@ -80,6 +80,8 @@ go func() {
 (`gifvideo.NewDecoder`) and animated PNGs (`ui.NewAPNGDecoder`) out of the
 box, and video files and streams through `ui/video`.
 
+`bitmap.Image()` returns a copy of a bitmap's pixels, to save or change them.
+
 `Pixelated` draws a bitmap shown larger than its pixels as crisp squares
 of their colors, as pixel art and game sprites are drawn, where it would
 otherwise blend neighbors smoothly:

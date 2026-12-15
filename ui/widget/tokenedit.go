@@ -27,6 +27,7 @@ func TokenEdit(suggestions ...string) *TokenEditWidget {
 	t := &TokenEditWidget{suggestions: suggestions}
 	t.init(t)
 	t.lookAs(skinhook.KindField)
+	t.control, t.names = true, true
 	return t
 }
 
@@ -194,7 +195,8 @@ func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
 		}
 	})
 	t.takesFocus(in.Element)
-	in.ContentWidth(inputWidth - 4) // less its padding
+	in.Label(read(&t.core, func() string { return t.accName })) // "" leaves the name to its row of Fields
+	in.ContentWidth(inputWidth - 4)                             // less its padding
 	// ui shows a placeholder whenever the input is empty, tokens or not.
 	in.Placeholder(read(&t.core, func() string {
 		if len(t.tokens) > 0 {

@@ -27,8 +27,8 @@ func placeGrid(t *testing.T, mod func(g *DataGridViewWidget[acct, int])) (*ui.Te
 	return tester(t, g), g
 }
 
-// settle lets the setters' changes and what they post reach the window.
-func settle(t *testing.T, tt *ui.Tester) {
+// settlePosts lets the setters' changes and what they post reach the window.
+func settlePosts(t *testing.T, tt *ui.Tester) {
 	t.Helper()
 	tt.Frame()
 	drained(t)
@@ -44,7 +44,7 @@ func pick(t *testing.T, tt *ui.Tester, mods ui.Modifiers, s string) {
 	tt.Press(at, mods)
 	tt.Release(at)
 	tt.HoldModifiers(0)
-	settle(t, tt)
+	settlePosts(t, tt)
 	tt.Advance(time.Second) // the next click is no double click
 }
 
@@ -77,26 +77,26 @@ func TestGridMadeAgainKeepsItsRow(t *testing.T) {
 			tt, g := placeGrid(t, nil)
 			pick(t, tt, 0, "n005")
 			c.set(g, tt)
-			settle(t, tt)
+			settlePosts(t, tt)
 			tt.Key(ui.Shift, ui.KeyDown)
-			settle(t, tt)
+			settlePosts(t, tt)
 			wantSelected(t, g, 5, 6)
 			tt.Key(0, ui.KeyDown)
-			settle(t, tt)
+			settlePosts(t, tt)
 			wantSelected(t, g, 7)
 			c.set(g, tt)
-			settle(t, tt)
+			settlePosts(t, tt)
 			tt.Key(0, ui.KeyF2)
-			settle(t, tt)
+			settlePosts(t, tt)
 			if k, col, ok := g.EditingCell(); !ok || k != 7 || col != "Name" {
 				t.Errorf("F2 edits %v %q %v, want Name of 7", k, col, ok)
 			}
 
 			tt, g = placeGrid(t, nil)
 			g.SetSelected(4)
-			settle(t, tt)
+			settlePosts(t, tt)
 			c.set(g, tt)
-			settle(t, tt)
+			settlePosts(t, tt)
 			pick(t, tt, ui.Shift, "n008")
 			wantSelected(t, g, 8)
 		})
@@ -115,12 +115,12 @@ func TestKeysGoOnAfterTheirRowIsDeleted(t *testing.T) {
 	}{
 		{"Down", func(g grid, _ *ui.Tester) { g.DeleteRows(5) }, ui.KeyDown, 7},
 		{"Up", func(g grid, _ *ui.Tester) { g.DeleteRows(5) }, ui.KeyUp, 4},
-		{"edited, Down", func(g grid, tt *ui.Tester) { tt.Key(0, ui.KeyF2); settle(t, tt); g.DeleteRows(5) }, ui.KeyDown, 7},
-		{"sorted before", func(g grid, tt *ui.Tester) { g.Sort("Score", true); settle(t, tt); g.DeleteRows(5) }, ui.KeyDown, 39}, // s4, s39, s38
+		{"edited, Down", func(g grid, tt *ui.Tester) { tt.Key(0, ui.KeyF2); settlePosts(t, tt); g.DeleteRows(5) }, ui.KeyDown, 7},
+		{"sorted before", func(g grid, tt *ui.Tester) { g.Sort("Score", true); settlePosts(t, tt); g.DeleteRows(5) }, ui.KeyDown, 39}, // s4, s39, s38
 		{"and the columns changed", func(g grid, _ *ui.Tester) { g.DeleteRows(5).SetGridLines(true) }, ui.KeyDown, 7},
 		{"in a group", func(g grid, tt *ui.Tester) {
 			g.SetGroupBy(func(a *acct) string { return []string{"even", "odd"}[a.id%2] })
-			settle(t, tt)
+			settlePosts(t, tt)
 			g.DeleteRows(5)
 		}, ui.KeyDown, 9},
 	} {
@@ -130,10 +130,10 @@ func TestKeysGoOnAfterTheirRowIsDeleted(t *testing.T) {
 				pick(t, tt, 0, "n005")
 				c.do(g, tt)
 				if frame {
-					settle(t, tt)
+					settlePosts(t, tt)
 				}
 				tt.Key(0, c.key)
-				settle(t, tt)
+				settlePosts(t, tt)
 				wantSelected(t, g, c.want)
 			})
 		}
@@ -141,7 +141,7 @@ func TestKeysGoOnAfterTheirRowIsDeleted(t *testing.T) {
 	tt, g := placeGrid(t, nil)
 	pick(t, tt, 0, "n005")
 	g.DeleteRows(5)
-	settle(t, tt)
+	settlePosts(t, tt)
 	if k, col, ok := g.CurrentCell(); !ok || k != 6 || col != "Name" {
 		t.Errorf("the current cell is %v %q %v after its row was deleted, want Name of 6", k, col, ok)
 	}
@@ -153,7 +153,7 @@ func TestGridExtendsTheChoice(t *testing.T) {
 	cs := ui.Cmd | ui.Shift
 	tt, g := placeGrid(t, nil)
 	g.SetSelected(4)
-	settle(t, tt)
+	settlePosts(t, tt)
 	pick(t, tt, ui.Shift, "n008")
 	wantSelected(t, g, 8)
 	pick(t, tt, ui.Shift, "n010")
@@ -162,7 +162,7 @@ func TestGridExtendsTheChoice(t *testing.T) {
 	keys := func(ks ...ui.Key) {
 		for _, k := range ks {
 			tt.Key(cs, k)
-			settle(t, tt)
+			settlePosts(t, tt)
 		}
 	}
 	tt, g = placeGrid(t, nil)
@@ -181,14 +181,14 @@ func TestGridExtendsTheChoice(t *testing.T) {
 	}
 	// Added beside a row the app chose, where the keys land on a row chosen.
 	g.SetSelected(6, 59)
-	settle(t, tt)
+	settlePosts(t, tt)
 	tt.Key(0, ui.KeyHome)
 	for range 4 {
 		tt.Key(0, ui.KeyDown)
 	}
 	keys(ui.KeyDown, ui.KeyDown)
 	g.SetSelected(6, 9)
-	settle(t, tt)
+	settlePosts(t, tt)
 	keys(ui.KeyUp)
 	wantSelected(t, g, 5, 6, 9)
 }

@@ -20,7 +20,7 @@ func TestTextBoxKeepsWhatIsComposed(t *testing.T) {
 	if err := tt.Focus("elsewhere"); err != nil {
 		t.Fatal(err)
 	}
-	settle(t, tt)
+	settlePosts(t, tt)
 	if got := box.Text(); got != "tiế" {
 		t.Errorf("the box holds %q, want tiế", got)
 	}
@@ -36,11 +36,11 @@ func TestClickAwayFromAComposingCell(t *testing.T) {
 		r, _ := g.Row(k)
 		got = append(got, "end "+r.name)
 	})
-	settle(t, tt)
+	settlePosts(t, tt)
 	tt.Key(0, ui.KeyF2)
-	settle(t, tt)
+	settlePosts(t, tt)
 	tt.Compose("tiế", 3)
-	settle(t, tt)
+	settlePosts(t, tt)
 	pick(t, tt, 0, "n008")
 	if r, _ := g.Row(5); r.name != "tiế" || g.IsEditing() {
 		t.Errorf("the cell holds %q, editing %v, want tiế written", r.name, g.IsEditing())

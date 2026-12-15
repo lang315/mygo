@@ -1,10 +1,9 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -98,7 +97,7 @@ func TestListBoxEmptyStateSharedMnemonic(t *testing.T) {
 			tt.Key(ui.Alt, ui.KeyF)
 			tt.Settle()
 			var got []string
-			for _, n := range tt.Tester.Nodes() {
+			for _, n := range tt.Nodes() {
 				if n.Focused {
 					got = append(got, n.Label)
 				}
@@ -163,10 +162,10 @@ func TestListBoxEmptyStateDisabled(t *testing.T) {
 // the focus, though the style lands on the box around it.
 func TestListBoxEmptyStateFocusedStyle(t *testing.T) {
 	calmOff()
-	green := ui.RGB(0, 160, 0)
+	green := style.RGB(0, 160, 0)
 	lb := stateBox(false).SetSize(300, 150).Apply(NewStyle().Focused(NewStyle().Background(Fixed(green))))
 	tt := tester(t, VBox(0).Add(lb, TextBox()).Padding(4))
-	under := func() ui.Color {
+	under := func() style.Color {
 		box := listBox(t, tt)
 		return devicePx(tt.Image(), box.X+box.W/2, int(box.Y+box.H)-4, 1)
 	}
@@ -177,23 +176,5 @@ func TestListBoxEmptyStateFocusedStyle(t *testing.T) {
 	tt.Frame()
 	if got := under(); !sameColor(got, green) {
 		t.Fatalf("under the rows of the focused list is %v, want the Focused style's %v", got, green)
-	}
-}
-
-// Finding 2: a ListView's icon grid keeps its box after SetEmptyState(nil), as
-// a ListBox does: the grid does not move, and keeps the focus.
-func TestListViewEmptyStateNilKeepsTheGridsBox(t *testing.T) {
-	calmOff()
-	for _, m := range allModes[1:] {
-		t.Run(m.name, func(t *testing.T) {
-			lv := newView().SetView(m.mode).SetEmptyState(redState()).Expand()
-			tt := tester(t, lv)
-			click(t, tt, "Banana")
-			lv.SetEmptyState(nil)
-			tt.Frame()
-			if !focusInList(tt) {
-				t.Fatal("the view lost the focus at SetEmptyState(nil): its grid moved out of its box")
-			}
-		})
 	}
 }

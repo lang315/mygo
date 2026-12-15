@@ -38,10 +38,10 @@ func TestClickRightAfterASetter(t *testing.T) {
 			c.set(g)
 			tt.Press(at, c.mods) // no frame since the setter
 			tt.Release(at)
-			settle(t, tt)
+			settlePosts(t, tt)
 			wantSelected(t, g, c.want...)
 			tt.Key(0, ui.KeyDown) // the keys go on from the row clicked
-			settle(t, tt)
+			settlePosts(t, tt)
 			if len(g.Selected()) != 1 {
 				t.Errorf("Down chose %v", g.Selected())
 			}
@@ -53,7 +53,7 @@ func TestClickRightAfterASetter(t *testing.T) {
 		r := find(t, tt, "n001")
 		g.SetSelected(3)
 		tt.RightClickAt(point(r.X+r.W/2, r.Y+r.H/2))
-		settle(t, tt)
+		settlePosts(t, tt)
 		wantSelected(t, g, 1)
 	})
 	t.Run("a check box", func(t *testing.T) {
@@ -62,7 +62,7 @@ func TestClickRightAfterASetter(t *testing.T) {
 		if err := tt.Click("Check n002"); err != nil { // of now, as a CheckBox's click: checked, so off
 			t.Fatal(err)
 		}
-		settle(t, tt)
+		settlePosts(t, tt)
 		if got := g.Checked(); !slices.Equal(got, []int{3}) {
 			t.Errorf("checked %v, want [3]", got)
 		}
@@ -78,7 +78,7 @@ func TestClickRightAfterASetter(t *testing.T) {
 		if err := tt.Click("Check all"); err != nil {
 			t.Fatal(err)
 		}
-		settle(t, tt)
+		settlePosts(t, tt)
 		if n := len(g.Checked()); n != 0 {
 			t.Errorf("%d checked, want none: all were", n)
 		}

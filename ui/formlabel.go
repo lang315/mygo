@@ -27,6 +27,9 @@ func (el Element) FormLabel(v func() string) Element {
 		if x := e.ext[id]; x != nil && (x.role != 0 || x.label != "") {
 			return el
 		}
+		if e.inputsIn(id) == 1 && e.propsOf(ctrl).has&propRange != 0 { // a spin box with its own name, one control
+			return el
+		}
 		e.relOf(id).row.group = true
 		return el.Role(RoleGroup).Label(v)
 	}

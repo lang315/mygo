@@ -19,14 +19,14 @@ func TestSpaceIsTheCheckBoxes(t *testing.T) {
 	pick(t, tt, 0, "n003")
 	pick(t, tt, ui.Shift, "n006")
 	g.SetChecked([]int{3, 4}, true)
-	settle(t, tt)
+	settlePosts(t, tt)
 	tt.Key(0, ui.KeySpace)
-	settle(t, tt)
+	settlePosts(t, tt)
 	if got := g.Checked(); !slices.Equal(got, []int{3, 4, 5, 6}) || checks != 2 || apps != 0 {
 		t.Errorf("checked %v with %d OnCheck and %d of the app's, want 3 to 6, 2 and 0", got, checks, apps)
 	}
 	tt.Key(ui.Shift, ui.KeySpace)
-	settle(t, tt)
+	settlePosts(t, tt)
 	if apps != 10 {
 		t.Errorf("Shift+Space ran the app's %d, want 10", apps)
 	}

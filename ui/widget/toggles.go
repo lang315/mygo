@@ -43,7 +43,7 @@ func (l *LinkLabelWidget) onClicked() {
 }
 
 func (l *LinkLabelWidget) build(c *ui.Context) ui.Element {
-	e := ui.Link(l.text, l.url)
+	e := ui.Link(l.text, l.url).Label(l.text) // its own name, in a row of Fields too
 	// ui's Link opens its address; the widget's click decides, as the
 	// OnClick of the moment does.
 	e.OnClick(func() {
@@ -72,6 +72,7 @@ type ToggleWidget struct {
 func Toggle(text string) *ToggleWidget {
 	t := &ToggleWidget{text: text}
 	t.init(t)
+	t.control = true
 	t.selected = func() bool { return t.on.value }
 	return t
 }
@@ -85,8 +86,8 @@ func (t *ToggleWidget) OnChange(fn func()) *ToggleWidget {
 
 func (t *ToggleWidget) build(c *ui.Context) ui.Element {
 	s := t.on.signal(&t.core, "on")
-	e := ui.Toggle(s, t.text).OnChange(toggled(&t.core, &t.on, s, &t.onChange))
-	return e.Style(style.Dynamic(func() style.Attr { return skinChecked(c, s.Get()) }))
+	e := ui.ToggleFace(s, t.text).OnChange(toggled(&t.core, &t.on, s, &t.onChange))
+	return e.Style(style.Dynamic(func() style.Attr { return checkedLook(c, s.Get()) }))
 }
 
 // CheckBoxWidget is a check box with a label.
@@ -118,7 +119,7 @@ func (b *CheckBoxWidget) OnChange(fn func()) *CheckBoxWidget {
 func (b *CheckBoxWidget) build(c *ui.Context) ui.Element {
 	s := b.on.signal(&b.core, "on")
 	label, key, _ := parseMnemonic(b.text)
-	e := ui.Checkbox(s, label).OnChange(toggled(&b.core, &b.on, s, &b.onChange))
+	e := checkSized(c, ui.Checkbox(s, label)).OnChange(toggled(&b.core, &b.on, s, &b.onChange))
 	if key != 0 {
 		registerMnemonic(func() rune { return key }, e, false, func() {
 			e.Focus()
@@ -151,7 +152,15 @@ func (s *SwitchWidget) OnChange(fn func()) *SwitchWidget {
 
 func (s *SwitchWidget) build(c *ui.Context) ui.Element {
 	on := s.on.signal(&s.core, "on")
-	return ui.Switch(on, "").OnChange(toggled(&s.core, &s.on, on, &s.onChange))
+	e := ui.Switch(on, "").OnChange(toggled(&s.core, &s.on, on, &s.onChange))
+	e.FaceStyle(style.Width(style.Percent(100)), style.Height(style.Percent(100)))
+	return e.Style(style.Dynamic(func() style.Attr {
+		tk, scale := skinOf(c)
+		if tk == nil || tk.SwitchWidth <= 0 || tk.SwitchHeight <= 0 {
+			return style.Attr{}
+		}
+		return style.Of(style.Width(tk.SwitchWidth*scale), style.Height(tk.SwitchHeight*scale))
+	}))
 }
 
 // CheckBoxGroupWidget is a check box per option.
@@ -207,14 +216,14 @@ func (g *CheckBoxGroupWidget) OnChange(fn func()) *CheckBoxGroupWidget {
 }
 
 func (g *CheckBoxGroupWidget) build(c *ui.Context) ui.Element {
-	e := ui.Column()
+	line := ui.Column
 	if g.dir == horizontal {
-		e = ui.Row()
+		line = ui.Row
 	}
-	return e.Style(style.Gap(func() float32 { return c.Theme().Space(3) })).Children(func() {
+	return line().Style(style.Gap(func() float32 { return c.Theme().Space(3) })).Children(func() {
 		for i, o := range g.opts {
 			s := g.on[i].signal(&g.core, "on"+strconv.Itoa(i))
-			ui.Checkbox(s, o.Text).OnChange(toggled(&g.core, &g.on[i], s, &g.onChange))
+			checkSized(c, ui.Checkbox(s, o.Text)).OnChange(toggled(&g.core, &g.on[i], s, &g.onChange))
 		}
 	})
 }
@@ -257,7 +266,7 @@ func (g *RadioGroupWidget) build(c *ui.Context) ui.Element {
 	cb, press := edited(&g.core, &g.value, s, &g.onChange), pressed(c)
 	e := ui.RadioGroup(func() {
 		for _, o := range g.opts {
-			ui.Radio(s, o.Value, o.Text).OnChange(cb).OnPress(press)
+			checkSized(c, ui.Radio(s, o.Value, o.Text)).OnChange(cb).OnPress(press)
 		}
 	})
 	if g.dir == horizontal {
@@ -361,7 +370,7 @@ func (r *RadioButtonWidget) OnChange(fn func()) *RadioButtonWidget {
 func (r *RadioButtonWidget) build(c *ui.Context) ui.Element {
 	s := r.on.signal(&r.core, "on")
 	label, key, _ := parseMnemonic(r.text)
-	e := ui.Radio(s, radioOn, label).OnChange(r.edited(s)).OnPress(pressed(c))
+	e := checkSized(c, ui.Radio(s, radioOn, label)).OnChange(r.edited(s)).OnPress(pressed(c))
 	if key != 0 {
 		registerMnemonic(func() rune { return key }, e, false, func() {
 			e.Focus()

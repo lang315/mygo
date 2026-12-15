@@ -11,7 +11,7 @@ import (
 func TestGridTakesTheEditMenusCommands(t *testing.T) {
 	tt, g := placeGrid(t, nil)
 	g.SetClipboardCopy(false)
-	settle(t, tt)
+	settlePosts(t, tt)
 	pick(t, tt, 0, "n005")
 	tt.SetClipboard("before")
 	tt.Command("copy")
@@ -20,7 +20,7 @@ func TestGridTakesTheEditMenusCommands(t *testing.T) {
 		t.Errorf("copied %q with the copy off", got)
 	}
 	tt.Command("selectAll")
-	settle(t, tt)
+	settlePosts(t, tt)
 	if n := g.CountSelected(); n != 60 {
 		t.Errorf("Select All chose %d rows, want 60", n)
 	}

@@ -25,8 +25,11 @@ type focusState struct {
 	// to have it back unless the focus moved after backTurn.
 	back     ui.Element
 	backTurn int
-	giving   bool // giveFocus is moving it
-	moved    bool // it moves, and has its turn (leaves)
+	// tabs is the TabControl whose strip is made anew, from the cleanup of the
+	// one that had the focus until ui gives it to the new one.
+	tabs   *TabControlWidget
+	giving bool // giveFocus is moving it
+	moved  bool // it moves, and has its turn (leaves)
 }
 
 // focusIn is where the focus is to an element: in it, and on itself.
@@ -38,6 +41,15 @@ func (b *core) takesFocus(field ui.Element) {
 	mu.Lock()
 	defer mu.Unlock()
 	b.views[ui.Current()].field = field
+}
+
+// takesFocusAt is takesFocus for group, whose elements take the focus and not
+// itself, as a strip of tabs: at says which is to take it now.
+func (b *core) takesFocusAt(group ui.Element, at func() ui.Element) {
+	mu.Lock()
+	defer mu.Unlock()
+	p := b.views[ui.Current()]
+	p.field, p.focusAt = group, at
 }
 
 // followFocus has the window know whether the focus is in e, the element of the
@@ -91,7 +103,7 @@ type hadFocus struct {
 
 // keepFocus has the widget that goes with the focus, on its element or further
 // in, as a Custom of several fields, take it back in the same place as it shows
-// again, if none took it meanwhile; a text input goes on with its caret, its
+// again, in this window or another, if none took it there meanwhile; a text input goes on with its caret, its
 // selection and its history of edits. made returns the widget's element and
 // what follows the focus in it.
 func (b *core) keepFocus(w Control, win *window, made func() (ui.Element, *ui.FocusPlace)) {
@@ -108,7 +120,8 @@ func (b *core) keepFocus(w Control, win *window, made func() (ui.Element, *ui.Fo
 		if e == (ui.Element{}) {
 			e = el // what was inside is no more, or is not laid out yet
 		}
-		if f.turn == had.turn && e != (ui.Element{}) && !win.c.Root().FocusWithin() {
+		if f.turn <= had.turn && e != (ui.Element{}) && !win.c.Root().FocusWithin() {
+			f.turn = had.turn // from another window too
 			f.back, f.backTurn = e, f.turn
 		}
 	})
@@ -154,6 +167,9 @@ func (w *window) giveFocus() {
 		given := false
 		if waits && p != nil {
 			for _, e := range slices.Backward(slices.Clone(p.at)) {
+				if p.focusAt != nil {
+					e = p.focusAt()
+				}
 				if given = f.give(e); given {
 					break
 				}

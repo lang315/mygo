@@ -604,13 +604,20 @@ func TestFocusComesBackOnlyWhereNothingTookIt(t *testing.T) {
 	if got := focused(tt); got == "B" {
 		t.Error("B, hidden with the focus, took it back")
 	}
-	// Another window starts anew.
+	// It has it in another window too, where none has it.
 	step(func() { b.Focus() })
 	step(func() { box.Remove(b) })
 	other := tester(t, VBox(0).Add(b))
 	other.Frame()
-	if got := focused(other); got != "" {
-		t.Errorf("focus on %q in another window", got)
+	if got := focused(other); got != "B" {
+		t.Errorf("focus on %q in another window, want B", got)
+	}
+	third := VBox(0).Add(a, TextBox())
+	tt = tester(t, third)
+	step(func() { a.Focus() })
+	step(func() { third.Add(b) })
+	if got := focused(tt); got != "A" {
+		t.Errorf("focus on %q in a window that shows B too, want A", got)
 	}
 }
 
@@ -1039,10 +1046,10 @@ func TestOnFocusOutKeepsTheElementsOnFocus(t *testing.T) {
 	}
 }
 
-// What a control keeps in a window waits there while it shows, focused, in
-// another, and the other closing takes only what was kept in it: typing goes
-// on where the caret was as it comes back.
-func TestKeptStateWaitsInItsWindow(t *testing.T) {
+// What a control keeps goes with it to the window it is added to, and back, and
+// a window that closes takes what the control had in it: typing goes on where
+// the caret was in the window before.
+func TestKeptStateGoesWithItsControl(t *testing.T) {
 	for _, closeB := range []bool{false, true} {
 		text := ui.NewSignal("hello")
 		var field *CustomWidget
@@ -1067,8 +1074,9 @@ func TestKeptStateWaitsInItsWindow(t *testing.T) {
 		tb := tester(t, boxB)
 		boxB.Add(field)
 		frames(tb)
-		if err := tb.Focus("field"); err != nil {
-			t.Fatal(err)
+		tb.Type("Y")
+		if got := text.Peek(); got != "XYhello" {
+			t.Errorf("B closed %v: typing in B went on as %q, want XYhello", closeB, got)
 		}
 		tb.Key(0, ui.KeyEnd)
 		if closeB {
@@ -1080,9 +1088,13 @@ func TestKeptStateWaitsInItsWindow(t *testing.T) {
 		}
 		boxA.Add(field)
 		frames(ta)
-		ta.Type("Y")
-		if got := text.Peek(); got != "XYhello" {
-			t.Errorf("B closed %v: typing in A went on as %q, want XYhello", closeB, got)
+		ta.Type("Z")
+		want := "XYhelloZ"
+		if closeB {
+			want = "XYhello" // the focus and the caret went with B
+		}
+		if got := text.Peek(); got != want {
+			t.Errorf("B closed %v: typing in A went on as %q, want %q", closeB, got, want)
 		}
 		ta.Close()
 		if !closeB {
@@ -1091,5 +1103,40 @@ func TestKeptStateWaitsInItsWindow(t *testing.T) {
 		if n := len(field.kept); n != 0 { // the window's thread: this one
 			t.Errorf("B closed %v: the control holds %d parts kept in windows that closed", closeB, n)
 		}
+	}
+}
+
+// A control that two windows show has in each a state of its own: one that a
+// third shows takes none of theirs, and undo goes with a text box that moves.
+func TestAWindowThatShowsAControlKeepsItsState(t *testing.T) {
+	box := TextBox()
+	boxA, boxB := VBox(0).Add(box), VBox(0).Add(box)
+	ta, tb := tester(t, boxA), tester(t, boxB)
+	frames := func(tt *ui.Tester) { tt.Frame(); tt.Frame() }
+	ta.Key(0, ui.KeyTab)
+	ta.Type("one")
+	frames(ta)
+	frames(tb)
+	tc := tester(t, VBox(0).Add(box))
+	frames(tc)
+	if got := focused(tc); got != "" {
+		t.Errorf("focus on %q in a third window", got)
+	}
+	if ta.Type("!"); box.Text() != "one!" {
+		t.Errorf("typing in the first window went on as %q, want one!", box.Text())
+	}
+	boxA.Remove(box)
+	frames(ta)
+	boxC := VBox(0).Add(box)
+	td := tester(t, boxC)
+	frames(td)
+	if td.Type("?"); box.Text() != "one!?" {
+		t.Errorf("typing in the window it moved to went on as %q, want one!?", box.Text())
+	}
+	for range 3 { // "?", "!" and "one"
+		td.Command("undo")
+	}
+	if got := box.Text(); got != "" {
+		t.Errorf("undo in the window it moved to left %q, want none of what was typed before", got)
 	}
 }

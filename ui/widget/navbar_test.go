@@ -127,14 +127,6 @@ func navInk(t *testing.T, tt *Tester, s string, bg ui.Color) color.RGBA {
 	return best
 }
 
-func dist(c color.RGBA, u ui.Color) int {
-	a := func(x, y uint8) int {
-		d := int(x) - int(y)
-		return d * d
-	}
-	return a(c.R, u.R) + a(c.G, u.G) + a(c.B, u.B)
-}
-
 // Case 1.
 func TestNavBarTree(t *testing.T) {
 	n := mailBar()

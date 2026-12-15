@@ -15,11 +15,11 @@ func TestColumnsLayoutNamesNoCheckColumn(t *testing.T) {
 	tt, g := placeGrid(t, func(g *DataGridViewWidget[acct, int]) {
 		g.IndexColumnBySource().OnColumnsChange(func(l ui.TableLayout) { got = append(got, l) })
 	})
-	settle(t, tt)
+	settlePosts(t, tt)
 	name, score := find(t, tt, "Name"), find(t, tt, "Score")
 	y := name.Y + name.H/2
 	tt.Drag(point(score.X+10, y), point(name.X+5, y))
-	settle(t, tt)
+	settlePosts(t, tt)
 	if len(got) == 0 {
 		t.Fatal("no layout for a column moved")
 	}
@@ -32,7 +32,7 @@ func TestColumnsLayoutNamesNoCheckColumn(t *testing.T) {
 	}
 	n := len(got)
 	g.SetColumnsLayout(l)
-	settle(t, tt)
+	settlePosts(t, tt)
 	if find(t, tt, "Score").X >= find(t, tt, "Name").X || len(got) != n {
 		t.Errorf("the layout given back put Score at %v, Name at %v, with %d changes more", find(t, tt, "Score"), find(t, tt, "Name"), len(got)-n)
 	}
@@ -46,18 +46,18 @@ func TestRowMenuIsOfTheRows(t *testing.T) {
 	tt, g := placeGrid(t, func(g *DataGridViewWidget[acct, int]) {
 		g.ContextMenu(MenuItem{Text: "Open"}).SetGroupBy(func(a *acct) string { return "All" })
 	})
-	settle(t, tt)
+	settlePosts(t, tt)
 	for _, s := range []string{"Name", "All (60)"} {
 		r := find(t, tt, s)
 		tt.RightClickAt(point(r.X+r.W/2, r.Y+r.H/2))
-		settle(t, tt)
+		settlePosts(t, tt)
 		if m := tt.Menu(); len(m) > 0 {
 			t.Errorf("a right click on %q opened %q", s, m)
 		}
 	}
 	r := find(t, tt, "n002")
 	tt.RightClickAt(point(r.X+r.W/2, r.Y+r.H/2))
-	settle(t, tt)
+	settlePosts(t, tt)
 	if m := tt.Menu(); !slices.Equal(m, []string{"Open"}) {
 		t.Errorf("a right click on a row opened %q", m)
 	}

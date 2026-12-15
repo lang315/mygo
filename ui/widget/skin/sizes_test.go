@@ -11,7 +11,24 @@ type sizeRow struct{ ID, Name string }
 
 type sizeItem struct{ ID string }
 
-// widgetSizes measures the heights of the widgets of sizeForm.
+// portedForm is sizeForm without what ui 1.0 has not yet: the DateTimePicker
+// and the TreeView.
+func portedForm() widget.Control {
+	grid := widget.DataGridView(func(r *sizeRow) string { return r.ID },
+		widget.Column[sizeRow]{Title: "Name", Text: func(r *sizeRow) string { return r.Name }},
+	).SetRows([]sizeRow{{"1", "Ada"}, {"2", "Grace"}, {"3", "Edsger"}}).SetSize(0, 180)
+	return widget.VBox(8).Add(
+		widget.Button("OK"),
+		widget.TextBox(),
+		widget.ComboBox(widget.Option{Value: "a", Text: "A"}),
+		widget.NumericUpDown(0, 10, 1),
+		widget.CheckBox(""),
+		grid,
+	)
+}
+
+// widgetSizes measures the heights of the widgets of sizeForm, and of those of
+// portedForm, which leaves the others out.
 func widgetSizes(t *testing.T, tt *widget.Tester) map[string]float32 {
 	t.Helper()
 	got := map[string]float32{}
@@ -37,62 +54,107 @@ func widgetSizes(t *testing.T, tt *widget.Tester) map[string]float32 {
 			got["DateTimePicker date"] = n.Bounds.H
 		}
 	}
-	got["DateTimePicker time"] = first("time", ui.RoleGroup, "", true).Bounds.H
+	for _, n := range tt.Nodes() {
+		switch n.Role {
+		case ui.RoleGroup:
+			got["DateTimePicker time"] = n.Bounds.H
+		case ui.RoleTreeItem:
+			got["TreeView row"] = n.Bounds.H
+		}
+	}
 	// Without a label, the check box is its box.
 	box := first("CheckBox", ui.RoleCheckBox, "", true).Bounds
 	got["CheckBox box"] = box.H // its row stretches across the box: the width is the form's
 	got["DataGridView header"] = first("header", ui.RoleColumnHeader, "Name", false).Bounds.H
 	got["DataGridView row"] = first("row", ui.RoleRow, "Grace", false).Bounds.H
-	got["TreeView row"] = first("tree row", ui.RoleTreeItem, "Leaf", false).Bounds.H
 	return got
 }
 
 // same reports whether a and b are the same size, to rounding.
 func same(a, b float32) bool { return a-b < 0.01 && b-a < 0.01 }
 
-// buttonHeight is the height of the button OK.
-func buttonHeight(tt *widget.Tester) float32 { return tt.Find(widget.ByLabel("OK")).Bounds().H }
-
-// Calm's ControlHeight sizes a button, which is at its own height again once
-// the skin goes.
+// After Use(Calm) the widgets take Calm's metrics, and after Use(nil) their
+// plain sizes back.
 func TestCalmSizesWidgets(t *testing.T) {
 	t.Cleanup(func() { Use(nil) })
-	tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("OK")), 600, 700)
+	tt := widget.NewTester(t, portedForm(), 600, 700)
 	tt.Frame()
-	plain := buttonHeight(tt)
+	plain := widgetSizes(t, tt)
 	Use(Calm)
 	tt.Frame()
-	if got := buttonHeight(tt); !same(got, 36) || same(got, plain) {
-		t.Errorf("with Calm, a button is %v, want 36 and not its plain %v", got, plain)
+	got := widgetSizes(t, tt)
+	for name, want := range map[string]float32{
+		"Button": 36, "TextBox": 36, "ComboBox": 36, "NumericUpDown": 36,
+		"CheckBox box": 15, "DataGridView header": 30, "DataGridView row": 30,
+	} {
+		if !same(got[name], want) {
+			t.Errorf("with Calm, %s is %v, want %v", name, got[name], want)
+		}
 	}
 	Use(nil)
 	tt.Frame()
-	if got := buttonHeight(tt); !same(got, plain) {
-		t.Errorf("after Use(nil), a button is %v, want its plain %v", got, plain)
+	for name, h := range widgetSizes(t, tt) {
+		if !same(h, plain[name]) {
+			t.Errorf("after Use(nil), %s is %v, want its plain %v", name, h, plain[name])
+		}
+	}
+	for name, h := range plain {
+		if same(h, got[name]) {
+			t.Errorf("%s is %v plain and with Calm: the test does not see the skin", name, h)
+		}
 	}
 }
 
-// Each skin's button is as high as its ControlHeight, or as what it holds
-// where that is higher.
+// After Use of each built-in skin the widgets take its metrics at its
+// density: the controls its ControlHeight, or their content where that is
+// more (a least height, measured under the skin's tokens and looks with
+// ControlHeight 1), the check box its CheckSize, header and rows theirs.
 func TestSizesWidgets(t *testing.T) {
-	// Each skin's height, as a constant: Classic is Compact.
-	heights := map[string]float32{"Calm": 36, "Classic": 30, "HighContrast": 36}
+	// Each skin's sizes, as constants: Classic is Compact.
+	sizes := map[string]struct{ control, row, header, check float32 }{
+		"Calm": {36, 30, 30, 15}, "Classic": {30, 26, 26, 14}, "HighContrast": {36, 30, 30, 15},
+	}
 	forEachBuiltin(t, func(t *testing.T, s *Skin) {
 		t.Cleanup(func() { Use(nil) })
-		height, ok := heights[s.Name()]
+		tk, ok := sizes[s.Name()]
 		if !ok {
-			t.Fatalf("no height for %s", s.Name())
+			t.Fatalf("no sizes for %s", s.Name())
 		}
 		l, d := s.Tokens(false), s.Tokens(true)
 		l.ControlHeight, d.ControlHeight = 1, 1
-		tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("OK")), 600, 700)
+		tt := widget.NewTester(t, portedForm(), 600, 700)
 		Use(New("tiny", l, d).WithLooks(s.Looks()))
 		tt.Frame()
-		content := buttonHeight(tt)
+		content := widgetSizes(t, tt)
 		Use(s)
 		tt.Frame()
-		if got, want := buttonHeight(tt), max(height, content); !same(got, want) {
-			t.Errorf("with %s, a button is %v, want %v", s.Name(), got, want)
+		got := widgetSizes(t, tt)
+		// widgetSizes measures a NumericUpDown by its arrows inside a border
+		// of 1; under a look's wider border, by the room between the
+		// ComboBox above it and the CheckBox below, gaps of 8.
+		var combo, check ui.Rect
+		for _, n := range tt.Nodes() {
+			switch {
+			case n.Role == ui.RolePopUpButton:
+				combo = n.Bounds
+			case n.Role == ui.RoleCheckBox:
+				check = n.Bounds
+			}
+		}
+		got["NumericUpDown"] = check.Y - 8 - (combo.Y + combo.H + 8)
+		want := map[string]float32{
+			"CheckBox box": tk.check, "DataGridView header": tk.header, "DataGridView row": tk.row,
+		}
+		for _, name := range []string{"Button", "TextBox", "ComboBox", "NumericUpDown"} {
+			want[name] = max(tk.control, content[name])
+		}
+		if len(want) != 7 {
+			t.Fatalf("%d sizes, want 7", len(want))
+		}
+		for name, w := range want {
+			if !same(got[name], w) {
+				t.Errorf("with %s, %s is %v, want %v", s.Name(), name, got[name], w)
+			}
 		}
 	})
 }
@@ -117,5 +179,32 @@ func TestWidgetSetSizeWinsOverMetrics(t *testing.T) {
 		if h := tt.Find(widget.ByLabel("OK")).Bounds().H; !same(h, c.want) {
 			t.Errorf("%s with Calm: the button is %v, want %v", c.name, h, c.want)
 		}
+	}
+	// Widgets of several parts: SetSize sizes their root; the parts inside,
+	// logged for the review, are within it (an editable combo's input keeps
+	// its padding, as before Metrics). DateTimePicker has its own test.
+	for _, c := range []struct {
+		name string
+		w    widget.Control
+		part widget.Query
+	}{
+		{"NumericUpDown", widget.NumericUpDown(0, 10, 1).SetSize(0, 24), widget.ByLabel("Increase")},
+		{"editable ComboBox", widget.ComboBox(widget.Option{Value: "a", Text: "A"}).Editable().SetSize(0, 24), widget.ByRole(ui.RoleComboBox)},
+	} {
+		tt := widget.NewTester(t, widget.VBox(0).Add(c.w, widget.Label("below")), 300, 200)
+		tt.Frame()
+		below := tt.Find(widget.ByLabel("below")).Bounds().Y
+		part := tt.Find(c.part).Bounds()
+		t.Logf("%s, SetSize(0, 24) with Calm: the next control starts at %v; a part inside is %v high", c.name, below, part.H)
+	}
+}
+
+// Without a skin, an app's height below a control's own least height keeps
+// that least height, as before Metrics: a MultilineTextBox's 80.
+func TestSetSizeWithoutSkinKeepsTheLeastHeight(t *testing.T) {
+	tt := widget.NewTester(t, widget.VBox(0).Add(widget.MultilineTextBox().SetSize(0, 40).SetAccessibleName("notes")), 300, 200)
+	tt.Frame()
+	if h := tt.Find(widget.ByLabel("notes")).Bounds().H; !same(h, 80) {
+		t.Errorf("a MultilineTextBox with SetSize(0, 40) is %v high, want its least, 80", h)
 	}
 }

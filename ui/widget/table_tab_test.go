@@ -16,10 +16,10 @@ func TestTabReachesTheRows(t *testing.T) {
 				g.SetFilterDropDowns(true).SetAutoFilterRow(true)
 			}
 		})
-		settle(t, tt)
+		settlePosts(t, tt)
 		tt.Key(0, ui.KeyTab)
 		tt.Key(0, ui.KeyDown)
-		settle(t, tt)
+		settlePosts(t, tt)
 		wantSelected(t, g, 1)
 		if filters {
 			tt.Key(0, ui.KeyTab)

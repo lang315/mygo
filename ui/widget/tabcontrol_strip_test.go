@@ -1,17 +1,15 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // StripStyle colors the tab strip across the control, past its last tab,
 // and not the page under it.
 func TestTabControlStripStyleColorsTheStrip(t *testing.T) {
-	red := ui.RGB(200, 0, 0)
+	red := style.RGB(200, 0, 0)
 	nb := TabControl().AddPage("A", Label("page A")).AddPage("B", Label("page B")).
 		StripStyle(NewStyle().Background(Fixed(red)))
 	tt := tester(t, nb)

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -8,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -24,7 +23,7 @@ import (
 // does: -looks alone, -styled-looks under every widget's -styled Style.
 func BenchmarkWidgetFrame(b *testing.B) {
 	look := NewStyle().Padding(1).Radius(1).Background(RoleSurface).
-		Shadow(0, 1, 2, 0, Fixed(ui.RGBA(0, 0, 0, 0.1))).
+		Shadow(0, 1, 2, 0, Fixed(style.RGBA(0, 0, 0, 0.1))).
 		Hover(NewStyle().Background(RoleSurfaceHover)).
 		Pressed(NewStyle().Background(RoleSurfacePressed))
 	fading := look.Transition(120 * time.Millisecond)
@@ -76,7 +75,7 @@ func BenchmarkWidgetFrame(b *testing.B) {
 					tt.Frame()
 				}
 				if r, ok := tt.Find("Label 0"); ok {
-					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				}
 				// The tester's clock stands still while the loop runs: let
 				// the hover's transition finish, so the pointer rests.
@@ -110,39 +109,30 @@ func BenchmarkUIFrame(b *testing.B) {
 				for i := range texts {
 					texts[i] = fmt.Sprintf("Text %d", i)
 				}
-				look := func(c2 *ui.Context, e ui.Element) {
+				look := func(e ui.Element) {
 					if !c.styled {
 						return
 					}
-					t := c2.Theme()
-					sp := t.Space(1)
-					e.Padding(sp, sp, sp, sp)
-					e.Radius(sp, sp, sp, sp)
-					e.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.1))
-					bg := t.Surface
-					if e.Hovered() {
-						bg = t.SurfaceHover
-					}
-					if e.Pressed() {
-						bg = t.SurfacePressed
-					}
-					e.Background(bg)
+					t := ui.Current().Theme()
+					e.Style(style.Padding(t.Space(1)), style.Radius(t.Space(1)),
+						style.Shadow(style.BoxShadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.1)}), style.Background(t.Surface),
+						style.Hover(style.Background(t.SurfaceHover)), style.Pressed(style.Background(t.SurfacePressed)))
 					if c.fade {
-						e.Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
+						e.Style(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}))
 					}
 				}
-				tt := ui.NewTester(func(c2 *ui.Context) {
-					ui.Column(c2).Fill().Children(func() {
-						ui.ScrollBoth(c2).Grow(1).Children(func() {
-							ui.Column(c2).Gap(2).Children(func() {
+				tt := ui.NewTester(func() {
+					ui.Column().Style(style.Size(style.Fill)).Children(func() {
+						ui.ScrollView().Style(style.Grow(1)).Children(func() {
+							ui.Column().Style(style.Gap(2)).Children(func() {
 								for i := range n {
 									switch i % 3 {
 									case 0:
-										look(c2, ui.Text(c2, "Label "+strconv.Itoa(i)))
+										look(ui.Text("Label " + strconv.Itoa(i)))
 									case 1:
-										look(c2, ui.Button(c2, "Button "+strconv.Itoa(i)))
+										look(ui.Button("Button " + strconv.Itoa(i)))
 									default:
-										look(c2, ui.TextInput(c2, &texts[i]))
+										look(ui.TextInput(ui.NewSignal(texts[i])).Element)
 									}
 								}
 							})
@@ -153,7 +143,7 @@ func BenchmarkUIFrame(b *testing.B) {
 					tt.Frame()
 				}
 				if r, ok := tt.Find("Label 0"); ok {
-					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				}
 				tt.Advance(time.Second)
 				b.ReportAllocs()
@@ -166,25 +156,25 @@ func BenchmarkUIFrame(b *testing.B) {
 	}
 }
 
+type widgetKind struct {
+	name string
+	own  int
+	make func(i int) Control
+}
+
 // widgetKinds make a control of each kind a form is made of. own is what
 // package ui itself allocates for a control of the kind in each frame (a
 // text input, a styled button, a check box's painting): the widget layer adds
 // nothing to it.
-var widgetKinds = []struct {
-	name string
-	own  int
-	make func(i int) Control
-}{
+var widgetKinds = []widgetKind{
 	{"Label", 0, func(i int) Control { return Label(fmt.Sprintf("Label %d", i)) }},
 	{"Button", 1, func(i int) Control { return Button(fmt.Sprintf("Button %d", i)).OnClick(func() {}) }},
 	{"TextBox", 1, func(i int) Control { return TextBox().SetText(fmt.Sprintf("Text %d", i)) }},
 	{"MultilineTextBox", 1, func(i int) Control { return MultilineTextBox().SetText(fmt.Sprintf("Text %d", i)) }},
-	{"MaskedTextBox", 1, func(i int) Control { return MaskedTextBox("000-0000") }},
 	{"CheckBox", 2, func(i int) Control { return CheckBox(fmt.Sprintf("Check %d", i)) }},
 	{"Toggle", 1, func(i int) Control { return Toggle(fmt.Sprintf("Toggle %d", i)) }},
 	{"Switch", 1, func(i int) Control { return Switch() }},
 	{"NumericUpDown", 8, func(i int) Control { return NumericUpDown(0, 100, 1) }},
-	{"TrackBar", 1, func(i int) Control { return TrackBar(0, 100) }},
 }
 
 // TestWidgetFrameAllocatesNoClosuresPerWidget keeps the widget layer from

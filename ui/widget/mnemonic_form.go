@@ -95,6 +95,9 @@ func (win *window) answerMnemonic(key rune) {
 			takes = m.el.Precedes
 		}
 		at := slices.IndexFunc(order, takes)
+		if at >= 0 && !m.next {
+			at = win.pastTabs(order, at)
+		}
 		if at >= 0 && !slices.ContainsFunc(hits, func(h hit) bool { return h.at == at }) {
 			hits = append(hits, hit{m, at})
 		}
@@ -110,6 +113,21 @@ func (win *window) answerMnemonic(key rune) {
 	default:
 		hits[0].m.act()
 	}
+}
+
+// pastTabs returns the index in order of what a key aimed at order[at]
+// focuses: itself, unless it is a tab of a TabControl whose page holds what
+// takes the focus, the first of which comes before the tabs.
+func (win *window) pastTabs(order []ui.Element, at int) int {
+	for _, s := range win.strips {
+		if !s.strip.Contains(order[at]) {
+			continue
+		}
+		if i := slices.IndexFunc(order[at:], func(e ui.Element) bool { return s.in.Contains(e) && !s.strip.Contains(e) }); i >= 0 {
+			at += i
+		}
+	}
+	return at
 }
 
 // menuBarKeys returns the access keys of the form's menu bars: the top items

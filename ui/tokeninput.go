@@ -31,9 +31,9 @@ func (cb *ComboboxParts) listsAll(dir int) {
 }
 
 // fitPanel makes panel as wide as what it is anchored to, at least as wide as a
-// menu (ListAll).
+// menu (ListAll, AutocompleteOptions.MatchWidth).
 func (cb *ComboboxParts) fitPanel(panel Element) {
-	if cb.lists {
+	if cb.lists || cb.wide {
 		panel.baseStyle(style.MinWidth(max(cb.e.n(cb.l.anchor).w, 160)))
 	}
 }

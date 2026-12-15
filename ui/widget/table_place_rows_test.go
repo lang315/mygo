@@ -21,7 +21,7 @@ func TestRowPlacesAfterADelete(t *testing.T) {
 	locked(func() { g.sync(); move = g.takeEdit(g.frame) })
 	g.DeleteRows(3, 4, 60)
 	move()
-	settle(t, tt)
+	settlePosts(t, tt)
 	if k, _, ok := g.CurrentCell(); ok {
 		t.Errorf("the current cell is in row %v, which is gone", k)
 	}

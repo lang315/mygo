@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -13,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -42,8 +41,8 @@ func toastForm(t *testing.T, w, h int, content Control) (*Form, *Tester) {
 
 // cards returns the toasts of the last frame: the nodes of RoleStatus and
 // RoleAlert.
-func cards(tt *Tester) []ui.TestNode {
-	var out []ui.TestNode
+func cards(tt *Tester) []TestNode {
+	var out []TestNode
 	for _, n := range tt.Nodes() {
 		if n.Role == ui.RoleStatus || n.Role == ui.RoleAlert {
 			out = append(out, n)
@@ -53,7 +52,7 @@ func cards(tt *Tester) []ui.TestNode {
 }
 
 // toastCard returns the one toast of the last frame, failing without exactly one.
-func toastCard(t *testing.T, tt *Tester) ui.TestNode {
+func toastCard(t *testing.T, tt *Tester) TestNode {
 	t.Helper()
 	cs := cards(tt)
 	if len(cs) != 1 {
@@ -66,6 +65,10 @@ func toastCard(t *testing.T, tt *Tester) ui.TestNode {
 func inside(r, box ui.Rect) bool {
 	return r.X >= box.X-0.5 && r.Y >= box.Y-0.5 && r.X+r.W <= box.X+box.W+0.5 && r.Y+r.H <= box.Y+box.H+0.5
 }
+
+// pass moves the clock of tt on by d: the frame that Advance ends with moves
+// it on too, by 16 ms.
+func pass(tt *Tester, d time.Duration) { tt.Advance(d - 16*time.Millisecond) }
 
 // counter counts the runs of a callback, from any goroutine.
 type counter struct{ n atomic.Int32 }
@@ -111,11 +114,11 @@ func TestToastTimesOut(t *testing.T) {
 	var closed counter
 	f.ShowToast(Toast{Status: StatusSuccess, Title: "Exported", OnClose: closed.fn()})
 	tt.Frame()
-	tt.Advance(3900 * time.Millisecond)
+	pass(tt, 3900*time.Millisecond)
 	if !tt.Has(ByLabel("Exported")) {
 		t.Fatal("the toast is gone at 3.9 s")
 	}
-	tt.Advance(100 * time.Millisecond)
+	pass(tt, 100*time.Millisecond)
 	if tt.Has(ByLabel("Exported")) {
 		t.Error("the toast shows at 4 s")
 	}
@@ -130,7 +133,7 @@ func TestToastUntilClosed(t *testing.T) {
 	var closed counter
 	id := f.ShowToast(Toast{Title: "Uploading", Timeout: -1, OnClose: closed.fn()})
 	tt.Frame()
-	tt.Advance(60 * time.Second)
+	pass(tt, 60*time.Second)
 	if !tt.Has(ByLabel("Uploading")) {
 		t.Fatal("a toast of negative Timeout is gone after 60 s")
 	}
@@ -165,14 +168,14 @@ func TestToastAction(t *testing.T) {
 	if tt.Has(ByLabel("Deleted")) {
 		t.Error("the toast shows after its action")
 	}
-	tt.Move(5, 5) // off the toasts, whose time stops under the pointer
+	tt.MoveTo(ui.Point{X: 5, Y: 5}) // off the toasts, whose time stops under the pointer
 	f.ShowToast(Toast{Title: "Deleted again", Action: "Undo", OnAction: acted.fn()})
 	tt.Frame()
-	tt.Advance(7900 * time.Millisecond)
+	pass(tt, 7900*time.Millisecond)
 	if !tt.Has(ByLabel("Deleted again")) {
 		t.Fatal("a toast with an action is gone at 7.9 s")
 	}
-	tt.Advance(100 * time.Millisecond)
+	pass(tt, 100*time.Millisecond)
 	if tt.Has(ByLabel("Deleted again")) {
 		t.Error("a toast with an action shows at 8 s")
 	}
@@ -248,7 +251,7 @@ func TestToastRolesAndIcons(t *testing.T) {
 			}
 			f.ShowToast(Toast{Status: s, Title: "Exported", Message: "12 accounts", Timeout: -1})
 			tt.Frame()
-			tt.Advance(time.Second) // past the fade-in: opaque
+			pass(tt, time.Second) // past the fade-in: opaque
 			c := toastCard(t, tt)
 			want := ui.RoleStatus
 			if s == StatusWarning || s == StatusDanger {
@@ -276,7 +279,7 @@ func TestToastRolesAndIcons(t *testing.T) {
 // (of tb) is within 6 of base and the other is not, each shape moved to the
 // top left corner of the pixels of base it has: the two boxes may sit at
 // different fractions of a pixel.
-func iconMismatch(ta *ui.Tester, a ui.Rect, tb *ui.Tester, b ui.Rect, base ui.Color) int {
+func iconMismatch(ta *ui.Tester, a ui.Rect, tb *ui.Tester, b ui.Rect, base style.Color) int {
 	shape := func(tt *ui.Tester, r ui.Rect) map[[2]int]bool {
 		r = ui.Rect{X: r.X - 2, Y: r.Y - 2, W: r.W + 4, H: r.H + 4}
 		img := tt.Image() // a copy of the window's pixels: once, not per pixel
@@ -314,11 +317,11 @@ func iconMismatch(ta *ui.Tester, a ui.Rect, tb *ui.Tester, b ui.Rect, base ui.Co
 // themeOf returns the theme a window draws with, dark or light, under the
 // skin on.
 func themeOf(dark bool) *ui.Theme {
-	var th *ui.Theme
-	probe := ui.NewTester(func(c *ui.Context) { th = c.Theme() }, 10, 10)
+	var c *ui.Context
+	probe := ui.NewTester(View(Custom(func(in *ui.Context) ui.Element { c = in; return ui.Box() })), 10, 10)
 	probe.SetDark(dark)
 	probe.Frame()
-	return th
+	return c.Theme()
 }
 
 // toastRed is the content behind the toasts in the tests of their fill: a
@@ -326,9 +329,9 @@ func themeOf(dark bool) *ui.Theme {
 var toastRed = Hex("#ff0000")
 
 // toastFill is the toast's fill: inside its left padding, half way down.
-func toastFill(tt *Tester, c ui.TestNode) ui.Color {
+func toastFill(tt *Tester, c TestNode) style.Color {
 	p := tt.Image().RGBAAt(int(c.Bounds.X+4), int(c.Bounds.Y+c.Bounds.H/2))
-	return ui.Color{R: p.R, G: p.G, B: p.B, A: p.A}
+	return style.Color{R: p.R, G: p.G, B: p.B, A: p.A}
 }
 
 // Case 8: the fill is opaque, the status's fill over Surface, the title in
@@ -346,7 +349,7 @@ func TestToastColors(t *testing.T) {
 			tt.SetDark(look.dark)
 			f.ShowToast(Toast{Status: s, Title: "Exported", Message: "12 accounts", Timeout: -1})
 			tt.Frame()
-			tt.Advance(time.Second) // past the fade-in: opaque
+			pass(tt, time.Second) // past the fade-in: opaque
 			c := toastCard(t, tt)
 			th := themeOf(look.dark)
 			fill, text, _, _ := statusColorsOf(th, s)
@@ -377,32 +380,27 @@ func TestToastColors(t *testing.T) {
 }
 
 // nearColor reports whether a and b are within tol on each channel.
-func nearColor(a, b ui.Color, tol int) bool {
+func nearColor(a, b style.Color, tol int) bool {
 	d := func(x, y uint8) bool { return int(x)-int(y) <= tol && int(y)-int(x) <= tol }
 	return d(a.R, b.R) && d(a.G, b.G) && d(a.B, b.B) && d(a.A, b.A)
 }
 
-// Case 9: ShowToast from another goroutine while a frame builds shows on a
-// following frame (run under -race). The worker starts in the frame, which
-// holds mu until the worker waits for it, then reads the queue: a ShowToast
+// Case 9: ShowToast from another goroutine while the window holds mu, as it
+// takes its changes, shows on a following frame (run under -race): a ShowToast
 // that queued before it took mu wrote the queue with nothing ordering that
-// before the frame's read, which -race reports on every run.
+// before the window's read, which -race reports on every run.
 func TestToastFromAGoroutine(t *testing.T) {
-	start := false
 	done := make(chan string, 1)
-	var f *Form
-	f, tt := toastForm(t, 600, 400, Custom(func(c *ui.Context) ui.Element {
-		if start {
-			start = false
-			go func() { done <- f.ShowToast(Toast{Title: "From a worker"}) }()
-			wait.Until(t, "the worker to wait for mu", func() bool { return waitsForMu("ShowToast") })
-		}
-		return ui.Text(c, "Nội dung")
-	}))
+	f, tt := toastForm(t, 600, 400, nil)
 	f.ShowToast(Toast{Title: "First", Timeout: -1}) // sets the hook, which reads the queue
 	tt.Frame()
-	start = true
-	tt.Frame()
+	locked(func() {
+		go func() { done <- f.ShowToast(Toast{Title: "From a worker"}) }()
+		wait.Until(t, "the worker to wait for mu", func() bool { return waitsForMu("ShowToast") })
+		if n := len(f.toasts); n != 0 {
+			t.Errorf("%d toasts queued by a worker that waits for mu", n)
+		}
+	})
 	wait.For(t, "the worker's ShowToast", done)
 	tt.Frame()
 	if !tt.Has(ByLabel("From a worker")) {
@@ -434,7 +432,7 @@ func TestToastBeforeShow(t *testing.T) {
 	if !tt.Has(ByLabel("Early")) {
 		t.Fatalf("texts %q: the toast does not show on the first frame", tt.Texts())
 	}
-	tt.Advance(3900 * time.Millisecond)
+	pass(tt, 3900*time.Millisecond)
 	if !tt.Has(ByLabel("Early")) {
 		t.Error("the toast is gone 3.9 s after the first frame")
 	}
@@ -534,7 +532,7 @@ func TestToastHookUnsetUntilShown(t *testing.T) {
 	f := NewForm("Plain", 600, 400).SetContent(Label("Nội dung"))
 	tt := TestForm(t, f)
 	tt.Frame()
-	tt.Advance(5 * time.Second)
+	pass(tt, 5*time.Second)
 	mu.Lock()
 	set := toastHook != nil
 	mu.Unlock()
@@ -613,11 +611,11 @@ func TestToastOfUICode(t *testing.T) {
 			added = true
 			c.AddToast(ui.Toast{Title: "Copied", Timeout: -1})
 		}
-		return ui.Text(c, "Custom")
+		return ui.Text("Custom")
 	})))
 	NewForm("Other", 400, 300).ShowToast(Toast{Title: "Elsewhere"})
 	tt.Frame()
-	tt.Advance(time.Second) // past the fade-in: opaque
+	pass(tt, time.Second) // past the fade-in: opaque
 	c := toastCard(t, tt)
 	th := themeOf(false)
 	fill, _, _, _ := statusColorsOf(th, StatusNone)
@@ -630,7 +628,7 @@ func TestToastOfUICode(t *testing.T) {
 // message wraps inside the toast, which keeps Space(4) from each side.
 func TestToastNarrowAndLarge(t *testing.T) {
 	var th *ui.Theme
-	f, tt := toastForm(t, 300, 500, Custom(func(c *ui.Context) ui.Element { th = c.Theme(); return ui.Text(c, "x") }))
+	f, tt := toastForm(t, 300, 500, Custom(func(c *ui.Context) ui.Element { th = c.Theme(); return ui.Text("x") }))
 	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
 	f.ShowToast(Toast{Status: StatusWarning, Title: "Cần xác minh", Message: longMessage, Action: "Mở", Timeout: -1})
 	tt.Frame()
@@ -662,7 +660,7 @@ func TestToastContrast(t *testing.T) {
 			tt.SetDark(true)
 			f.ShowToast(Toast{Status: s, Title: "Exported", Message: "12 accounts", Timeout: -1})
 			tt.Frame()
-			tt.Advance(time.Second) // past the fade-in: opaque
+			pass(tt, time.Second) // past the fade-in: opaque
 			_, text, _, _ := statusColorsOf(themeOf(true), s)
 			if r := contrastOf(text, toastFill(tt, toastCard(t, tt))); r < 4.5 {
 				t.Errorf("%q dark, %v: the text %v is %.2f:1 on the fill", name, s, text, r)
@@ -679,17 +677,17 @@ func TestToastPausesWhileHovered(t *testing.T) {
 	f.ShowToast(Toast{Title: "Exported"})
 	tt.Frame()
 	c := toastCard(t, tt).Bounds
-	tt.Move(c.X+c.W/2, c.Y+c.H/2)
-	tt.Advance(10 * time.Second)
+	tt.MoveTo(ui.Point{X: c.X + c.W/2, Y: c.Y + c.H/2})
+	pass(tt, 10*time.Second)
 	if !tt.Has(ByLabel("Exported")) {
 		t.Fatal("the hovered toast closed")
 	}
-	tt.Move(5, 5)
-	tt.Advance(3900 * time.Millisecond)
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
+	pass(tt, 3900*time.Millisecond)
 	if !tt.Has(ByLabel("Exported")) {
 		t.Fatal("the toast closed 3.9 s after the pointer left")
 	}
-	tt.Advance(100 * time.Millisecond)
+	pass(tt, 100*time.Millisecond)
 	if tt.Has(ByLabel("Exported")) {
 		t.Error("the toast shows 4 s after the pointer left")
 	}
@@ -712,14 +710,15 @@ func TestToastFrameAllocs(t *testing.T) {
 	}
 	f.ShowToast(Toast{Status: StatusSuccess, Title: "Exported", Message: "12 accounts", Action: "Undo", Timeout: -1})
 	tt.Frame()
-	tt.Advance(time.Second) // past the fade-in: at rest, as ui's below
+	pass(tt, time.Second) // past the fade-in: at rest, as ui's below
 	toasted := toastFrameAllocs(tt.Tester)
 	if len(cards(tt)) != 1 {
 		t.Fatal("no toast")
 	}
 	add := false
-	ut := ui.NewTester(func(c *ui.Context) {
-		ui.Text(c, "Nội dung")
+	ut := ui.NewTester(func() {
+		c := ui.Current()
+		ui.Text("Nội dung")
 		if add {
 			add = false
 			c.AddToast(ui.Toast{Title: "Exported", Description: "12 accounts", Action: "Undo", Timeout: -1})
@@ -761,7 +760,7 @@ func TestToastOnCloseShowsAToast(t *testing.T) {
 		toast Toast
 		close func(f *Form, tt *Tester, id string)
 	}{
-		{"time over", Toast{}, func(f *Form, tt *Tester, id string) { tt.Advance(4 * time.Second) }},
+		{"time over", Toast{}, func(f *Form, tt *Tester, id string) { pass(tt, 4*time.Second) }},
 		{"CloseToast", Toast{Timeout: -1}, func(f *Form, tt *Tester, id string) { f.CloseToast(id); tt.Frame() }},
 		{"close button", Toast{Timeout: -1}, func(f *Form, tt *Tester, id string) {
 			tt.Find(ByRole(ui.RoleButton).Label("Close")).Click()

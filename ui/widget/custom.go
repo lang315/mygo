@@ -30,6 +30,7 @@ type CustomWidget struct {
 func Custom(build func(c *ui.Context) ui.Element) *CustomWidget {
 	w := &CustomWidget{fn: build}
 	w.init(w)
+	w.viewport = true // its element is opaque: a ui.List in it would be laid out unbounded
 	return w
 }
 
