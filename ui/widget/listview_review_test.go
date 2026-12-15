@@ -374,3 +374,38 @@ func TestListViewIconViewsOpenWhereTheOtherWas(t *testing.T) {
 		}
 	}
 }
+
+// 2. SetView or SetGroupBy from a goroutine, then at once Down: Down moves by
+// a row of the view that shows, as it does a frame later.
+func TestListViewKeyRightAfterARemakingSetter(t *testing.T) {
+	cases := []struct {
+		name   string
+		start  ViewMode
+		setter func(lv *ListViewWidget[vitem, string])
+	}{
+		{"Details, SetView(LargeIcon)", ViewDetails, func(lv *ListViewWidget[vitem, string]) { lv.SetView(ViewLargeIcon) }},
+		{"Details, SetView(SmallIcon)", ViewDetails, func(lv *ListViewWidget[vitem, string]) { lv.SetView(ViewSmallIcon) }},
+		{"LargeIcon, SetView(SmallIcon)", ViewLargeIcon, func(lv *ListViewWidget[vitem, string]) { lv.SetView(ViewSmallIcon) }},
+		{"List, SetView(LargeIcon)", ViewList, func(lv *ListViewWidget[vitem, string]) { lv.SetView(ViewLargeIcon) }},
+		{"LargeIcon, SetGroupBy", ViewLargeIcon, func(lv *ListViewWidget[vitem, string]) { lv.SetGroupBy(kindOf) }},
+		{"SmallIcon, SetGroupBy", ViewSmallIcon, func(lv *ListViewWidget[vitem, string]) { lv.SetGroupBy(kindOf) }},
+	}
+	for _, c := range cases {
+		run := func(frame bool) string {
+			lv := lvOf(40, c.start)
+			tt := tester(t, lv)
+			clickItem(t, tt, "Item 03", 0)
+			runAway(func() { c.setter(lv) })
+			if frame {
+				tt.Frame()
+				tt.Frame()
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+			return fmt.Sprint(lv.Selected())
+		}
+		if want, got := run(true), run(false); got != want {
+			t.Errorf("%s from a goroutine, then Down at once: chose %v; a frame later Down chooses %v", c.name, got, want)
+		}
+	}
+}
