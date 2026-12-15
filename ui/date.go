@@ -179,7 +179,7 @@ type calView struct {
 	f *formats
 	// cursor is the day the keys move from.
 	cursor    *Signal[time.Time]
-	from      func() (time.Time, bool) // where the keys move from instead, with PagesShow: the day chosen
+	from      func() (time.Time, bool) // with PagesShow, the day chosen, whose number the keys move from
 	cursorDay *Memo[int64]
 	atCursor  *Selector[int64]
 	// months is the number of months shown, one when nil; first is the
@@ -245,8 +245,11 @@ func firstOf(m int64) time.Time {
 // monthsAway returns the cursor delta months away: in the month asked for,
 // on its last day when it has fewer days than the cursor's (AddDate turns
 // February 31 into March), at the cursor's time of day.
-func (v *calView) monthsAway(delta int) time.Time {
-	cur := v.cursor.Peek()
+func (v *calView) monthsAway(delta int) time.Time { return monthsFrom(v.cursor.Peek(), delta) }
+
+// monthsFrom returns cur delta months away, its day clamped to that month's
+// last.
+func monthsFrom(cur time.Time, delta int) time.Time {
 	last := time.Date(cur.Year(), cur.Month()+time.Month(delta)+1, 0, 0, 0, 0, 0, time.UTC)
 	return time.Date(last.Year(), last.Month(), min(cur.Day(), last.Day()),
 		cur.Hour(), cur.Minute(), cur.Second(), cur.Nanosecond(), cur.Location())
@@ -292,10 +295,13 @@ func (v *calView) dayNumeral(day func() int64) func() string {
 func (v *calView) keys(grid Element, move, choose func(time.Time), escape func() bool) {
 	e := v.c.e
 	grid.OnKey(func(k KeyEvent) bool {
-		if d, ok := v.fromChosen(); ok && (k.Mods == 0 || k.Mods == Shift) {
-			v.cursor.Set(d) // back from a month the buttons showed
+		d, chosen := v.fromChosen()
+		if chosen && k.Mods == 0 {
+			// The chosen day's number in the month the buttons showed.
+			cur := v.cursor.Peek()
+			v.cursor.Set(monthsFrom(d, (cur.Year()-d.Year())*12+int(cur.Month())-int(d.Month())))
 		}
-		if k.Mods == Shift && (k.Key == KeyPageUp || k.Key == KeyPageDown) {
+		if !chosen && k.Mods == Shift && (k.Key == KeyPageUp || k.Key == KeyPageDown) {
 			// Shift goes by years.
 			if k.Key == KeyPageUp {
 				move(v.monthsAway(-12))

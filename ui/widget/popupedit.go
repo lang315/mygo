@@ -64,7 +64,7 @@ func (p *PopupEditWidget) OnClosed(fn func()) *PopupEditWidget {
 }
 
 func (p *PopupEditWidget) build(c *ui.Context) ui.Element {
-	open := p.open.signal(&p.core, "open")
+	open, user := p.open.signalUser(&p.core, "open")
 	field := ui.ButtonBase().Role(ui.RolePopUpButton).Value(read(&p.core, func() string { return p.text }))
 	comboTrigger(c, field, read(&p.core, func() string { return p.text }))
 	// A press on the field is not outside the drop-down: it toggles what a
@@ -79,14 +79,24 @@ func (p *PopupEditWidget) build(c *ui.Context) ui.Element {
 	})
 	// The user's open and close are the widget's; a setter's come back
 	// equal, and a close by the user runs OnClosed.
-	user := p.open.userChange()
 	ui.Watch(open.Get, func(on, _ bool) {
 		var fn func()
+		closed := false
 		locked(func() {
 			if user() && p.open.commit(&p.core, open) && !on {
-				fn = p.onClosed
+				fn, closed = p.onClosed, true
 			}
 		})
+		// A press outside that closed it on nothing that takes the focus
+		// leaves the focus in the field, as on the fork: after the press,
+		// which takes it off the field.
+		if closed {
+			c.Post(func() {
+				if c.FocusedElement() == (ui.Element{}) && field.Available() {
+					field.Focus()
+				}
+			})
+		}
 		if fn != nil {
 			Post(fn)
 		}

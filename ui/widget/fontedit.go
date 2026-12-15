@@ -58,6 +58,7 @@ func FontEdit() *FontEditWidget {
 	}
 	f.init(f)
 	f.lookAs(skinhook.KindField)
+	f.control = true // as high as a TextBox
 	return f
 }
 

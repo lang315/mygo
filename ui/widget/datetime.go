@@ -115,7 +115,8 @@ func timeText(c *ui.Context, t time.Time) string {
 // field gives e, a field of the picker, a TextBox's border and background,
 // the skin's Field look (skinField) and its ControlHeight. The app's height
 // wins over that height: the fields fill the picker instead. Without a skin
-// they keep their size.
+// they take a TextBox's padding over and under the text, so that the date
+// field is as high as the time field and a TextBox, as the fork's.
 func (p *DateTimePickerWidget) field(c *ui.Context, e ui.Element) {
 	fieldLook(c, e, true)
 	follow := windowOf(c).skin
@@ -123,7 +124,7 @@ func (p *DateTimePickerWidget) field(c *ui.Context, e ui.Element) {
 	e.Style(style.Dynamic(func() style.Attr {
 		follow.Get()
 		if tk, _ := skinOf(c); tk == nil {
-			return style.Attr{}
+			return style.PaddingY(6) // ui's TextInput's
 		}
 		if own() {
 			return style.Of(style.MinHeight(0), style.Height(style.Percent(100)))

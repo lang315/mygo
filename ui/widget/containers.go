@@ -324,6 +324,7 @@ func Sidebar() *SidebarWidget {
 	s := &SidebarWidget{}
 	s.width.set(200)
 	s.init(s)
+	s.isGroup = true // of the list and the page, as the fork named it
 	return s
 }
 

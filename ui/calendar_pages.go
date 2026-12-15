@@ -29,8 +29,9 @@ func (e *engine) choiceComes() {
 	}
 }
 
-// fromChosen returns the day the keys move from with PagesShow, the day
-// chosen, and whether they do.
+// fromChosen returns the day chosen and whether, with PagesShow, the keys
+// move from its number in the month shown, as the fork's MonthCalendar: there
+// Shift with Page Up or Page Down goes by no years.
 func (v *calView) fromChosen() (time.Time, bool) {
 	if v.from == nil {
 		return time.Time{}, false
