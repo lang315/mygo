@@ -1,11 +1,11 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -55,25 +55,25 @@ func TestValueControlsFromGoroutine(t *testing.T) {
 // stars, 44 a frame; RangeSlider 7, Segmented 4, SplitButton 10), and are
 // logged.
 func TestValueControlsAllocNothingAtRest(t *testing.T) {
-	lo, hi, stars, seg, on := 0.0, 100.0, 3, 0, true
-	raw := func(fn func(c *ui.Context)) func(c *ui.Context) {
-		return func(c *ui.Context) { ui.Column(c).Fill().Children(func() { fn(c) }) }
+	lo, hi, stars, seg, on := ui.NewSignal(0.0), ui.NewSignal(100.0), ui.NewSignal(3), ui.NewSignal(0), ui.NewSignal(true)
+	raw := func(fn func()) func() {
+		return func() { ui.Column().Style(style.Size(style.Fill)).Children(fn) }
 	}
 	for _, k := range []struct {
 		name string
 		make func() Control
-		ui   func(c *ui.Context)
+		ui   func()
 	}{
 		{"RangeTrackBar", func() Control { return RangeTrackBar(0, 100).SetStep(10).OnChange(func() {}) },
-			func(c *ui.Context) { ui.RangeSlider(c, &lo, &hi, 0, 100, 10) }},
+			func() { ui.RangeSlider(lo, hi, 0, 100, 10) }},
 		{"Rating", func() Control { return Rating(5).SetValue(3).OnChange(func() {}) },
-			func(c *ui.Context) { ui.Rating(c, &stars, 5) }},
+			func() { ui.Rating(stars, 5) }},
 		{"CheckButton", func() Control { return CheckButton("Bold").SetChecked(true).OnChange(func() {}) },
-			func(c *ui.Context) { ui.Toggle(c, &on, "Bold") }},
+			func() { ui.Toggle(on, "Bold") }},
 		{"Segmented", func() Control { return Segmented("List", "Grid").SetFillWidth(true).OnChange(func() {}) },
-			func(c *ui.Context) { ui.Segmented(c, &seg, "List", "Grid").FillEqually() }},
+			func() { ui.Segmented(seg, "List", "Grid").FillEqually() }},
 		{"SplitButton", func() Control { return SplitButton("Save", MenuItem{Text: "Save As…"}).OnClick(func() {}) },
-			func(c *ui.Context) { ui.SplitButton(c, "Save").Arrow.Menu(func(m *ui.Menu) {}) }},
+			func() { ui.SplitButton("Save").Arrow.Menu(func(m *ui.Menu) {}) }},
 	} {
 		t.Run(k.name, func(t *testing.T) {
 			own := restAllocs(ui.NewTester(raw(k.ui), 600, 400))
@@ -84,4 +84,12 @@ func TestValueControlsAllocNothingAtRest(t *testing.T) {
 			}
 		})
 	}
+}
+
+// restAllocs is what a frame of tt allocates at rest.
+func restAllocs(tt *ui.Tester) float64 {
+	for range 10 {
+		tt.Frame()
+	}
+	return allocrun.Least(30, tt.Frame)
 }

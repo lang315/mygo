@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -56,8 +54,8 @@ func TestSplitButtonDisabled(t *testing.T) {
 	clicked := make(chan struct{}, 4)
 	b := SplitButton("Save", MenuItem{Text: "Save As…"}).OnClick(func() { clicked <- struct{}{} })
 	tt := NewTester(t, b.SetDisabled(true), 400, 300)
-	tt.ClickAt(middle(tt.Find(ByLabel("Save")).Bounds()))
-	tt.ClickAt(middle(tt.Find(ByLabel("More options")).Bounds()))
+	tt.ClickAt(tt.Find(ByLabel("Save")).Bounds().Center())
+	tt.ClickAt(tt.Find(ByLabel("More options")).Bounds().Center())
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
 	tt.Settle()

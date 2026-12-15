@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -400,14 +399,6 @@ func ribbonBoxesForm(t *testing.T) *Form {
 			HBox(0).Add(VBox(0).Add(q.bold, q.italic, q.underline), VBox(0).Add(q.size)))}
 	ref.init(ref)
 	return NewForm("Ribbon", 800, 400).SetContent(VBox(0).Add(ref, q.body))
-}
-
-// restAllocs is what a frame of tt allocates at rest.
-func restAllocs(tt *ui.Tester) float64 {
-	for range 10 {
-		tt.Frame()
-	}
-	return allocrun.Least(30, tt.Frame)
 }
 
 // 16. The kit's form allocates in a frame, with no tips, 3 fewer than the

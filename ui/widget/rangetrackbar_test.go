@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -54,7 +52,7 @@ func TestRangeTrackBarDragFiresOnChangeOnce(t *testing.T) {
 	track := tt.Find(ByRole(ui.RoleGroup)).Bounds()
 	x, y := middle(k)
 	to := track.X + track.W/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Settle()
 	// A press on the knob's middle may move it by a rounding (20 to
 	// 20.0000003), which is a value of its own: drop it.
@@ -62,9 +60,9 @@ func TestRangeTrackBarDragFiresOnChangeOnce(t *testing.T) {
 	case <-changed:
 	default:
 	}
-	tt.Move(to, y)
+	tt.MoveTo(ui.Point{X: to, Y: y})
 	tt.Frame()
-	tt.Release(to, y)
+	tt.Release(ui.Point{X: to, Y: y})
 	tt.Settle()
 	received(t, changed)
 	select {
@@ -98,7 +96,7 @@ func TestRangeTrackBarDisabled(t *testing.T) {
 	r := RangeTrackBar(0, 100).SetValues(20, 80).OnChange(func() { changed <- struct{}{} })
 	tt := NewTester(t, r.SetDisabled(true), 400, 300)
 	track := tt.Find(ByRole(ui.RoleGroup)).Bounds()
-	tt.ClickAt(track.X+track.W/2, track.Y+track.H/2)
+	tt.ClickAt(ui.Point{X: track.X + track.W/2, Y: track.Y + track.H/2})
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyRight)
 	tt.Settle()

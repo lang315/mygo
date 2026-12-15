@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -79,7 +77,7 @@ func TestTrackBarPressOnTheTrackSetsTheValue(t *testing.T) {
 	tb := TrackBar(0, 100)
 	tt, s := trackTester(t, tb)
 	b := s.Bounds()
-	tt.ClickAt(b.X+b.W*0.75, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: b.X + b.W*0.75, Y: b.Y + b.H/2})
 	tt.Settle()
 	if got := tb.Value(); math.Abs(got-75) > 8 {
 		t.Fatalf("a press at 75%% of the track gave %v", got)

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import "github.com/egoist/mygo/ui"
@@ -9,7 +7,6 @@ import "github.com/egoist/mygo/ui"
 // the arrows, Home and End change it while it has the keyboard focus. It is
 // ui.Rating underneath, as DevExpress's RatingControl.
 type RatingWidget struct {
-	edit func() // editedOnce's
 	common[RatingWidget]
 	max      int
 	value    mirror[int]
@@ -44,11 +41,8 @@ func (r *RatingWidget) OnChange(fn func()) *RatingWidget {
 }
 
 func (r *RatingWidget) build(c *ui.Context) ui.Element {
-	p, changed := r.value.bind()
-	if changed && r.onChange != nil {
-		Post(r.onChange)
-	}
-	return ui.Rating(c, p, r.max).OnChange(editedOnce(&r.edit, &r.value, &r.bound, &r.onChange))
+	v := r.value.signal(&r.core, "value")
+	return ui.Rating(v, r.max).OnChange(edited(&r.core, &r.value, v, &r.onChange)).OnPress(pressed(c))
 }
 
 func (r *RatingWidget) bindValue() int  { return r.Value() }

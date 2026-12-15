@@ -91,6 +91,11 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		s := Sidebar().Add("a", "A", Label("a")).Add("b", "B", Label("b")).Add("c", "C", Label("c"))
 		return row{name: "Sidebar " + name, w: s, set: func() { s.Select("b") }, do: do, got: func() any { return s.Selected() }, want: want}
 	}
+	track, paged := TrackBar(0, 100).SetStep(10).SetValue(10), TrackBar(0, 100).SetStep(10).SetValue(10)
+	twin := RangeTrackBar(0, 100).SetStep(1).SetValues(10, 90)
+	stars := Rating(5).SetValue(1)
+	bold, italic := CheckButton("Bold"), CheckButton("Italic")
+	segs, shown := Segmented("A", "B", "C"), Segmented("A", "B", "C")
 	split := SplitContainer(Label("a"), Label("b"))
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
@@ -146,6 +151,14 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		node("in columns, arrow", fileTree().SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }}).Expand("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("A1") }, keys(ui.KeyDown), "A2 [] [A]"),
 		node("in columns, click on the node it showed", fileTree().SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }}).SetSelected("A"), func(tv *TreeViewWidget[tnode, string]) { tv.SetSelected("B") }, click("Alpha"), "A [] []"),
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
+		{name: "TrackBar arrow", w: track, set: func() { track.SetValue(50) }, do: keys(ui.KeyRight), got: func() any { return track.Value() }, want: 60.0},
+		{name: "TrackBar Page Up", w: paged, set: func() { paged.SetValue(50) }, do: keys(ui.KeyPageUp), got: func() any { return paged.Value() }, want: 70.0},
+		{name: "RangeTrackBar arrow", w: twin, set: func() { twin.SetValues(30, 80) }, do: keys(ui.KeyRight), got: func() any { lo, hi := twin.Values(); return [2]float64{lo, hi} }, want: [2]float64{31, 80}},
+		{name: "Rating arrow", w: stars, set: func() { stars.SetValue(3) }, do: keys(ui.KeyRight), got: func() any { return stars.Value() }, want: 4},
+		{name: "CheckButton Space", w: bold, set: func() { bold.SetChecked(true) }, do: keys(ui.KeySpace), got: func() any { return bold.Checked() }, want: false},
+		{name: "CheckButton click", w: italic, set: func() { italic.SetChecked(true) }, do: click("Italic"), got: func() any { return italic.Checked() }, want: false, nofoci: true},
+		{name: "Segmented arrow", w: segs, set: func() { segs.SetSelected(1) }, do: keys(ui.KeyRight), got: func() any { return segs.Selected() }, want: 2},
+		{name: "Segmented click on the segment it showed", w: shown, set: func() { shown.SetSelected(2) }, do: click("A"), got: func() any { return shown.Selected() }, want: 0, nofoci: true},
 		{name: "RangeSpin", w: span, set: func() { span.SetValues(10, 20) }, do: click("maximum Increase"), got: func() any { lo, hi := span.Values(); return [2]float64{lo, hi} }, want: [2]float64{10, 21}, nofoci: true},
 	} {
 		t.Run(r.name, func(t *testing.T) {

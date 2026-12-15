@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -62,7 +60,7 @@ func TestCheckButtonDisabled(t *testing.T) {
 	changed := make(chan struct{}, 4)
 	b := CheckButton("Bold").OnChange(func() { changed <- struct{}{} })
 	tt := NewTester(t, b.SetDisabled(true), 400, 300)
-	tt.ClickAt(middle(tt.Find(ByLabel("Bold")).Bounds()))
+	tt.ClickAt(tt.Find(ByLabel("Bold")).Bounds().Center())
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeySpace)
 	tt.Settle()

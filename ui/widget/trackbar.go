@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -13,7 +11,6 @@ import (
 // arrows, Page Up and Page Down, Home and End while it has the keyboard
 // focus. It is ui.Slider underneath.
 type TrackBarWidget struct {
-	edit func() // editedOnce's
 	common[TrackBarWidget]
 	min, max float64
 	step     float64
@@ -59,18 +56,23 @@ func (t *TrackBarWidget) OnChange(fn func()) *TrackBarWidget {
 	return t
 }
 
+// remake makes the slider anew as SetStep changes it, which ui's takes once.
+func (t *TrackBarWidget) remake(_ *ui.Context, place func()) {
+	ui.DynamicOn(read(&t.core, func() float64 { return t.step }), func(float64) { place() })
+}
+
 func (t *TrackBarWidget) build(c *ui.Context) ui.Element {
-	p, changed := t.value.bind()
-	if changed && t.onChange != nil {
-		Post(t.onChange)
-	}
+	v := t.value.signal(&t.core, "value")
+	mu.Lock()
+	lo, hi, step := t.min, t.max, t.step
+	mu.Unlock()
 	var e ui.Element
-	if t.step > 0 {
-		e = ui.StepSlider(c, p, t.min, t.max, t.step)
+	if step > 0 {
+		e = ui.StepSlider(v, lo, hi, step)
 	} else {
-		e = ui.Slider(c, p, t.min, t.max)
+		e = ui.Slider(v, lo, hi)
 	}
-	return e.OnChange(editedOnce(&t.edit, &t.value, &t.bound, &t.onChange))
+	return e.OnChange(edited(&t.core, &t.value, v, &t.onChange)).OnPress(pressed(c))
 }
 
 func (t *TrackBarWidget) bindValue() float64  { return t.Value() }

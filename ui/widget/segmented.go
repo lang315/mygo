@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import "github.com/egoist/mygo/ui"
@@ -9,7 +7,6 @@ import "github.com/egoist/mygo/ui"
 // the keyboard focus. It is ui.Segmented underneath; DevExpress builds it
 // from CheckButtons of one GroupIndex.
 type SegmentedWidget struct {
-	edit func() // editedOnce's
 	common[SegmentedWidget]
 	labels   []string
 	fill     bool
@@ -53,14 +50,35 @@ func (s *SegmentedWidget) OnChange(fn func()) *SegmentedWidget {
 	return s
 }
 
+// remake makes the segments anew as SetFillWidth changes them, which ui's
+// takes once.
+func (s *SegmentedWidget) remake(_ *ui.Context, place func()) {
+	ui.DynamicOn(read(&s.core, func() bool { return s.fill }), func(bool) { place() })
+}
+
 func (s *SegmentedWidget) build(c *ui.Context) ui.Element {
-	p, changed := s.value.bind()
-	if changed && s.onChange != nil {
-		Post(s.onChange)
-	}
-	e := ui.Segmented(c, p, s.labels...)
-	if s.fill {
+	v := s.value.signal(&s.core, "value")
+	mu.Lock()
+	labels, fill := s.labels, s.fill
+	mu.Unlock()
+	e := ui.Segmented(v, labels...)
+	if fill {
 		e.FillEqually()
 	}
-	return e.OnChange(editedOnce(&s.edit, &s.value, &s.bound, &s.onChange))
+	press := pressed(c) // a press on the segment the window showed chosen, which a setter moved
+	for i := range labels {
+		e.Choice(i).OnPress(press)
+	}
+	s.takesFocusAt(e.Element, func() ui.Element { return e.Choice(v.Peek()) }) // Focus goes to the segment chosen
+	// A setter's choice takes the focus from the segment that had it, as a
+	// TabControl's does: the arrows go on from it.
+	ui.Watch(v.Get, func(i, _ int) {
+		for j := range labels {
+			if j != i && e.Choice(j).Focused() {
+				e.Choice(i).Focus()
+				return
+			}
+		}
+	})
+	return e.OnChange(edited(&s.core, &s.value, v, &s.onChange))
 }
