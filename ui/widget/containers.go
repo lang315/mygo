@@ -280,9 +280,11 @@ func keptPages[K comparable](c *ui.Context, shown func() K, keys func() []K, pag
 					had = f.turn
 				}
 				box.Hidden(true)
+				win.pageMoved()
 				return
 			}
 			box.Hidden(false)
+			win.pageMoved()
 			if had != 0 && f.turn <= had && !win.c.Root().FocusWithin() {
 				if e := place.In(box); e != (ui.Element{}) {
 					f.back, f.backTurn, f.backIn = e, f.turn, nil

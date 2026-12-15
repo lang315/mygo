@@ -29,13 +29,15 @@ type RibbonWidget struct {
 	// until a method of theirs installs them, so that an app that calls none
 	// does not link them. qatHook builds the toolbar where it goes, before
 	// the tabs (below false) and after the groups (below true); cmdMenu gives
-	// a command the toolbar's context menu, on its element; band builds the
-	// band of a contextual tab's category over it. qatTaken are the tip slots
+	// a command the toolbar's context menu, on its element; bands builds the
+	// tabs with their categories' bands, in place of the plain loop. qatTaken are the tip slots
 	// of the toolbar's digits, which the tabs do not take, and qatTips its
 	// tips at the tabs' level.
-	qatHook  func(c *ui.Context, below bool)
+	qat      *ribbonQAT
+	cats     *ribbonCats
+	qatHook  func(v *ribbonView, below bool)
 	cmdMenu  func(w Control, e ui.Element)
-	band     func(c *ui.Context, tb *ribbonTab, tab ui.Element)
+	bands    func(v *ribbonView, tabs *ui.TabsParts, disabled func() bool)
 	qatTaken uint64
 	qatTips  func(tips []ribbonTip) []ribbonTip
 
@@ -195,7 +197,9 @@ func (r *RibbonWidget) Tab() int { mu.Lock(); defer mu.Unlock(); return r.tab.va
 
 func (r *RibbonWidget) SetTab(i int) *RibbonWidget {
 	r.change(func() {
-		r.tab.set(i)
+		if r.cats == nil || !r.cats.hides(r.tabs, i) { // a hidden contextual tab is not shown
+			r.tab.set(i)
+		}
 	})
 	return r
 }
@@ -250,32 +254,49 @@ func (r *RibbonWidget) build(c *ui.Context) ui.Element {
 	page := r.tab.signal(&r.core, "tab")
 	col := ui.Column().Style(style.Align(style.Stretch))
 	v.col = col
+	// What a method of the toolbar, the categories or the Backstage installs
+	// after the ribbon showed makes it anew.
+	type hooks struct{ qat, bands, file bool }
+	col.Children(func() {
+		ui.DynamicOn(read(&r.core, func() hooks { return hooks{r.qatHook != nil, r.bands != nil, r.fileTab != nil} }), func(hooks) { v.parts(page) })
+	})
+	return r.finish(c, v, col)
+}
+
+// parts builds the ribbon's parts: the toolbar above, the tabs, the groups of
+// the tab shown, the toolbar below.
+func (v *ribbonView) parts(page *ui.Signal[int]) {
+	r := v.r
 	type shown struct {
 		tab *ribbonTab
 		gen int
 	}
-	col.Children(func() {
-		mu.Lock()
-		hook := r.qatHook
-		mu.Unlock()
-		if hook != nil {
-			hook(c, false)
+	mu.Lock()
+	hook := r.qatHook
+	mu.Unlock()
+	if hook != nil {
+		hook(v, false)
+	}
+	v.strip(page)
+	ui.DynamicOn(read(&r.core, func() shown {
+		if r.collapsed {
+			return shown{}
 		}
-		v.strip(page)
-		ui.DynamicOn(read(&r.core, func() shown {
-			if r.collapsed {
-				return shown{}
-			}
-			return shown{r.shownTab(), r.gen}
-		}), func(s shown) {
-			if s.tab != nil {
-				v.groups(s.tab)
-			}
-		})
-		if hook != nil {
-			hook(c, true)
+		return shown{r.shownTab(), r.gen}
+	}), func(s shown) {
+		if s.tab != nil {
+			v.groups(s.tab)
 		}
 	})
+	if hook != nil {
+		hook(v, true)
+	}
+}
+
+// finish gives the ribbon's column, as a window has it, its keys: Ctrl+F1,
+// the key tips, and the Backstage.
+func (r *RibbonWidget) finish(c *ui.Context, v *ribbonView, col ui.Element) ui.Element {
+	win := v.win
 	if win.measuring {
 		return col
 	}
@@ -306,7 +327,6 @@ func (v *ribbonView) strip(page *ui.Signal[int]) {
 	tabs.List.OnChange(edited(&r.core, &r.tab, page, &none))
 	tabs.List.Style(style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(1)) }))
 	disabled := read(&r.core, func() bool { return r.disabled })
-	follow := v.win.skin
 	tabs.List.Children(func() {
 		mu.Lock()
 		file := r.fileTab
@@ -314,12 +334,15 @@ func (v *ribbonView) strip(page *ui.Signal[int]) {
 		if file != nil {
 			file(c, tabs)
 		}
+		mu.Lock()
+		bands := r.bands
+		mu.Unlock()
+		if bands != nil {
+			bands(v, tabs, disabled)
+			return
+		}
 		ui.For(read(&r.core, func() []*ribbonTab { return slices.Clone(r.tabs) }), func(t *ribbonTab) *ribbonTab { return t }, func(tb *ribbonTab) {
-			// A skin's look of tabs, or the document tab: the shown one joins
-			// the groups row, Background as it.
-			ui.DynamicOn(func() bool { follow.Get(); return lookOf(skinhook.KindTabHeader) != nil }, func(look bool) {
-				v.stripTab(tabs, tb, look, disabled)
-			})
+			v.lookTab(tabs, tb, disabled)
 		})
 	})
 	r.takesFocusAt(tabs.List, func() ui.Element { // Focus (an access key) goes to the tab shown
@@ -327,6 +350,15 @@ func (v *ribbonView) strip(page *ui.Signal[int]) {
 		tb := r.shownTab()
 		mu.Unlock()
 		return v.tabs[tb]
+	})
+}
+
+// lookTab builds tab tb in the look of the moment: a skin's look of tabs, or
+// the document tab, the shown one joining the groups row, Background as it.
+func (v *ribbonView) lookTab(tabs *ui.TabsParts, tb *ribbonTab, disabled func() bool) {
+	follow := v.win.skin
+	ui.DynamicOn(func() bool { follow.Get(); return lookOf(skinhook.KindTabHeader) != nil }, func(look bool) {
+		v.stripTab(tabs, tb, look, disabled)
 	})
 }
 
@@ -354,12 +386,6 @@ func (v *ribbonView) stripTab(tabs *ui.TabsParts, tb *ribbonTab, look bool, disa
 			delete(v.tabs, tb)
 		}
 	})
-	mu.Lock()
-	band := r.band
-	mu.Unlock()
-	if band != nil {
-		band(c, tb, tab)
-	}
 	tab.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Button == 0 {
 			v.tabPressed(ev.Clicks)

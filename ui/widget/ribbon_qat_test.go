@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -11,6 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -44,9 +43,9 @@ func newQATKit(t *testing.T) *qatKit {
 
 // allBounds returns the bounds of the nodes of role r labelled label, in tree
 // order.
-func allBounds(tt *ui.Tester, r ui.Role, label string) []ui.Rect {
+func allBounds(tt *ui.Tester, r ui.AccessRole, label string) []ui.Rect {
 	var out []ui.Rect
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == r && n.Label == label {
 			out = append(out, n.Bounds)
 		}
@@ -59,7 +58,7 @@ func allBounds(tt *ui.Tester, r ui.Role, label string) []ui.Rect {
 func qatButton(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	t.Helper()
 	home := nodeOf(t, tt, ui.RoleTab, "Home").Bounds
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if b := n.Bounds; n.Label == label && n.Role != ui.RoleText && b.Y+b.H <= home.Y+0.5 {
 			return b
 		}
@@ -78,6 +77,8 @@ func noChange(t *testing.T, k *qatKit) {
 }
 
 func centre(r ui.Rect) (float32, float32) { return r.X + r.W/2, r.Y + r.H/2 }
+
+func centrePt(r ui.Rect) ui.Point { return r.Center() }
 
 // R1. Two QAT buttons in a row above the tabs, Undo first; with
 // SetQuickAccessBelow(true), below the groups. A click runs each button's
@@ -140,7 +141,7 @@ func TestRibbonQATAddRemoveByMenu(t *testing.T) {
 	if got := k.r.QuickAccess(); !slices.Equal(got, []string{"Paste"}) {
 		t.Fatalf("QuickAccess() = %q", got)
 	}
-	tt.RightClickAt(centre(qatButton(t, tt, "Paste")))
+	tt.RightClickAt(centrePt(qatButton(t, tt, "Paste")))
 	tt.Frame()
 	if m := tt.Menu(); !slices.Equal(m, []string{removeQAT, belowQAT}) {
 		t.Fatalf("the QAT button's menu %q, want %q", m, []string{removeQAT, belowQAT})
@@ -167,7 +168,7 @@ func TestRibbonQATAddRemoveByMenu(t *testing.T) {
 	}
 	tt.CloseMenu()
 	// A control that is no tool button, the Size combo, offers none.
-	tt.RightClickAt(centre(rnode(t, tt, "Size")))
+	tt.RightClickAt(centrePt(rnode(t, tt, "Size")))
 	tt.Frame()
 	if m := tt.Menu(); slices.Contains(m, addQAT) {
 		t.Fatalf("the Size combo's menu %q offers %q", m, addQAT)
@@ -263,7 +264,7 @@ func TestRibbonQATShowBelowByMenu(t *testing.T) {
 	if len(pastes) != 2 {
 		t.Fatalf("%d buttons Paste, want 2", len(pastes))
 	}
-	tt.RightClickAt(centre(pastes[1])) // the group's, after the QAT's
+	tt.RightClickAt(centrePt(pastes[1])) // the group's, after the QAT's
 	tt.Frame()
 	if m := tt.Menu(); !slices.Equal(m, []string{addQAT}) {
 		t.Fatalf("Paste's menu %q, want %q", m, addQAT)
@@ -272,7 +273,7 @@ func TestRibbonQATShowBelowByMenu(t *testing.T) {
 		t.Fatal("Add on Paste, already in the QAT, was not disabled")
 	}
 	tt.CloseMenu()
-	tt.RightClickAt(centre(qatButton(t, tt, "Paste")))
+	tt.RightClickAt(centrePt(qatButton(t, tt, "Paste")))
 	tt.Frame()
 	if err := tt.ChooseMenuItem(belowQAT); err != nil {
 		t.Fatal(err)
@@ -284,7 +285,7 @@ func TestRibbonQATShowBelowByMenu(t *testing.T) {
 		t.Fatalf("after Show below, Paste at %v, the groups end at %v", pastes, clip.Y+clip.H)
 	}
 	// Chosen again, it goes back above.
-	tt.RightClickAt(centre(pastes[1]))
+	tt.RightClickAt(centrePt(pastes[1]))
 	tt.Frame()
 	if err := tt.ChooseMenuItem(belowQAT); err != nil {
 		t.Fatal(err)
@@ -340,7 +341,7 @@ func TestRibbonQATToggleRunsOnce(t *testing.T) {
 	k := newQATKit(t)
 	k.r.AddQuickAccess(k.bold)
 	tt := k.tester(800)
-	tt.ClickAt(centre(qatButton(t, tt, "Bold")))
+	tt.ClickAt(centrePt(qatButton(t, tt, "Bold")))
 	tt.Frame()
 	received(t, k.bolded)
 	nothingRan(t, k.ribbonKit)
@@ -431,8 +432,8 @@ func TestRibbonContextualTabs(t *testing.T) {
 	if !near1(home.Y+home.H, tab.Y+tab.H) {
 		t.Fatalf("Home ends at %v, Format at %v: the tabs are not on one line", home.Y+home.H, tab.Y+tab.H)
 	}
-	if c := tt.Image().RGBAAt(int(tab.X+1), int(band.Y+1)); !near(c, plainChartColors[0]) {
-		t.Fatalf("the band is %v, want the first series color %v", c, plainChartColors[0])
+	if c := tt.Image().RGBAAt(int(tab.X+1), int(band.Y+1)); !near(c, bandColors[0]) {
+		t.Fatalf("the band is %v, want the first series color %v", c, bandColors[0])
 	}
 	click(t, tt, "Format")
 	if k.r.Tab() != 2 || !tt.HasText("Rotate") {
@@ -495,7 +496,7 @@ func TestRibbonContextualOneBandForACategorysTabs(t *testing.T) {
 // Own case: under each built-in skin, light and dark, the band's name reads
 // 4.5:1 on each series color.
 func TestRibbonContextualBandReads(t *testing.T) {
-	check := func(t *testing.T, colors []ui.Color, th ui.Theme) {
+	check := func(t *testing.T, colors []style.Color, th ui.Theme) {
 		t.Helper()
 		for i, fill := range colors {
 			ink := th.Text
@@ -507,7 +508,7 @@ func TestRibbonContextualBandReads(t *testing.T) {
 			}
 		}
 	}
-	t.Run("none", func(t *testing.T) { check(t, plainChartColors, *ui.LightTheme()) })
+	t.Run("none", func(t *testing.T) { check(t, bandColors, *ui.LightTheme()) })
 	for _, name := range []string{"Calm", "Classic", "HighContrast"} {
 		for _, dark := range []bool{false, true} {
 			t.Run(name+map[bool]string{false: "-light", true: "-dark"}[dark], func(t *testing.T) {
@@ -637,7 +638,7 @@ func TestRibbonQATInHeaderBar(t *testing.T) {
 	if len(undos) != 1 {
 		t.Fatalf("%d buttons Undo, want 1, in the title bar", len(undos))
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("the form still asks for frames at rest")
 	}
 	undo, redo := undos[0], rnode(t, tt, "Redo")
@@ -695,7 +696,7 @@ func TestRibbonQATTwoRibbonsShareNoHeader(t *testing.T) {
 	tt := ui.NewTester(f.view, 800, 500)
 	tt.SetTitleBar(windowsBar)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("the form still asks for frames at rest")
 	}
 	title, save, prt := nodeOf(t, tt, ui.RoleText, "Two").Bounds, rnode(t, tt, "Save"), rnode(t, tt, "Print")
@@ -823,9 +824,10 @@ func TestRibbonQATAllocNothingAtRest(t *testing.T) {
 	// The band's name as bandTabs draws it: at 0.8 rem its glyphs join on
 	// Linux (text.System.GlyphRun), which a Label's would not.
 	band := Custom(func(c *ui.Context) ui.Element {
-		t := c.Theme()
-		return ui.Text(c, "Picture Tools").SingleLine().FontSize(t.Rem(0.8)).TextColor(t.Text).
-			Background(chartColor(plainChartColors, 0)).Padding(t.Space(0.5), t.Space(2))
+		return ui.Text("Picture Tools").Style(style.SingleLine(true), style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			return style.Of(style.FontSize(t.Rem(0.8)), style.TextColor(t.Text), style.Background(bandColors[0]), style.Padding(t.Space(0.5), t.Space(2)))
+		}))
 	})
 	ref := ui.NewTester(content(VBox(0).Add(HBox(0).Add(q.undo, q.redo), band, q.r, q.body)), 800, 400)
 	empty := newQATKit(t)

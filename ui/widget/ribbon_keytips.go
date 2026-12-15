@@ -208,12 +208,12 @@ func (v *ribbonView) run(tp ribbonTip, held ui.Key) {
 // elementOf returns the element tp is on, none if it does not show.
 func (v *ribbonView) elementOf(tp ribbonTip) ui.Element {
 	switch {
+	case tp.key != nil:
+		return v.others[tp.key]
 	case tp.tab != nil:
 		return v.tabs[tp.tab]
-	case tp.w != nil:
-		return v.cmds[tp.w]
 	}
-	return v.others[tp.key]
+	return v.cmds[tp.w]
 }
 
 // badge tells assistive technology tp's key on its element, which shows it.

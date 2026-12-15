@@ -62,6 +62,10 @@ type window struct {
 	measuring bool
 	// titled is the strip of tabs its title bar shows, nil for none.
 	titled *ui.Signal[*titleStrip]
+	// pages moves as a kept page of a TabControl or a Sidebar hides or shows,
+	// for what follows whether an element shows (Element.Available); nil
+	// until a ribbon's toolbar asks for it (shows).
+	pages *ui.Signal[int]
 
 	// When the last take ended, when the streak of takes it is in began, and
 	// how many that has (come), on the window's thread alone.
