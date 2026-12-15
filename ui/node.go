@@ -254,6 +254,9 @@ type nodeExt struct {
 	owner *reactive.Owner
 	// widget is the state of a widget, as a text input's editor.
 	widget any
+	// fill lays out the children of an element that scrolls at least as
+	// high as it (Element.FillViewport).
+	fill *viewportFill
 	// scope is the selection of a Selectable container whose widget is
 	// another's, as a list's (a plain container's is its widget).
 	scope *selScope

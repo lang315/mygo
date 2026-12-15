@@ -123,3 +123,69 @@ func TestScrollFillViewportFollowsItsContent(t *testing.T) {
 		}
 	}
 }
+
+// FillViewport on an element with a widget of its own, as a Split, keeps
+// that widget: the split still sizes its panes.
+func TestFillViewportKeepsTheWidget(t *testing.T) {
+	pos := NewSignal[float32](150)
+	tt := NewTester(func() {
+		Column().Style(style.Grow(1)).Children(func() {
+			Split(pos, func() { Box().Label("left").Style(style.Height(10)) }, func() { Box().Label("right").Style(style.Height(10)) }).
+				Style(style.Grow(1)).FillViewport()
+		})
+	}, 400, 200)
+	tt.Frame()
+	l, r := tt.e.absRect(tt.find("left")), tt.e.absRect(tt.find("right"))
+	if l.W != 150 || r.X != 151 || r.W != 249 {
+		t.Errorf("Split().FillViewport(): left at %v, right at %v; want 150 wide, then the divider, then 249", l, r)
+	}
+}
+
+// A view filling its viewport measures its content again only when the
+// content or its width changed, not as the window changes its height.
+func TestFillViewportMeasuresOnlyWhatChanged(t *testing.T) {
+	lines := NewSignal(3)
+	var sv Element
+	tt := NewTester(func() {
+		Column().Style(style.Size(style.Fill)).Children(func() {
+			sv = ScrollView().FillViewport().Style(style.Grow(1))
+			sv.Children(func() {
+				Column().Style(style.Grow(1)).Children(func() {
+					For(func() []int {
+						l := make([]int, lines.Get())
+						for i := range l {
+							l[i] = i
+						}
+						return l
+					}, func(i int) int { return i }, func(int) { Text("line") })
+					Spacer()
+					Button("Apply")
+				})
+			})
+		})
+	}, 300, 300)
+	tt.Frame()
+	f := tt.e.x(sv.node()).fill
+	if !f.ok {
+		t.Fatal("the content was not measured")
+	}
+	// A height no content has: kept while nothing asks to measure again.
+	const mark = -7
+	f.h = mark
+	tt.Resize(300, 250)
+	tt.Frame()
+	if f.h != mark {
+		t.Errorf("a new height of the window measured the content again: %v", f.h)
+	}
+	lines.Set(4)
+	tt.Frame()
+	if f.h == mark {
+		t.Error("a line more did not measure the content again")
+	}
+	f.h = mark
+	tt.Resize(280, 250)
+	tt.Frame()
+	if f.h == mark {
+		t.Error("a new width did not measure the content again")
+	}
+}

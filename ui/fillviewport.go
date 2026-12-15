@@ -10,25 +10,33 @@ package ui
 //	})
 func (el Element) FillViewport() Element {
 	if el.node() != 0 {
-		el.c.e.x(el.id).widget = viewportFill{el.c.e, el.id}
+		// Beside the element's widget, as a Split's, which lays it out.
+		if x := el.c.e.x(el.id); x.fill == nil {
+			x.fill = &viewportFill{}
+		}
 		el.Relayout()
 	}
 	return el
 }
 
-// viewFiller is a widget that says, of an element that scrolls vertically,
-// whether its children share its content box of iw by ih, as those of one that
-// does not scroll.
-type viewFiller interface {
-	fillsView(iw, ih float32) bool
-}
-
-// viewportFill is FillViewport's.
+// viewportFill is FillViewport's: the height of the element's content at
+// a width, as last measured.
 type viewportFill struct {
-	e  *engine
-	id nodeID
+	cw, h float32
+	ok    bool
 }
 
-func (v viewportFill) fillsView(iw, ih float32) bool {
-	return ih < inf && v.e.contentHeight(v.id, v.e.style(v.id), iw) <= ih
+// fillsView reports whether the children of id, which scrolls vertically
+// and fills its viewport, share its content box of iw by ih, as those of
+// one that does not scroll: whether their content fits it. It measures
+// the content again only when what is inside id changed (changed) or iw
+// did.
+func (e *engine) fillsView(id nodeID, f *viewportFill, iw, ih float32, changed bool) bool {
+	if ih >= inf {
+		return false
+	}
+	if changed || !f.ok || f.cw != iw {
+		f.cw, f.h, f.ok = iw, e.contentHeight(id, e.style(id), iw), true
+	}
+	return f.h <= ih
 }

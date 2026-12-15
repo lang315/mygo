@@ -347,6 +347,7 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 		}
 		n = &e.nodes[id]
 	}
+	changed := layoutDirty(n)
 	n.dirty &^= dirtyLayout | dirtyLayout<<16
 	n.dirtyKid = 0
 	if n.kind == kindText {
@@ -461,10 +462,8 @@ func (e *engine) arrange(id nodeID, w, h float32) {
 	}
 	sx, sy := m.flags&lmScrollX != 0, m.flags&lmScrollY != 0
 	down := sy // its children are as high as they like
-	if sy && x != nil && x.widget != nil {
-		if f, ok := x.widget.(viewFiller); ok && f.fillsView(iw, ih) {
-			down = false
-		}
+	if sy && x != nil && x.fill != nil && e.fillsView(id, x.fill, iw, ih, changed) {
+		down = false
 	}
 	prevClip, prevClipped := e.layClip, e.layClipped
 	if n.flags&(flagPosed|flagMoving) != 0 {
