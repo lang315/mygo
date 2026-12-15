@@ -37,3 +37,20 @@ func TestCalendarPagesShow(t *testing.T) {
 		t.Fatalf("Previous month shows %q (%d changes)", shownTexts(tt), *changed)
 	}
 }
+
+// With PagesShow the keys move from the day chosen, not from the month the
+// buttons showed, as WinForms' MonthCalendar.
+func TestCalendarPagesShowKeysFromTheChosenDay(t *testing.T) {
+	date := NewSignal(time.Date(2026, 10, 29, 9, 41, 0, 0, time.UTC))
+	tt := NewTester(func() { Calendar(date).PagesShow() }, 400, 400)
+	if err := tt.Click("Next month"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Focus("November 2026"); err != nil { // the grid, named by the month it shows
+		t.Fatal(err)
+	}
+	tt.Key(0, KeyRight)
+	if want := time.Date(2026, 10, 30, 9, 41, 0, 0, time.UTC); !date.Peek().Equal(want) {
+		t.Fatalf("Next month, then Right: %v, want %v", date.Peek(), want)
+	}
+}

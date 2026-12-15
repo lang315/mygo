@@ -28,3 +28,12 @@ func (e *engine) choiceComes() {
 		e.handle(e.beforeInput)
 	}
 }
+
+// fromChosen returns the day the keys move from with PagesShow, the day
+// chosen, and whether they do.
+func (v *calView) fromChosen() (time.Time, bool) {
+	if v.from == nil {
+		return time.Time{}, false
+	}
+	return v.from()
+}

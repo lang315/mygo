@@ -137,6 +137,7 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 	grid := c.add(kindBox).baseStyle(dateLooks().calendarStyle).Focusable().Role(RoleTable)
 	defaultLabel(grid, title)
 	cal.grid = grid
+	v.from = func() (time.Time, bool) { return date.Peek(), cal.pages && !cal.browse } // PagesShow comes after
 	v.keys(grid, move, choose, nil)
 	grid.Children(func() {
 		Row().Style(dateLooks().calendarHead).Children(func() {
@@ -178,6 +179,7 @@ type calView struct {
 	f *formats
 	// cursor is the day the keys move from.
 	cursor    *Signal[time.Time]
+	from      func() (time.Time, bool) // where the keys move from instead, with PagesShow: the day chosen
 	cursorDay *Memo[int64]
 	atCursor  *Selector[int64]
 	// months is the number of months shown, one when nil; first is the
@@ -290,6 +292,9 @@ func (v *calView) dayNumeral(day func() int64) func() string {
 func (v *calView) keys(grid Element, move, choose func(time.Time), escape func() bool) {
 	e := v.c.e
 	grid.OnKey(func(k KeyEvent) bool {
+		if d, ok := v.fromChosen(); ok && (k.Mods == 0 || k.Mods == Shift) {
+			v.cursor.Set(d) // back from a month the buttons showed
+		}
 		if k.Mods == Shift && (k.Key == KeyPageUp || k.Key == KeyPageDown) {
 			// Shift goes by years.
 			if k.Key == KeyPageUp {
