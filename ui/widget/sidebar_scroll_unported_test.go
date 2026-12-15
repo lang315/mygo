@@ -3,7 +3,6 @@
 package widget
 
 import (
-	"fmt"
 	"sync/atomic"
 	"testing"
 
