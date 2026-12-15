@@ -202,3 +202,32 @@ func TestFocusTwoOptionsPanic(t *testing.T) {
 		})
 	}
 }
+
+// A text field Tab brings to the foot of a scroll view shows whole, not
+// only its caret, which sits above the field's own bottom, in a view
+// scrolling down and in one scrolling both ways; a field higher than the
+// view shows its caret instead (TestFocusRevealsClientCaret).
+func TestFocusedTextFieldShowsWhole(t *testing.T) {
+	for _, both := range []bool{false, true} {
+		tt := NewTester(func() {
+			sv := ScrollView().Style(style.Grow(1))
+			if both {
+				sv.Style(style.Overflow(style.ScrollBoth))
+			}
+			sv.Children(func() {
+				Column().Style(style.Gap(4)).Children(func() {
+					for i := range 40 {
+						TextInput(NewSignal("")).Label(fmt.Sprintf("t%d", i))
+					}
+				})
+			})
+		}, 300, 200)
+		tt.Focus("t0")
+		for range 39 {
+			tt.Key(0, KeyTab)
+		}
+		if r, _ := tt.Find("t39"); r.Y < 0 || r.Y+r.H > 200 {
+			t.Errorf("both ways %v: Tab to t39 left it at y = %v..%v, cut by the view, 200 high", both, r.Y, r.Y+r.H)
+		}
+	}
+}

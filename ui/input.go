@@ -1451,10 +1451,11 @@ func (e *engine) focusInput() {
 }
 
 // reveal scrolls the scroll containers around id to show it: of a text
-// input taking the focus, its caret, as an editor as high as its lines
-// shows the line it is on rather than its last.
+// input taking the focus, the whole input where it fits, else its caret,
+// as an editor higher than the view shows the line it is on rather than
+// its last.
 func (e *engine) reveal(id nodeID) {
-	r, pad := e.shownBox(id), float32(0)
+	r, pad, caret := e.shownBox(id), float32(0), Rect{}
 	if e.focused == id {
 		// Room for its focus ring, which reaches past its box.
 		pad = e.ringReach(id)
@@ -1464,17 +1465,22 @@ func (e *engine) reveal(id nodeID) {
 			var st platform.TextInputState
 			e.handle(func() { st = ed.inputState() })
 			if c := st.Caret; st.Active && c.H > 0 {
-				r, pad = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}, 0
+				caret = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}
 			}
 		}
 	}
-	e.revealRect(id, r, pad)
+	e.revealIn(id, r, pad, caret)
 }
 
 // revealRect scrolls the scroll containers around id to show r, in
 // window DIPs, with pad DIPs around it where the container has room for
 // them beside r.
-func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
+func (e *engine) revealRect(id nodeID, r Rect, pad float32) { e.revealIn(id, r, pad, Rect{}) }
+
+// revealIn is revealRect showing, along each axis where r does not fit a
+// container, caret, a part of r, instead (with no pad), when caret is not
+// empty.
+func (e *engine) revealIn(id nodeID, r Rect, pad float32, caret Rect) {
 	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
 		x := e.ext[p]
 		if pa, ok := x.virtual().(placesAlone); ok && pa.placesAlone() {
@@ -1497,26 +1503,33 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 		// keyboard, is out of view there.
 		box.Y += x.underTop * k
 		box.H = max(box.H-(x.under+x.underTop)*k, 0)
+		sh := r
+		if caret.H > 0 && r.W > box.W {
+			sh.X, sh.W, px = caret.X, caret.W, 0
+		}
+		if caret.H > 0 && r.H > box.H {
+			sh.Y, sh.H, py = caret.Y, caret.H, 0
+		}
 		if x.virt != nil {
 			// A virtual container scrolls itself; where the row lands is
 			// known once it has placed its rows again.
-			x.virt.reveal((r.Y-py-box.Y)/k, (r.H+2*py)/k)
+			x.virt.reveal((sh.Y-py-box.Y)/k, (sh.H+2*py)/k)
 			if s, ok := x.virt.(sideRevealer); ok {
-				s.revealX((r.X-px-box.X)/k, (r.W+2*px)/k)
+				s.revealX((sh.X-px-box.X)/k, (sh.W+2*px)/k)
 			}
 			return
 		}
 		var dx, dy float32
 		if sx, sy := e.style(p).scrolls(); sx || sy {
 			if sy {
-				dy = intoView(r.Y-py, r.H+2*py, box.Y, box.H, 0)
+				dy = intoView(sh.Y-py, sh.H+2*py, box.Y, box.H, 0)
 			}
 			if sx {
-				dx = intoView(r.X-px, r.W+2*px, box.X, box.W, 0)
+				dx = intoView(sh.X-px, sh.W+2*px, box.X, box.W, 0)
 			}
 		} else if x.contentH > 0 {
 			// What scrolls itself by its content, as a text area.
-			dy = intoView(r.Y-py, r.H+2*py, box.Y, box.H, 0)
+			dy = intoView(sh.Y-py, sh.H+2*py, box.Y, box.H, 0)
 		}
 		if e.snap != nil && x.snap != nil {
 			// A container that snaps lines up the place of what comes
@@ -1527,6 +1540,8 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 			if sx, sy, ok := e.snap.reveal(p, id, tx, ty, nil); ok {
 				r.X -= (sx - ox) * k
 				r.Y -= (sy - oy) * k
+				caret.X -= (sx - ox) * k
+				caret.Y -= (sy - oy) * k
 				continue
 			}
 		}
@@ -1535,6 +1550,8 @@ func (e *engine) revealRect(id nodeID, r Rect, pad float32) {
 			e.scrollBy(p, dx/k, dy/k)
 			r.X -= (x.scrollX - ox) * k
 			r.Y -= (x.scrollY - oy) * k
+			caret.X -= (x.scrollX - ox) * k
+			caret.Y -= (x.scrollY - oy) * k
 		}
 	}
 }
