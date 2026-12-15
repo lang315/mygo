@@ -62,3 +62,38 @@ func TestLookUpEditSurvivesAMove(t *testing.T) {
 		t.Fatal("after a move the drop-down is closed")
 	}
 }
+
+// A click on an option after SetItems, with no frame between, leaves the
+// field showing the chosen record's text, or none.
+func TestLookUpEditClickAfterSetItems(t *testing.T) {
+	l := custLookUp()
+	tt, _ := lookTester(t, l)
+	f := lookField(tt).Click()
+	c := custs()
+	l.SetItems([]cust{c[2], c[1], c[0]})
+	if err := tt.Tester.Click("Acme"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Settle()
+	want := ""
+	if k, ok := l.Selected(); ok {
+		want = c[k-1].Name
+	}
+	if v := f.Value(); v != want {
+		t.Fatalf("the field shows %q, the choice is %q", v, want)
+	}
+}
+
+// Turned off and on, the search panel's drop-down is closed.
+func TestLookUpSearchOffClosesTheDropDown(t *testing.T) {
+	l := searchLookUp()
+	tt, _ := lookTester(t, l)
+	lookField(tt).Click()
+	l.SetSearchPanel(false)
+	tt.Settle()
+	l.SetSearchPanel(true)
+	tt.Settle()
+	if lookOpen(tt) {
+		t.Fatal("the drop-down opened again with the search panel")
+	}
+}

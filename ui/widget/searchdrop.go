@@ -27,10 +27,10 @@ type searchDrop struct {
 	first func(q string, rows []int) int
 	pick  func(v, i int) func()
 	// Made in the window, without the lock: header heads the list (nil for
-	// none), cells fills the row of record i of version v, and width is the
-	// drop-down's width.
+	// none), cells fills the row of record i, following the records (a row
+	// stays while its index matches), and width is the drop-down's width.
 	header func()
-	cells  func(v, i int)
+	cells  func(i int)
 	width  func(c *ui.Context) float32
 }
 
@@ -86,7 +86,10 @@ func (d *searchDrop) build(c *ui.Context) ui.Element {
 }
 
 // panel makes the drop-down: the search box, the header and the list of the
-// matching records, made anew as the query or the records change.
+// matching records, which follows the query and the records. A row is the
+// record of its index, kept while it matches: a click that a setter's records
+// reach first, before the window drew them, picks the record now under the
+// pointer.
 func (d *searchDrop) panel(c *ui.Context, panel ui.Element, field ui.Element, open *ui.Signal[bool]) {
 	comboPanel(c, panel)
 	least := field.Bounds().W // at least as wide as the field, as ui's combo box
@@ -99,25 +102,27 @@ func (d *searchDrop) panel(c *ui.Context, panel ui.Element, field ui.Element, op
 	in.AutoFocus()
 	in.Label(l10n.Search())
 	in.Placeholder(l10n.Search())
+	// rows are the indexes of the records matching, of version ver; moves
+	// counts their changes, and shown reads them for a binding.
 	var (
+		rows  []int
 		ver   int
-		shown []int
-		list  *ui.ListElement[[2]int, [2]int]
+		moves = ui.NewSignal(0)
 	)
-	choose := func(v, i int) {
+	shown := func() []int { moves.Get(); return rows }
+	var list *ui.ListElement[int, int]
+	choose := func(i int) {
 		var after func()
-		locked(func() { after = d.pick(v, i) })
+		locked(func() { after = d.pick(ver, i) })
 		open.Set(false)
 		if after != nil {
 			Post(after)
 		}
 	}
 	move := func(to int) {
-		if to >= 0 && to < len(shown) {
+		if to >= 0 && to < len(rows) {
 			hl.Set(to)
-			if list != nil {
-				list.ScrollTo(to, 0)
-			}
+			list.ScrollTo(to, 0)
 		}
 	}
 	in.OnTextKey(func(k ui.TextKey) bool {
@@ -132,8 +137,8 @@ func (d *searchDrop) panel(c *ui.Context, panel ui.Element, field ui.Element, op
 		return true
 	})
 	in.OnSubmit(func() {
-		if h := hl.Peek(); h >= 0 && h < len(shown) {
-			choose(ver, shown[h])
+		if h := hl.Peek(); h >= 0 && h < len(rows) {
+			choose(rows[h])
 		}
 	})
 	// Assistive technology reads the row the arrows are on, none while none is.
@@ -142,48 +147,50 @@ func (d *searchDrop) panel(c *ui.Context, panel ui.Element, field ui.Element, op
 			in.ActiveDescendant(ui.Element{})
 		}
 	})
-	type key struct {
-		q string
-		v int
-	}
 	version := read(d.b, d.ver)
-	ui.DynamicOn(func() key { return key{query.Get(), version()} }, func(k key) {
-		mu.Lock()
-		ver, shown = k.v, d.match(k.q)
-		h := d.first(k.q, shown)
-		mu.Unlock()
-		list = nil
-		hl.Set(h)
-		if len(shown) == 0 {
-			ui.Text(l10n.NoResults()).Style(style.Dynamic(func() style.Attr {
-				t := c.Theme()
-				return style.Of(style.TextColor(t.TextMuted), style.Padding(t.Space(1.5), t.Space(2.5)))
-			}))
-			return
-		}
+	any := func() bool { return len(shown()) > 0 }
+	ui.Show(any, func() {
 		if d.header != nil {
 			d.header()
 		}
-		rows := make([][2]int, len(shown))
-		for j, i := range shown {
-			rows[j] = [2]int{k.v, i}
-		}
-		n := float32(min(len(rows), searchDropRows))
-		list = ui.List(rows, func(r [2]int) [2]int { return r }, func(r [2]int, lr ui.ListRow) {
-			d.row(c, in, hl, lr, func() { choose(r[0], r[1]) }, func() { d.cells(r[0], r[1]) })
-		})
-		list.Style(style.Dynamic(func() style.Attr { return style.Height(n * searchRowHeight(c)) }))
-		if h >= 0 {
-			list.ScrollTo(h, style.Start)
-		}
+	})
+	list = ui.List(shown, func(i int) int { return i }, func(i int, lr ui.ListRow) {
+		d.row(c, in, hl, shown, i, lr, func() { choose(i) })
+	})
+	list.Style(style.Dynamic(func() style.Attr {
+		n := float32(min(len(shown()), searchDropRows))
+		return style.Height(n * searchRowHeight(c))
+	}))
+	ui.Show(func() bool { return !any() }, func() {
+		ui.Text(l10n.NoResults()).Style(style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			return style.Of(style.TextColor(t.TextMuted), style.Padding(t.Space(1.5), t.Space(2.5)))
+		}))
+	})
+	// The matches follow the query and the records; the highlight starts
+	// afresh with them.
+	ui.Effect(func() {
+		q, v := query.Get(), version()
+		mu.Lock()
+		matched := d.match(q)
+		h := d.first(q, matched)
+		mu.Unlock()
+		rows, ver = matched, v
+		moves.Set(moves.Peek() + 1)
+		hl.Set(h)
+		list.ScrollTo(max(h, 0), style.Start)
 	})
 }
 
-// row gives the row lr of the list its look and behavior: filled while the
-// arrows or the pointer are on it, picking its record on a click.
-func (d *searchDrop) row(c *ui.Context, in *ui.TextInputElement, hl *ui.Signal[int], lr ui.ListRow, pick, cells func()) {
-	e, at := lr.Element(), lr.Index()
-	lit := func() bool { return hl.Get() == at }
+// row gives the row lr of the list, of record i, its look and behavior:
+// filled while the arrows or the pointer are on it, picking its record on a
+// click.
+func (d *searchDrop) row(c *ui.Context, in *ui.TextInputElement, hl *ui.Signal[int], shown func() []int, i int, lr ui.ListRow, pick func()) {
+	e := lr.Element()
+	lit := func() bool {
+		h, rows := hl.Get(), shown()
+		return h >= 0 && h < len(rows) && rows[h] == i
+	}
 	e.Style(style.Dynamic(func() style.Attr {
 		t := c.Theme()
 		bg, fg := highlightOf(t)
@@ -202,6 +209,6 @@ func (d *searchDrop) row(c *ui.Context, in *ui.TextInputElement, hl *ui.Signal[i
 			in.ActiveDescendant(e)
 		}
 	})
-	e.OnClick(pick)
-	cells()
+	e.OnPress(pressed(c)).OnClick(pick) // a click on a row the window showed: the records a setter just gave first
+	d.cells(i)
 }

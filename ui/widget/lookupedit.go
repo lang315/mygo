@@ -60,16 +60,8 @@ func LookUpEdit[T any, K comparable](key func(*T) K, text func(*T) string, cols 
 			return l.choose(i)
 		},
 		header: l.header,
-		cells: func(v, i int) {
-			mu.Lock()
-			var texts []string
-			if v == l.gen && i < len(l.items) {
-				_, texts = l.texts(i)
-			}
-			mu.Unlock()
-			l.cells(texts)
-		},
-		width: func(c *ui.Context) float32 { return max(l.panelWidth(c), c.Theme().Space(60)) },
+		cells:  l.liveCells,
+		width:  func(c *ui.Context) float32 { return max(l.panelWidth(c), c.Theme().Space(60)) },
 	}
 	l.init(l)
 	l.lookAs(skinhook.KindField) // typed into, as a TextBox
@@ -161,7 +153,12 @@ func (l *LookUpEditWidget[T, K]) OnSelect(fn func(k K, ok bool)) *LookUpEditWidg
 // the records in view are built, however many there are (DevExpress's
 // SearchLookUpEdit).
 func (l *LookUpEditWidget[T, K]) SetSearchPanel(on bool) *LookUpEditWidget[T, K] {
-	l.change(func() { l.search = on })
+	l.change(func() {
+		if l.search && !on {
+			l.open.set(false) // the drop-down goes with the panel
+		}
+		l.search = on
+	})
 	return l
 }
 
@@ -236,6 +233,7 @@ func (l *LookUpEditWidget[T, K]) buildField(c *ui.Context) {
 	cb.Input.OnFocus(func(in bool) {
 		if !in {
 			cb.Close()
+			win.catchUp() // a pointer leaving it skips BeforeInput: put back what a setter just chose
 			l.left(s)
 		}
 	})
@@ -278,6 +276,7 @@ func (l *LookUpEditWidget[T, K]) buildField(c *ui.Context) {
 			l.header()
 			for _, r := range rows {
 				item := cb.Item(r.text)
+				item.OnPress(pressed(c)) // a click on what the window showed: the options a setter just gave first
 				item.Style(style.Dynamic(func() style.Attr {
 					t := c.Theme()
 					bg, fg := highlightOf(t)
@@ -353,6 +352,30 @@ func (l *LookUpEditWidget[T, K]) cells(texts []string) {
 			s = texts[j]
 		}
 		l.cell(col, func() { ui.Text(s).Style(style.SingleLine(true)) })
+	}
+}
+
+// liveCells makes the cells of record i, which follow the records: a row of
+// the search panel's list stays while its index matches.
+func (l *LookUpEditWidget[T, K]) liveCells(i int) {
+	text := func(col *Column[T]) func() string {
+		return read(&l.core, func() string {
+			switch {
+			case i >= len(l.items):
+				return ""
+			case col == nil:
+				return l.text(&l.items[i])
+			}
+			return col.Text(&l.items[i])
+		})
+	}
+	if len(l.cols) == 0 {
+		ui.Text(text(nil)).Style(style.SingleLine(true))
+		return
+	}
+	for j := range l.cols {
+		col := &l.cols[j]
+		l.cell(*col, func() { ui.Text(text(col)).Style(style.SingleLine(true)) })
 	}
 }
 

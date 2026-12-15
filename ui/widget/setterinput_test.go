@@ -116,7 +116,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	calc := CalcEdit().SetValue(5)
 	pop := PopupEdit(CheckBox("Inside")).SetText("Columns")
 	mru := TextBox().SetText("old").SetMRU(3)
-	look, lookFind := custLookUp().SetSelected(1), searchLookUp()
+	look, lookFind, lookLeft, lookRow := custLookUp().SetSelected(1), searchLookUp(), custLookUp(), searchLookUp()
 	reversed := func() []cust { c := custs(); return []cust{c[2], c[1], c[0]} }
 	for _, r := range []row{
 		num("Up", false, nil, 50, keys(ui.KeyUp), 51),
@@ -182,6 +182,8 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "PopupEdit click on the field", w: pop, set: func() { pop.ShowPopup() }, do: click("Columns"), got: func() any { return pop.IsOpen() }, want: false, nofoci: true},
 		{name: "LookUpEdit typing", w: look, first: keys(ui.KeyEnd), set: func() { look.SetSelected(2) }, do: text("x"), got: func() any { mu.Lock(); defer mu.Unlock(); return look.input.value }, want: "Betax"},
 		{name: "LookUpEdit search, Enter after SetItems", w: lookFind, first: keys(ui.KeyDown, ui.KeyDown), set: func() { lookFind.SetItems(reversed()) }, do: keys(ui.KeyDown, ui.KeyEnter), got: func() any { k, _ := lookFind.Selected(); return k }, want: 3},
+		{name: "LookUpEdit left by a click", w: VBox(0).Add(lookLeft, Button("Other")), set: func() { lookLeft.SetSelected(1) }, do: click("Other"), got: func() any { return fmt.Sprint(lookLeft.Selected()) }, want: "1 true"},
+		{name: "LookUpEdit search, click on a row after SetItems", w: lookRow, first: keys(ui.KeyDown), set: func() { lookRow.SetItems(reversed()) }, do: click("Acme"), got: func() any { return fmt.Sprint(lookRow.Selected()) }, want: "3 true"},
 		{name: "ButtonEdit typing", w: edit, first: keys(ui.KeyEnd), set: func() { edit.SetText("xyz") }, do: text("1"), got: func() any { return edit.Text() }, want: "xyz1"},
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "TrackBar arrow", w: track, set: func() { track.SetValue(50) }, do: keys(ui.KeyRight), got: func() any { return track.Value() }, want: 60.0},
