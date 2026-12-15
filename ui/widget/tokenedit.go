@@ -205,6 +205,7 @@ func (t *TokenEditWidget) build(c *ui.Context) ui.Element {
 		return t.placeholder
 	}))
 	placeholderColor(c, in.Element)
+	fieldLook(c, el.Element, true)
 	el.OnChange(f.commit)
 	in.OnPaste(f.pasted)
 	in.OnSubmit(func() {}) // Enter with nothing typed is the field's too, not the form's accept button's

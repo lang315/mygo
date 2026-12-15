@@ -192,6 +192,11 @@ func Switch(on *Signal[bool], label string) Element {
 			t := p.Theme()
 			pos := k.at(p, 140*time.Millisecond)
 			off := t.Resolve(t.Border).Mix(t.Resolve(t.Text), 0.15)
+			if st := e.style(tid); st.BorderColor.IsSet() && st.BorderWidth == 0 && st.Borders == (style.Edges{}) {
+				// A border color given to the track (Element.FaceStyle),
+				// which draws no border of its width, colors it off.
+				off = t.Resolve(st.BorderColor)
+			}
 			p.Fill(r, off.Mix(t.Resolve(t.Accent), pos), r.H/2)
 			if e.rtlAt(tid) {
 				// The direction where it is, as it changes.

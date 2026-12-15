@@ -186,6 +186,7 @@ func (b *core) spinBox(c *ui.Context, v *ui.Signal[float64], lo, hi, step float6
 			in = ui.TextInputBase(text)
 		} else {
 			in = ui.TextInput(text)
+			fieldLook(c, in.Element, true)
 		}
 		b.takesFocus(in.Element)
 		in.Label(name)
@@ -254,7 +255,7 @@ func (b *core) spinBox(c *ui.Context, v *ui.Signal[float64], lo, hi, step float6
 			style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Border),
 			style.FocusWithin(style.BorderColor(t.Accent)))
 	}))
-	fieldBorder(c, row)
+	fieldLook(c, row, true)
 	return row.Children(func() {
 		input()
 		arrows := ui.Column().Style(style.Dynamic(func() style.Attr {
@@ -266,7 +267,7 @@ func (b *core) spinBox(c *ui.Context, v *ui.Signal[float64], lo, hi, step float6
 			return style.Of(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.InsetEnd(0), style.Width(t.Space(5)),
 				line, style.BorderColor(t.Border))
 		}))
-		fieldBorder(c, arrows)
+		fieldLook(c, arrows, false)
 		arrows.Children(func() {
 			for _, d := range []float64{step, -step} { // the up arrow over the down one
 				spinArrow(c, d > 0, disabled(d), named(label[d > 0]), func() { stepBy(d) }, func() { in.Focus() })
@@ -316,10 +317,6 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 		step()
 		repeat(400 * time.Millisecond)
 	}
-	var deg float32
-	if up {
-		deg = 180
-	}
 	arrow := ui.Box()
 	arrow.Role(ui.RoleButton).Label(label).Disabled(disabled).KeepFocus().
 		Style(style.Dynamic(func() style.Attr {
@@ -356,11 +353,17 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 			}
 			step()
 		}).
-		Children(func() {
-			ui.Icon(chevronDown).Style(style.Dynamic(func() style.Attr {
-				t := c.Theme()
-				return style.Of(style.FontSize(t.Space(2.5)), style.Rotate(deg), style.TextColor(t.Text))
-			}))
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			// The fork's arrow: a chevron stroked in the text's color, which
+			// a disabled arrow fades.
+			cx, cy, d := r.X+r.W/2, r.Y+r.H/2, min(r.H, r.W)*0.22
+			var path ui.Path
+			if up {
+				path.MoveTo(cx-d, cy+d/2).LineTo(cx, cy-d/2).LineTo(cx+d, cy+d/2)
+			} else {
+				path.MoveTo(cx-d, cy-d/2).LineTo(cx, cy+d/2).LineTo(cx+d, cy-d/2)
+			}
+			p.StrokePath(&path, 1.5, style.Palette.Text)
 		})
 }
 

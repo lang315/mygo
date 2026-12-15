@@ -153,7 +153,13 @@ func (s *SwitchWidget) OnChange(fn func()) *SwitchWidget {
 func (s *SwitchWidget) build(c *ui.Context) ui.Element {
 	on := s.on.signal(&s.core, "on")
 	e := ui.Switch(on, "").OnChange(toggled(&s.core, &s.on, on, &s.onChange))
-	e.FaceStyle(style.Width(style.Percent(100)), style.Height(style.Percent(100)))
+	e.FaceStyle(style.Width(style.Percent(100)), style.Height(style.Percent(100)), style.Dynamic(func() style.Attr {
+		if tk, _ := skinOf(c); tk != nil {
+			return style.Attr{}
+		}
+		// Off, the track is in the controls' outline, as the fork's.
+		return style.BorderColor(skinRole(roleControlBorder, c.Theme()))
+	}))
 	return e.Style(style.Dynamic(func() style.Attr {
 		tk, scale := skinOf(c)
 		if tk == nil || tk.SwitchWidth <= 0 || tk.SwitchHeight <= 0 {

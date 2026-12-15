@@ -197,7 +197,7 @@ func TestNumericUpDownArrowHeldWaitsOffIt(t *testing.T) {
 	want("a click", 5)
 }
 
-// A line in the border's color parts the arrows from the text, on their left or,
+// A line in the controls' outline parts the arrows from the text, on their left or,
 // right to left, on their right.
 func TestNumericUpDownLineBeforeTheArrows(t *testing.T) {
 	tt := tester(t, HBox(0).Add(NumericUpDown(0, 10, 1)))
@@ -212,7 +212,7 @@ func TestNumericUpDownLineBeforeTheArrows(t *testing.T) {
 		}
 		img := tt.Image()
 		line, fill := img.RGBAAt(at, y), img.RGBAAt(beside, y)
-		if border := ui.LightTheme().Border; !near(line, border) || near(fill, border) {
+		if border := plainOutline; !near(line, border) || near(fill, border) { // the fork's Outline()
 			t.Errorf("right to left %v: before the arrows %v beside %v, want a line in %v", rtl, line, fill, border)
 		}
 	}

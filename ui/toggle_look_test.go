@@ -2,8 +2,10 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/style"
 )
 
 // The toggles that mark their state in a box or a dot (Checkbox,
@@ -159,5 +161,26 @@ func TestSwitchAloneIsItsTrack(t *testing.T) {
 	tt.Frame()
 	if !on.Get() {
 		t.Fatal("a click on the switch did not turn it on")
+	}
+}
+
+// A border color given to a switch's track (FaceStyle), which has no border
+// to draw, colors the track while the switch is off; on, it is the accent.
+func TestSwitchTrackOffTakesItsBorderColor(t *testing.T) {
+	on := NewSignal(false)
+	red := style.RGB(200, 0, 0)
+	tt := NewTester(func() {
+		Switch(on, "").FaceStyle(style.BorderColor(red))
+	}, 100, 40)
+	tt.Frame()
+	if p := tt.Image().RGBAAt(30, 10); p.R != 200 || p.G != 0 || p.B != 0 {
+		t.Errorf("off, the track is %v, want the border color %v", p, red)
+	}
+	on.Set(true)
+	for range 20 {
+		tt.Advance(20 * time.Millisecond)
+	}
+	if p := tt.Image().RGBAAt(4, 10); p.R == 200 && p.G == 0 {
+		t.Errorf("on, the track is still the border color %v", p)
 	}
 }

@@ -561,6 +561,7 @@ func comboTrigger(ctx *ui.Context, e ui.Element, text func() string) ui.Element 
 			style.BorderWidth(1), style.BorderColor(t.Border), style.Background(t.Surface),
 			style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(t.Space(2)), style.MinWidth(t.Space(35)))
 	}))
+	fieldLook(ctx, e, false)
 	return e.Children(func() {
 		ui.Text(text).Style(style.SingleLine(true))
 		chevron(ctx, false)
@@ -707,6 +708,7 @@ func (c *ComboBoxWidget) buildEditable(ctx *ui.Context) ui.Element {
 		return style.Of(style.Radius(t.Radius), style.BorderWidth(1), style.BorderColor(t.Border), style.Background(t.Surface),
 			style.Align(style.Center), style.MinWidth(t.Space(35)))
 	}))
+	fieldLook(ctx, frame, true)
 	return frame.Children(func() {
 		cb := ui.ComboboxBase(s)
 		c.takesFocus(cb.Input.Element)

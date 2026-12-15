@@ -207,7 +207,7 @@ func (e *TextBoxWidget) build(c *ui.Context) ui.Element {
 	el.ReadOnly(read(&e.core, func() bool { return e.readOnly }))
 	ui.Watch(read(&e.core, func() int { return e.maxLen }), func(n, _ int) { el.MaxRunes(n) })
 	placeholderColor(c, el.Element)
-	fieldBorder(c, el.Element)
+	fieldLook(c, el.Element, true)
 	selectAllOnce(&e.core, &e.selectAll, s, el.SetTextSelection)
 	keepCaret(e, el.TextSelection, el.SetTextSelection)
 	win := windowOf(c)
@@ -287,15 +287,31 @@ func placeholderColor(c *ui.Context, el ui.Element) {
 	}))
 }
 
-// fieldBorder gives el, a field, the outline SetControlBorder set, if any.
-func fieldBorder(c *ui.Context, el ui.Element) {
-	win := windowOf(c)
+// fieldLook gives el, a field, the fork's look of an input: without a skin,
+// the controls' outline (controlBorder's, or plainOutline), darker under the
+// pointer, the accent with the focus in it, Danger while invalid, and, if
+// fill, the fill of what is typed into (plainField). Under a skin it gives the
+// outline SetControlBorder set, if any.
+func fieldLook(c *ui.Context, el ui.Element, fill bool) {
 	el.Style(style.Dynamic(func() style.Attr {
-		win.skin.Get() // SetControlBorder tells the windows as a skin does
-		if cb := controlBorder(c.Theme().Dark); cb.IsSet() {
-			return style.BorderColor(cb)
+		t := c.Theme()
+		if tk, _ := skinOf(c); tk != nil { // SetControlBorder tells the windows as a skin does
+			if cb := controlBorder(t.Dark); cb.IsSet() {
+				return style.BorderColor(cb)
+			}
+			return style.Attr{}
 		}
-		return style.Attr{}
+		line := skinRole(roleControlBorder, t)
+		a := style.Of(style.BorderColor(line), style.Hover(style.BorderColor(line.Mix(t.Resolve(t.Text), 0.25))),
+			style.FocusWithin(style.BorderColor(t.Resolve(t.Accent))), style.Invalid(style.BorderColor(t.Resolve(t.Danger))))
+		if fill {
+			f := plainField
+			if t.Dark {
+				f = plainFieldDark
+			}
+			a = style.Of(a, style.Background(f))
+		}
+		return a
 	}))
 }
 
@@ -388,7 +404,7 @@ func (v *MultilineTextBoxWidget) build(c *ui.Context) ui.Element {
 	el.Placeholder(read(&v.core, func() string { return v.placeholder }))
 	el.ReadOnly(read(&v.core, func() bool { return v.readOnly }))
 	placeholderColor(c, el.Element)
-	fieldBorder(c, el.Element)
+	fieldLook(c, el.Element, true)
 	if windowOf(c).measuring {
 		el.Lines(1, 8) // a window fitted to its content counts a few lines
 	}

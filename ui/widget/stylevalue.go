@@ -187,6 +187,10 @@ func skinRole(r role, t *ui.Theme) style.Color {
 // on Surface, as WCAG 1.4.11 asks, which the theme's own BorderStrong is not.
 var plainOutline, plainOutlineDark = style.Hex("#8a8a93"), style.Hex("#71717a")
 
+// The fill of what is typed into in ui's own themes, the fork's Field: 1.10:1
+// against Surface in the light theme, 1.28:1 in the dark one.
+var plainField, plainFieldDark = style.Hex("#ffffff"), style.Hex("#101012")
+
 var black = style.RGB(0, 0, 0)
 
 // destructiveFill is the fill of a Destructive button: the Danger color, or
