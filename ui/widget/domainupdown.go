@@ -212,7 +212,8 @@ func (d *DomainUpDownWidget) build(c *ui.Context) ui.Element {
 				label := map[bool]string{true: "Increment", false: "Decrement"}[by > 0]
 				spinArrow(c, by > 0, none, func() string { return label },
 					func() { move(func(pos float64) float64 { return pos + by }) }, func() { stepper.Focus() }).
-					Style(style.Dynamic(func() style.Attr { return style.Hover(style.Background(c.Theme().SurfaceHover)) }))
+					Style(style.Dynamic(func() style.Attr { return style.Hover(style.Background(c.Theme().SurfaceHover)) })).
+					AccessHidden(true) // the stepper's, which steps: no buttons of their own, as ui.Stepper's
 			}
 		})
 	})

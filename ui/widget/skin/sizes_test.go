@@ -241,3 +241,18 @@ func TestSetSizeWithoutSkinKeepsTheLeastHeight(t *testing.T) {
 		t.Errorf("a MultilineTextBox with SetSize(0, 40) is %v high, want its least, 80", h)
 	}
 }
+
+// A height the app gives a DateTimePicker after it showed under a skin
+// reaches its fields too.
+func TestDateTimePickerSetSizeAfterAFrame(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	Use(Calm)
+	p := widget.DateTimePicker()
+	tt := widget.NewTester(t, widget.VBox(0).Add(p, widget.Label("below")), 300, 200)
+	tt.Frame()
+	p.SetSize(0, 24)
+	tt.Settle()
+	if h := tt.Find(widget.ByRole(ui.RoleGroup)).Bounds().H; !same(h, 24) {
+		t.Errorf("the time field is %v high after SetSize(0, 24), want 24", h)
+	}
+}

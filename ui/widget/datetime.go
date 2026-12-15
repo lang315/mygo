@@ -3,6 +3,7 @@ package widget
 import (
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -90,15 +91,25 @@ func (p *DateTimePickerWidget) build(c *ui.Context) ui.Element {
 		if format != DateOnly {
 			// Its value, the time, keeps the field in the tree of assistive
 			// technology, as on the fork: a group without one is left out.
-			p.field(c, ui.TimeInput(v).OnChange(changed).Value(func() string {
-				if c.Region().Get().HourCycle == 12 {
-					return v.Get().Format("3:04 PM")
-				}
-				return v.Get().Format("15:04")
-			}))
+			p.field(c, ui.TimeInput(v).OnChange(changed).Value(func() string { return timeText(c, v.Get()) }))
 		}
 	})
 	return row
+}
+
+// timeText is t's time of day as ui's TimeInput shows it, in the user's
+// regional formats: 2:30 PM in the United States.
+func timeText(c *ui.Context, t time.Time) string {
+	lang := c.Locale()
+	if lang == "" {
+		lang = "en"
+	}
+	r := c.Region().Get()
+	if r.HourCycle != 12 && r.HourCycle != 24 {
+		r = i18n.RegionFor(lang)
+		r.Locale = ""
+	}
+	return i18n.FormatDate(r.FormatLocale(lang), t, i18n.DateOptions{Skeleton: "jmm", HourCycle: r.HourCycle})
 }
 
 // field gives e, a field of the picker, a TextBox's border and background,
@@ -108,15 +119,13 @@ func (p *DateTimePickerWidget) build(c *ui.Context) ui.Element {
 func (p *DateTimePickerWidget) field(c *ui.Context, e ui.Element) {
 	fieldLook(c, e, true)
 	follow := windowOf(c).skin
+	own := read(&p.core, func() bool { return p.style.set&pHeight != 0 })
 	e.Style(style.Dynamic(func() style.Attr {
 		follow.Get()
 		if tk, _ := skinOf(c); tk == nil {
 			return style.Attr{}
 		}
-		mu.Lock()
-		own := p.style.set&pHeight != 0
-		mu.Unlock()
-		if own {
+		if own() {
 			return style.Of(style.MinHeight(0), style.Height(style.Percent(100)))
 		}
 		return partHeight(c)
