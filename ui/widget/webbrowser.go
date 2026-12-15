@@ -268,20 +268,21 @@ func (b *WebBrowserWidget) build(c *ui.Context) ui.Element {
 func (b *WebBrowserWidget) ensure(f *Form) {
 	var old *mygo.WebView
 	var win *mygo.Window
-	mu.Lock()
-	if b.owner != f {
-		mu.Unlock()
-		return
-	}
-	if b.view != nil && (b.view.IsDestroyed() || b.form != f) {
-		// Its window closed, or the control moved to another form.
-		old, b.view, b.form = b.view, nil, nil
-	}
-	if b.view == nil && !b.creating && f.win != nil {
-		b.creating = true
-		win = f.win
-	}
-	mu.Unlock()
+	locked(func() {
+		if b.owner != f {
+			return
+		}
+		if b.view != nil && (b.view.IsDestroyed() || b.form != f) {
+			// Its window closed, or the control moved to another form: the
+			// windows showing it stop showing it.
+			old, b.view, b.form = b.view, nil, nil
+			b.changed()
+		}
+		if b.view == nil && !b.creating && f.win != nil {
+			b.creating = true
+			win = f.win
+		}
+	})
 	if old != nil && !old.IsDestroyed() {
 		Post(old.Destroy)
 	}
@@ -301,11 +302,15 @@ func (b *WebBrowserWidget) create(f *Form, win *mygo.Window) {
 	v, err := win.NewWebView(mygo.WebViewOptions{BackgroundColor: bg, NoBindings: true})
 	if err != nil {
 		var cur *mygo.Window
-		// The control's places follow the change: a form shown again
-		// meanwhile makes the view anew.
-		b.change(func() { b.creating = false; cur = f.win })
+		locked(func() {
+			b.creating = false
+			cur = f.win
+			if cur != nil && cur != win {
+				b.changed() // the form was shown again meanwhile: make the view there
+			}
+		})
 		if cur == win {
-			log.Printf("widget: WebBrowser: %v", err)
+			log.Printf("widget: WebBrowser: %v", err) // once: the next change of the control tries again
 		}
 		return
 	}

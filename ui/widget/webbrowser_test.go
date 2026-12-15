@@ -480,3 +480,23 @@ func TestWebBrowserBeforeItsViewNeverWaitsForTheMainThread(t *testing.T) {
 		t.Fatalf("%d hops to the main thread with no view", calls.Load())
 	}
 }
+
+// A view the window cannot make (a background that is no color; every view
+// of a native-only app) is asked for once, not again and again.
+func TestWebBrowserFailingToMakeItsViewTriesOnce(t *testing.T) {
+	var calls atomic.Int32
+	old := webViewCreateHook.Load()
+	hook := func() { calls.Add(1) }
+	webViewCreateHook.Store(&hook)
+	t.Cleanup(func() { webViewCreateHook.Store(old) })
+	b := WebBrowser().SetBackgroundColor("not a color")
+	_, s := shownBrowser(t, b)
+	wait.Until(t, "the first try", func() bool { webViews(s); return calls.Load() >= 1 })
+	for range 10 {
+		webViews(s)
+		<-posted()
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("%d tries to make the view", n)
+	}
+}

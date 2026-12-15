@@ -32,8 +32,8 @@ func focusedNode(fw *fake.Window) (platform.AccessNode, bool) {
 
 // A dialog over a parent form is a modal child of the form's window (the
 // system gives the owner no input while it is up), Escape cancels it, and
-// once the owner's window has the focus back, the control that had it has
-// it again: for Dialog, ColorDialog and FontDialog.
+// once the owner's window has the focus back, the control the user gave it
+// to has it again: for Dialog, ColorDialog and FontDialog.
 func TestDialogsOverAParentAreModalEscapeCancelsAndFocusGoesBack(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -54,14 +54,15 @@ func TestDialogsOverAParentAreModalEscapeCancelsAndFocusGoesBack(t *testing.T) {
 			owner := "Owner of " + c.name
 			title := "Modal " + c.name
 			p := NewForm(owner, 600, 400).SetContent(VBox(4).Add(
-				TextBox().SetText("first"),
-				TextBox().SetText("second").Focus(),
+				TextBox().SetText("first").Focus(),
+				TextBox().SetText("second"),
 			))
 			p.Show()
 			t.Cleanup(p.Close)
 			pfw := waitFake(t, owner)
 			mygo.RunOnMain(pfw.Focus)
 			frame(pfw)
+			key(pfw, platform.KeyTab) // the user moves the focus: nothing the app set
 			before, ok := focusedNode(pfw)
 			if !ok || before.Value != "second" {
 				t.Fatalf("the owner's focus before the dialog: %v %+v", ok, before)
