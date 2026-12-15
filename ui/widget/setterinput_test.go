@@ -113,6 +113,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	masked := MaskedTextBox("000-000")
 	edit := ButtonEdit(EditButton{Kind: EditEllipsis}).SetText("abc")
 	spanKey, spanClick := TimeSpanEdit().SetValue(time.Hour), TimeSpanEdit().SetValue(time.Hour)
+	calc := CalcEdit().SetValue(5)
 	pop := PopupEdit(CheckBox("Inside")).SetText("Columns")
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
@@ -175,6 +176,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "MaskedTextBox typing", w: masked, first: text("12"), set: func() { masked.SetText("45") }, do: text("1"), got: func() any { return masked.Text() }, want: "451"},
 		{name: "TimeSpanEdit Up", w: spanKey, first: keys(ui.KeyHome), set: func() { spanKey.SetValue(2 * time.Hour) }, do: keys(ui.KeyUp), got: func() any { return spanKey.Value() }, want: 3 * time.Hour},
 		{name: "TimeSpanEdit Increase", w: spanClick, first: keys(ui.KeyHome), set: func() { spanClick.SetValue(2 * time.Hour) }, do: click("Increase"), got: func() any { return spanClick.Value() }, want: 3 * time.Hour},
+		{name: "CalcEdit calculator", w: calc, set: func() { calc.SetValue(7) }, do: func(tt *ui.Tester) { tt.Key(ui.Alt, ui.KeyDown); tt.Frame(); tt.Type("+1=") }, got: func() any { return calc.Value() }, want: 8.0},
 		{name: "PopupEdit click on the field", w: pop, set: func() { pop.ShowPopup() }, do: click("Columns"), got: func() any { return pop.IsOpen() }, want: false, nofoci: true},
 		{name: "ButtonEdit typing", w: edit, first: keys(ui.KeyEnd), set: func() { edit.SetText("xyz") }, do: text("1"), got: func() any { return edit.Text() }, want: "xyz1"},
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
