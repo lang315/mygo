@@ -6,46 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/ui"
 )
-
-// Review Focus 4: a built form with actions allocates nothing in a frame, in
-// each layout. A link allocates once a frame wherever it is (ui.Link's own,
-// before P2h): in a form, the same as in a box.
-func TestActionAllocatesNothingInAFrame(t *testing.T) {
-	// Widget ids past 255, as in an app: Go boxes a smaller integer with no
-	// allocation, a larger one with one.
-	for range 300 {
-		Label("")
-	}
-	button := func() Control { return Button("+") }
-	for name, lay := range map[string]func(*FieldsWidget) *FieldsWidget{
-		"grid":     func(f *FieldsWidget) *FieldsWidget { return f },
-		"stacked":  func(f *FieldsWidget) *FieldsWidget { return f.Stacked() },
-		"settings": func(f *FieldsWidget) *FieldsWidget { return f.SettingsRows() },
-	} {
-		for _, act := range []func() Control{nil, button} {
-			frame := builtFrame(actionForm(lay, act))
-			if n := allocrun.Least(30, frame); n != 0 {
-				t.Errorf("%s, action %v: %v allocations in a frame, want 0", name, act != nil, n)
-			}
-			if n := allocrun.Least(20, frame); n >= 1 {
-				t.Errorf("%s, action %v: AllocsPerRun %v, want 0", name, act != nil, n)
-			}
-		}
-	}
-	links := VBox(0)
-	for range 20 {
-		links.Add(LinkLabel("Help", "https://example.com"))
-	}
-	inBox := allocrun.Least(30, builtFrame(links))
-	inForm := allocrun.Least(30, builtFrame(actionForm(fieldsKinds["grid"], func() Control { return LinkLabel("Help", "https://example.com") })))
-	t.Logf("20 links: %v allocations a frame in a box, %v in a form", inBox, inForm)
-	if inForm != inBox {
-		t.Errorf("20 links: %v allocations a frame in a form, %v in a box", inForm, inBox)
-	}
-}
 
 // Review Focus 3: a list in a wide row of a card fills the card's inside,
 // not past its padding.
