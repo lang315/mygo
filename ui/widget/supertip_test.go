@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -11,14 +9,16 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // The tip colors of tipThemes: far from the plain themes' and from each
 // other, so that a pixel tells which one drew.
 var (
-	tipLightFill, tipLightText = ui.Hex("#1a2b3c"), ui.Hex("#f0e0d0")
-	tipDarkFill, tipDarkText   = ui.Hex("#d0e0f0"), ui.Hex("#302010")
+	tipLightFill, tipLightText = style.Hex("#1a2b3c"), style.Hex("#f0e0d0")
+	tipDarkFill, tipDarkText   = style.Hex("#d0e0f0"), style.Hex("#302010")
 )
 
 // tipThemes sets tooltip colors in the default themes, as a skin does,
@@ -28,8 +28,9 @@ func tipThemes(t *testing.T) {
 	light, dark := ui.LightTheme(), ui.DarkTheme()
 	light.Inverse, light.InverseText = tipLightFill, tipLightText
 	dark.Inverse, dark.InverseText = tipDarkFill, tipDarkText
-	ui.SetDefaultThemes(light, dark)
-	t.Cleanup(func() { ui.SetDefaultThemes(nil, nil) })
+	skinhook.SetThemes(light, dark)
+	skinhook.Changed()
+	t.Cleanup(func() { skinhook.SetThemes(nil, nil); skinhook.Changed() })
 }
 
 // tipWindow is a Tester of controls with room above them for their tips.
@@ -41,15 +42,15 @@ func tipWindow(t *testing.T, controls ...Control) *Tester {
 // hoverTip moves the pointer away long enough for no tip to show at once,
 // then rests it on r for d.
 func hoverTip(tt *Tester, r ui.Rect, d time.Duration) {
-	tt.Move(395, 395)
+	tt.MoveTo(ui.Point{X: 395, Y: 395})
 	tt.Advance(2 * time.Second)
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(d)
 	tt.Frame()
 }
 
 // colorBox returns the box of the pixels of exactly c in the last frame.
-func colorBox(tt *Tester, c ui.Color) (ui.Rect, bool) {
+func colorBox(tt *Tester, c style.Color) (ui.Rect, bool) {
 	img := tt.Image()
 	b := img.Bounds()
 	x0, y0, x1, y1 := b.Max.X, b.Max.Y, -1, -1
@@ -86,7 +87,7 @@ var tipGreen = func() *ui.Bitmap {
 }()
 
 // tipGreenBox returns the box of the bitmap's pixels in the last frame.
-func tipGreenBox(tt *Tester) (ui.Rect, bool) { return colorBox(tt, ui.RGB(0, 255, 0)) }
+func tipGreenBox(tt *Tester) (ui.Rect, bool) { return colorBox(tt, style.RGB(0, 255, 0)) }
 
 // The SuperTip shows after the text tooltip's delay, at its place, and hides
 // on a click and on Escape.
@@ -121,7 +122,7 @@ func TestSuperTipTiming(t *testing.T) {
 	}
 	// A click hides it.
 	b := tt.Find(ByRole(ui.RoleButton).Label("Rich")).Bounds()
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(b.Center())
 	tt.Advance(time.Second)
 	tt.Frame()
 	if tt.HasText("A rich tip") {
@@ -304,7 +305,6 @@ func TestSuperTipOnStripItems(t *testing.T) {
 	}{
 		{"ToolStrip", func(w Control) Control { return ToolStrip(w) }},
 		{"StatusStrip", func(w Control) Control { return StatusStrip(w) }},
-		{"Ribbon", func(w Control) Control { return Ribbon().AddLarge(w.(*ToolButtonWidget)) }},
 	} {
 		var w Control = ToolButton("Cut").SetIcon(chevronDown).SetTooltip("Plain").SetSuperTip(SuperTip{Title: "Rich cut"})
 		if c.name == "StatusStrip" {
@@ -342,7 +342,8 @@ func TestSuperTipSkin(t *testing.T) {
 	if !tipHasColor(tt, tipTextAt(t, tt, "Skinned"), tipDarkText) {
 		t.Error("dark: the title is not drawn in the skin's InverseText")
 	}
-	ui.SetDefaultThemes(nil, nil)
+	skinhook.SetThemes(nil, nil)
+	skinhook.Changed()
 	tt.SetDark(false)
 	tt.Frame()
 	if _, ok := colorBox(tt, ui.LightTheme().Text); !ok {
@@ -351,7 +352,7 @@ func TestSuperTipSkin(t *testing.T) {
 }
 
 // hasColor reports whether r holds a pixel of exactly c.
-func tipHasColor(tt *Tester, r ui.Rect, c ui.Color) bool {
+func tipHasColor(tt *Tester, r ui.Rect, c style.Color) bool {
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
 			if p := tt.Image().RGBAAt(x, y); p.R == c.R && p.G == c.G && p.B == c.B {

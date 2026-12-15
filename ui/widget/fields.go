@@ -261,13 +261,13 @@ func (r *fieldRow) says() string {
 		return ""
 	}
 	b, s := r.w.base(), r.desc
-	if b.tooltip != "" {
+	if own := b.ownTip(); own != "" {
 		// A description that ends a sentence takes a space, others ". ".
 		sep := ". "
 		if last, _ := utf8.DecodeLastRuneInString(s); strings.ContainsRune(".!?…:", last) {
 			sep = " "
 		}
-		s += sep + b.tooltip
+		s += sep + own
 	}
 	if b.errMsg != "" {
 		s = b.errMsg + "\n" + s

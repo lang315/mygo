@@ -93,6 +93,10 @@ type core struct {
 	// are on it, as a text box makes room for its icon beside the padding they
 	// set. Set when made.
 	after func(c *ui.Context, e ui.Element)
+	// superTip is SetSuperTip's, nil for none, and buildTip gives an element
+	// its look, set with it: an app that sets none does not link the builder.
+	superTip *superTipState
+	buildTip func(c *ui.Context, b *core, e ui.Element)
 }
 
 func (c *common[W]) init(self *W) {
@@ -311,7 +315,7 @@ func (b *core) isHidden() bool { return b.hidden || b.hiddenBy != nil && b.hidde
 
 // lateParts says what an element has already of what late gives it.
 type lateParts struct {
-	name, click, focusOut, follow, menu, mark bool
+	name, click, focusOut, follow, menu, mark, tip bool
 	// scope is the view's: what late makes in its own goes as it runs again.
 	scope *reactive.Owner
 	field ui.Element // the element, or what inside it takes the focus for it
@@ -328,6 +332,10 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	var menu func(*core, ui.Element)
 	if !has.menu && len(b.menu) > 0 {
 		menu = contextMenu
+	}
+	tip := b.buildTip
+	if has.tip {
+		tip = nil
 	}
 	var mark func(*core, *place, ui.Element)
 	if !has.mark && b.errMsg != "" {
@@ -347,6 +355,10 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	if menu != nil {
 		has.menu = true
 		has.scope.Run(func() { menu(b, e) })
+	}
+	if tip != nil {
+		has.tip = true
+		has.scope.Run(func() { tip(ui.Current(), b, e) })
 	}
 	if mark != nil {
 		has.mark = true
@@ -427,10 +439,20 @@ func (b *core) focusMoved(win *window, on bool) {
 
 // tip is the text of the widget's tooltip: its error, then its own. Under mu.
 func (b *core) tip() string {
-	if b.errMsg == "" || b.tooltip == "" {
-		return b.errMsg + b.tooltip
+	own := b.ownTip()
+	if b.errMsg == "" || own == "" {
+		return b.errMsg + own
 	}
-	return b.errMsg + "\n" + b.tooltip
+	return b.errMsg + "\n" + own
+}
+
+// ownTip is the text of the widget's own tooltip: its SuperTip's, or
+// SetTooltip's. Under mu.
+func (b *core) ownTip() string {
+	if b.superTip != nil {
+		return b.superTip.said
+	}
+	return b.tooltip
 }
 
 // postHandler posts the handler *h holds now, if any.
