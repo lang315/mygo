@@ -248,6 +248,13 @@ func renderCell(w Control, d direction, grows func() grow, cell func(e ui.Elemen
 			}
 		}
 	}
+	// Before the build, whose bindings may make what has the focus anew as
+	// the widget changes, as BreadCrumb's links: the element hides with it.
+	ui.Watch(read(b, b.isHidden), func(now, _ bool) {
+		if now && e != (ui.Element{}) {
+			p.win.hides(e)
+		}
+	})
 	if follows {
 		// Out of what remake makes anew, where ui itself keeps the focus.
 		b.keepFocus(w, p.win, func() (ui.Element, *ui.FocusPlace) { return e, focus })
@@ -265,13 +272,7 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	if p.field != (ui.Element{}) {
 		field, p.field = p.field, ui.Element{}
 	}
-	hidden := read(b, b.isHidden)
-	ui.Watch(hidden, func(now, _ bool) { // before the element hides, with the focus yet
-		if now {
-			p.win.focus.hides(e)
-		}
-	})
-	e.Hidden(hidden)
+	e.Hidden(read(b, b.isHidden))
 	e.Disabled(read(b, func() bool { return b.disabled || b.disabledBy != nil && b.disabledBy() }))
 	e.Tooltip(read(b, b.tip))
 	if b.control {

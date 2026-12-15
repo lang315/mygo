@@ -25,6 +25,9 @@ type focusState struct {
 	// to have it back unless the focus moved after backTurn.
 	back     ui.Element
 	backTurn int
+	// backIn, for a widget that hid with the focus, finds in back what had it,
+	// which back may have made anew meanwhile; nil for back itself.
+	backIn *ui.FocusPlace
 	// tabs is the TabControl whose strip is made anew, from the cleanup of the
 	// one that had the focus until ui gives it to the new one.
 	tabs   *TabControlWidget
@@ -122,7 +125,7 @@ func (b *core) keepFocus(w Control, win *window, made func() (ui.Element, *ui.Fo
 		}
 		if f.turn <= had.turn && e != (ui.Element{}) && !win.c.Root().FocusWithin() {
 			f.turn = had.turn // from another window too
-			f.back, f.backTurn = e, f.turn
+			f.back, f.backTurn, f.backIn = e, f.turn, nil
 		}
 	})
 }
@@ -130,14 +133,13 @@ func (b *core) keepFocus(w Control, win *window, made func() (ui.Element, *ui.Fo
 // hides keeps the focus in e, which hides, for e to have it back as it shows
 // again, unless the focus moved meanwhile, as the fork's ui kept a hidden
 // element's focus.
-func (f *focusState) hides(e ui.Element) {
+func (w *window) hides(e ui.Element) {
+	f := &w.focus
 	if !e.FocusWithin() {
 		return
 	}
 	if place := e.FocusPlace(); place.Take() {
-		if at := place.In(e); at != (ui.Element{}) {
-			f.back, f.backTurn = at, f.turn
-		}
+		f.back, f.backTurn, f.backIn = e, f.turn, place
 	}
 }
 
@@ -206,8 +208,14 @@ func (w *window) giveFocus() {
 	}
 	// A widget that cannot take the focus yet goes on waiting, and keeps no
 	// other from having its own back meanwhile.
-	if f.back != (ui.Element{}) && (f.turn != f.backTurn || w.c.Root().FocusWithin() || f.give(f.back)) {
-		f.back = ui.Element{}
+	if f.back != (ui.Element{}) {
+		to := f.back
+		if f.backIn != nil {
+			to = f.backIn.In(f.back) // zero while what had it is not made again
+		}
+		if f.turn != f.backTurn || w.c.Root().FocusWithin() || to != (ui.Element{}) && f.give(to) {
+			f.back, f.backIn = ui.Element{}, nil
+		}
 	}
 }
 

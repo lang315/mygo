@@ -286,6 +286,20 @@ func TestFocusComesBackAfterHideAndShow(t *testing.T) {
 		}
 	}
 
+	// BreadCrumb makes its links anew as it hides: the one in the same place
+	// has the focus back.
+	crumb := BreadCrumb("A", "B", "C")
+	tt = zTester(t, VBox(0).Add(Button("first"), crumb), 400, 200)
+	tt.Find(ByRole(ui.RoleLink).Label("B")).Focus()
+	tt.Settle()
+	crumb.SetVisible(false)
+	tt.Settle()
+	crumb.SetVisible(true)
+	tt.Settle()
+	if f := zFocused(tt); f != `link "B"` {
+		t.Errorf("BreadCrumb hidden and shown: focus %s, want link B", f)
+	}
+
 	// A box hidden with the focus in it gives it back to the same control.
 	inner := TrackBar(0, 100).SetStep(10).SetValue(40)
 	box := VBox(0).Add(Button("a"), inner)
