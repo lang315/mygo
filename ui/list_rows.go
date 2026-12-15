@@ -62,9 +62,14 @@ func (l *ListElement[T, K]) SetPlace(p ListPlace) {
 // Shift extends from as Shift does, and keep the others chosen: only those the
 // keys chose so go as they turn back.
 func (l *ListElement[T, K]) ExtendWithCmd() *ListElement[T, K] {
-	ch := l.ch
-	for _, key := range []Key{KeyUp, KeyDown, KeyHome, KeyEnd, KeyPageUp, KeyPageDown} {
-		l.OnShortcut(Cmd|Shift, key, func() {
+	extendWithCmd(l.Element, l.ch, KeyUp, KeyDown, KeyHome, KeyEnd, KeyPageUp, KeyPageDown)
+	return l
+}
+
+// extendWithCmd is ExtendWithCmd for the keys of el, which moves through ch.
+func extendWithCmd[K comparable](el Element, ch *choice[K], keys ...Key) {
+	for _, key := range keys {
+		el.OnShortcut(Cmd|Shift, key, func() {
 			cur, in := ch.cursor()
 			if !in {
 				cur = -1
@@ -85,5 +90,4 @@ func (l *ListElement[T, K]) ExtendWithCmd() *ListElement[T, K] {
 			ch.extend(to, true)
 		})
 	}
-	return l
 }

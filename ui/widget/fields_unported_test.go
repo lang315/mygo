@@ -9,22 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Review Focus 3: a list in a wide row of a card fills the card's inside,
-// not past its padding.
-func TestWideListFillsTheCard(t *testing.T) {
-	f := Fields().SettingsRows().Row("A", Switch()).Row("Members", ListBox(skinRowKey, skinRowName).SetItems(skinRows)).Wide()
-	tt := NewTester(t, f, 400, 400)
-	if b := wideList(tt); !approx(b.X, cardLeft) || !approx(b.X+b.W, cardRight) {
-		t.Errorf("the list %v, want from %v to %v", b, cardLeft, cardRight)
-	}
-	lv := ListView(skinRowKey, Column[skinRow]{Title: "Name", Text: skinRowName}).SetRows(skinRows)
-	g := Fields().SettingsRows().Row("A", Switch()).Row("People", lv).Wide()
-	tg := NewTester(t, g, 400, 400)
-	if b := nodeOf(t, tg.Tester, ui.RoleTable, "People").Bounds; !approx(b.X, cardLeft) || !approx(b.X+b.W, cardRight) {
-		t.Errorf("the list view %v, want from %v to %v", b, cardLeft, cardRight)
-	}
-}
-
 // The label of a row names its control for assistive technology.
 func TestFieldsNameTheirUnportedControls(t *testing.T) {
 	for _, stacked := range []bool{false, true} {

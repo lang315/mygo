@@ -237,3 +237,10 @@ func (g *GridElement[T, K]) AccentChoice() *GridElement[T, K] {
 	g.styles[1] = g.styles[2]
 	return g
 }
+
+// ExtendWithCmd is a List's ExtendWithCmd for the grid, with the arrows
+// across too. Set it before the grid shows.
+func (g *GridElement[T, K]) ExtendWithCmd() *GridElement[T, K] {
+	extendWithCmd(g.Element, g.ch, KeyUp, KeyDown, KeyLeft, KeyRight, KeyHome, KeyEnd, KeyPageUp, KeyPageDown)
+	return g
+}

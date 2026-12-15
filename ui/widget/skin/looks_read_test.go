@@ -133,6 +133,11 @@ func TestLooksReachEveryKind(t *testing.T) {
 	}{
 		{"Button", func() widget.Control { return widget.Button("Go") }, red600, roleBox(ui.RoleButton)},
 		{"TextBox", func() widget.Control { return widget.TextBox() }, amber600, roleBox(ui.RoleTextField)},
+		{"ListViewDetails", func() widget.Control {
+			return widget.ListView(func(r *lookRow) string { return r.ID },
+				widget.Column[lookRow]{Title: "Name", Text: func(r *lookRow) string { return r.Name }}).
+				SetView(widget.ViewDetails).SetRows([]lookRow{{"1", "Ada"}}).SetSize(0, 200)
+		}, rose600, roleBox(ui.RoleColumnHeader)},
 		{"MultilineTextBox", func() widget.Control { return widget.MultilineTextBox().SetSize(200, 80) }, amber600, roleBox(ui.RoleTextField)},
 		{"NumericUpDown", func() widget.Control { return widget.NumericUpDown(0, 10, 1) }, amber600, roleBox(ui.RoleTextField)},
 		{"EditableComboBox", func() widget.Control {

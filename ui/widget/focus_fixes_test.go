@@ -133,3 +133,94 @@ func TestSharedKeyMovesOutOfEveryInputKind(t *testing.T) {
 		})
 	}
 }
+
+func TestListViewFocusInDetailsFocusesTheTable(t *testing.T) {
+	if !focusPutsFocusInList(t, newView()) {
+		t.Error("Focus did not put the focus in the table")
+	}
+}
+
+func TestListViewFocusInIconViewsFocusesTheGrid(t *testing.T) {
+	for _, m := range allModes[1:] {
+		t.Run(m.name, func(t *testing.T) {
+			if !focusPutsFocusInList(t, newView().SetView(m.mode)) {
+				t.Error("Focus did not put the focus in the grid")
+			}
+		})
+	}
+}
+
+func TestListViewFocusWithAnEmptyStateFocusesTheList(t *testing.T) {
+	calmOff()
+	for _, m := range allModes {
+		t.Run(m.name, func(t *testing.T) {
+			if !focusPutsFocusInList(t, emptyView().SetEmptyState(redState()).SetView(m.mode)) {
+				t.Error("Focus did not put the focus in the list")
+			}
+		})
+	}
+}
+
+func TestListViewFocusWithNoRowsFocusesTheList(t *testing.T) {
+	for _, m := range allModes {
+		t.Run(m.name, func(t *testing.T) {
+			if !focusPutsFocusInList(t, emptyView().SetView(m.mode)) {
+				t.Error("Focus did not put the focus in the list")
+			}
+		})
+	}
+}
+
+func TestListViewSwitchedWhileFocusedKeepsTheFocus(t *testing.T) {
+	lv := newView()
+	tt := tester(t, lv)
+	lv.Focus()
+	tt.Frame()
+	tt.Frame()
+	lv.SetView(ViewLargeIcon)
+	tt.Frame()
+	tt.Frame()
+	if !focusInList(tt) {
+		t.Error("the focus left the list when the view switched")
+	}
+}
+
+func TestListViewFocusAfterSwitchingBackFocusesTheTable(t *testing.T) {
+	lv := newView().SetView(ViewList)
+	tt := tester(t, lv)
+	lv.SetView(ViewDetails)
+	tt.Frame()
+	lv.Focus()
+	tt.Frame()
+	tt.Frame()
+	if !focusInList(tt) {
+		t.Error("Focus did not put the focus in the table")
+	}
+}
+
+func TestListViewFocusDoesNotTakeBackTheFocusFromALaterFocus(t *testing.T) {
+	lv := newView()
+	other := TextBox()
+	tt := tester(t, VBox(0).Add(lv).Add(other))
+	lv.Focus()
+	tt.Frame()
+	tt.Frame()
+	other.Focus()
+	tt.Frame()
+	tt.Frame()
+	if focusInList(tt) {
+		t.Error("the list took the focus back from the text box")
+	}
+}
+
+func focusPutsFocusInList(t *testing.T, lv *ListViewWidget[vitem, string]) bool {
+	t.Helper()
+	tt := tester(t, lv)
+	if focusInList(tt) {
+		t.Fatal("the list has the focus before Focus was asked for")
+	}
+	lv.Focus()
+	tt.Frame()
+	tt.Frame()
+	return focusInList(tt)
+}

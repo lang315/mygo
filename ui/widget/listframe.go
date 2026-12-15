@@ -1,6 +1,8 @@
 package widget
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -11,7 +13,9 @@ import (
 // inside the element render styles (a table's, in a column with its panel),
 // the control's styles land there, and a border or a background one sets
 // stands instead of the frame's.
-func (b *core) frameList(c *ui.Context, e ui.Element) {
+//
+// The styles of also, a ListView holding the list, frame it the same way.
+func (b *core) frameList(c *ui.Context, e ui.Element, also ...*core) {
 	p := b.follow(c)
 	e.Style(style.Dynamic(func() style.Attr {
 		p.ver.Get()
@@ -19,22 +23,30 @@ func (b *core) frameList(c *ui.Context, e ui.Element) {
 		tk, _ := skinOf(c)
 		mu.Lock()
 		defer mu.Unlock()
-		s := &b.style
+		ss := []*Style{&b.style}
+		for _, o := range also {
+			ss = append(ss, &o.style)
+		}
+		sets := func(f func(*props) bool) bool {
+			return slices.ContainsFunc(ss, func(s *Style) bool { return s.sets(f) })
+		}
 		var out []style.Attr
-		if !s.sets(func(p *props) bool { return p.borderSet != 0 }) {
+		if !sets(func(p *props) bool { return p.borderSet != 0 }) {
 			line := t.Border
 			if tk != nil {
 				line = tk.BorderStrong
 			}
 			// A border color alone recolors the frame, as it does where the
 			// style lands on the framed element itself.
-			own := s.effective(t.Dark, false, false, false, false, false)
-			if col, ok := own.borderColorFor(t, hc); ok {
-				line = col
+			for _, s := range ss {
+				own := s.effective(t.Dark, false, false, false, false, false)
+				if col, ok := own.borderColorFor(t, hc); ok {
+					line = col
+				}
 			}
 			out = append(out, style.BorderWidth(1), style.BorderColor(line), style.Radius(t.Radius))
 		}
-		if !s.sets(func(p *props) bool { return p.set&(pBackground|pGradient) != 0 }) {
+		if !sets(func(p *props) bool { return p.set&(pBackground|pGradient) != 0 }) {
 			out = append(out, style.Background(t.Background))
 		}
 		return style.Of(out...)

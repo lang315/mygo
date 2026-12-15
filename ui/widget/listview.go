@@ -312,9 +312,20 @@ func (lv *ListViewWidget[T, K]) watched(on, off []K) {
 	}
 }
 
-// build shows the table's frame, which makes the view the rows show in: the
-// table in Details, or icons.
-func (lv *ListViewWidget[T, K]) build(c *ui.Context) ui.Element { return lv.t.build(c) }
+// build shows the table, whose frame makes the view the rows show in: the
+// table in Details, or icons. The focus goes to the view that shows.
+func (lv *ListViewWidget[T, K]) build(c *ui.Context) ui.Element {
+	e := ui.Column().Style(style.Grow(1)).Children(func() { render(lv.t, vertical, nil) })
+	lv.takesFocusAt(e, func() ui.Element {
+		mu.Lock()
+		defer mu.Unlock()
+		if f := lv.t.frame; f != nil && f.c == c {
+			return f.view
+		}
+		return e
+	})
+	return e
+}
 
 // icons makes the view of the frame f that is not Details: a grid of items
 // over the lines of f, the headers of the groups across it. What the rows
@@ -325,7 +336,8 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 	th, side := c.Theme(), iconSide(c)
 	mu.Lock()
 	mode, checks, empty := t.mode, t.checks, t.withEmpty
-	activate, copies, shortcuts, menu, menuFunc := t.onActivate, !t.noCopy, t.shortcuts, t.menu, t.menuFunc
+	// The icons copy with CopyFunc only: they have no columns to copy.
+	activate, copies, shortcuts, menu, menuFunc := t.onActivate, !t.noCopy && t.copyFn != nil, t.shortcuts, t.menu, t.menuFunc
 	large := cmp.Or(lv.imageSize, lv.iconSize)
 	small := cmp.Or(lv.imageSize, side)
 	mu.Unlock()
@@ -341,7 +353,7 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 	}
 	var box ui.Element
 	if empty != nil {
-		box = ui.Column().Style(style.Grow(1))
+		box = ui.Column().Style(style.Grow(1), style.Overflow(style.Clip))
 	}
 	in := func(fn func()) {
 		if empty != nil {
@@ -379,6 +391,7 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 	f.view, f.keys, f.give = g.Element, g.ChoiceKeys, g.SetChoiceKeys
 	g.AccentChoice()
 	g.BeforePress(f.pressed)
+	g.ExtendWithCmd()
 	g.OnChange(f.userChanged)
 	if activate != nil {
 		g.OnActivate(func(item int) {
@@ -400,7 +413,8 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 	if checks { // before the app's: Space is the boxes'
 		g.OnShortcut(0, ui.KeySpace, func() { t.checkChosen() })
 	}
-	lv.frameList(c, g.Element)
+	g.KeepScrollbars(true) // as the fork's lists: also with the pointer elsewhere
+	t.frameList(c, g.Element, &lv.core)
 	keep(t, "place", func() any { return viewPlace[K]{g.Place(), g.ChoiceKeys(), mode} }, func(v any) {
 		switch p := v.(type) {
 		case viewPlace[K]:

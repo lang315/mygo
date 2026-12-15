@@ -156,7 +156,14 @@ func GridView[T any, K comparable, V ListValue[T]](items V, key func(T) K, cell 
 		for _, cr := range g.parked {
 			if cr.parked {
 				cr.parked = false
-				delete(g.cells, g.key(cr.item))
+				// By the cell, not by its item's key now: an item may be a
+				// place in the app's rows, which have moved on (Headers).
+				for k, c := range g.cells {
+					if c == cr {
+						delete(g.cells, k)
+						break
+					}
+				}
 				e.retire(cr.node)
 			}
 		}

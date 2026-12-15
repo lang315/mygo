@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -23,7 +21,7 @@ func TestListViewDoesNotEditEditableColumns(t *testing.T) {
 	if lv.t.IsEditing() {
 		t.Fatal("F2 edited a cell of a ListView")
 	}
-	if lv.t.list.CurrentCell || lv.t.list.EditCell != nil {
+	if lv.t.frame.editing != nil { // no cell is current, none edits
 		t.Error("a ListView's table was wired for editing")
 	}
 	if lv.t.BeginEdit("a", "Name") {

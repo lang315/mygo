@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -80,7 +78,7 @@ func TestListEmptyStateHiddenUnported(t *testing.T) {
 func TestListsWithoutEmptyStateBuildAsBeforeUnported(t *testing.T) {
 	calmOff()
 	lv := newView().SetView(ViewLargeIcon)
-	if lv.overlay != nil || lv.t.withEmpty != nil {
+	if lv.t.withEmpty != nil { // the icon views' overlay is the table's
 		t.Fatal("a list without SetEmptyState has a hook")
 	}
 }

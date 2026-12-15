@@ -124,3 +124,27 @@ func TestRowVersionTreeView(t *testing.T) {
 		t.Errorf("SetImage: %d of %d rows changed their version", len(got), rows)
 	}
 }
+
+func TestRowVersionListView(t *testing.T) {
+	lv := newView()
+	tt := tester(t, lv)
+	versions := func() []uint64 {
+		mu.Lock()
+		defer mu.Unlock()
+		v := make([]uint64, 4)
+		for i, k := range []string{"a", "b", "c", "d"} {
+			v[i] = lv.t.frame.lines[lineKey[string]{k: k}].ver
+		}
+		return v
+	}
+	before := versions()
+	lv.UpdateRow("c", func(v *vitem) { v.name = "Cherries" })
+	tt.Frame()
+	after := versions()
+	wantChanged(t, "UpdateRow(c)", before, after, 2)
+	before = after
+	lv.SetImage(func(*vitem) *ui.Bitmap { return nil })
+	tt.Frame()
+	after = versions()
+	wantChanged(t, "SetImage", before, after, 0, 1, 2, 3)
+}

@@ -161,7 +161,10 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	still, follows := t.fixedCols, t.follows
 	f.high = t.rowHeight
 	grid := t.grid
-	if f.editing = t.editing; f.editing != nil {
+	if f.editing = t.editing; t.icons != nil { // a ListView never edits
+		f.editing = nil
+	}
+	if f.editing != nil {
 		for i := range t.cols {
 			f.edits = append(f.edits, t.cols[i].edit != nil)
 		}
@@ -172,7 +175,6 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	if shape.mode != ViewDetails && icons != nil {
 		icons(f)
 		f.follow(p)
-		t.framer.takesFocus(f.view)
 		if focused {
 			f.view.Focus(ui.FocusOptions{PreventScroll: true})
 		}
@@ -216,9 +218,6 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	in(func() { tb = ui.Table(func() []int { f.moved.Get(); return f.order }, f.keyOf, cols, cell) })
 	tb.Style(style.Grow(1))
 	f.tb, f.view = tb, tb.Rows.Element
-	if t.framer != nil {
-		t.framer.takesFocus(f.view) // a ListView's
-	}
 	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).RecordKeys().Columns(f.layout).
 		KeepOffset(true) // sorted again, the top row would take the view wherever it went
 	if f.editing != nil {

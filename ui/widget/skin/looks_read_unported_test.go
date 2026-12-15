@@ -26,11 +26,6 @@ func TestLooksReachEveryKindUnported(t *testing.T) {
 		{"MaskedTextBox", func() widget.Control { return widget.MaskedTextBox("000-0000") }, amber600, roleBox(ui.RoleTextField)},
 		{"DomainUpDown", func() widget.Control { return widget.DomainUpDown("One", "Two") }, amber600, domainBox},
 		{"DateTimePicker", func() widget.Control { return widget.DateTimePicker() }, amber600, dateTimeBoxes},
-		{"ListViewDetails", func() widget.Control {
-			return widget.ListView(func(r *lookRow) string { return r.ID },
-				widget.Column[lookRow]{Title: "Name", Text: func(r *lookRow) string { return r.Name }}).
-				SetView(widget.ViewDetails).SetRows([]lookRow{{"1", "Ada"}}).SetSize(0, 200)
-		}, rose600, roleBox(ui.RoleColumnHeader)},
 		{"ToolStrip", func() widget.Control { return widget.ToolStrip(widget.ToolButton("Tool")) }, indigo600, nil},
 		{"StatusStrip", func() widget.Control { return widget.StatusStrip(widget.StatusLabel("Ready")) }, violet600, nil},
 	}

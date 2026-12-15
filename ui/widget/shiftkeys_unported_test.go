@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -23,7 +21,7 @@ func TestCmdShiftKeysGoingBackTakesOutTheRowsInEveryListView(t *testing.T) {
 			}
 			tt := tester(t, lv)
 			click(t, tt, "Banana")
-			if err := tt.ClickWith(ui.Cmd, "Apple"); err != nil {
+			if err := clickWith(tt, ui.Cmd, "Apple"); err != nil {
 				t.Fatal(err)
 			}
 			for range 2 {

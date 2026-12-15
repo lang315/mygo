@@ -31,11 +31,11 @@ func (f *gridFrame[T, K]) dress(grid bool) {
 	}
 	tb.RowLook(style.Attr{}, hover, chosen, text)
 	tb.KeepScrollbars(true)
-	fr := &t.core
 	if t.framer != nil {
-		fr = t.framer
+		t.frameList(c, tb.Element, t.framer) // a ListView's style frames it too
+	} else {
+		t.frameList(c, tb.Element)
 	}
-	fr.frameList(c, tb.Element)
 }
 
 // sectionLook has the headers of the groups go across the rows, as high as they

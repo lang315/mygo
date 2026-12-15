@@ -411,3 +411,91 @@ func TestSkinListBoxRows(t *testing.T) {
 		t.Errorf("after the skin, the checked list box's row is %v, want its plain %v", b.Bounds.H, plainChecked.Bounds.H)
 	}
 }
+
+// The rows of a list view in details and list modes: with a skin,
+// max(Metrics.RowHeight, image + 8); the icon views keep their sizes;
+// without, as before skins.
+func TestSkinListViewRows(t *testing.T) {
+	cols := []Column[skinRow]{{Title: "Name", Text: skinRowName}}
+	views := map[ViewMode]*ListViewWidget[skinRow, string]{}
+	box := HBox(8)
+	for _, m := range []ViewMode{ViewDetails, ViewList, ViewSmallIcon, ViewLargeIcon} {
+		lv := ListView(skinRowKey, cols...).SetRows(skinRows).SetView(m).SetSize(180, 200)
+		lv.SetAccessibleName(m.String())
+		views[m] = lv
+		box.Add(lv)
+	}
+	tt := tester(t, box)
+	// heights returns the height of the item Grace in each view, by its x.
+	heights := func() map[ViewMode]float32 {
+		t.Helper()
+		out := map[ViewMode]float32{}
+		var xs []TestNode
+		for _, n := range nodesOf(tt) {
+			if (n.Role == ui.RoleRow || n.Role == ui.RoleListItem) && n.Label == "Grace" {
+				xs = append(xs, n)
+			}
+		}
+		if len(xs) != 4 {
+			t.Fatalf("%d items Grace, want 4", len(xs))
+		}
+		for _, m := range []ViewMode{ViewDetails, ViewList, ViewSmallIcon, ViewLargeIcon} {
+			v := labeled(t, tt, m.String()).Bounds
+			for _, n := range xs {
+				if n.Bounds.X >= v.X && n.Bounds.X < v.X+v.W {
+					out[m] = n.Bounds.H
+				}
+			}
+		}
+		return out
+	}
+	plain := heights()
+	if !sameSize(plain[ViewList], 30) || !sameSize(plain[ViewSmallIcon], 30) || plain[ViewDetails] < space(8)-0.01 {
+		t.Errorf("without a skin, the rows are %v, want list and small icons 30, details at least %v", plain, space(8))
+	}
+	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
+	tt.Frame()
+	plain15 := heights()
+	tt.SetPreferences(ui.Preferences{TextScale: 1})
+	useSkin(t)
+	tt.Frame()
+	got := heights()
+	for m, want := range map[ViewMode]float32{ViewDetails: 30, ViewList: 30, ViewSmallIcon: 30, ViewLargeIcon: plain[ViewLargeIcon]} {
+		if !sameSize(got[m], want) {
+			t.Errorf("with a skin, the %v row is %v, want %v", m, got[m], want)
+		}
+	}
+	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
+	tt.Frame()
+	got = heights()
+	// A skin's icons grow with the text: a small icon's item is the icon, 16
+	// at 150 %, and its margin of 8.
+	for m, want := range map[ViewMode]float32{ViewDetails: 45, ViewList: 45, ViewSmallIcon: 16*1.5 + 8, ViewLargeIcon: plain15[ViewLargeIcon]} {
+		if !sameSize(got[m], want) {
+			t.Errorf("with a skin at 150 %%, the %v row is %v, want %v", m, got[m], want)
+		}
+	}
+	tt.SetPreferences(ui.Preferences{TextScale: 1})
+	offSkin()
+	tt.Frame()
+	if after := heights(); after[ViewList] != plain[ViewList] || after[ViewDetails] != plain[ViewDetails] || after[ViewLargeIcon] != plain[ViewLargeIcon] {
+		t.Errorf("after the skin, the rows are %v, want their plain %v", after, plain)
+	}
+}
+
+// A list view's list mode with images of 48: its rows are image + 8, past
+// Metrics.RowHeight, with a skin and without.
+func TestSkinListViewRowsWithImages(t *testing.T) {
+	lv := ListView(skinRowKey, Column[skinRow]{Title: "Name", Text: skinRowName}).SetRows(skinRows).
+		SetView(ViewList).SetImageList(ImageList(48), skinRowKey).SetSize(180, 300)
+	tt := tester(t, lv)
+	if h := nodeOf(t, tt, ui.RoleListItem, "Grace").Bounds.H; !sameSize(h, 56) {
+		t.Errorf("without a skin, the row is %v, want 56", h)
+	}
+	useSkin(t)
+	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
+	tt.Frame()
+	if h := nodeOf(t, tt, ui.RoleListItem, "Grace").Bounds.H; !sameSize(h, 56) {
+		t.Errorf("with a skin at 150 %%, the row is %v, want 56, past 45", h)
+	}
+}
