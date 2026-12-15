@@ -1039,6 +1039,7 @@ func TestTableRowsAllocateLittleWhenScrolled(t *testing.T) {
 		Column[acct]{Title: "Score", Width: 100, Text: func(a *acct) string { return strconv.Itoa(a.score) }},
 	).SetRows(manyAccts(100_000)).Expand().CheckboxColumn().IndexColumn()
 	tt := ui.NewTester(content(tb), 1280, 800)
+	t.Cleanup(tt.Close)
 	for range 3 {
 		tt.Frame()
 	}

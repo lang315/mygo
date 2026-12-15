@@ -36,7 +36,7 @@ type Tester struct {
 }
 
 // NewTester returns a Tester of c in a window of w by h DIPs (0 for 600
-// by 800).
+// by 800), closed as the test ends (t.Cleanup).
 func NewTester(t TB, c Control, w, h int) *Tester { return newTester(t, View(c), w, h) }
 
 func newTester(t TB, view func(), w, h int) *Tester {
@@ -48,6 +48,7 @@ func newTester(t TB, view func(), w, h int) *Tester {
 	}
 	tt := &Tester{tb: t, w: w, h: h}
 	tt.Tester = ui.NewTester(func() { tt.c = ui.Current(); view() }, float32(w), float32(h))
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	return tt
 }
