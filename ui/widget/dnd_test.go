@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -17,13 +15,13 @@ func dragTo(tt *Tester, from, to *Node) {
 	a, b := from.Bounds(), to.Bounds()
 	ax, ay := a.X+a.W/2, a.Y+a.H/2
 	bx, by := b.X+b.W/2, b.Y+b.H/2
-	tt.Press(ax, ay)
+	tt.Press(ui.Point{X: ax, Y: ay}, 0)
 	for i := 1; i <= 4; i++ {
 		f := float32(i) / 4
-		tt.Move(ax+(bx-ax)*f, ay+(by-ay)*f)
+		tt.MoveTo(ui.Point{X: ax + (bx-ax)*f, Y: ay + (by-ay)*f})
 		tt.Frame()
 	}
-	tt.Release(bx, by)
+	tt.Release(ui.Point{X: bx, Y: by})
 	tt.Settle()
 }
 
@@ -99,13 +97,13 @@ func TestEscapeMidDragEndsHoverAndDropsNothing(t *testing.T) {
 	OnDragOver(dst, func(over bool, v string) { l.add("over %v", over) })
 	tt := NewTester(t, VBox(40).Add(src, dst), 300, 300)
 	a, b := tt.Find(ByLabel("src")).Bounds(), tt.Find(ByLabel("dst")).Bounds()
-	tt.Press(a.X+a.W/2, a.Y+a.H/2)
+	tt.Press(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2}, 0)
 	for i := 1; i <= 4; i++ {
-		tt.Move(a.X+a.W/2, a.Y+a.H/2+float32(i)*(b.Y-a.Y)/4)
+		tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2 + float32(i)*(b.Y-a.Y)/4})
 		tt.Frame()
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(b.X+b.W/2, b.Y+b.H/2)
+	tt.Release(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tt.Settle()
 	got := l.get()
 	if len(got) == 0 || got[len(got)-1] != "over false" {
@@ -126,14 +124,14 @@ func TestReleaseOutsideAnyTargetEndsHover(t *testing.T) {
 	OnDrop(dst, func(v string) { l.add("drop") })
 	tt := NewTester(t, VBox(40).Add(src, dst), 300, 300)
 	a, b := tt.Find(ByLabel("src")).Bounds(), tt.Find(ByLabel("dst")).Bounds()
-	tt.Press(a.X+a.W/2, a.Y+a.H/2)
+	tt.Press(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2}, 0)
 	for i := 1; i <= 3; i++ {
-		tt.Move(a.X+a.W/2, a.Y+a.H/2+float32(i)*(b.Y-a.Y)/3)
+		tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2 + float32(i)*(b.Y-a.Y)/3})
 		tt.Frame()
 	}
-	tt.Move(290, 290) // off the target
+	tt.MoveTo(ui.Point{X: 290, Y: 290}) // off the target
 	tt.Frame()
-	tt.Release(290, 290)
+	tt.Release(ui.Point{X: 290, Y: 290})
 	tt.Settle()
 	got := l.get()
 	if len(got) == 0 || got[len(got)-1] != "over false" {
@@ -184,7 +182,7 @@ func TestOnDropFilesGetsTheFilesDroppedFromTheOS(t *testing.T) {
 	zone.OnDropFiles(func(paths []string) { got <- paths })
 	tt := NewTester(t, zone, 300, 200)
 	b := tt.Find(ByLabel("zone")).Bounds()
-	tt.Tester.DropFiles(b.X+b.W/2, b.Y+b.H/2, "/tmp/a.txt", "/tmp/b.txt")
+	tt.Tester.DropFiles(b.Center(), "/tmp/a.txt", "/tmp/b.txt")
 	tt.Settle()
 	paths := received(t, got)
 	if len(paths) != 2 || paths[0] != "/tmp/a.txt" {
@@ -245,9 +243,9 @@ func TestHidingAHoveredTargetEndsItsHover(t *testing.T) {
 	OnDragOver(dst, func(over bool, v string) { l.add("over %v", over) })
 	tt := NewTester(t, VBox(40).Add(src, dst), 300, 300)
 	a, b := tt.Find(ByLabel("src")).Bounds(), tt.Find(ByLabel("dst")).Bounds()
-	tt.Press(a.X+a.W/2, a.Y+a.H/2)
+	tt.Press(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2}, 0)
 	for i := 1; i <= 4; i++ {
-		tt.Move(a.X+a.W/2, a.Y+a.H/2+float32(i)*(b.Y+b.H/2-a.Y-a.H/2)/4)
+		tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2 + float32(i)*(b.Y+b.H/2-a.Y-a.H/2)/4})
 		tt.Frame()
 	}
 	tt.Settle()
@@ -266,9 +264,9 @@ func TestReplacingOrRemovingOnDragOverEndsTheOldHover(t *testing.T) {
 	OnDragOver(dst, func(over bool, v string) { l.add("old %v", over) })
 	tt := NewTester(t, VBox(40).Add(src, dst), 300, 300)
 	a, b := tt.Find(ByLabel("src")).Bounds(), tt.Find(ByLabel("dst")).Bounds()
-	tt.Press(a.X+a.W/2, a.Y+a.H/2)
+	tt.Press(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2}, 0)
 	for i := 1; i <= 4; i++ {
-		tt.Move(a.X+a.W/2, a.Y+a.H/2+float32(i)*(b.Y+b.H/2-a.Y-a.H/2)/4)
+		tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2 + float32(i)*(b.Y+b.H/2-a.Y-a.H/2)/4})
 		tt.Frame()
 	}
 	tt.Settle()
@@ -292,9 +290,9 @@ func TestDragDataWithTwoOptionsPanicsAtTheCall(t *testing.T) {
 func hoverThenDo(t *testing.T, box *BoxWidget, tt *Tester, act func()) {
 	t.Helper()
 	a, b := tt.Find(ByLabel("src")).Bounds(), tt.Find(ByLabel("dst")).Bounds()
-	tt.Press(a.X+a.W/2, a.Y+a.H/2)
+	tt.Press(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2}, 0)
 	for i := 1; i <= 4; i++ {
-		tt.Move(a.X+a.W/2, a.Y+a.H/2+float32(i)*(b.Y+b.H/2-a.Y-a.H/2)/4)
+		tt.MoveTo(ui.Point{X: a.X + a.W/2, Y: a.Y + a.H/2 + float32(i)*(b.Y+b.H/2-a.Y-a.H/2)/4})
 		tt.Frame()
 	}
 	tt.Settle()
@@ -330,5 +328,33 @@ func TestADropGoesToTheFirstMatchingHandlerOnly(t *testing.T) {
 	dragTo(tt, tt.Find(ByLabel("src")), tt.Find(ByLabel("dst")))
 	if got := fmt.Sprint(l.get()); got != "[any x]" {
 		t.Fatalf("events %s: only the first registered handler whose type matches gets the drop", got)
+	}
+}
+
+// A drop target and a drag source take and give drops after they move to
+// another box, and a hover over a target that moves ends.
+func TestDragAndDropSurviveAMove(t *testing.T) {
+	l := &evlog{}
+	src := Label("src").DragSource("p")
+	dst := Label("dst").Padding(8)
+	OnDrop(dst, func(v string) { l.add("drop %s", v) })
+	OnDragOver(dst, func(over bool, v string) { l.add("over %v", over) })
+	from, to := VBox(40).Add(src, dst), VBox(40)
+	tt := NewTester(t, VBox(40).Add(from, to), 300, 400)
+	hoverThenDo(t, from, tt, func() { from.Remove(dst); to.Add(dst) })
+	if got := l.get(); len(got) < 2 || fmt.Sprint(got[:2]) != "[over true over false]" {
+		t.Fatalf("events %q: the hover over a target that moves must end", got)
+	}
+	tt.MoveTo(ui.Point{X: 290, Y: 390})
+	tt.Frame()
+	tt.Release(ui.Point{X: 290, Y: 390})
+	tt.Settle()
+	n := len(l.get())
+	from.Remove(src)
+	to.Add(src)
+	tt.Settle()
+	dragTo(tt, tt.Find(ByLabel("src")), tt.Find(ByLabel("dst")))
+	if got := l.get(); fmt.Sprint(got[n:]) != "[over true over false drop p]" {
+		t.Fatalf("events %q after the moves", got)
 	}
 }

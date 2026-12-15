@@ -97,6 +97,7 @@ type core struct {
 	// its look, set with it: an app that sets none does not link the builder.
 	superTip *superTipState
 	buildTip func(c *ui.Context, b *core, e ui.Element)
+	dnd      dragDrop // drag sources and drop targets (dnd.go)
 }
 
 func (c *common[W]) init(self *W) {
@@ -319,6 +320,7 @@ type lateParts struct {
 	// scope is the view's: what late makes in its own goes as it runs again.
 	scope *reactive.Owner
 	field ui.Element // the element, or what inside it takes the focus for it
+	dnd   *dndParts  // what it has of drag and drop, nil for none yet
 }
 
 // late gives e the name, the click and the focus the widget was asked for.
@@ -336,6 +338,10 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	tip := b.buildTip
 	if has.tip {
 		tip = nil
+	}
+	dnd := applyDnD
+	if d := &b.dnd; dnd != nil && !d.hasValue && d.data == nil && len(d.targets) == 0 && d.files == nil && d.dropped == nil {
+		dnd = nil
 	}
 	var mark func(*core, *place, ui.Element)
 	if !has.mark && b.errMsg != "" {
@@ -355,6 +361,12 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	if menu != nil {
 		has.menu = true
 		has.scope.Run(func() { menu(b, e) })
+	}
+	if dnd != nil {
+		if has.dnd == nil {
+			has.dnd = &dndParts{}
+		}
+		has.scope.Run(func() { dnd(b, e, has.dnd) })
 	}
 	if tip != nil {
 		has.tip = true
