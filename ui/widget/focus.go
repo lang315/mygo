@@ -127,6 +127,20 @@ func (b *core) keepFocus(w Control, win *window, made func() (ui.Element, *ui.Fo
 	})
 }
 
+// hides keeps the focus in e, which hides, for e to have it back as it shows
+// again, unless the focus moved meanwhile, as the fork's ui kept a hidden
+// element's focus.
+func (f *focusState) hides(e ui.Element) {
+	if !e.FocusWithin() {
+		return
+	}
+	if place := e.FocusPlace(); place.Take() {
+		if at := place.In(e); at != (ui.Element{}) {
+			f.back, f.backTurn = at, f.turn
+		}
+	}
+}
+
 // want has b take the focus once all that the window was told is done,
 // unless what moved the focus came later.
 func (w *window) want(b *core) {

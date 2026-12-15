@@ -171,3 +171,133 @@ type zLog struct {
 	mu sync.Mutex
 	ev []string
 }
+
+// 10 (inherited). A setter that remakes the control, from another
+// goroutine, then a key at once: the key acts, from the setter's state.
+func TestKeyRightAfterARemakingSetterIsNotLost(t *testing.T) {
+	{
+		tb := TrackBar(0, 100).SetValue(40)
+		tt := zTester(t, tb, 400, 100)
+		tt.Find(ByRole(ui.RoleSlider)).Focus()
+		tt.Settle()
+		zGo(func() { tb.SetStep(25) })
+		zKey(tt, 0, ui.KeyRight)
+		if tb.Value() != 75 {
+			t.Errorf("TrackBar SetStep(25) from a goroutine, then Right: %g, want 75", tb.Value())
+		}
+	}
+	{
+		r := RangeTrackBar(0, 100).SetValues(20, 40)
+		tt := zTester(t, r, 400, 100)
+		tt.Find(ByRole(ui.RoleSlider).Label("maximum")).Focus()
+		tt.Settle()
+		zGo(func() { r.SetStep(25) })
+		zKey(tt, 0, ui.KeyRight)
+		if _, hi := r.Values(); hi != 75 {
+			t.Errorf("RangeTrackBar SetStep(25) from a goroutine, then Right on the high knob: %g, want 75", hi)
+		}
+	}
+	{
+		s := Segmented("A", "B", "C")
+		tt := zTester(t, s, 400, 100)
+		tt.Find(ByLabel("A")).Focus()
+		tt.Settle()
+		zGo(func() { s.SetFillWidth(true) })
+		zKey(tt, 0, ui.KeyRight)
+		if s.Selected() != 1 {
+			t.Errorf("Segmented SetFillWidth from a goroutine, then Right: %d, want 1", s.Selected())
+		}
+	}
+	{
+		b := ToolButton("Bold")
+		tt := zTester(t, ToolStrip(b), 400, 100)
+		tt.Find(ByLabel("Bold")).Focus()
+		tt.Settle()
+		zGo(func() { b.SetToggle(true) })
+		zKey(tt, 0, ui.KeySpace)
+		if !b.Checked() {
+			t.Errorf("ToolButton SetToggle(true) from a goroutine, then Space: not checked")
+		}
+	}
+	{
+		tb := TextBox() // SetSuggestions remakes it
+		tt := zTester(t, VBox(0).Add(tb), 400, 200)
+		tt.Find(ByRole(ui.RoleTextField)).Focus()
+		tt.Settle()
+		zGo(func() { tb.SetSuggestions("Hanoi", "Hue") })
+		tt.Tester.Type("x")
+		tt.Settle()
+		if tb.Text() != "x" {
+			t.Errorf("TextBox SetSuggestions from a goroutine, then x: %q (focus %s)", tb.Text(), zFocused(tt))
+		}
+	}
+}
+
+// 11 (inherited). A focused control hidden, then shown, has the focus back,
+// unless the focus moved meanwhile; while hidden, keys go nowhere.
+func TestFocusComesBackAfterHideAndShow(t *testing.T) {
+	tb := TrackBar(0, 100).SetStep(10).SetValue(40)
+	tt := zTester(t, VBox(0).Add(Label("first"), tb, Button("other")), 400, 200)
+	tt.Find(ByRole(ui.RoleSlider)).Focus()
+	tt.Settle()
+	tb.SetVisible(false)
+	tt.Settle()
+	zKey(tt, 0, ui.KeyRight)
+	if tb.Value() != 40 || zFocused(tt) != "none" {
+		t.Errorf("TrackBar hidden, then Right: %g, focus %s; want 40, none", tb.Value(), zFocused(tt))
+	}
+	tb.SetVisible(true)
+	tt.Settle()
+	zKey(tt, 0, ui.KeyRight)
+	if tb.Value() != 50 {
+		t.Errorf("TrackBar hidden and shown, then Right: %g, want 50 (focus %s)", tb.Value(), zFocused(tt))
+	}
+
+	// The focus moved while it was hidden: it stays where it went.
+	tb.SetVisible(false)
+	tt.Settle()
+	tt.Find(ByLabel("other")).Focus()
+	tt.Settle()
+	tb.SetVisible(true)
+	tt.Settle()
+	if f := zFocused(tt); f != `button "other"` {
+		t.Errorf("focus moved to other while the TrackBar hid, then it shows: focus %s", f)
+	}
+
+	b, x, cb := Button("Plain"), TextBox(), CheckBox("Check")
+	for _, c := range []struct {
+		name string
+		ctl  Control
+		q    Query
+		vis  func(bool)
+	}{{"Button", b, ByLabel("Plain"), func(v bool) { b.SetVisible(v) }},
+		{"TextBox", x, ByRole(ui.RoleTextField), func(v bool) { x.SetVisible(v) }},
+		{"CheckBox", cb, ByLabel("Check"), func(v bool) { cb.SetVisible(v) }}} {
+		tt := zTester(t, VBox(0).Add(Label("first"), c.ctl, Button("other")), 400, 300)
+		tt.Find(c.q).Focus()
+		tt.Settle()
+		was := zFocused(tt)
+		c.vis(false)
+		tt.Settle()
+		c.vis(true)
+		tt.Settle()
+		if now := zFocused(tt); now != was {
+			t.Errorf("%s hidden and shown: focus %s, was %s", c.name, now, was)
+		}
+	}
+
+	// A box hidden with the focus in it gives it back to the same control.
+	inner := TrackBar(0, 100).SetStep(10).SetValue(40)
+	box := VBox(0).Add(Button("a"), inner)
+	tt = zTester(t, VBox(0).Add(box, Button("other")), 400, 200)
+	tt.Find(ByRole(ui.RoleSlider)).Focus()
+	tt.Settle()
+	box.SetVisible(false)
+	tt.Settle()
+	box.SetVisible(true)
+	tt.Settle()
+	zKey(tt, 0, ui.KeyRight)
+	if inner.Value() != 50 {
+		t.Errorf("a box hidden and shown, then Right on its TrackBar: %g, want 50 (focus %s)", inner.Value(), zFocused(tt))
+	}
+}

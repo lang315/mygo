@@ -265,7 +265,13 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	if p.field != (ui.Element{}) {
 		field, p.field = p.field, ui.Element{}
 	}
-	e.Hidden(read(b, b.isHidden))
+	hidden := read(b, b.isHidden)
+	ui.Watch(hidden, func(now, _ bool) { // before the element hides, with the focus yet
+		if now {
+			p.win.focus.hides(e)
+		}
+	})
+	e.Hidden(hidden)
 	e.Disabled(read(b, func() bool { return b.disabled || b.disabledBy != nil && b.disabledBy() }))
 	e.Tooltip(read(b, b.tip))
 	if b.control {
