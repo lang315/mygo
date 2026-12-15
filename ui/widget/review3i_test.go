@@ -3,6 +3,7 @@ package widget
 // The findings of review 3i, each as the fork has it.
 
 import (
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -190,5 +191,66 @@ func TestColorEditStretches(t *testing.T) {
 	well, box := yNode(t, tt, ui.RoleColorWell), yNode(t, tt, ui.RoleTextField)
 	if well.Bounds.W != box.Bounds.W {
 		t.Errorf("color well %v wide, a TextBox beside it %v", well.Bounds.W, box.Bounds.W)
+	}
+}
+
+// Under a skin (Calm) a MaskedTextBox is as high as a TextBox, its
+// ControlHeight.
+func TestMaskedTextBoxSkinHeight(t *testing.T) {
+	useCalm(t, true)
+	tt := zTester(t, VBox(0).Add(TextBox(), MaskedTextBox("000-0000")), 500, 200)
+	f := tt.FindAll(ByRole(ui.RoleTextField))
+	if box, masked := f[0].Bounds().H, f[1].Bounds().H; box != masked {
+		t.Errorf("under Calm a TextBox is %v high, a MaskedTextBox %v", box, masked)
+	}
+}
+
+// Under a skin (Calm, light and dark) the frame of ButtonEdit, TimeSpanEdit
+// and CalcEdit draws its edge: the pixel left of the text, on the frame's
+// border, is not the page's.
+func TestEditFrameUnderCalm(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, c := range []struct {
+			name string
+			make func() Control
+		}{
+			{"ButtonEdit", func() Control { return ButtonEdit(EditButton{Kind: EditEllipsis}).SetText("abc") }},
+			{"TimeSpanEdit", func() Control { return TimeSpanEdit().SetValue(90 * time.Minute) }},
+			{"CalcEdit", func() Control { return CalcEdit().SetValue(12.5) }},
+		} {
+			t.Run(fmt.Sprintf("%s-dark%v", c.name, dark), func(t *testing.T) {
+				useCalm(t, true)
+				tt := zTester(t, VBox(0).Add(c.make()), 400, 200)
+				tt.SetDark(dark)
+				tt.Settle()
+				r := yNode(t, tt, ui.RoleTextField).Bounds
+				im := tt.Image()
+				edge := im.At(int(r.X)-1, int(r.Y+r.H/2))
+				page := im.At(395, 195)
+				if fmt.Sprint(edge) == fmt.Sprint(page) {
+					t.Errorf("the frame's edge at x=%v is the page's color %v: no frame", r.X-1, page)
+				}
+			})
+		}
+	}
+}
+
+// Under a skin (Calm) a FontEdit is as high as a TextBox, and its frame draws
+// its edge, as ButtonEdit's.
+func TestFontEditUnderCalm(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		useCalm(t, true)
+		tt := zTester(t, VBox(0).Add(TextBox(), FontEdit()), 400, 200)
+		tt.SetDark(dark)
+		tt.Settle()
+		box, font := tt.Find(ByRole(ui.RoleTextField)).Bounds(), tt.Find(ByRole(ui.RoleComboBox)).Bounds()
+		im := tt.Image()
+		edge, page := im.At(int(font.X)-1, int(font.Y+font.H/2)), im.At(395, 195)
+		if fmt.Sprint(edge) == fmt.Sprint(page) {
+			t.Errorf("dark %v: the frame's edge at x=%v is the page's color %v: no frame", dark, font.X-1, page)
+		}
+		if font.H+2 != box.H { // the field inside the frame's border
+			t.Errorf("dark %v: the FontEdit's field is %v high in its frame, a TextBox %v", dark, font.H, box.H)
+		}
 	}
 }
