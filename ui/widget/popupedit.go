@@ -90,10 +90,13 @@ func (p *PopupEditWidget) build(c *ui.Context) ui.Element {
 			Post(fn)
 		}
 	})
-	// A hide closes it, as a setter: what shows again is closed.
-	ui.Watch(read(&p.core, p.isHidden), func(hidden, _ bool) {
-		if hidden {
-			p.ClosePopup()
+	// A hide closes it as ClosePopup does, a ShowPopup while hidden too: the
+	// widget's value first, so that the signal's close is no user's.
+	hidden := read(&p.core, p.isHidden)
+	ui.Watch(func() bool { return hidden() && open.Get() }, func(close, _ bool) {
+		if close {
+			locked(func() { p.open.set(false); p.changed() })
+			open.Set(false)
 		}
 	})
 	ui.PopoverBase(field, open, func(panel ui.Element) {

@@ -17,3 +17,31 @@ func TestPopupEditHideIsNoUserClose(t *testing.T) {
 	p.SetVisible(true)
 	noneWithin(t, tt, closed, "OnClosed after a hide")
 }
+
+// A ShowPopup with a hide, either order, leaves it closed, as the fork's
+// hide did: closed while hidden, closed as it shows again, and no OnClosed.
+func TestPopupEditShowPopupWithAHide(t *testing.T) {
+	for _, showFirst := range []bool{true, false} {
+		closed := make(chan struct{}, 4)
+		p := newPopupEdit().OnClosed(func() { closed <- struct{}{} })
+		tt, _ := popupTester(t, p)
+		if showFirst {
+			p.ShowPopup()
+			p.SetVisible(false)
+		} else {
+			p.SetVisible(false)
+			tt.Settle()
+			p.ShowPopup()
+		}
+		tt.Settle()
+		if p.IsOpen() {
+			t.Fatalf("show first %v: IsOpen is true while hidden", showFirst)
+		}
+		p.SetVisible(true)
+		tt.Settle()
+		if p.IsOpen() || tt.Has(ByLabel("Inside")) {
+			t.Fatalf("show first %v: the popup shows after the hide", showFirst)
+		}
+		noneWithin(t, tt, closed, "OnClosed after a hide")
+	}
+}

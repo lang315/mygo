@@ -192,6 +192,7 @@ func (s *TimeSpanEditWidget) build(c *ui.Context) ui.Element {
 	}
 	return s.editFrame(c, func() {
 		in = s.editText(c, s, text)
+		in.OnChange(func() { locked(func() { s.text.commit(&s.core, text) }) }) // the draft, kept across moves
 		in.OnKey(func(k ui.KeyEvent) bool {
 			if k.Mods != 0 || k.Key != ui.KeyUp && k.Key != ui.KeyDown {
 				return false

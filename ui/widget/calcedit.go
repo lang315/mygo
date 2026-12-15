@@ -30,6 +30,7 @@ type CalcEditWidget struct {
 	onChange func()
 	text     mirror[string] // the field's: made from value, or what the user typed
 	open     mirror[bool]
+	wasOpen  bool // open as the windows last saw it: the calculator starts as it opens
 	calc     calcState
 }
 
@@ -173,9 +174,11 @@ func (e *CalcEditWidget) build(c *ui.Context) ui.Element {
 	}
 	// The user's open and close are the widget's, a setter's come back equal;
 	// the calculator starts from the value as it opens.
-	ui.Watch(open.Get, func(on, was bool) {
+	ui.Watch(open.Get, func(on, _ bool) {
 		locked(func() {
 			e.open.commit(&e.core, open)
+			was := e.wasOpen
+			e.wasOpen = on
 			if on && !was {
 				e.calc.start(e.value, e.decimals)
 				e.changed()
