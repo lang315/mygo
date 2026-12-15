@@ -233,6 +233,29 @@ func chosenColor(tt *ui.Tester, role ui.AccessRole, label string) string {
 
 // In an inactive window the chosen row shows as a ListBox's does: in ui's
 // gray, as while another control has the focus (the fork kept the accent).
+func TestTreeViewInactiveWindowShowsTheChoiceAsAListBox(t *testing.T) {
+	for _, calm := range []bool{false, true} {
+		useCalm(t, calm)
+		lb := newListBox().SetItems([]litem{{"a", "Item A"}, {"b", "Item B"}})
+		tl := tester(t, lb)
+		click(t, tl, "Item B")
+		tl.SetFocused(false)
+		list := chosenColor(tl, ui.RoleListItem, "Item B")
+		for _, cols := range []bool{false, true} {
+			tv := fiveRoots(cols)
+			tt := tester(t, tv)
+			click(t, tt, "Root 2")
+			active := chosenColor(tt, ui.RoleTreeItem, "Root 2")
+			tt.SetFocused(false)
+			if got := chosenColor(tt, ui.RoleTreeItem, "Root 2"); got != list || got == active {
+				t.Errorf("calm=%v columns=%v: the window inactive, the chosen row is %s (%s active); want the ListBox's %s",
+					calm, cols, got, active, list)
+			}
+		}
+	}
+	useCalm(t, false)
+}
+
 // Each level is indented as on the fork: the arrow of a node, or the text of
 // a leaf, starts where it did (from the row's left).
 func TestTreeViewLevelsIndentAsTheForks(t *testing.T) {
@@ -296,5 +319,16 @@ func TestTreeViewSlowClickEditsOnlyOnTheText(t *testing.T) {
 
 // Shift-click on an arrow opens that node alone, on every system: Alt-click
 // opens all inside (the keys keep ui's Shift off the Mac).
+func TestTreeViewShiftClickOnAnArrowOpensTheNodeAlone(t *testing.T) {
+	tv := fiveRoots(false)
+	r := recordTree(tv)
+	tt := tester(t, tv)
+	x, y := arrow(t, tt, "Root 1")
+	pressAt(tt, ui.Shift, x, y)
+	if ev := r.take(); !slices.Equal(tv.Expanded(), []string{"R1"}) || !slices.Equal(ev, []string{"exp:R1"}) {
+		t.Errorf("Shift-click on Root 1's arrow: expanded %v, events %v; want R1 alone", tv.Expanded(), ev)
+	}
+}
+
 // Page Down and Page Up move the choice by the rows a page shows, as on the
 // fork: off the Mac (on the Mac they only scroll).

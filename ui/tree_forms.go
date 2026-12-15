@@ -8,6 +8,21 @@ func (t *TreeElement[T, K]) IndentGap(px float32) *TreeElement[T, K] {
 	return t
 }
 
+// AltOpensAll has a click on an arrow open or close all inside the item with
+// Alt (Option) alone on every system, as the fork's trees did: Shift-click
+// then opens the item alone off the Mac too. The keys keep Shift there.
+func (t *TreeElement[T, K]) AltOpensAll() *TreeElement[T, K] {
+	t.tree.altAll = true
+	return t
+}
+
+// AltOpensAll has a click on an arrow open or close all inside the item with
+// Alt alone, as a Tree's AltOpensAll does.
+func (o *OutlineTableElement[T, K]) AltOpensAll() *OutlineTableElement[T, K] {
+	o.tree.altAll = true
+	return o
+}
+
 // IndentGap adds px between the indentation of an item below the roots and
 // its arrow, as a Tree's IndentGap does.
 func (o *OutlineTableElement[T, K]) IndentGap(px float32) *OutlineTableElement[T, K] {

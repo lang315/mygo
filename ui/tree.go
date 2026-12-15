@@ -89,6 +89,8 @@ type treeModel[T any, K comparable] struct {
 	prefix func(r TreeRow)
 	// gap is the room between the indentation and the arrow (IndentGap).
 	gap float32
+	// altAll opens all inside with Alt alone on a click (AltOpensAll).
+	altAll bool
 }
 
 // treeRow is what a TreeRow reads.
@@ -234,7 +236,11 @@ func (t *treeModel[T, K]) arrowBox(r *vrow[treeEntry[T], K], el Element) Element
 	el.OnClick(func() {
 		// Alt too everywhere: Alt-click (Option-click) on an arrow opens all
 		// inside on every system, as the fork's trees did.
-		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&(treeAllMod()|Alt) != 0)
+		all := treeAllMod() | Alt
+		if t.altAll {
+			all = Alt
+		}
+		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&all != 0)
 	})
 	t.expandable(r)
 	return el
