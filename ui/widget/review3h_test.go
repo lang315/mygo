@@ -394,3 +394,39 @@ func TestBreadCrumbTextsStayInTheirLinks(t *testing.T) {
 		}
 	}
 }
+
+// At 220 DIPs the current item shows too, shortened as the others, as the
+// fork's did.
+func TestBreadCrumbCurrentItemShowsWhenNarrow(t *testing.T) {
+	tt := zTester(t, BreadCrumb("C:", "Users", "ada", "Documents", "Projects", "mygo"), 220, 60)
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleText && a.Name == "mygo" && (a.Offscreen || a.Bounds.W <= 0 || a.Bounds.X+a.Bounds.W > 221) {
+			t.Errorf("the current item at %v, offscreen %v", a.Bounds, a.Offscreen)
+		}
+	}
+}
+
+// Focus() on a control that a box, a tab page or a closed section hides
+// waits and leaves the focus where it is: only a strip's overflow menu
+// takes it away.
+func TestFocusOnAControlHiddenByItsBoxLeavesTheFocus(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		mk   func(b Control) Control
+	}{
+		{"hidden box", func(b Control) Control { return VBox(0).Add(b).SetVisible(false) }},
+		{"tab page", func(b Control) Control { return TabControl().AddPage("one", Label("x")).AddPage("two", b) }},
+		{"closed accordion", func(b Control) Control { return Accordion().AddSection("s", b).SetOpen(-1) }},
+	} {
+		a, b := Button("A"), Button("B")
+		tt := tester(t, VBox(0).Add(a, c.mk(b)))
+		a.Focus()
+		tt.Frame()
+		b.Focus()
+		tt.Frame()
+		tt.Frame()
+		if got := focused(tt); got != "A" {
+			t.Errorf("%s: Focus() on B there moved the focus from A to %q", c.name, got)
+		}
+	}
+}

@@ -197,10 +197,10 @@ func (w *window) giveFocus() {
 		}
 		if given || !waits {
 			f.wanted = nil
-		} else if p != nil && len(p.at) > 0 && !off && w.c.Root().FocusWithin() {
-			// Made, shown and enabled, but hidden where it is, as a tool button
-			// in its strip's overflow menu: the focus leaves what had it, as the
-			// fork's went to it unseen, and keys go nowhere until it shows.
+		} else if p != nil && p.stripped && len(p.at) > 0 && !off && w.c.Root().FocusWithin() {
+			// Shown and enabled, but in its strip's overflow menu: the focus
+			// leaves what had it, as the fork's went to it unseen, and keys go
+			// nowhere until it shows.
 			w.c.ClearFocus()
 		}
 	}

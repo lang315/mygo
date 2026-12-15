@@ -155,7 +155,7 @@ func TestSetContentBackKeepsState(t *testing.T) {
 		t.Fatalf("row 25 at %v after scrolling down, was %v: the list did not scroll", before, top)
 	}
 	w.SetContent(Label("other"))
-	frame(fw)
+	wait.Until(t, "other shown", func() bool { frame(fw); return labelY(fw, "other") >= 0 })
 	w.SetContent(s)
 	// A window that took changes for a while takes the next after a breath
 	// (window.come), which a slow run, as under -race, can reach: the frame

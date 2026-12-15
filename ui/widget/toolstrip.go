@@ -41,6 +41,14 @@ func (s *ToolStripWidget) build(c *ui.Context) ui.Element {
 		ui.For(items, func(w Control) Control { return w }, func(w Control) {
 			_, sep := w.(*SeparatorWidget)
 			renderCell(w, horizontal, nil, func(e ui.Element) {
+				// Its overflow may hide it (window.giveFocus). shortcut: the mark
+				// stays if the control moves out of the strip in this window
+				// while its place lives; a strip that clears it then would tell.
+				mu.Lock()
+				if p := w.base().views[c]; p != nil {
+					p.stripped = true
+				}
+				mu.Unlock()
 				if !sep {
 					return
 				}
