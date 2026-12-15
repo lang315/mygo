@@ -53,15 +53,16 @@ func TestControlsTakeTheSkinsSizes(t *testing.T) {
 }
 
 // The box of a check box and a radio button is the skin's CheckSize: the
-// control is that much narrower than with ui's 16.
+// control, without a label whose text the skin sizes too (and each system's
+// fonts measure apart), is that much narrower than with ui's 16.
 func TestCheckBoxTakesTheSkinsCheckSize(t *testing.T) {
 	at := func(w Control) float32 {
 		r, _ := tester(t, HBox(0).Add(w)).Find("mark")
 		return r.W
 	}
 	for name, w := range map[string]func() Control{
-		"CheckBox":    func() Control { return CheckBox("mark") },
-		"RadioButton": func() Control { return RadioButton("mark") },
+		"CheckBox":    func() Control { return CheckBox("").SetAccessibleName("mark") },
+		"RadioButton": func() Control { return RadioButton("").SetAccessibleName("mark") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Cleanup(calmOff)
