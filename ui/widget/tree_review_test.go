@@ -333,12 +333,27 @@ func TestTreeViewShiftClickOnAnArrowOpensTheNodeAlone(t *testing.T) {
 }
 
 // Page Down and Page Up move the choice by the rows a page shows, as on the
-// fork: off the Mac (on the Mac they only scroll).
+// fork: off the Mac (on the Mac they only scroll). Down goes to the last row
+// that shows whole, then a page of the box's height further; up to the first
+// that shows whole. The rows' pitch is the system font's: 24 on macOS, which
+// gives the fork's r0.22, r0.47, r0.24; 25 on Linux.
 func TestTreeViewPageKeysMoveAsTheForks(t *testing.T) {
 	tv := numberedTree(3, 60).ExpandAll()
 	tt := tester(t, tv)
 	click(t, tt, "Root 0")
-	want := []string{"r0.22", "r0.47", "r0.24"}
+	box, ok1 := tt.AccessByRole(ui.RoleTree, "")
+	root, ok2 := tt.AccessByRole(ui.RoleTreeItem, "Root 0")
+	a, ok3 := tt.AccessByRole(ui.RoleTreeItem, "Node r0.0")
+	b, ok4 := tt.AccessByRole(ui.RoleTreeItem, "Node r0.1")
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		t.Fatal("no tree, Root 0, Node r0.0 or Node r0.1 to measure")
+	}
+	pitch, frame := int(b.Bounds.Y-a.Bounds.Y), int(root.Bounds.Y-box.Bounds.Y)
+	fit := (int(box.Bounds.H) - 2*frame) / pitch // rows that show whole
+	down := fit - 1                              // the last of them, Root 0 being row 0
+	further := (down*pitch + int(box.Bounds.H)) / pitch
+	node := func(row int) string { return fmt.Sprint("r0.", row-1) }
+	want := []string{node(down), node(further), node(further - down)}
 	if platform.MacKeys {
 		want = []string{"r0", "r0", "r0"}
 	}
