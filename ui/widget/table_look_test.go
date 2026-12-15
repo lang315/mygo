@@ -73,3 +73,18 @@ func nodeNamed(t *testing.T, tt *ui.Tester, role ui.AccessRole, label string) ui
 	t.Fatalf("no %v %q", role, label)
 	return ui.Rect{}
 }
+
+// The header of the check boxes' column is no column header of its own:
+// "Check all" in it is a check box, and the column headers are those of the
+// columns, as on the fork.
+func TestCheckAllIsNoColumnHeader(t *testing.T) {
+	tt := NewTester(t, fdocGrid().CheckboxColumn(), 800, 600)
+	if n, want := len(tt.FindAll(ByRole(ui.RoleColumnHeader))), len(fdocCols()); n != want {
+		t.Errorf("%d column headers, want %d", n, want)
+	}
+	if n := tt.FindAll(ByLabel("Check all")); len(n) != 1 || n[0].Role() != ui.RoleCheckBox {
+		for _, n := range n {
+			t.Errorf("Check all is a %s", roleName(n.Role()))
+		}
+	}
+}
