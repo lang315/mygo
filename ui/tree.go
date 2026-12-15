@@ -87,6 +87,10 @@ type treeModel[T any, K comparable] struct {
 	// the start of the rows in place of the indentation and the arrow.
 	indent float32
 	prefix func(r TreeRow)
+	// gap is the room between the indentation and the arrow (IndentGap).
+	gap float32
+	// altAll opens all inside with Alt alone on a click (AltOpensAll).
+	altAll bool
 }
 
 // treeRow is what a TreeRow reads.
@@ -175,7 +179,7 @@ func (t *treeModel[T, K]) start(r *vrow[treeEntry[T], K]) {
 	// The indentation and the arrow, apart from the row's gap.
 	Row().Style(style.NoShrink(true)).Children(func() {
 		if d := r.item.depth; d > 0 {
-			Box().Style(style.Width(float32(d) * t.indent))
+			Box().Style(style.Width(float32(d)*t.indent + t.gap))
 		}
 		arrow := Box().Style(treeArrowStyle.get())
 		if r.item.kids {
@@ -222,10 +226,21 @@ func (t *treeModel[T, K]) arrowBox(r *vrow[treeEntry[T], K], el Element) Element
 		return el
 	}
 	e := t.c.e
+	el.OnPress(func(down bool) {
+		// BeforePress hears a press on the arrow too: the click then starts
+		// from what is open now.
+		if p := t.l.v.pressing; down && p != nil {
+			p()
+		}
+	})
 	el.OnClick(func() {
 		// Alt too everywhere: Alt-click (Option-click) on an arrow opens all
 		// inside on every system, as the fork's trees did.
-		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&(treeAllMod()|Alt) != 0)
+		all := treeAllMod() | Alt
+		if t.altAll {
+			all = Alt
+		}
+		t.setOpen(r.item.item, !t.expanded.Peek().PeekHas(r.key), e.mods&all != 0)
 	})
 	t.expandable(r)
 	return el
@@ -268,13 +283,21 @@ func (x treeExpander[T, K]) accessExpand(open bool) { x.t.setOpen(x.r.item.item,
 func (t *treeModel[T, K]) setOpen(item T, open, all bool) {
 	l := t.l
 	k := t.key(item)
+	// The item closes before the choice moves to it, for OnChange to find
+	// both done, as the fork's trees told them: the collapse, then the choice.
+	at := -1
 	if !open {
 		if i, ok := l.ch.cursor(); ok && l.ch.sel != nil {
-			if at := t.indexOf(k, i); at >= 0 && at < i {
-				l.ch.choose(at)
+			if j := t.indexOf(k, i); j >= 0 && j < i {
+				at = j
 			}
 		}
 	}
+	defer func() {
+		if at >= 0 {
+			l.ch.choose(at)
+		}
+	}()
 	set := t.expanded.Peek()
 	reactive.Batch(func() {
 		set.Set(k, open)

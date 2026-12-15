@@ -213,6 +213,12 @@ type virtual[T any, K comparable] struct {
 	// pressing runs before a press on a row does anything (BeforePress).
 	pressing func()
 	stuck    *vrow[T, K]
+	// pageBox has a page from beyond the view take the list's frame too
+	// (PageByTheBox).
+	pageBox bool
+	// made, when set, hears each row made, once it is the list's
+	// (EditChosenFrom).
+	made func(r *vrow[T, K])
 	// side is what scrolls sideways (sideScroll), made by RowWidth.
 	side *sideScroll
 	// laidRow, when set, is told of a row placed and laid out in the view,
@@ -703,6 +709,9 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	}
 	e.mark(id, e.n(id).dirty)
 	v.rows[k] = r
+	if v.made != nil {
+		v.made(r)
+	}
 	return r
 }
 
@@ -1710,6 +1719,10 @@ type choice[K comparable] struct {
 	sel    *reactive.Signal[K]
 	appSel bool
 	set    *reactive.Set[K]
+	// oneAsMany has a choice of one take what chooses several, none being
+	// sel's key for none (ChooseOneAsMany).
+	oneAsMany bool
+	none      K
 	// selector tells each row whether it is chosen, waking two when the
 	// choice moves.
 	selector *reactive.Selector[K]
@@ -2007,7 +2020,9 @@ func (ch *choice[K]) click(i int, mods Modifiers) {
 	switch {
 	case ch.sel == nil && ch.set == nil:
 	case ch.set == nil:
-		ch.choose(i)
+		if !ch.clickOne(i, mods) {
+			ch.choose(i)
+		}
 	case mods&Shift != 0:
 		ch.extend(i, mods&Cmd != 0)
 	case mods&Cmd != 0:
@@ -2038,6 +2053,9 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 	case k.Key == KeyA && k.Mods == Cmd && multi:
 		ch.all()
 		return true
+	case k.Key == KeyA && k.Mods == Cmd && ch.oneAsMany && ch.sel != nil:
+		ch.lastOne()
+		return true
 	case k.Key == KeySpace && k.Mods == Ctrl && multi && !macKeys:
 		if in {
 			ch.toggle(cur)
@@ -2059,6 +2077,8 @@ func (ch *choice[K]) keyDown(k KeyEvent) bool {
 		how = move
 	case k.Mods == Shift && multi:
 		how = extend
+	case k.Mods == Shift && ch.oneAsMany:
+		how = move
 	case k.Mods == Cmd|Shift && ch.records != nil:
 		how = beside
 	case k.Mods == Ctrl && multi && !macKeys:
@@ -2242,6 +2262,9 @@ func (v *virtual[T, K]) page(i, d int) int {
 		return last
 	case d < 0 && i > first && i < v.last:
 		return first
+	}
+	if v.pageBox {
+		h += float64(v.e.absRect(v.id).H) - float64(v.h) // the frame too (PageByTheBox)
 	}
 	if d > 0 {
 		// Past a row taller than that, too.

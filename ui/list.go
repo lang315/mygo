@@ -121,11 +121,18 @@ type ListElement[T any, K comparable] struct {
 	// edit, as a table's cursor cell's (CellSelect); without it, the
 	// first.
 	editors    map[nodeID][]*rowEditor
+	left       *leftDraft[K] // an edit gone unfinished (editLeft)
+	onInk      bool          // a click edits on the text's letters alone (EditOnTheText)
 	rename     func()
 	pickEditor func(row nodeID, eds []*rowEditor) *rowEditor
 }
 
 func (l *ListElement[T, K]) addEditor(row nodeID, ed *rowEditor) func() {
+	if l.left != nil {
+		if k, ok := l.c.e.nodeKey(row).(K); ok && k == l.left.key {
+			l.left = nil // its row is made again: what it left is no edit now
+		}
+	}
 	if l.editors == nil {
 		l.editors = map[nodeID][]*rowEditor{}
 	}
@@ -144,6 +151,18 @@ func (l *ListElement[T, K]) addEditor(row nodeID, ed *rowEditor) func() {
 }
 
 func (l *ListElement[T, K]) editDone() { l.c.e.setFocus(l.id, true) }
+
+// editLeft keeps what the input of row held as it went still edited, as the
+// list moves elsewhere, for ChosenDraft. A row made anew in its place, as its
+// item changed, ends that edit: it keeps nothing, and forgets what it kept.
+func (l *ListElement[T, K]) editLeft(row nodeID, draft string) {
+	k, ok := l.c.e.nodeKey(row).(K)
+	if r := l.v.rows[k]; !ok || r != nil && r.node != row {
+		l.left = nil
+		return
+	}
+	l.left = &leftDraft[K]{k, draft}
+}
 
 // chosenEditor returns the EditableText the keys edit: of the row
 // chosen, and in a table choosing cells, of the cursor's cell.
@@ -200,7 +219,11 @@ func (l *ListElement[T, K]) pressEdit(r *vrow[T, K], ev PointerEvent, chosen boo
 	}
 	var ed *rowEditor
 	for _, x := range l.editors[r.node] {
-		if e.absRect(x.text).Contains(ev.Window) {
+		at := e.absRect(x.text)
+		if l.onInk {
+			at = inkOf(e, x.text)
+		}
+		if at.Contains(ev.Window) {
 			ed = x
 		}
 	}

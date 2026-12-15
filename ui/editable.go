@@ -17,6 +17,11 @@ const renameDelay = 500 * time.Millisecond
 type rowEditor struct {
 	start func() bool
 	text  nodeID
+	// draft is what the input holds while it shows, nil otherwise; resume,
+	// when set, is what the input starts from, in place of the value
+	// (ChosenDraft, EditChosenFrom).
+	draft  *Signal[string]
+	resume *string
 }
 
 // rowEditHost is a collection whose rows hold EditableTexts: addEditor
@@ -25,6 +30,8 @@ type rowEditor struct {
 type rowEditHost interface {
 	addEditor(row nodeID, ed *rowEditor) func()
 	editDone()
+	// editLeft hears what the input of row held as it went still edited.
+	editLeft(row nodeID, draft string)
 }
 
 // rowEditHostOf returns the collection whose row holds id, and the row.
@@ -94,8 +101,9 @@ func EditableText(value *Signal[string]) Element {
 		editing.Set(true)
 		return true
 	}
+	red := &rowEditor{start: start, text: id}
 	if host != nil {
-		reactive.OnCleanup(host.addEditor(row, &rowEditor{start: start, text: id}))
+		reactive.OnCleanup(host.addEditor(row, red))
 	} else {
 		// editPress is a double click's second press, which edits: the
 		// card hears none of it.
@@ -130,7 +138,18 @@ func EditableText(value *Signal[string]) Element {
 	}
 	el.Children(func() {
 		Show(editing, func() {
-			draft := NewSignal(value.Peek())
+			from, resumed := value.Peek(), red.resume != nil
+			if resumed {
+				from, red.resume = *red.resume, nil
+			}
+			draft := NewSignal(from)
+			red.draft = draft
+			reactive.OnCleanup(func() {
+				red.draft = nil
+				if host != nil && editing.Peek() {
+					host.editLeft(row, draft.Peek())
+				}
+			})
 			input := TextInput(draft)
 			input.baseStyle(l.input)
 			ed := input.ed
@@ -160,9 +179,11 @@ func EditableText(value *Signal[string]) Element {
 				}
 				return false
 			}
-			// The focus went elsewhere: what was typed stays.
+			// The focus went elsewhere: what was typed stays. Hidden, as its
+			// page is, it stays edited, for the focus to come back as the
+			// page shows again.
 			input.OnFocus(func(in bool) {
-				if !in {
+				if !in && e.shown(input.id) {
 					done(true, false)
 				}
 			})
@@ -172,6 +193,9 @@ func EditableText(value *Signal[string]) Element {
 				end = len([]rune(ed.text[:dot]))
 			}
 			ed.anchor, ed.caret = 0, end
+			if resumed {
+				ed.anchor, ed.caret = ed.n(), ed.n() // typing goes on after the draft
+			}
 			e.setFocus(input.id, true)
 		}, func() {
 			c.add(kindBox).baseStyle(l.text).Children(func() {

@@ -59,14 +59,18 @@ func treeInColumns[T any, K comparable](t *TreeViewWidget[T, K], columns []ui.Ta
 		}
 		same := func(it treeItem[K]) treeItem[K] { return it }
 		o := ui.OutlineTable(f.roots, same, f.children, columns, cell).Expanded(t.open.shown.keys()).Select(t.cursor)
-		o.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside()
+		o.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside().IndentGap(c.Theme().Space(1))
 		o.BeforePress(func() { f.press(true) }) // a click on what the window shows chosen is no change to ui
+		o.ChooseOneAsMany(noLine[K]())          // Shift, Cmd+A and Cmd-click as the fork's tree
+		o.EditOnTheText()                       // a slow click edits on the node's text, as the fork's
+		o.AltOpensAll()                         // Shift-click on an arrow opens the node alone, as the fork's
 		o.HeaderCell(func(cell ui.Element, _ int) { headerLook(c, cell) })
 		if lookOf(skinhook.KindGridHeader) != nil {
 			o.ColumnsToEdge() // the header's ground ends at the table's edge
 		}
 		if tk, scale := skinOf(c); tk != nil {
-			o.LeastHeights(tk.RowHeight*scale, tk.HeaderHeight*scale)
+			// Rows the skin's height, as the fork's, not the table's 32.
+			o.RowHeight(tk.RowHeight*scale).LeastHeights(tk.RowHeight*scale, tk.HeaderHeight*scale)
 			// The skin's chosen row while the tree has the focus, light or
 			// dark as the theme turns; without the focus, ui's gray.
 			light, dark := skinhook.Get(false), skinhook.Get(true)
@@ -82,7 +86,7 @@ func treeInColumns[T any, K comparable](t *TreeViewWidget[T, K], columns []ui.Ta
 		if activate {
 			o.OnActivate(t.activated)
 		}
-		f.name = o.SetRowName
+		f.name, f.draft, f.resume = o.SetRowName, o.ChosenDraft, o.EditChosenFrom
 		f.place = func() any { return o.Place() }
 		f.setPlace = func(v any) {
 			if p, ok := v.(ui.TablePlace[treeItem[K]]); ok { // not a place without columns

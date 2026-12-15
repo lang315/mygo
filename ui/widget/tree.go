@@ -650,6 +650,18 @@ func (t *TreeViewWidget[T, K]) takeUser() {
 		}
 	}
 	at := t.cursor.Peek()
+	if at == noLine[K]() && t.chosen.value.Len() > 0 && len(t.chosen.changed) == 0 && !t.chosen.dirty {
+		// The user chose none (a Cmd-click on the node chosen), not a setter
+		// the window has yet to show.
+		t.clearChosen()
+		t.chosen.changed, t.chosen.dirty = nil, false // ui holds cursor alone
+		t.changed()
+		if h := t.onSelect; h != nil {
+			var zero K
+			Post(func() { h(zero, false) })
+		}
+		return
+	}
 	if n := t.nodes[at.k]; n == nil || at.head != 0 || t.chosen.value.Has(at.k) {
 		return
 	}
@@ -791,6 +803,10 @@ type treeFrame[T any, K comparable] struct {
 	name     func(it treeItem[K], name string)
 	place    func() any
 	setPlace func(any)
+	// draft and resume are ui's ChosenDraft and EditChosenFrom: an edit of a
+	// label open as the tree moves opens again where it goes.
+	draft  func() (string, bool)
+	resume func(string) bool
 
 	// shapes is the tree's that the window walked the nodes for, and shape
 	// wakes ui's walk.
@@ -864,13 +880,20 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 		tr := ui.Tree(f.roots, same, f.children, f.row).Expanded(t.open.shown.keys()).Select(t.cursor)
 		// Its check box and text are read, as on the fork, where ui reads a tree
 		// item alone.
-		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside()
+		// Indented as the fork's rows, whose gap also spaced the indentation
+		// and the arrow apart.
+		tr.RowLabel(t.labelOf).Skip(func(it treeItem[K]) bool { return it.head == waitRow }).ReadInside().IndentGap(c.Theme().Space(1))
+		tr.BeforePress(func() { f.press(true) }) // a click on what the window shows chosen is no change to ui
+		tr.ChooseOneAsMany(noLine[K]())          // Shift, Cmd+A and Cmd-click as the fork's tree
+		tr.EditOnTheText()                       // a slow click edits on the node's text, as the fork's
+		tr.AltOpensAll()                         // Shift-click on an arrow opens the node alone, as the fork's
+		tr.PageByTheBox()                        // Page Down off the Mac as the fork's
 		if activate {
 			tr.OnActivate(t.activated)
 		}
 		// Not KeepRows: ui makes a row again as its node gains or loses its
 		// arrow, and keeps it otherwise, as its key is all its item holds.
-		f.el, f.name = tr.Element, tr.SetRowName
+		f.el, f.name, f.draft, f.resume = tr.Element, tr.SetRowName, tr.ChosenDraft, tr.EditChosenFrom
 		f.place = func() any { return tr.Place() }
 		f.setPlace = func(v any) {
 			if p, ok := v.(ui.ListPlace); ok { // not a place in columns
@@ -924,6 +947,21 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 	}, func(_, _ user) { take() })
 	ui.Watch(followImages(c, p, func() bool { return t.images != nil }), func(_, _ [2]int) { f.update() })
 	keep(t, "place", f.place, f.setPlace)
+	// The draft of the node chosen, which opens again only on that node.
+	type draft struct {
+		at   treeItem[K]
+		text string
+	}
+	keep(t, "edit", func() any {
+		if s, ok := f.draft(); ok {
+			return draft{t.cursor.Peek(), s}
+		}
+		return nil
+	}, func(v any) {
+		if d := v.(draft); t.cursor.Peek() == d.at {
+			f.resume(d.text)
+		}
+	})
 	return f
 }
 
@@ -1007,8 +1045,7 @@ func (f *treeFrame[T, K]) update() {
 }
 
 // row makes the row of it, after its arrow.
-func (f *treeFrame[T, K]) row(it treeItem[K], r ui.TreeRow) {
-	r.Element().OnPress(f.press) // a click on what the window shows chosen is no change to ui
+func (f *treeFrame[T, K]) row(it treeItem[K], _ ui.TreeRow) {
 	f.content(it)
 }
 
