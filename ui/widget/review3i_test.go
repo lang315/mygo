@@ -269,3 +269,22 @@ func TestEditFrameWidthInARow(t *testing.T) {
 		}
 	}
 }
+
+// The date field and the time field of a DateTimePicker are as high.
+func TestDateTimePickerFieldsAsHigh(t *testing.T) {
+	tt := zTester(t, VBox(4).Add(DateTimePicker().SetValue(yJan)), 500, 200)
+	date, time := yNode(t, tt, ui.RolePopUpButton), yNode(t, tt, ui.RoleGroup)
+	if date.Bounds.H != time.Bounds.H {
+		t.Errorf("date field %v high, time field %v", date.Bounds.H, time.Bounds.H)
+	}
+}
+
+// The date-only picker is as high as a TextBox (plain).
+func TestDateOnlyAsHighAsATextBox(t *testing.T) {
+	useCalm(t, false)
+	tt := zTester(t, VBox(0).Add(TextBox(), DateTimePicker().SetFormat(DateOnly).SetValue(yJan)), 500, 200)
+	box, date := yNode(t, tt, ui.RoleTextField), yNode(t, tt, ui.RolePopUpButton)
+	if box.Bounds.H != date.Bounds.H {
+		t.Errorf("TextBox %v high, the date field %v", box.Bounds.H, date.Bounds.H)
+	}
+}
