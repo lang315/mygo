@@ -312,3 +312,33 @@ func TestProgressBarIndeterminate(t *testing.T) {
 		t.Errorf("value %v, want 0.5", n.Now)
 	}
 }
+
+// TestSliderSteps: SliderSteps sets how far the arrows and Page Up and
+// Page Down move a slider, which assistive technology hears, and the
+// value they reach still snaps to a StepSlider's steps.
+func TestSliderSteps(t *testing.T) {
+	v, w := NewSignal(50.0), NewSignal(49.0)
+	tt := NewTester(func() {
+		Slider(v, 0, 100).Label("Volume").SliderSteps(1, 10)
+		StepSlider(w, 0, 100, 7).Label("Quality").SliderSteps(7, 10)
+	}, 300, 200)
+	tt.Frame()
+	tt.Key(0, KeyTab)
+	for _, c := range []struct {
+		k    Key
+		want float64
+	}{{KeyRight, 51}, {KeyLeft, 50}, {KeyPageUp, 60}, {KeyPageDown, 50}} {
+		tt.Key(0, c.k)
+		if v.Peek() != c.want {
+			t.Errorf("Volume, key %d: %v, want %v", c.k, v.Peek(), c.want)
+		}
+	}
+	if a := accessNode(t, tt.Access(), platform.RoleSlider, "Volume"); a.Step != 1 {
+		t.Errorf("Volume tells a step of %v, want 1", a.Step)
+	}
+	tt.Key(0, KeyTab)
+	tt.Key(0, KeyPageUp) // 59, snapped to 56
+	if w.Peek() != 56 {
+		t.Errorf("Quality, Page Up from 49: %v, want 56", w.Peek())
+	}
+}

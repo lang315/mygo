@@ -321,3 +321,29 @@ func TestSplitButtonPartsAreAGroup(t *testing.T) {
 		t.Errorf("no group around the split button's parts")
 	}
 }
+
+// 3. TrackBar's keys move as the fork's: the arrows by 1% of the range (or
+// the step), Page Up and Page Down by 10% (at least a step).
+func TestTrackBarKeyStepsAsTheForks(t *testing.T) {
+	for _, c := range []struct {
+		step, from float64
+		key        ui.Key
+		want       float64
+	}{{0, 50, ui.KeyRight, 51}, {0, 50, ui.KeyLeft, 49}, {0, 50, ui.KeyPageUp, 60}, {0, 50, ui.KeyPageDown, 40},
+		{10, 50, ui.KeyPageUp, 60}, {10, 50, ui.KeyPageDown, 40}, {7, 49, ui.KeyPageUp, 56}} {
+		tb := TrackBar(0, 100).SetStep(c.step).SetValue(c.from)
+		tt := zTester(t, tb, 400, 100)
+		tt.Find(ByRole(ui.RoleSlider)).Focus()
+		tt.Settle()
+		zKey(tt, 0, c.key)
+		if tb.Value() != c.want {
+			t.Errorf("step %g, at %g, key %d: %g, want %g", c.step, c.from, c.key, tb.Value(), c.want)
+		}
+		if c.key == ui.KeyRight && c.step == 0 {
+			if a, _ := zFindNode(tt, ui.RoleSlider, ""); a.Step != 1 {
+				s := a.Step
+				t.Errorf("continuous track tells assistive technology a step of %g, want 1", s)
+			}
+		}
+	}
+}
