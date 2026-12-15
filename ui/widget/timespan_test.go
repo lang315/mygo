@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -527,17 +525,16 @@ func TestTimeSpanInAFittedForm(t *testing.T) {
 // step to the window: it is a one-shot request.
 func TestTimeSpanMeasureKeepsTheCaretRequest(t *testing.T) {
 	s := TimeSpanEdit()
-	spanTester(t, s)
-	mu.Lock()
-	s.putCaret = spanMinutes
-	mu.Unlock()
-	// What a fitted form's refit does (Form.measureFit).
+	_, in := spanTester(t, s)
+	spanCaret(in, 4) // the minutes
+	in.Key(0, ui.KeyUp)
+	// What a fitted form's refit does (Form.measureFit). On ui 1.0 the step
+	// puts the caret at once, so the request is the caret itself: the next
+	// Up steps the minutes again.
 	ui.View(View(s)).MeasureHeight(400, 1)
-	mu.Lock()
-	got := s.putCaret
-	mu.Unlock()
-	if got != spanMinutes {
-		t.Fatalf("after a measure the caret's request is %d, want %d (minutes)", got, spanMinutes)
+	in.Key(0, ui.KeyUp)
+	if got := s.Value(); got != 2*time.Minute {
+		t.Fatalf("after a measure the caret's request is lost: two Ups made %v, want 2m (minutes)", got)
 	}
 }
 
@@ -668,11 +665,11 @@ func TestTimeSpanDisabled(t *testing.T) {
 	tt, in := spanTester(t, s)
 	for _, name := range []string{"Increase", "Decrease"} {
 		r := tt.Find(ByRole(ui.RoleButton).Label(name)).Bounds()
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(r.Center())
 		tt.Settle()
 	}
 	r := in.Bounds()
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(r.Center())
 	tt.Key(0, ui.KeyUp)
 	tt.Type("5")
 	tt.Key(0, ui.KeyTab)
