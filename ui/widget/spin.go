@@ -322,7 +322,7 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 		Style(style.Dynamic(func() style.Attr {
 			t := c.Theme()
 			return style.Of(style.Grow(1), style.Align(style.Center), style.Justify(style.Center),
-				style.Pressed(style.Background(t.SurfacePressed)))
+				style.Pressed(style.Background(t.SurfacePressed)), style.Disabled(style.Opacity(1)))
 		})).
 		OnPress(func(down bool) {
 			stop()
@@ -354,8 +354,8 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 			step()
 		}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			// The fork's arrow: a chevron stroked in the text's color, which
-			// a disabled arrow fades.
+			// The fork's arrow: a chevron stroked in the text's color, or
+			// disabled in the muted text's at half (not dimmed by ui).
 			cx, cy, d := r.X+r.W/2, r.Y+r.H/2, min(r.H, r.W)*0.22
 			var path ui.Path
 			if up {
@@ -363,7 +363,11 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 			} else {
 				path.MoveTo(cx-d, cy-d/2).LineTo(cx, cy+d/2).LineTo(cx+d, cy-d/2)
 			}
-			p.StrokePath(&path, 1.5, style.Palette.Text)
+			ink := style.Palette.Text
+			if !arrow.Available() {
+				ink = style.Palette.TextMuted.Alpha(0.5)
+			}
+			p.StrokePath(&path, 1.5, ink)
 		})
 }
 

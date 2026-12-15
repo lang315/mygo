@@ -85,8 +85,14 @@ func TestNumericUpDownArrowsAtTheMinimum(t *testing.T) {
 	if up > 80 {
 		t.Errorf("the up arrow's darkest pixel is %d, want the text's dark (the fork's: 24)", up)
 	}
-	if down < up+60 {
-		t.Errorf("the disabled down arrow's darkest pixel is %d, not faint beside the up arrow's %d", down, up)
+	if down < 160 {
+		t.Errorf("the disabled down arrow's darkest pixel is %d, want the fork's faint muted text (172)", down)
+	}
+	n.SetValue(5)
+	tt.Settle()
+	img = tt.Image()
+	if down := darkest(tt.Find(ByRole(ui.RoleButton).Label("Decrease")).Bounds()); down > 80 {
+		t.Errorf("enabled again, the down arrow's darkest pixel is %d, want the text's dark", down)
 	}
 }
 
