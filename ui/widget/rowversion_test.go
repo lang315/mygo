@@ -4,6 +4,8 @@ import (
 	"maps"
 	"slices"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // changed returns which of two versions differ.
@@ -89,5 +91,36 @@ func TestRowVersionDataGridView(t *testing.T) {
 	}
 	if len(tb.frame.lines) != 3 {
 		t.Errorf("IndexColumn: %d rows made, want 3", len(tb.frame.lines))
+	}
+}
+
+func TestRowVersionTreeView(t *testing.T) {
+	tv := fileTree()
+	tt := tester(t, tv)
+	// A, A1, A2 and B show, and B1 once B is open.
+	tv.Expand("A", "B")
+	tt.Frame()
+	shown := treeShown(tv)
+	rows := len(shown)
+	version := func() []uint64 {
+		v := make([]uint64, rows)
+		for i := range v {
+			v[i] = treeVersion(tv, shown[i])
+		}
+		return v
+	}
+	before := version()
+	tv.UpdateNode("A1", func(n *tnode) { n.name = "Alpha uno" })
+	tt.Frame()
+	after := version()
+	if got := changed(before, after); len(got) != 1 || shown[got[0]].k != "A1" {
+		t.Errorf("UpdateNode(A1): the rows %v changed their version", got)
+	}
+	before = after
+	tv.SetImage(func(*tnode) *ui.Bitmap { return nil })
+	tt.Frame()
+	after = version()
+	if got := changed(before, after); len(got) != rows {
+		t.Errorf("SetImage: %d of %d rows changed their version", len(got), rows)
 	}
 }

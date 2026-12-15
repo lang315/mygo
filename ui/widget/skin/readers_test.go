@@ -420,8 +420,8 @@ func TestSettingsRowHeightOnlyInSettingsRows(t *testing.T) {
 	}
 }
 
-// The icons of a TextBox, a DataGridView and a ListBox are the skin's Icon at
-// the text scale, and 16 without a skin.
+// The icons of a TextBox, a DataGridView, a ListBox and a TreeView are the
+// skin's Icon at the text scale, and 16 without a skin.
 func TestIconsTakeTheSkin(t *testing.T) {
 	green := solid(iconGreen)
 	img := func(*iconRow) *ui.Bitmap { return green }
@@ -437,6 +437,9 @@ func TestIconsTakeTheSkin(t *testing.T) {
 			return widget.DataGridView(key, widget.Column[iconRow]{Title: "Name", Text: name, Image: img}).SetRows(rows).SetSize(0, 200)
 		}},
 		{"ListBox", func() widget.Control { return widget.ListBox(key, name).SetImage(img).SetItems(rows).SetSize(0, 200) }},
+		{"TreeView", func() widget.Control {
+			return widget.TreeView(key, name).SetImage(img).SetRoots(rows).SetSize(0, 200)
+		}},
 	}
 	whole := ui.Rect{W: 600, H: 400}
 	for _, c := range cases {

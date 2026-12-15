@@ -11,12 +11,13 @@ type sizeRow struct{ ID, Name string }
 
 type sizeItem struct{ ID string }
 
-// portedForm is sizeForm without what ui 1.0 has not yet: the DateTimePicker
-// and the TreeView.
+// portedForm is sizeForm without what ui 1.0 has not yet: the DateTimePicker.
 func portedForm() widget.Control {
 	grid := widget.DataGridView(func(r *sizeRow) string { return r.ID },
 		widget.Column[sizeRow]{Title: "Name", Text: func(r *sizeRow) string { return r.Name }},
 	).SetRows([]sizeRow{{"1", "Ada"}, {"2", "Grace"}, {"3", "Edsger"}}).SetSize(0, 180)
+	tree := widget.TreeView(func(n *sizeItem) string { return n.ID }, func(n *sizeItem) string { return n.ID }).
+		SetRoots([]sizeItem{{"Leaf"}}).SetSize(0, 80)
 	return widget.VBox(8).Add(
 		widget.Button("OK"),
 		widget.TextBox(),
@@ -24,6 +25,7 @@ func portedForm() widget.Control {
 		widget.NumericUpDown(0, 10, 1),
 		widget.CheckBox(""),
 		grid,
+		tree,
 	)
 }
 
@@ -85,7 +87,7 @@ func TestCalmSizesWidgets(t *testing.T) {
 	got := widgetSizes(t, tt)
 	for name, want := range map[string]float32{
 		"Button": 36, "TextBox": 36, "ComboBox": 36, "NumericUpDown": 36,
-		"CheckBox box": 15, "DataGridView header": 30, "DataGridView row": 30,
+		"CheckBox box": 15, "DataGridView header": 30, "DataGridView row": 30, "TreeView row": 30,
 	} {
 		if !same(got[name], want) {
 			t.Errorf("with Calm, %s is %v, want %v", name, got[name], want)
@@ -143,13 +145,13 @@ func TestSizesWidgets(t *testing.T) {
 		}
 		got["NumericUpDown"] = check.Y - 8 - (combo.Y + combo.H + 8)
 		want := map[string]float32{
-			"CheckBox box": tk.check, "DataGridView header": tk.header, "DataGridView row": tk.row,
+			"CheckBox box": tk.check, "DataGridView header": tk.header, "DataGridView row": tk.row, "TreeView row": tk.row,
 		}
 		for _, name := range []string{"Button", "TextBox", "ComboBox", "NumericUpDown"} {
 			want[name] = max(tk.control, content[name])
 		}
-		if len(want) != 7 {
-			t.Fatalf("%d sizes, want 7", len(want))
+		if len(want) != 8 {
+			t.Fatalf("%d sizes, want 8", len(want))
 		}
 		for name, w := range want {
 			if !same(got[name], w) {

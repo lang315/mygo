@@ -26,6 +26,18 @@ func TestDataGridViewPanelTextOverridesTheLanguage(t *testing.T) {
 	}
 }
 
+func TestTreeViewLoadingRowSpeaksTheAppsLanguage(t *testing.T) {
+	inLocale(t, "vi")
+	tv := newTree().SetRoots([]tnode{{"A", "Alpha"}}).SetHasChildren("A", true)
+	tt := tester(t, tv)
+	x, y := arrow(t, tt, "Alpha")
+	tt.ClickAt(point(x, y))
+	tt.Frame()
+	if !shows(tt, "Đang tải…") {
+		t.Errorf("texts %q", tt.Texts())
+	}
+}
+
 // Selected and checked are different words, with counts of their own.
 func TestDataGridViewPanelTellsSelectedFromChecked(t *testing.T) {
 	inLocale(t, "vi")

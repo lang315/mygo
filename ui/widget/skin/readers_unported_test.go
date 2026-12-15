@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui/widget"
 )
 
-// The icons of a TextBox, a DataGridView, a ListBox, a TreeView and a small
-// icon ListView are the skin's Icon at the text scale, and 16 without a
+// The rows of TestIconsTakeTheSkin that wait on ListView: a small icon
+// ListView's icons are the skin's Icon at the text scale, and 16 without a
 // skin; a ListView's large icons keep their SetIconSize.
 func TestIconsTakeTheSkinUnported(t *testing.T) {
 	green := solid(iconGreen)
@@ -24,9 +24,6 @@ func TestIconsTakeTheSkinUnported(t *testing.T) {
 		name string
 		make func() widget.Control
 	}{
-		{"TreeView", func() widget.Control {
-			return widget.TreeView(key, name).SetImage(img).SetRoots(rows).SetSize(0, 200)
-		}},
 		{"ListView", func() widget.Control {
 			return widget.ListView(key, widget.Column[iconRow]{Title: "Name", Text: name}).SetImage(img).
 				SetView(widget.ViewSmallIcon).SetRows(rows).SetSize(0, 200)

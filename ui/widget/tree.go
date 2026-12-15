@@ -111,6 +111,7 @@ type TreeViewWidget[T any, K comparable] struct {
 func TreeView[T any, K comparable](key func(*T) K, text func(*T) string) *TreeViewWidget[T, K] {
 	t := &TreeViewWidget[T, K]{key: key, text: text, nodes: map[K]*treeNode[T, K]{}, cursor: ui.NewSignal(noLine[K]())}
 	t.init(t)
+	t.fills, t.names = true, true // it stretches across, and names its own element
 	return t
 }
 
@@ -876,7 +877,15 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 				tr.SetPlace(p)
 			}
 		}
-		look = func(a ...style.Attr) { tr.SelectionLook(a...) }
+		look = func(a ...style.Attr) {
+			tr.SelectionLook(a...)
+			// The skin's row height is the row's, as the fork's, not that
+			// of what the row holds with ui's padding around it. After
+			// SelectionLook, which sets the rows' style again.
+			if tk, scale := skinOf(c); tk.RowHeight > 0 {
+				tr.RowStyle(style.Of(style.PaddingY(0), style.Height(tk.RowHeight*scale)))
+			}
+		}
 	}
 	e := f.el
 	e.KeepScrollbars(true) // as the fork's lists: also with the pointer elsewhere

@@ -31,20 +31,15 @@ func TestFillKeepsTheAlignmentAChildAsksFor(t *testing.T) {
 	}
 }
 
-type packedKind struct {
-	name string
-	role ui.AccessRole
-	make func() Control
-}
-
-// packedUnported is the tree of n rows, which is not ported: nil without it.
-var packedUnported func(n int) packedKind
-
 // A list, a table or a tree packed to expand and fill takes the room its
 // boxes leave, however the boxes nest, and builds only the rows in it.
 func TestPackedVirtualizedWidgetsTakeTheRemainingHeightWhateverTheNesting(t *testing.T) {
 	const rows = 300
-	kinds := []packedKind{
+	kinds := []struct {
+		name string
+		role ui.AccessRole
+		make func() Control
+	}{
 		{"ListBox", ui.RoleListItem, func() Control {
 			items := make([]litem, rows)
 			for i := range items {
@@ -59,9 +54,13 @@ func TestPackedVirtualizedWidgetsTakeTheRemainingHeightWhateverTheNesting(t *tes
 			}
 			return testTable(all...)
 		}},
-	}
-	if packedUnported != nil {
-		kinds = append(kinds, packedUnported(rows))
+		{"TreeView", ui.RoleTreeItem, func() Control {
+			roots := make([]tnode, rows)
+			for i := range roots {
+				roots[i] = tnode{fmt.Sprint("n", i), fmt.Sprint("Node ", i)}
+			}
+			return newTree().SetRoots(roots)
+		}},
 	}
 	nestings := []struct {
 		name string

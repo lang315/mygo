@@ -94,8 +94,7 @@ func TestCheckedListBoxBoxClickStillChecks(t *testing.T) {
 	}
 }
 
-// ListBox and TreeView rows are as they were (TreeView's:
-// TestListBoxAndTreeViewKeepTheirNodesUnported).
+// ListBox and TreeView rows are as they were.
 func TestListBoxAndTreeViewKeepTheirNodes(t *testing.T) {
 	tt := tester(t, fruitBox())
 	if items, _ := itemNodes(tt, ui.RoleListItem); len(items) != len(fruit) {
@@ -105,5 +104,9 @@ func TestListBoxAndTreeViewKeepTheirNodes(t *testing.T) {
 		if n.Checked {
 			t.Errorf("a plain ListBox item is checked: %v", n)
 		}
+	}
+	tr := tester(t, fileTree())
+	if _, named := itemNodes(tr, ui.RoleTreeItem); named["Alpha"] != 2 {
+		t.Errorf("TreeView: %d nodes named Alpha, the rows deliberately show their text", named["Alpha"])
 	}
 }

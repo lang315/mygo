@@ -131,6 +131,12 @@ func TestImagesByDrivesListBoxAndTreeViewImages(t *testing.T) {
 	if ImagesBy(il, func(p *pic) string { return p.icon })(&items[1]) != nil {
 		t.Error("an unknown key gave an image")
 	}
+	tv := TreeView(func(p *pic) string { return p.id }, func(p *pic) string { return p.name }).
+		SetRoots(items[:1]).SetImage(ImagesBy(il, func(p *pic) string { return p.icon }))
+	tt = tester(t, tv)
+	if bluePixels2(tt, find(t, tt, "First")) == 0 {
+		t.Error("the tree node shows no image")
+	}
 }
 
 func bluePixels2(tt *ui.Tester, r ui.Rect) int {
@@ -276,5 +282,11 @@ func TestImageListSizeSetsTheDrawnSide(t *testing.T) {
 	tt := tester(t, lb)
 	if n := bluePixels2(tt, find(t, tt, "First")); n < 24*24 || n > 24*24+4*24 {
 		t.Errorf("list box: %d blue pixels, want about %d", n, 24*24)
+	}
+	tv := TreeView(func(p *pic) string { return p.id }, func(p *pic) string { return p.name }).
+		SetRoots(items).SetImageList(il, key)
+	tt = tester(t, tv)
+	if n := bluePixels2(tt, find(t, tt, "First")); n < 24*24 || n > 24*24+4*24 {
+		t.Errorf("tree view: %d blue pixels, want about %d", n, 24*24)
 	}
 }
