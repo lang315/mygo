@@ -168,3 +168,22 @@ func TestAvatar(t *testing.T) {
 		t.Error("initials")
 	}
 }
+
+// TestBreadcrumbsTooNarrow: a path narrower than its items shortens their
+// texts, each in its link, rather than running them over each other.
+func TestBreadcrumbsTooNarrow(t *testing.T) {
+	tt := NewTester(func() {
+		Breadcrumbs([]string{"C:", "Users", "ada", "Documents", "Projects", "mygo"}, nil)
+	}, 200, 60)
+	tt.Frame()
+	nodes := tt.AccessAll()
+	for i, a := range nodes {
+		if a.Role != RoleLink || i+1 >= len(nodes) || nodes[i+1].Role != RoleText || nodes[i+1].Offscreen {
+			continue
+		}
+		txt := nodes[i+1]
+		if right, end := txt.Bounds.X+txt.Bounds.W, a.Bounds.X+a.Bounds.W; right > end+1 {
+			t.Errorf("crumb %q: text ends at %.0f, its link at %.0f", a.Name, right, end)
+		}
+	}
+}

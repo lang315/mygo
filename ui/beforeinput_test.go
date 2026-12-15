@@ -45,3 +45,26 @@ func TestBeforeInput(t *testing.T) {
 		t.Errorf("committed in an input gone: %q, want abcd2 still", text.Peek())
 	}
 }
+
+// TestBeforeInputRemakeKeepsTheKey: a key right after BeforeInput remade
+// what holds the focus goes to the element in its place, not nowhere.
+func TestBeforeInputRemakeKeepsTheKey(t *testing.T) {
+	gen, text := NewSignal(0), NewSignal("")
+	var late func()
+	tt := NewTester(func() {
+		Current().BeforeInput(func() {
+			if late != nil {
+				late()
+				late = nil
+			}
+		})
+		DynamicOn(gen.Get, func(int) { TextInput(text) })
+	}, 200, 100)
+	tt.Frame()
+	tt.Key(0, KeyTab)
+	late = func() { gen.Set(1) }
+	tt.Type("x")
+	if text.Peek() != "x" {
+		t.Errorf("typed right after a remake: %q, want x", text.Peek())
+	}
+}

@@ -41,6 +41,14 @@ func (s *ToolStripWidget) build(c *ui.Context) ui.Element {
 		ui.For(items, func(w Control) Control { return w }, func(w Control) {
 			_, sep := w.(*SeparatorWidget)
 			renderCell(w, horizontal, nil, func(e ui.Element) {
+				// Its overflow may hide it (window.giveFocus). shortcut: the mark
+				// stays if the control moves out of the strip in this window
+				// while its place lives; a strip that clears it then would tell.
+				mu.Lock()
+				if p := w.base().views[c]; p != nil {
+					p.stripped = true
+				}
+				mu.Unlock()
 				if !sep {
 					return
 				}
@@ -55,6 +63,7 @@ func (s *ToolStripWidget) build(c *ui.Context) ui.Element {
 			})
 		})
 	})
+	bar.ToolbarWraps(true) // as the fork's strip, a FocusGroup
 	// Its controls as high as the highest, as the fork's strip drew them.
 	return bar.Style(style.Align(style.Stretch), style.Dynamic(func() style.Attr {
 		tk, scale := skinOf(c)
@@ -93,6 +102,7 @@ type ToolButtonWidget struct {
 func ToolButton(text string) *ToolButtonWidget {
 	b := &ToolButtonWidget{text: text}
 	b.init(b)
+	b.control = true // as high as a Button
 	b.lookAs(skinhook.KindToolButton)
 	b.selected = func() bool { return b.toggle && b.on.value }
 	return b
@@ -186,7 +196,10 @@ func (b *ToolButtonWidget) build(c *ui.Context) ui.Element {
 	if toggle {
 		s := b.on.signal(&b.core, "on")
 		e = ui.ToggleFace(s, "").OnChange(toggled(&b.core, &b.on, s, &b.onChange))
-		e.Style(style.Dynamic(func() style.Attr { return checkedLook(c, s.Get()) }))
+		// Flat and padded as ui's Toolbar makes its buttons, which it leaves
+		// toggles out of; checked, the theme's pressed face, a skin's too.
+		e.Style(toolFlat)
+		e.Style(style.Dynamic(func() style.Attr { return pressedLook(c, s.Get()) }))
 	} else {
 		e = ui.Button("").OnClick(b.onClicked)
 	}
@@ -214,6 +227,10 @@ func (b *ToolButtonWidget) build(c *ui.Context) ui.Element {
 	})
 	return e
 }
+
+// toolFlat is the look ui's Toolbar gives its buttons: no face, no border,
+// and its padding (ui's buttonPadY, 10).
+var toolFlat = style.Of(style.Background(style.Transparent), style.BorderWidth(0), style.Padding(6, 10))
 
 // onClicked is ui's OnClick callback: it runs the OnClick of the moment.
 func (b *ToolButtonWidget) onClicked() {

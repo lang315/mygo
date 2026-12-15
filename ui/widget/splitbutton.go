@@ -23,6 +23,7 @@ type SplitButtonWidget struct {
 func SplitButton(text string, items ...MenuItem) *SplitButtonWidget {
 	b := &SplitButtonWidget{text: text, items: items}
 	b.init(b)
+	b.control = true // as high as a Button
 	return b
 }
 
