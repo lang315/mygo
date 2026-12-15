@@ -83,7 +83,7 @@ func (f *FlyoutPanelWidget) OnClosed(fn func()) *FlyoutPanelWidget {
 }
 
 func (f *FlyoutPanelWidget) build(c *ui.Context) ui.Element {
-	open := f.open.signal(&f.core, "open")
+	open, user := f.open.signalUser(&f.core, "open")
 	// 1 in, 0 out of the owner's box; reduced motion jumps. Closing, the panel
 	// goes at 1% out: the spring's last quarter second would hold the owner's
 	// pointer and focus for a pixel.
@@ -96,7 +96,6 @@ func (f *FlyoutPanelWidget) build(c *ui.Context) ui.Element {
 	var owner, panel ui.Element
 	var back *ui.FocusPlace // where the focus was in the owner as the panel opened
 	had := false
-	user := f.open.userChange()
 	ui.Watch(open.Get, func(on, _ bool) {
 		if on {
 			back = owner.FocusPlace()
