@@ -86,7 +86,7 @@ func treeInColumns[T any, K comparable](t *TreeViewWidget[T, K], columns []ui.Ta
 		if activate {
 			o.OnActivate(t.activated)
 		}
-		f.name = o.SetRowName
+		f.name, f.draft, f.resume = o.SetRowName, o.ChosenDraft, o.EditChosenFrom
 		f.place = func() any { return o.Place() }
 		f.setPlace = func(v any) {
 			if p, ok := v.(ui.TablePlace[treeItem[K]]); ok { // not a place without columns

@@ -81,6 +81,70 @@ func (l *ListElement[T, K]) PageByTheBox() *ListElement[T, K] {
 	return l
 }
 
+// ChosenDraft returns what the input of the EditableText of the row chosen
+// holds while it is edited, and whether it is: for an app to keep an edit
+// open as the list moves elsewhere (EditChosenFrom), also as the list goes,
+// after its rows went.
+func (l *ListElement[T, K]) ChosenDraft() (string, bool) {
+	// Not Valid: the list may be going, as what is kept of it is saved.
+	if ed := l.chosenEditor(); ed != nil && ed.draft != nil {
+		return ed.draft.Peek(), true
+	}
+	// The input went first, as the list goes.
+	if i, ok := l.ch.cursor(); ok && l.left != nil && l.left.key == l.ch.key(i) {
+		return l.left.text, true
+	}
+	return "", false
+}
+
+// leftDraft is what the input of the row of key held as it went still edited.
+type leftDraft[K comparable] struct {
+	key  K
+	text string
+}
+
+// EditChosenFrom starts editing the EditableText of the row chosen, as
+// EditChosen does, with draft in its input in place of its value and the
+// caret after it, and reports whether there is one to edit, or a row chosen
+// not made yet, which edits as it is made.
+func (l *ListElement[T, K]) EditChosenFrom(draft string) bool {
+	if !l.Valid() {
+		return false
+	}
+	var ok bool
+	l.c.e.handle(func() {
+		l.left, l.v.made = nil, nil
+		if ok = l.resumeChosen(draft); ok {
+			return
+		}
+		if _, ok = l.ch.cursor(); ok {
+			// The row chosen is not made yet, as the list just showed.
+			l.v.made = func(r *vrow[T, K]) {
+				if l.ch.chosen(r.key) {
+					l.v.made = nil
+					l.resumeChosen(draft)
+				}
+			}
+		}
+	})
+	return ok
+}
+
+// resumeChosen edits the EditableText of the row chosen from draft,
+// reporting whether there is one.
+func (l *ListElement[T, K]) resumeChosen(draft string) bool {
+	ed := l.chosenEditor()
+	if ed == nil {
+		return false
+	}
+	ed.resume = &draft
+	ok := ed.start()
+	if !ok {
+		ed.resume = nil
+	}
+	return ok
+}
+
 // EditOnTheText has a click on the row chosen edit its EditableText only on
 // the text's letters, not on the room its box fills after them, as WinForms'
 // TreeView edits a node's label. Set it before the list shows.
@@ -125,4 +189,14 @@ func textIn(e *engine, id nodeID) nodeID {
 		}
 	}
 	return 0
+}
+
+// ChosenDraft returns what the input of the EditableText of the row chosen
+// holds while it is edited, as a List's ChosenDraft does.
+func (o *OutlineTableElement[T, K]) ChosenDraft() (string, bool) { return o.table.Rows.ChosenDraft() }
+
+// EditChosenFrom starts editing the EditableText of the row chosen with
+// draft, as a List's EditChosenFrom does.
+func (o *OutlineTableElement[T, K]) EditChosenFrom(draft string) bool {
+	return o.table.Rows.EditChosenFrom(draft)
 }

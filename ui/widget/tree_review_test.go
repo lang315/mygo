@@ -352,3 +352,51 @@ func TestTreeViewPageKeysMoveAsTheForks(t *testing.T) {
 		t.Errorf("Page Down, Page Down, Page Up from Root 0 chose %v, want %v", got, want)
 	}
 }
+
+// A label edit open as the tree moves to another place, or as its page hides
+// and shows again, stays open with what the user typed: Enter then keeps it,
+// and nothing was committed meanwhile.
+func TestTreeViewKeepsAnOpenLabelEditAcrossMovesAndPages(t *testing.T) {
+	type host struct {
+		name string
+		make func(tv Control) (Control, func())
+	}
+	move := func(tv Control) (Control, func()) {
+		a, b := VBox(0), VBox(0)
+		a.Add(tv)
+		return HBox(0).Add(a, b), func() { a.Remove(tv); b.Add(tv) }
+	}
+	hosts := []host{{"move", move}, {"move in columns", move}}
+	for _, h := range pageHosts {
+		hosts = append(hosts, host{h.name, func(tv Control) (Control, func()) {
+			w, show := h.make(tv, Label("other"))
+			return w, func() { show(1); runAway(func() {}); show(0) }
+		}})
+	}
+	for _, h := range hosts {
+		t.Run(h.name, func(t *testing.T) {
+			edits := make(chan string, 8)
+			keep := true
+			tv := editTree(edits, &keep)
+			if h.name == "move in columns" {
+				tv.SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }})
+			}
+			w, away := h.make(tv.SetSize(300, 200))
+			tt := NewTester(t, w, 700, 300)
+			tt.Find(ByRole(ui.RoleTreeItem).Label("Beta")).Click()
+			tt.Key(0, ui.KeyF2)
+			tt.Settle()
+			tt.Type("Zed")
+			tt.Settle()
+			away()
+			tt.Settle()
+			quietEdits(t, edits, "the move")
+			tt.Type("ra")
+			tt.Key(0, ui.KeyEnter)
+			tt.Settle()
+			if got := soon(t, edits); got != "B Zedra" {
+				t.Fatalf("Enter after the move: OnAfterLabelEdit got %q, want B Zedra", got)
+			}
+		})
+	}
+}

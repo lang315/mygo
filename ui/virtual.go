@@ -216,6 +216,9 @@ type virtual[T any, K comparable] struct {
 	// pageBox has a page from beyond the view take the list's frame too
 	// (PageByTheBox).
 	pageBox bool
+	// made, when set, hears each row made, once it is the list's
+	// (EditChosenFrom).
+	made func(r *vrow[T, K])
 	// side is what scrolls sideways (sideScroll), made by RowWidth.
 	side *sideScroll
 	// laidRow, when set, is told of a row placed and laid out in the view,
@@ -706,6 +709,9 @@ func (v *virtual[T, K]) make(i int, k K, it T) *vrow[T, K] {
 	}
 	e.mark(id, e.n(id).dirty)
 	v.rows[k] = r
+	if v.made != nil {
+		v.made(r)
+	}
 	return r
 }
 

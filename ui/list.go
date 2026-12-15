@@ -121,7 +121,8 @@ type ListElement[T any, K comparable] struct {
 	// edit, as a table's cursor cell's (CellSelect); without it, the
 	// first.
 	editors    map[nodeID][]*rowEditor
-	onInk      bool // a click edits on the text's letters alone (EditOnTheText)
+	left       *leftDraft[K] // an edit gone unfinished (editLeft)
+	onInk      bool          // a click edits on the text's letters alone (EditOnTheText)
 	rename     func()
 	pickEditor func(row nodeID, eds []*rowEditor) *rowEditor
 }
@@ -145,6 +146,14 @@ func (l *ListElement[T, K]) addEditor(row nodeID, ed *rowEditor) func() {
 }
 
 func (l *ListElement[T, K]) editDone() { l.c.e.setFocus(l.id, true) }
+
+// editLeft keeps what the input of the row chosen held as it went still
+// edited, as the list moves elsewhere, for ChosenDraft.
+func (l *ListElement[T, K]) editLeft(draft string) {
+	if i, ok := l.ch.cursor(); ok {
+		l.left = &leftDraft[K]{l.ch.key(i), draft}
+	}
+}
 
 // chosenEditor returns the EditableText the keys edit: of the row
 // chosen, and in a table choosing cells, of the cursor's cell.

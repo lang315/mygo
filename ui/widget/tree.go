@@ -803,6 +803,10 @@ type treeFrame[T any, K comparable] struct {
 	name     func(it treeItem[K], name string)
 	place    func() any
 	setPlace func(any)
+	// draft and resume are ui's ChosenDraft and EditChosenFrom: an edit of a
+	// label open as the tree moves opens again where it goes.
+	draft  func() (string, bool)
+	resume func(string) bool
 
 	// shapes is the tree's that the window walked the nodes for, and shape
 	// wakes ui's walk.
@@ -889,7 +893,7 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 		}
 		// Not KeepRows: ui makes a row again as its node gains or loses its
 		// arrow, and keeps it otherwise, as its key is all its item holds.
-		f.el, f.name = tr.Element, tr.SetRowName
+		f.el, f.name, f.draft, f.resume = tr.Element, tr.SetRowName, tr.ChosenDraft, tr.EditChosenFrom
 		f.place = func() any { return tr.Place() }
 		f.setPlace = func(v any) {
 			if p, ok := v.(ui.ListPlace); ok { // not a place in columns
@@ -943,6 +947,12 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 	}, func(_, _ user) { take() })
 	ui.Watch(p.ver.Get, func(_, _ int) { f.update() })
 	keep(t, "place", f.place, f.setPlace)
+	keep(t, "edit", func() any {
+		if s, ok := f.draft(); ok {
+			return s
+		}
+		return nil
+	}, func(v any) { f.resume(v.(string)) })
 	return f
 }
 
