@@ -343,7 +343,9 @@ func (b *core) late(p *place, e ui.Element, has *lateParts) {
 	if name {
 		has.name = true
 		has.scope.Run(func() {
-			e.Label(read(b, func() string { return b.accName })) // "" is the name of what it shows
+			// The field that takes the focus, as the fork's: a date picker's
+			// date field, not the group around it. "" is the name of what it shows.
+			has.field.Label(read(b, func() string { return b.accName }))
 		})
 	}
 	if click {

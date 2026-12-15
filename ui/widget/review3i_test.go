@@ -288,3 +288,21 @@ func TestDateOnlyAsHighAsATextBox(t *testing.T) {
 		t.Errorf("TextBox %v high, the date field %v", box.Bounds.H, date.Bounds.H)
 	}
 }
+
+// SetAccessibleName names the control's own node (the date field, the
+// stepper), not a group around it.
+func TestSetAccessibleNameNamesTheEditor(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		role ui.AccessRole
+		w    Control
+	}{
+		{"DateTimePicker", ui.RolePopUpButton, DateTimePicker().SetAccessibleName("ZZ")},
+		{"DomainUpDown", ui.RoleStepper, DomainUpDown("a", "b").SetAccessibleName("ZZ")},
+	} {
+		tt := NewTester(t, VBox(0).Add(c.w), 0, 0)
+		if named := tt.FindAll(ByLabel("ZZ")); len(named) != 1 || named[0].Role() != c.role {
+			t.Errorf("%s: named %v, want one %v", c.name, named, c.role)
+		}
+	}
+}
