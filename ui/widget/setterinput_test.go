@@ -112,6 +112,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	}
 	masked := MaskedTextBox("000-000")
 	edit := ButtonEdit(EditButton{Kind: EditEllipsis}).SetText("abc")
+	pop := PopupEdit(CheckBox("Inside")).SetText("Columns")
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
 		num("Up", false, nil, 50, keys(ui.KeyUp), 51),
@@ -171,6 +172,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		updown("Up", keys(ui.KeyUp), "Wed"),
 		updown("arrow", click("Decrement"), "Fri"),
 		{name: "MaskedTextBox typing", w: masked, first: text("12"), set: func() { masked.SetText("45") }, do: text("1"), got: func() any { return masked.Text() }, want: "451"},
+		{name: "PopupEdit click on the field", w: pop, set: func() { pop.ShowPopup() }, do: click("Columns"), got: func() any { return pop.IsOpen() }, want: false, nofoci: true},
 		{name: "ButtonEdit typing", w: edit, first: keys(ui.KeyEnd), set: func() { edit.SetText("xyz") }, do: text("1"), got: func() any { return edit.Text() }, want: "xyz1"},
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "TrackBar arrow", w: track, set: func() { track.SetValue(50) }, do: keys(ui.KeyRight), got: func() any { return track.Value() }, want: 60.0},
