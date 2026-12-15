@@ -55,3 +55,22 @@ func TestGridEditor(t *testing.T) {
 		})
 	}
 }
+
+// The row of the cell being edited keeps its height where its text gives it,
+// over the rows' least: a line taller than the editor's least would make (a
+// large text scale here, Windows' metrics at 1.1).
+func TestGridEditorKeepsATallRow(t *testing.T) {
+	for _, scale := range []float32{1.5, 2} {
+		grid := gridOf().EditColumn("Name", widget.CellEditor[sizeRow]{Set: func(r *sizeRow, s string) { r.Name = s }})
+		tt, _ := showIn(t, grid, 400, 300, look{nil, false, scale})
+		at := nodeOf(t, tt, ui.RoleRow, "Grace")
+		tt.ClickAt(ui.Point{X: at.X + 40, Y: at.Y + at.H/2})
+		tt.Settle()
+		before := nodeOf(t, tt, ui.RoleRow, "Grace")
+		tt.Key(0, ui.KeyF2)
+		tt.Settle()
+		if r := nodeOf(t, tt, ui.RoleRow, "Grace"); r != before {
+			t.Errorf("at %v the row edited went from %v to %v", scale, before, r)
+		}
+	}
+}

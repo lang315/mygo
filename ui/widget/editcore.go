@@ -39,10 +39,12 @@ type editCore struct {
 }
 
 // editorStyle puts the text of the editor where the cell's was, within its
-// padding and border, over those of the cell: it takes no more height than the
-// text did, so that the row keeps its own. Its text is the window's, not that of
-// the row chosen it is in, as its ground is.
-var editorStyle = style.Of(style.Grow(1), style.MinWidth(40), style.MinHeight(24), style.Padding(1, 8), style.Margin(-5, -9),
+// padding and border, over those of the cell. Its margins take back its padding
+// and border, and it has no least height of a field's, so it is as high as the
+// text's line under any text metrics and scale, and the row keeps its height.
+// Its text is the window's, not that of the row chosen it is in, as its ground
+// is.
+var editorStyle = style.Of(style.Grow(1), style.MinWidth(40), style.MinHeight(0), style.Padding(3, 8), style.BorderWidth(1), style.Margin(-4, -9),
 	style.Radius(4), style.TextColor(style.Palette.Text))
 
 // build makes the editor of the cell being edited, in place of its text.
