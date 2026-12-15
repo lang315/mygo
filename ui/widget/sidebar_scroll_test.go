@@ -239,6 +239,9 @@ func TestSidebarAndTabControlPagesThatAskForRoomKeepIt(t *testing.T) {
 		"PackEnd": func() Control {
 			return VBox(4).Add(Label("top")).PackEnd(Button("Apply"), false, false).Expand()
 		},
+		"WebBrowser": func() Control {
+			return VBox(4).Pack(WebBrowser(), true, true).Add(Button("Apply")).Expand()
+		},
 	}
 	for name, page := range pages {
 		for host, mk := range map[string]func() Control{
@@ -511,12 +514,16 @@ func TestSidebarPageKeepsTheRowsOfAListItHolds(t *testing.T) {
 // nothing, posts nothing, calls no handler, and leaves the page shown.
 func TestFitMeasuringHiddenSidebarPagesIsInert(t *testing.T) {
 	var calls atomic.Int32
+	hook := func() { calls.Add(1) }
+	webViewCreateHook.Store(&hook)
+	t.Cleanup(func() { webViewCreateHook.Store(nil) })
 	items := make([]litem, 50)
 	for i := range items {
 		items[i] = litem{fmt.Sprint("k", i), fmt.Sprint("Item ", i)}
 	}
 	handler := func() { calls.Add(1) }
 	page := VBox(4).Add(
+		WebBrowser(),
 		ComboBox(Option{"a", "A"}, Option{"b", "B"}).SetValue("b").OnChange(handler),
 		TextBox().SetText("x").OnChange(handler).OnFocusOut(handler).Focus(),
 		NumericUpDown(0, 10, 1).SetValue(3).OnChange(handler),

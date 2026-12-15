@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -9,12 +7,9 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
-
-// buildingForm is the form whose view is building. Only views touch it,
-// under mu.
-var buildingForm *Form
 
 // webViewCreateHook runs just before a web view is made, for tests to check
 // that no lock is held.
@@ -46,6 +41,7 @@ type WebBrowserWidget struct {
 	form     *Form         // the form the view belongs to
 	view     *mygo.WebView // nil until made
 	creating bool
+	owner    *Form  // the form that built the control last: its window has the view
 	seq      uint64 // counts Navigate and SetDocumentText: the latest load wins
 
 	onNavigating func(url string) bool
@@ -233,28 +229,65 @@ func (b *WebBrowserWidget) OnTitleChanged(fn func(title string)) *WebBrowserWidg
 }
 
 func (b *WebBrowserWidget) build(c *ui.Context) ui.Element {
-	f := buildingForm
-	if b.view != nil && (b.view.IsDestroyed() || b.form != f) {
-		// Its window closed, or the control moved to another form: one view
-		// per control.
-		old := b.view
-		b.view, b.form = nil, nil
-		if !old.IsDestroyed() {
-			Post(old.Destroy)
-		}
+	win := windowOf(c)
+	if win.measuring {
+		return ui.Box().Style(style.Grow(1), style.Height(300)) // a web view has no height of its own
 	}
-	if b.view == nil && !b.creating && f != nil && f.win != nil {
+	mu.Lock()
+	f := win.form
+	if f != nil {
+		b.owner = f
+	}
+	mu.Unlock()
+	if f == nil {
+		return ui.Box().Style(style.Grow(1)) // a Tester or a plain view: no window to make a view in
+	}
+	formWin := read(&f.core, func() *mygo.Window { return f.win })
+	// view is the view this form shows, nil while it has none or the control
+	// moved to another form.
+	view := read(&b.core, func() *mygo.WebView {
+		if b.owner != f || b.form != f || b.view == nil || b.view.IsDestroyed() {
+			return nil
+		}
+		return b.view
+	})
+	ui.WatchFunc(func() bool { formWin(); view(); return true }, func(bool, bool) { b.ensure(f) }, nil)
+	return ui.Column().Style(style.Grow(1)).Children(func() {
+		ui.DynamicOn(view, func(v *mygo.WebView) {
+			if v == nil {
+				ui.Box().Style(style.Grow(1))
+				return
+			}
+			ui.WebView(v).Style(style.Grow(1))
+		})
+	})
+}
+
+// ensure has the view made in f's window once it is shown, if f built the
+// control last: one view per control.
+func (b *WebBrowserWidget) ensure(f *Form) {
+	var old *mygo.WebView
+	var win *mygo.Window
+	mu.Lock()
+	if b.owner != f {
+		mu.Unlock()
+		return
+	}
+	if b.view != nil && (b.view.IsDestroyed() || b.form != f) {
+		// Its window closed, or the control moved to another form.
+		old, b.view, b.form = b.view, nil, nil
+	}
+	if b.view == nil && !b.creating && f.win != nil {
 		b.creating = true
-		win := f.win
+		win = f.win
+	}
+	mu.Unlock()
+	if old != nil && !old.IsDestroyed() {
+		Post(old.Destroy)
+	}
+	if win != nil {
 		Post(func() { b.create(f, win) })
 	}
-	if c.Measuring() {
-		return ui.Box(c).Grow(1).Height(300) // a web view has no height of its own
-	}
-	if v := b.view; v != nil {
-		return ui.WebView(c, v).Grow(1)
-	}
-	return ui.Box(c).Grow(1)
 }
 
 // create makes the view, on the event goroutine with no lock held.
@@ -267,14 +300,12 @@ func (b *WebBrowserWidget) create(f *Form, win *mygo.Window) {
 	mu.Unlock()
 	v, err := win.NewWebView(mygo.WebViewOptions{BackgroundColor: bg, NoBindings: true})
 	if err != nil {
-		mu.Lock()
-		b.creating = false
-		cur := f.win
-		mu.Unlock()
+		var cur *mygo.Window
+		// The control's places follow the change: a form shown again
+		// meanwhile makes the view anew.
+		b.change(func() { b.creating = false; cur = f.win })
 		if cur == win {
 			log.Printf("widget: WebBrowser: %v", err)
-		} else if cur != nil {
-			cur.Invalidate() // the form was shown again meanwhile: build anew
 		}
 		return
 	}
@@ -335,10 +366,13 @@ func (b *WebBrowserWidget) create(f *Form, win *mygo.Window) {
 			Post(func() { h(title) })
 		}
 	})
-	mu.Lock()
-	b.view, b.form, b.creating = v, f, false
-	url, html, hasHTML, seq := b.url, b.html, b.hasHTML, b.seq
-	mu.Unlock()
+	var url, html string
+	var hasHTML bool
+	var seq uint64
+	b.change(func() {
+		b.view, b.form, b.creating = v, f, false
+		url, html, hasHTML, seq = b.url, b.html, b.hasHTML, b.seq
+	})
 	if h := webViewReplayHook.Load(); h != nil {
 		(*h)()
 	}
@@ -348,7 +382,6 @@ func (b *WebBrowserWidget) create(f *Form, win *mygo.Window) {
 	case url != "":
 		b.load(seq, func(p *mygo.Page) { loadURL(p, url) })
 	}
-	win.Invalidate()
 }
 
 // cancels runs the handler of OnNavigating, which runs on the main thread
