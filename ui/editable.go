@@ -30,8 +30,8 @@ type rowEditor struct {
 type rowEditHost interface {
 	addEditor(row nodeID, ed *rowEditor) func()
 	editDone()
-	// editLeft hears what an input held as it went while still edited.
-	editLeft(draft string)
+	// editLeft hears what the input of row held as it went still edited.
+	editLeft(row nodeID, draft string)
 }
 
 // rowEditHostOf returns the collection whose row holds id, and the row.
@@ -147,7 +147,7 @@ func EditableText(value *Signal[string]) Element {
 			reactive.OnCleanup(func() {
 				red.draft = nil
 				if host != nil && editing.Peek() {
-					host.editLeft(draft.Peek())
+					host.editLeft(row, draft.Peek())
 				}
 			})
 			input := TextInput(draft)
@@ -179,9 +179,11 @@ func EditableText(value *Signal[string]) Element {
 				}
 				return false
 			}
-			// The focus went elsewhere: what was typed stays.
+			// The focus went elsewhere: what was typed stays. Hidden, as its
+			// page is, it stays edited, for the focus to come back as the
+			// page shows again.
 			input.OnFocus(func(in bool) {
-				if !in {
+				if !in && e.shown(input.id) {
 					done(true, false)
 				}
 			})

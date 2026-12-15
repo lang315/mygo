@@ -367,10 +367,18 @@ func TestTreeViewKeepsAnOpenLabelEditAcrossMovesAndPages(t *testing.T) {
 		return HBox(0).Add(a, b), func() { a.Remove(tv); b.Add(tv) }
 	}
 	hosts := []host{{"move", move}, {"move in columns", move}}
+	var tt *Tester
 	for _, h := range pageHosts {
 		hosts = append(hosts, host{h.name, func(tv Control) (Control, func()) {
 			w, show := h.make(tv, Label("other"))
-			return w, func() { show(1); runAway(func() {}); show(0) }
+			return w, func() {
+				show(1)
+				tt.Settle()
+				if !tt.Tester.HasText("other") {
+					t.Fatalf("%s: the other page does not show", h.name)
+				}
+				show(0)
+			}
 		}})
 	}
 	for _, h := range hosts {
@@ -382,7 +390,7 @@ func TestTreeViewKeepsAnOpenLabelEditAcrossMovesAndPages(t *testing.T) {
 				tv.SetColumns("Name", Column[tnode]{Title: "Key", Text: func(n *tnode) string { return n.id }})
 			}
 			w, away := h.make(tv.SetSize(300, 200))
-			tt := NewTester(t, w, 700, 300)
+			tt = NewTester(t, w, 700, 300)
 			tt.Find(ByRole(ui.RoleTreeItem).Label("Beta")).Click()
 			tt.Key(0, ui.KeyF2)
 			tt.Settle()

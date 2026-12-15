@@ -60,7 +60,7 @@ func (t *typeEditor[T, K]) addEditor(row nodeID, ed *rowEditor) func() {
 
 func (t *typeEditor[T, K]) editDone() { t.tb.Rows.editDone() }
 
-func (t *typeEditor[T, K]) editLeft(draft string) { t.tb.Rows.editLeft(draft) }
+func (t *typeEditor[T, K]) editLeft(row nodeID, draft string) { t.tb.Rows.editLeft(row, draft) }
 
 // start edits the cursor's cell, with all its text selected for what is
 // typed to replace it, and returns its input; nil where there is none.

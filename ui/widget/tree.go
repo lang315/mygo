@@ -947,12 +947,21 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 	}, func(_, _ user) { take() })
 	ui.Watch(p.ver.Get, func(_, _ int) { f.update() })
 	keep(t, "place", f.place, f.setPlace)
+	// The draft of the node chosen, which opens again only on that node.
+	type draft struct {
+		at   treeItem[K]
+		text string
+	}
 	keep(t, "edit", func() any {
 		if s, ok := f.draft(); ok {
-			return s
+			return draft{t.cursor.Peek(), s}
 		}
 		return nil
-	}, func(v any) { f.resume(v.(string)) })
+	}, func(v any) {
+		if d := v.(draft); t.cursor.Peek() == d.at {
+			f.resume(d.text)
+		}
+	})
 	return f
 }
 

@@ -117,12 +117,16 @@ func (l *ListElement[T, K]) EditChosenFrom(draft string) bool {
 		if ok = l.resumeChosen(draft); ok {
 			return
 		}
-		if _, ok = l.ch.cursor(); ok {
+		var i int
+		if i, ok = l.ch.cursor(); ok {
 			// The row chosen is not made yet, as the list just showed.
+			k := l.ch.key(i)
 			l.v.made = func(r *vrow[T, K]) {
-				if l.ch.chosen(r.key) {
+				if r.key == k {
 					l.v.made = nil
-					l.resumeChosen(draft)
+					if l.ch.chosen(k) {
+						l.resumeChosen(draft)
+					}
 				}
 			}
 		}
