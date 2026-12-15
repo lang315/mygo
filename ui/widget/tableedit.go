@@ -92,7 +92,7 @@ type tableEditing[T any, K comparable] struct {
 
 // ed returns the table's editing state, nil until editing is turned on.
 func (t *DataGridViewWidget[T, K]) ed() *tableEditing[T, K] {
-	if t.editing == nil || t.icons != nil { // a ListView never edits
+	if t.editing == nil {
 		return nil
 	}
 	return t.editing.state
@@ -124,7 +124,7 @@ func (t *DataGridViewWidget[T, K]) EditColumn(title string, e CellEditor[T]) *Da
 			panic("widget: EditColumn: no column is titled " + strconv.Quote(title))
 		}
 		t.enableEdit()
-		t.editing.state.editable = true
+		t.ed().editable = true
 		t.remade()
 	})
 	return t
@@ -281,7 +281,7 @@ func (t *DataGridViewWidget[T, K]) cellOf(k K, column string) (row, col int, ok 
 // grid is not read-only, the column has a Set, and CanEdit allows it. Under mu.
 func (t *DataGridViewWidget[T, K]) canEdit(r *T, ci int) bool {
 	cl := &t.cols[ci]
-	if t.ed().readOnly || cl.edit == nil || cl.editor().Set == nil {
+	if t.ed().readOnly || cl.edit == nil || cl.editor().Set == nil || t.icons != nil { // a ListView never edits
 		return false
 	}
 	if cl.editor().CanEdit == nil {
