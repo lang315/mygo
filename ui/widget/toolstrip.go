@@ -93,6 +93,7 @@ type ToolButtonWidget struct {
 func ToolButton(text string) *ToolButtonWidget {
 	b := &ToolButtonWidget{text: text}
 	b.init(b)
+	b.control = true // as high as a Button
 	b.lookAs(skinhook.KindToolButton)
 	b.selected = func() bool { return b.toggle && b.on.value }
 	return b
@@ -186,7 +187,10 @@ func (b *ToolButtonWidget) build(c *ui.Context) ui.Element {
 	if toggle {
 		s := b.on.signal(&b.core, "on")
 		e = ui.ToggleFace(s, "").OnChange(toggled(&b.core, &b.on, s, &b.onChange))
-		e.Style(style.Dynamic(func() style.Attr { return checkedLook(c, s.Get()) }))
+		// Flat and padded as ui's Toolbar makes its buttons, which it leaves
+		// toggles out of; checked, the theme's pressed face, a skin's too.
+		e.Style(toolFlat)
+		e.Style(style.Dynamic(func() style.Attr { return pressedLook(c, s.Get()) }))
 	} else {
 		e = ui.Button("").OnClick(b.onClicked)
 	}
@@ -214,6 +218,10 @@ func (b *ToolButtonWidget) build(c *ui.Context) ui.Element {
 	})
 	return e
 }
+
+// toolFlat is the look ui's Toolbar gives its buttons: no face, no border,
+// and its padding (ui's buttonPadY, 10).
+var toolFlat = style.Of(style.Background(style.Transparent), style.BorderWidth(0), style.Padding(6, 10))
 
 // onClicked is ui's OnClick callback: it runs the OnClick of the moment.
 func (b *ToolButtonWidget) onClicked() {
