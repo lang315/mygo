@@ -288,7 +288,7 @@ func btoi(b bool) int {
 // as it is held with the pointer on it, starting anew when the pointer comes
 // back, and gives the keyboard to the text; a click of assistive technology
 // steps once.
-func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string, step, focus func()) {
+func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string, step, focus func()) ui.Element {
 	var (
 		cancel  func()
 		pressed bool // the press stepped: the click that ends it does not
@@ -369,6 +369,7 @@ func spinArrow(c *ui.Context, up bool, disabled func() bool, label func() string
 			}
 			p.StrokePath(&path, 1.5, ink)
 		})
+	return arrow
 }
 
 // RangeSpinWidget edits a range: two numbers, with text between and after.

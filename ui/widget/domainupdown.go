@@ -1,19 +1,18 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"math"
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // DomainUpDownWidget chooses one of a list of texts with a pair of arrows,
 // as WinForms' DomainUpDown does: Up goes to the item before, Down to the
 // next one, and with Wrap the ends lead to each other. The arrows are a
-// ui.Stepper.
+// stepper to assistive technology, whose value is the item, in one box
+// with the text, as NumericUpDown's.
 type DomainUpDownWidget struct {
 	common[DomainUpDownWidget]
 	items []string
@@ -30,6 +29,7 @@ func DomainUpDown(items ...string) *DomainUpDownWidget {
 	d := &DomainUpDownWidget{items: slices.Clone(items)}
 	d.setIndex(0)
 	d.init(d)
+	d.control = true // as high as a TextBox
 	return d
 }
 
@@ -133,70 +133,118 @@ func (d *DomainUpDownWidget) OnChange(fn func()) *DomainUpDownWidget {
 	return d
 }
 
-func (d *DomainUpDownWidget) build(c *ui.Context) ui.Element {
-	t := c.Theme()
-	p, _ := d.pos.bind()
-	n := float64(len(d.items))
-	lo, hi := 0.0, max(n-1, 0)
-	if d.wrap {
-		lo, hi = -1, n
-	}
-	text := ""
+// item returns the selected item's text, "" for none. Under mu.
+func (d *DomainUpDownWidget) item() string {
 	if i := d.index(); i >= 0 {
-		text = d.items[i]
+		return d.items[i]
 	}
-	// The least height is the whole control's, which the app's own height
-	// replaces (style.go), and the field stretches to it.
-	h := t.Metrics.ControlHeight
-	row := ui.Row(c).AlignItems(ui.Center)
-	if h > 0 {
-		row.MinHeight(h)
-	}
-	return row.Children(func() {
-		field := ui.Row(c).Grow(1).MinWidth(t.Space(20)).Padding(t.Space(1.5), t.Space(2)).Background(t.FieldFill()).Border(1, t.Outline()).Radius(t.Radius, 0, 0, t.Radius)
-		field.AlignSelf(ui.Stretch).AlignItems(ui.Center)
-		// The skin's Field look styles the box typed into, the field, which
-		// covers the row Apply styles.
-		if look := lookOf(skinhook.KindField); look != nil {
-			st := look.effective(t.Dark, field.Hovered(), false, false, field.Pressed(), d.disabled)
-			st.apply(c, field, d.textKey)
-		}
-		field.Children(func() {
-			ui.Text(c, text)
+	return ""
+}
+
+func (d *DomainUpDownWidget) build(c *ui.Context) ui.Element {
+	p := d.pos.signal(&d.core, "pos")
+	win := windowOf(c)
+	item := read(&d.core, d.item)
+	changed := d.edited(p)
+	// move steps from the value of now, as a setter left it, to to's.
+	move := func(to func(pos float64) float64) {
+		win.catchUp()
+		var next float64
+		var ok bool
+		locked(func() {
+			if ok = len(d.items) > 0; ok {
+				next = d.wrapped(to(p.Peek()))
+			}
 		})
-		// One box with the field, both as high as the taller: square where
-		// they meet, and the field's right side is the line between them.
-		ui.Stepper(c, p, lo, hi, 1).Radius(0, t.Radius, t.Radius, 0).BorderWidth(1, 1, 1, 0).AlignSelf(ui.Stretch).Disabled(n == 0).Value(text).OnChange(d.edited())
+		if ok && next != p.Peek() {
+			p.Set(next)
+			changed()
+		}
+	}
+	// The arrows are off without items alone: at an end without Wrap they
+	// still light under the pointer, as the fork's, and step nowhere.
+	none := read(&d.core, func() bool { return len(d.items) == 0 })
+	// One box of the field and the arrows, both as high as the taller: square
+	// where they meet, and the field's end side is the line between them.
+	return ui.Row().Style(style.Align(style.Stretch)).Children(func() {
+		field := ui.Row().Style(style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			r := t.Radius
+			return style.Of(style.Grow(1), style.MinWidth(t.Space(20)), style.MinHeight(28), style.Align(style.Center),
+				style.Padding(t.Space(1.5), t.Space(2)), style.BorderWidth(1), style.Radius(r, 0, 0, r),
+				style.Background(t.Surface), style.BorderColor(t.Border))
+		}))
+		fieldLook(c, field, true)
+		d.skinField(c, field)
+		field.Children(func() { ui.Text(item).Style(style.SingleLine(true)) })
+		var stepper ui.Element
+		stepper = ui.Column().Role(ui.RoleStepper).Value(item).Focusable().Disabled(none)
+		stepper.Style(style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			r := t.Radius
+			return style.Of(style.Width(t.Space(5)), style.NoShrink(true), style.BorderWidth(1, 1, 1, 0), style.Radius(0, r, r, 0), style.Overflow(style.Clip),
+				style.Background(t.Surface), style.BorderColor(t.Border))
+		}))
+		fieldLook(c, stepper, true)
+		d.takesFocus(stepper)
+		// The keys of ui.Stepper's, which the fork's was: Up raises the
+		// position, the item before.
+		stepper.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 {
+				return false
+			}
+			switch k.Key {
+			case ui.KeyUp, ui.KeyRight:
+				move(func(pos float64) float64 { return pos + 1 })
+			case ui.KeyDown, ui.KeyLeft:
+				move(func(pos float64) float64 { return pos - 1 })
+			case ui.KeyHome:
+				move(func(float64) float64 { return 0 })
+			case ui.KeyEnd:
+				move(func(float64) float64 { return float64(len(d.items) - 1) })
+			default:
+				return false
+			}
+			return true
+		})
+		stepper.Children(func() {
+			for _, by := range []float64{1, -1} { // the up arrow over the down one
+				label := map[bool]string{true: "Increment", false: "Decrement"}[by > 0]
+				spinArrow(c, by > 0, none, func() string { return label },
+					func() { move(func(pos float64) float64 { return pos + by }) }, func() { stepper.Focus() }).
+					Style(style.Dynamic(func() style.Attr { return style.Hover(style.Background(c.Theme().SurfaceHover)) }))
+			}
+		})
 	})
 }
 
-// edited returns ui's OnChange callback: it takes what the user chose, turns
-// a step past an end into the other end, and runs OnChange and the binding's
-// write on the event goroutine. Under mu, while building.
-func (d *DomainUpDownWidget) edited() func() {
+// edited returns what commits the position the user stepped p to: it runs
+// OnChange and the binding's write of the item, on the event goroutine, when
+// the item changed.
+func (d *DomainUpDownWidget) edited(p *ui.Signal[float64]) func() {
 	return func() {
-		mu.Lock()
-		old := d.index()
-		s := d.wrapped(d.pos.shown)
-		d.pos.value, d.pos.shown, d.pos.dirty = s, s, false
-		if d.index() == old {
-			mu.Unlock()
-			return
-		}
-		item := ""
-		if i := d.index(); i >= 0 {
-			item = d.items[i]
-		}
-		h, write := d.onChange, d.bound.write
-		mu.Unlock()
-		Post(func() {
-			if h != nil {
-				h()
-			}
-			if write != nil {
-				write(item)
+		var (
+			item    string
+			h       func()
+			write   func(any)
+			changed bool
+		)
+		locked(func() {
+			old := d.index()
+			if d.pos.commit(&d.core, p) && d.index() != old {
+				changed, item, h, write = true, d.item(), d.onChange, d.bound.write
 			}
 		})
+		if changed {
+			Post(func() {
+				if h != nil {
+					h()
+				}
+				if write != nil {
+					write(item)
+				}
+			})
+		}
 	}
 }
 

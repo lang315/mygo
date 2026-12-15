@@ -101,35 +101,44 @@ func (p *DateTimePickerWidget) build(c *ui.Context) ui.Element {
 	return row
 }
 
-// field gives e, a field of the picker, the skin's Field look, which styles
-// each box typed into while Apply styles the row around them, and the skin's
-// ControlHeight. The app's height wins over that height: the fields fill
-// the picker instead. Without a skin they keep their size.
+// field gives e, a field of the picker, a TextBox's border and background,
+// the skin's Field look (skinField) and its ControlHeight. The app's height
+// wins over that height: the fields fill the picker instead. Without a skin
+// they keep their size.
 func (p *DateTimePickerWidget) field(c *ui.Context, e ui.Element) {
-	fieldLook(c, e, true) // a TextBox's border and background
+	fieldLook(c, e, true)
 	follow := windowOf(c).skin
-	disabled := read(&p.core, func() bool { return p.disabled })
 	e.Style(style.Dynamic(func() style.Attr {
 		follow.Get()
-		tk, _ := skinOf(c)
-		if tk == nil {
+		if tk, _ := skinOf(c); tk == nil {
 			return style.Attr{}
 		}
-		var a style.Attr
 		mu.Lock()
 		own := p.style.set&pHeight != 0
 		mu.Unlock()
 		if own {
-			a = style.Of(style.MinHeight(0), style.Height(style.Percent(100)))
-		} else {
-			a = partHeight(c)
+			return style.Of(style.MinHeight(0), style.Height(style.Percent(100)))
 		}
-		if look := lookOf(skinhook.KindField); look != nil {
-			t, hc := c.Theme(), c.Preferences().HighContrast
-			focused := look.v[vFocused] != nil && e.Focused()
-			a = style.Of(a, stateAttrs(t, hc, look, nil, ownEdges{e.BorderWidths(), e.Radii()}, looked{focused: focused, disabled: disabled()}))
+		return partHeight(c)
+	}))
+	p.skinField(c, e)
+}
+
+// skinField gives e, a box of the control typed into or showing its value,
+// the skin's Field look, which styles that box while Apply styles the
+// control around it.
+func (b *core) skinField(c *ui.Context, e ui.Element) {
+	follow := windowOf(c).skin
+	disabled := read(b, func() bool { return b.disabled })
+	e.Style(style.Dynamic(func() style.Attr {
+		follow.Get()
+		look := lookOf(skinhook.KindField)
+		if look == nil {
+			return style.Attr{}
 		}
-		return a
+		t, hc := c.Theme(), c.Preferences().HighContrast
+		focused := look.v[vFocused] != nil && e.Focused()
+		return stateAttrs(t, hc, look, nil, ownEdges{e.BorderWidths(), e.Radii()}, looked{focused: focused, disabled: disabled()})
 	}))
 }
 
