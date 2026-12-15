@@ -117,7 +117,8 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	pop := PopupEdit(CheckBox("Inside")).SetText("Columns")
 	mru := TextBox().SetText("old").SetMRU(3)
 	look, lookFind, lookLeft, lookRow := custLookUp().SetSelected(1), searchLookUp(), custLookUp(), searchLookUp()
-	fontKey, fontClick := newFontEdit(fontFamilies), newFontEdit(fontFamilies)
+	fontKey, fontClick, fontHold := newFontEdit(fontFamilies), newFontEdit(fontFamilies), newFontEdit(fontFamilies)
+	lookHold := searchLookUp()
 	reversed := func() []cust { c := custs(); return []cust{c[2], c[1], c[0]} }
 	for _, r := range []row{
 		num("Up", false, nil, 50, keys(ui.KeyUp), 51),
@@ -186,7 +187,9 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "LookUpEdit left by a click", w: VBox(0).Add(lookLeft, Button("Other")), set: func() { lookLeft.SetSelected(1) }, do: click("Other"), got: func() any { return fmt.Sprint(lookLeft.Selected()) }, want: "1 true"},
 		{name: "LookUpEdit search, click on a row after SetItems", w: lookRow, first: keys(ui.KeyDown), set: func() { lookRow.SetItems(reversed()) }, do: click("Acme"), got: func() any { return fmt.Sprint(lookRow.Selected()) }, want: "3 true"},
 		{name: "FontEdit Enter after SetFixedPitchOnly", w: fontKey, first: keys(ui.KeyDown, ui.KeyDown, ui.KeyDown), set: func() { fontKey.SetFixedPitchOnly(true) }, do: keys(ui.KeyDown, ui.KeyEnter), got: func() any { return fontKey.Family() }, want: "Arcade Mono"},
-		{name: "FontEdit click on a row after SetFamily", w: fontClick, first: keys(ui.KeyDown), set: func() { fontClick.SetFamily("Gamma") }, do: click("Arial"), got: func() any { return fontClick.Family() }, want: "Arial"},
+		{name: "FontEdit click on a row after SetFixedPitchOnly", w: fontClick, first: keys(ui.KeyDown), set: func() { fontClick.SetFixedPitchOnly(true) }, do: click("Arcade Mono"), got: func() any { return fontClick.Family() }, want: "Arcade Mono"},
+		{name: "FontEdit Enter after SetFamily keeps the highlight", w: fontHold, first: keys(ui.KeyDown, ui.KeyDown, ui.KeyDown), set: func() { fontHold.SetFamily("Gamma") }, do: keys(ui.KeyEnter), got: func() any { return fontHold.Family() }, want: "Arial"},
+		{name: "LookUpEdit search, Enter after SetSelected keeps the highlight", w: lookHold, first: keys(ui.KeyDown, ui.KeyDown, ui.KeyDown), set: func() { lookHold.SetSelected(1) }, do: keys(ui.KeyEnter), got: func() any { k, _ := lookHold.Selected(); return k }, want: 2},
 		{name: "ButtonEdit typing", w: edit, first: keys(ui.KeyEnd), set: func() { edit.SetText("xyz") }, do: text("1"), got: func() any { return edit.Text() }, want: "xyz1"},
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "TrackBar arrow", w: track, set: func() { track.SetValue(50) }, do: keys(ui.KeyRight), got: func() any { return track.Value() }, want: 60.0},

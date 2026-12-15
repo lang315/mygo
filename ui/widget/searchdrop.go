@@ -148,8 +148,8 @@ func (d *searchDrop) panel(c *ui.Context, panel ui.Element, field ui.Element, op
 		}
 	})
 	version := read(d.b, d.ver)
-	any := func() bool { return len(shown()) > 0 }
-	ui.Show(any, func() {
+	some := func() bool { return len(shown()) > 0 }
+	ui.Show(some, func() {
 		if d.header != nil {
 			d.header()
 		}
@@ -161,21 +161,26 @@ func (d *searchDrop) panel(c *ui.Context, panel ui.Element, field ui.Element, op
 		n := float32(min(len(shown()), searchDropRows))
 		return style.Height(n * searchRowHeight(c))
 	}))
-	ui.Show(func() bool { return !any() }, func() {
+	ui.Show(func() bool { return !some() }, func() {
 		ui.Text(l10n.NoResults()).Style(style.Dynamic(func() style.Attr {
 			t := c.Theme()
 			return style.Of(style.TextColor(t.TextMuted), style.Padding(t.Space(1.5), t.Space(2.5)))
 		}))
 	})
 	// The matches follow the query and the records; the highlight starts
-	// afresh with them.
+	// afresh with them, and with nothing else the widget's setters change.
+	matched, seen := false, ""
 	ui.Effect(func() {
 		q, v := query.Get(), version()
+		if matched && q == seen && v == ver {
+			return
+		}
+		matched, seen = true, q
 		mu.Lock()
-		matched := d.match(q)
-		h := d.first(q, matched)
+		found := d.match(q)
+		h := d.first(q, found)
 		mu.Unlock()
-		rows, ver = matched, v
+		rows, ver = found, v
 		moves.Set(moves.Peek() + 1)
 		hl.Set(h)
 		list.ScrollTo(max(h, 0), style.Start)
