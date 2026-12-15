@@ -62,3 +62,32 @@ func TestTableTabRowsFirst(t *testing.T) {
 		}
 	}
 }
+
+// From a router's page that has the focus, Tab goes into the page as it
+// goes through it: to the rows of a table with TabRowsFirst.
+func TestTableTabRowsFirstFromAPage(t *testing.T) {
+	r := NewRouter("/")
+	r.Transition = PageNone
+	tt := NewTester(func() {
+		r.View(func(rt *Route) {
+			switch {
+			case rt.Match("/"):
+				Link("Grid", "/grid")
+			case rt.Match("/grid"):
+				rt.Title("Grid")
+				Table([]int{1, 2}, func(i int) int { return i }, []TableColumn{{Title: "Name"}}, func(i, _ int) { Textf("%d", i) }).
+					HeaderCell(func(Element, int) { Button("filter") }).TabRowsFirst()
+			}
+		})
+	}, 400, 300)
+	tt.Frame()
+	tt.Key(0, KeyTab)
+	tt.Key(0, KeyEnter)
+	if f := tt.e.focused; f == 0 || tt.e.ext[f] == nil || tt.e.ext[f].label != "Grid" {
+		t.Fatal("the focus is not on the new page")
+	}
+	tt.Key(0, KeyTab)
+	if n := focusedName(tt); n != "" {
+		t.Fatalf("Tab from the page went to %q, not the rows", n)
+	}
+}

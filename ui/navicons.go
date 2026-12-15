@@ -113,8 +113,16 @@ func (e *engine) tabOrder(id nodeID) (order []nodeID, start, end int) {
 		if n != id && nd.flags&(flagFocusable|flagTextInput) != 0 && nd.flags&flagDisabled == 0 && (e.skipTab == nil || !e.skipTab(n)) {
 			order = append(order, n)
 		}
+		var last nodeID // as focusOrder has it
 		for c := nd.first; c != 0; c = e.n(c).next {
+			if x := e.ext[c]; x != nil && x.tabLast {
+				last = c
+				continue
+			}
 			walk(c)
+		}
+		if last != 0 {
+			walk(last)
 		}
 		if n == id {
 			end = len(order)
