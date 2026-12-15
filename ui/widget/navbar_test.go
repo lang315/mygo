@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -12,7 +10,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // navIcon is the icon of the cases' items.
@@ -46,7 +46,7 @@ func (s *selections) got(t *testing.T) []string {
 func navTester(t *testing.T, w Control) (*Tester, *ui.Theme) {
 	t.Helper()
 	th := new(ui.Theme)
-	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box(c) })
+	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box() })
 	tt := NewTester(t, VBox(0).Add(keep, w), 240, 400)
 	tt.Settle()
 	return tt, th
@@ -78,16 +78,28 @@ func closeRuns(tt *Tester) {
 // and RowSelectedText (Text when zero), or the accent and AccentText where
 // the theme sets no RowSelected (ui/theme.go: "Left zero, they take the
 // accent and AccentText").
-func navSelected(th *ui.Theme) (bg, fg ui.Color) {
-	if th.RowSelected.A == 0 {
+func navSelected(th *ui.Theme) (bg, fg style.Color) {
+	selected, text, _ := navSkinRows(th)
+	if selected.A == 0 {
 		return th.Accent, th.AccentText
 	}
-	fg = th.RowSelectedText
+	fg = text
 	if fg.A == 0 {
 		fg = th.Text
 	}
 	// Over the page, as a skin's may be translucent (Classic's in dark).
-	return th.RowSelected.Over(th.Background), fg
+	return selected.Over(th.Background), fg
+}
+
+// navSkinRows are the skin's RowSelected, the text of a selected row and
+// RowHover under th, light or dark, which the fork's ui.Theme held: zero
+// without a skin.
+func navSkinRows(th *ui.Theme) (selected, text, hover style.Color) {
+	tk := skinhook.Get(th.Dark)
+	if tk == nil {
+		return
+	}
+	return tk.RowSelected, skinhook.RowText(tk), tk.RowHover
 }
 
 // rowFill is the color of the item named s at its end, past its text.
@@ -97,7 +109,7 @@ func rowFill(tt *Tester, s string) color.RGBA {
 }
 
 // navInk is the pixel of the text s farthest from bg: its ink.
-func navInk(t *testing.T, tt *Tester, s string, bg ui.Color) color.RGBA {
+func navInk(t *testing.T, tt *Tester, s string, bg style.Color) color.RGBA {
 	t.Helper()
 	r, ok := tt.Tester.Find(s)
 	if !ok {
@@ -175,7 +187,7 @@ func TestNavBarOneCurrent(t *testing.T) {
 	// Every frame from the click on, not only the settled one: the item
 	// selected before must not stay current in the frame of the click.
 	b := item(tt, "People").Bounds()
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	if c := currents(tt); len(c) > 1 {
 		t.Fatalf("current %q in the frame of the click, want one", c)
 	}
@@ -259,13 +271,14 @@ func TestNavBarSelectedAndHoverColors(t *testing.T) {
 				if th.Dark != dark {
 					t.Fatalf("theme dark %v, want %v", th.Dark, dark)
 				}
-				if skin != "" && th.RowSelected.A == 0 {
+				rowSelected, rowSelectedText, rowHover := navSkinRows(th)
+				if skin != "" && rowSelected.A == 0 {
 					t.Fatalf("the skin sets no RowSelected")
 				}
 				// HighContrast inverts the text of a selected row; Classic's
 				// RowSelected is a tint of its accent (skin/palette.go), so its
 				// text stays Text.
-				if skin == "HighContrast" && th.RowSelectedText == th.Text {
+				if skin == "HighContrast" && rowSelectedText == th.Text {
 					t.Fatalf("HighContrast's RowSelectedText is its Text: the case cannot tell them apart")
 				}
 				bg, fg := navSelected(th)
@@ -279,13 +292,13 @@ func TestNavBarSelectedAndHoverColors(t *testing.T) {
 				if got := navInk(t, tt, "Sent", bg); dist(got, fg) >= dist(got, alt) {
 					t.Errorf("the selected text inks %v, nearer %v than %v", got, alt, fg)
 				}
-				hover := th.RowHover
+				hover := rowHover
 				if hover.A == 0 {
 					hover = th.SurfaceHover
 				}
 				hover = hover.Over(th.Background)
 				b := item(tt, "Inbox").Bounds()
-				tt.Move(b.X+b.W-4, b.Y+b.H/2)
+				tt.MoveTo(ui.Point{X: b.X + b.W - 4, Y: b.Y + b.H/2})
 				tt.Advance(time.Second)
 				tt.Settle()
 				if got := rowFill(tt, "Inbox"); !near(got, hover) {
@@ -313,10 +326,15 @@ func TestNavBarSelectedFadesInAnInactiveWindow(t *testing.T) {
 				calmOff()
 			}
 			th := new(ui.Theme)
-			keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box(c) })
+			keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box() })
 			// A row ui shows selected, as its lists' rows.
 			ref := Custom(func(c *ui.Context) ui.Element {
-				return ui.Row(c).Selected(true).Padding(8).Children(func() { ui.Text(c, "Ref") })
+				ref := ui.Row().Selected(true).Style(style.Padding(8))
+				if tk, _ := skinOf(c); tk != nil { // a skin's list row, as ListBox's
+					_, chosen, text := skinRowColors(tk)
+					ref.Style(style.Checked(style.Background(chosen), style.TextColor(text)))
+				}
+				return ref.Children(func() { ui.Text("Ref") })
 			})
 			tt := NewTester(t, VBox(0).Add(keep, ref, mailBar().SetSelected("inbox")), 240, 400)
 			tt.Settle()
@@ -328,13 +346,13 @@ func TestNavBarSelectedFadesInAnInactiveWindow(t *testing.T) {
 				return tt.Image().RGBAAt(int(r.X-4), int(r.Y+r.H/2))
 			}
 			active := rowFill(tt, "Inbox")
-			if want := refFill(); !near(active, ui.Color{R: want.R, G: want.G, B: want.B, A: 255}) {
+			if want := refFill(); !near(active, style.Color{R: want.R, G: want.G, B: want.B, A: 255}) {
 				t.Fatalf("active: the selected item fills with %v, ui's selected row with %v", active, want)
 			}
 			tt.SetWindowActive(false)
 			tt.Settle()
 			got, want := rowFill(tt, "Inbox"), refFill()
-			if !near(got, ui.Color{R: want.R, G: want.G, B: want.B, A: 255}) {
+			if !near(got, style.Color{R: want.R, G: want.G, B: want.B, A: 255}) {
 				t.Errorf("inactive: the selected item fills with %v, ui's selected row with %v", got, want)
 			}
 			if skin == "" && near(got, th.Accent) {
@@ -571,7 +589,7 @@ func TestNavBarDisabledAndHidden(t *testing.T) {
 	b := item(tt, "Sent").Bounds()
 	n.SetDisabled(true)
 	tt.Settle()
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tt.Settle()
 	if s := n.Selected(); s != "" {
 		t.Fatalf("a click on a disabled NavBar selected %q", s)
@@ -595,22 +613,22 @@ func TestNavBarDisabledAndHidden(t *testing.T) {
 // bareAccordion builds what the cases' NavBar is made of with package ui
 // alone: an AccordionBase of two groups whose headers hold a title and a
 // chevron, and whose panels hold ButtonBase rows of an icon and a text.
-func bareAccordion(c *ui.Context, open *[2]bool) {
+func bareAccordion(open [2]*ui.Signal[bool]) {
 	titles := [2]string{"Mail", "Contacts"}
 	items := [2][]string{{"Inbox", "Sent"}, {"People"}}
-	acc := ui.AccordionBase(c)
+	acc := ui.AccordionBase()
 	acc.Root.Children(func() {
 		for g := range 2 {
-			it := acc.Item(&open[g])
+			it := acc.Item(open[g])
 			it.Trigger.Children(func() {
-				ui.Text(c, titles[g]).Grow(1)
-				ui.Icon(c, chevronDown).Rotate(180 * it.Progress())
+				ui.Text(titles[g]).Style(style.Grow(1))
+				ui.Icon(chevronDown).Style(style.Rotate(180))
 			})
-			it.Panel(func() {
+			it.Panel(func(ui.Element) {
 				for _, s := range items[g] {
-					ui.ButtonBase(c).Children(func() {
-						ui.Icon(c, navIcon)
-						ui.Text(c, s)
+					ui.ButtonBase().Children(func() {
+						ui.Icon(navIcon)
+						ui.Text(s)
 					})
 				}
 			})
@@ -620,9 +638,9 @@ func bareAccordion(c *ui.Context, open *[2]bool) {
 
 // Case 12.
 func TestNavBarFrameAllocations(t *testing.T) {
-	open := [2]bool{true, true}
-	bare := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { bareAccordion(c, &open) })
+	open := [2]*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(true)}
+	bare := ui.NewTester(func() {
+		ui.Column().Style(style.Size(style.Fill)).Children(func() { bareAccordion(open) })
 	}, 240, 400)
 	nav := ui.NewTester(content(mailBar().SetSelected("sent")), 240, 400)
 	for range 10 {
@@ -678,7 +696,7 @@ func TestNavBarLongTextsAtTextScale(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
 	tt.Settle()
 	h := header(tt, title).Bounds()
-	tr, ok := tt.Tester.Find(title)
+	tr, ok := titleInk(tt, h)
 	if !ok {
 		t.Fatalf("no title text")
 	}
@@ -796,4 +814,25 @@ func TestNavBarEmpty(t *testing.T) {
 	if !tt.HasText("Later item") || !n.GroupOpen(0) {
 		t.Fatalf("a group added later: open %v, %q", n.GroupOpen(0), tt.Texts())
 	}
+}
+
+// titleInk is the box of the ink of a header's title in h, the header's box:
+// ui's Find gives the header, which its title names. The title is in the
+// theme's Text, its chevron in TextMuted.
+func titleInk(tt *Tester, h ui.Rect) (ui.Rect, bool) {
+	th := ui.LightTheme()
+	text, muted := th.Resolve(th.Text), th.Resolve(th.TextMuted)
+	img := tt.Image()
+	x0, x1 := float32(-1), float32(-1)
+	for y := int(h.Y); y < int(h.Y+h.H); y++ {
+		for x := int(h.X); x < int(h.X+h.W); x++ {
+			if c := img.RGBAAt(x, y); dist(c, text) < 60 && dist(c, text) < dist(c, muted) {
+				if x0 < 0 || float32(x) < x0 {
+					x0 = float32(x)
+				}
+				x1 = max(x1, float32(x+1))
+			}
+		}
+	}
+	return ui.Rect{X: x0, Y: h.Y, W: x1 - x0, H: h.H}, x0 >= 0
 }

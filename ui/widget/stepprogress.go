@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,29 +24,16 @@ const (
 type StepProgressBarWidget struct {
 	common[StepProgressBarWidget]
 	steps    []string
-	nums     []string // the circles' numbers, made as the steps change, so a frame formats none
-	edges    []func(p *ui.Painter, r ui.Rect)
 	step     int
 	vertical bool
-
-	// What build last saw, which the drawing callbacks read without mu:
-	// only the drawing thread touches them.
-	drawn struct {
-		n, step       int
-		vertical, rtl bool
-	}
-	pad         float32                        // a vertical step's room under its title
-	done, ahead ui.Color                       // the lines' colors
-	ink         ui.Color                       // the check's
-	check       func(p *ui.Painter, r ui.Rect) // drawCheck, made once
-	pts         [3][2]float32                  // the check's points, kept so drawing it allocates nothing
+	made     int // counts SetSteps, which makes the steps anew
 }
 
 // StepProgressBar makes a bar of steps, titled steps, at the first.
 func StepProgressBar(steps ...string) *StepProgressBarWidget {
 	s := &StepProgressBarWidget{}
 	s.init(s)
-	s.setSteps(steps)
+	s.setSteps(slices.Clone(steps))
 	return s
 }
 
@@ -78,100 +64,108 @@ func (s *StepProgressBarWidget) SetVertical(on bool) *StepProgressBarWidget {
 // setStep is SetStep's, under mu.
 func (s *StepProgressBarWidget) setStep(i int) { s.step = max(0, min(i, len(s.steps)-1)) }
 
-// setSteps sets the steps, which it owns, with their numbers and the
-// callbacks drawing their lines. Under mu.
+// setSteps sets the steps, which it owns. Under mu.
 func (s *StepProgressBarWidget) setSteps(steps []string) {
-	for i := len(s.nums); i < len(steps); i++ {
-		s.nums = append(s.nums, strconv.Itoa(i+1))
-		s.edges = append(s.edges, func(p *ui.Painter, r ui.Rect) { s.drawEdges(p, r, i) })
-	}
 	s.steps = steps
+	s.made++
 	s.setStep(s.step)
 }
 
+// stepShape is what makes the bar's elements: they are made anew as it
+// changes.
+type stepShape struct {
+	made, step int
+	vertical   bool
+}
+
+// remake makes the bar anew as its steps, its step or its direction change.
+func (s *StepProgressBarWidget) remake(_ *ui.Context, place func()) {
+	ui.DynamicOn(read(&s.core, func() stepShape { return stepShape{s.made, s.step, s.vertical} }), func(stepShape) { place() })
+}
+
 func (s *StepProgressBarWidget) build(c *ui.Context) ui.Element {
-	t := c.Theme()
-	if s.check == nil {
-		s.check = s.drawCheck
-	}
-	s.drawn.n, s.drawn.step, s.drawn.vertical, s.drawn.rtl = len(s.steps), s.step, s.vertical, c.Direction() == ui.RightToLeft
-	s.pad, s.done, s.ahead, s.ink = t.Space(4), t.Accent, t.Border, t.AccentText
+	mu.Lock()
+	steps, step, vertical := s.steps, s.step, s.vertical
+	mu.Unlock()
 	var bar ui.Element
-	if s.vertical {
-		bar = ui.Column(c)
+	if vertical {
+		bar = ui.Column()
 	} else {
-		bar = ui.Row(c).AlignItems(ui.Start)
+		bar = ui.Row().Style(style.Align(style.Start))
 	}
 	return bar.Children(func() {
-		for i, title := range s.steps {
-			s.buildStep(c, i, title)
+		for i, title := range steps {
+			buildStep(c, i, len(steps), step, vertical, title)
 		}
 	})
 }
 
-// buildStep builds step i: its circle and its title, over the halves of the
-// lines to the steps beside it. Under mu, while building.
-func (s *StepProgressBarWidget) buildStep(c *ui.Context, i int, title string) {
-	t := c.Theme()
+// buildStep makes step i of n, the current one being step: its circle and
+// its title, over the halves of the lines to the steps beside it.
+func buildStep(c *ui.Context, i, n, step int, vertical bool, title string) {
 	var cell ui.Element
-	if s.vertical {
+	if vertical {
 		// The room under the title carries the line down to the next circle.
-		cell = ui.Row(c).AlignItems(ui.Center).Gap(stepTitleGap).Padding(0, 0, s.pad, 0)
+		cell = ui.Row().Style(style.Align(style.Center), style.Gap(stepTitleGap),
+			style.PaddingBottom(func() float32 { return c.Theme().Space(4) }))
 	} else {
-		cell = ui.Column(c).AlignItems(ui.Center).Gap(stepTitleGap).Grow(1).Basis(0).PaddingX(t.Space(1))
+		cell = ui.Column().Style(style.Align(style.Center), style.Gap(stepTitleGap), style.Grow(1), style.Basis(0),
+			style.PaddingX(func() float32 { return c.Theme().Space(1) }))
 	}
-	cell.Draw(s.edges[i])
-	if i == s.step {
+	cell.Draw(func(p *ui.Painter, r ui.Rect) { drawStepEdges(c, p, r, i, n, step, vertical) })
+	if i == step {
 		cell.Current(ui.CurrentStep)
 	}
 	cell.Children(func() {
-		dot := ui.Row(c).Width(stepDot).Height(stepDot).Radius(stepDot / 2).Shrink(0).
-			AlignItems(ui.Center).Justify(ui.Center)
+		dot := ui.Row().Style(style.Width(stepDot), style.Height(stepDot), style.Radius(stepDot/2), style.NoShrink(true),
+			style.Align(style.Center), style.Justify(style.Center))
 		switch {
-		case i < s.step:
-			dot.Background(t.Accent).Draw(s.check)
-		case i == s.step:
-			dot.Background(t.Accent).TextColor(t.AccentText)
+		case i < step:
+			dot.Style(style.Background(style.Palette.Accent)).Draw(func(p *ui.Painter, r ui.Rect) { drawStepCheck(c, p, r) })
+		case i == step:
+			dot.Style(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
 		default:
-			dot.Background(t.Background).BorderWidth(stepLine).BorderColor(t.Border).TextColor(t.TextMuted)
+			dot.Style(style.Background(style.Palette.Background), style.BorderWidth(stepLine),
+				style.BorderColor(style.Palette.Border), style.TextColor(style.Palette.TextMuted))
 		}
 		dot.Children(func() {
-			if i >= s.step {
-				ui.Text(c, s.nums[i]).SingleLine().FontWeight(600)
+			if i >= step {
+				ui.Text(strconv.Itoa(i+1)).Style(style.SingleLine(true), style.FontWeight(600))
 			}
 		})
-		text := ui.Text(c, title)
+		text := ui.Text(title)
 		switch {
-		case i == s.step:
-			text.TextColor(t.Text).FontWeight(600)
-		case i > s.step:
-			text.TextColor(t.TextMuted)
+		case i == step:
+			text.Style(style.TextColor(style.Palette.Text), style.FontWeight(600))
+		case i > step:
+			text.Style(style.TextColor(style.Palette.TextMuted))
 		}
-		if !s.vertical {
-			text.TextAlign(ui.Center)
+		if !vertical {
+			text.Style(style.TextAlign(style.Center))
 		}
 	})
 }
 
-// drawEdges draws, behind the circle of step i in its cell r, the halves of
-// the lines to the steps before and after it, in the accent where the step
-// they lead to is done or current.
-func (s *StepProgressBarWidget) drawEdges(p *ui.Painter, r ui.Rect, i int) {
-	d := s.drawn
-	n := d.n // the steps the frame built: a cell i is one of them
-	before, after := s.ahead, s.ahead
-	if i <= d.step {
-		before = s.done
+// drawStepEdges draws, behind the circle of step i of n in its cell r, the
+// halves of the lines to the steps before and after it, in the accent where
+// the step they lead to is done or current.
+func drawStepEdges(c *ui.Context, p *ui.Painter, r ui.Rect, i, n, step int, vertical bool) {
+	t := c.Theme()
+	done, ahead := t.Resolve(t.Accent), t.Resolve(t.Border)
+	before, after := ahead, ahead
+	if i <= step {
+		before = done
 	}
-	if i+1 <= d.step {
-		after = s.done
+	if i+1 <= step {
+		after = done
 	}
-	if d.vertical {
+	rtl := c.Direction() == ui.RightToLeft
+	if vertical {
 		x := r.X + stepDot/2
-		if d.rtl {
+		if rtl {
 			x = r.X + r.W - stepDot/2
 		}
-		mid := r.Y + (r.H-s.pad)/2 // the circle is centered on the title, above the room under it
+		mid := r.Y + (r.H-t.Space(4))/2 // the circle is centered on the title, above the room under it
 		if i > 0 {
 			p.Line(x, r.Y, x, mid, stepLine, before)
 		}
@@ -182,7 +176,7 @@ func (s *StepProgressBarWidget) drawEdges(p *ui.Painter, r ui.Rect, i int) {
 	}
 	y, mid := r.Y+stepDot/2, r.X+r.W/2
 	start, end := r.X, r.X+r.W
-	if d.rtl {
+	if rtl {
 		start, end = end, start
 	}
 	if i > 0 {
@@ -193,13 +187,14 @@ func (s *StepProgressBarWidget) drawEdges(p *ui.Painter, r ui.Rect, i int) {
 	}
 }
 
-// drawCheck draws a check in the circle r of a done step.
-func (s *StepProgressBarWidget) drawCheck(p *ui.Painter, r ui.Rect) {
+// drawStepCheck draws a check in the circle r of a done step.
+func drawStepCheck(c *ui.Context, p *ui.Painter, r ui.Rect) {
+	t := c.Theme()
 	u := r.W / 24
-	s.pts = [3][2]float32{
+	pts := [3][2]float32{
 		{r.X + 7*u, r.Y + 12.5*u},
 		{r.X + 10.5*u, r.Y + 16*u},
 		{r.X + 17*u, r.Y + 8.5*u},
 	}
-	p.StrokePolyline(s.pts[:], 2*u, s.ink)
+	p.StrokePolyline(pts[:], 2*u, t.Resolve(t.AccentText))
 }

@@ -97,6 +97,8 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	bold, italic := CheckButton("Bold"), CheckButton("Italic")
 	segs, shown := Segmented("A", "B", "C"), Segmented("A", "B", "C")
 	find, clear := SearchBox().SetText("abc"), SearchBox()
+	accKey := threeSections()
+	navKey, navClick := mailBar(), mailBar()
 	split := SplitContainer(Label("a"), Label("b"))
 	mru := TextBox().SetText("old").SetMRU(3)
 	for _, r := range []row{
@@ -162,6 +164,9 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "Segmented click on the segment it showed", w: shown, set: func() { shown.SetSelected(2) }, do: click("A"), got: func() any { return shown.Selected() }, want: 0, nofoci: true},
 		{name: "SearchBox typing", w: find, first: keys(ui.KeyEnd), set: func() { find.SetText("xyz") }, do: text("1"), got: func() any { return find.Text() }, want: "xyz1"},
 		{name: "SearchBox Escape", w: clear, set: func() { clear.SetText("xyz") }, do: keys(ui.KeyEscape), got: func() any { return clear.Text() }, want: ""},
+		{name: "Accordion Enter", w: accKey, set: func() { accKey.SetOpen(0) }, do: keys(ui.KeyEnter), got: func() any { return accKey.Open() }, want: -1},
+		{name: "NavBar Enter on a header", w: navKey, set: func() { navKey.SetGroupOpen(0, false) }, do: keys(ui.KeyEnter), got: func() any { return navKey.GroupOpen(0) }, want: true},
+		{name: "NavBar click on the header it showed", w: navClick, set: func() { navClick.SetGroupOpen(0, false) }, do: click("Mail"), got: func() any { return navClick.GroupOpen(0) }, want: true, nofoci: true},
 		{name: "RangeSpin", w: span, set: func() { span.SetValues(10, 20) }, do: click("maximum Increase"), got: func() any { lo, hi := span.Values(); return [2]float64{lo, hi} }, want: [2]float64{10, 21}, nofoci: true},
 	} {
 		t.Run(r.name, func(t *testing.T) {

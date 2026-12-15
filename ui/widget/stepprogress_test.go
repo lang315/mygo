@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,7 +13,7 @@ import (
 func stepTester(t *testing.T, w Control) (*Tester, *ui.Theme) {
 	t.Helper()
 	th := new(ui.Theme)
-	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box(c) })
+	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box() })
 	tt := NewTester(t, VBox(0).Add(keep, w), 600, 400)
 	tt.Settle()
 	return tt, th
@@ -151,8 +150,8 @@ func TestStepProgressBarStates(t *testing.T) {
 	got := countNear(tt.Image(), ui.Rect{X: r.X + r.W/2 - stepDot/2, Y: r.Y - stepTitleGap - stepDot, W: stepDot, H: stepDot}, false, th.AccentText, 8)
 	ref := NewTester(t, Custom(func(c *ui.Context) ui.Element {
 		t := c.Theme()
-		return ui.Row(c).Width(stepDot).Height(stepDot).Radius(stepDot / 2).Background(t.Accent).TextColor(t.AccentText).
-			AlignItems(ui.Center).Justify(ui.Center).Children(func() { ui.Text(c, "3").SingleLine().FontWeight(600) })
+		return ui.Row().Style(style.Width(stepDot), style.Height(stepDot), style.Radius(stepDot/2), style.Background(t.Accent), style.TextColor(t.AccentText),
+			style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Text("3").Style(style.SingleLine(true), style.FontWeight(600)) })
 	}), 100, 100)
 	ref.Settle()
 	want := countNear(ref.Image(), ui.Rect{W: stepDot, H: stepDot}, false, th.AccentText, 8)
