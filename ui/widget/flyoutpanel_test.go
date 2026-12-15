@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -58,7 +56,7 @@ func (r *flyoutRig) content() ui.Rect {
 // reaches: the content is far less than half the owner wide or tall.
 func (r *flyoutRig) clickOwnerAway() {
 	o := r.owner()
-	r.tt.ClickAt(o.X+o.W/2, o.Y+o.H/2)
+	r.tt.ClickAt(o.Center())
 	r.tt.Settle()
 }
 
@@ -476,4 +474,22 @@ func TestFlyoutPanelAllocNothingAtRest(t *testing.T) {
 		t.Fatalf("an open flyout's frame at rest allocates %v times; its owner and content in a box, %v", open, both)
 	}
 	t.Logf("closed %v, owner %v; open %v, both %v", closed, ref, open, both)
+}
+
+// An open flyout stays open as it moves to another box, its content shown.
+func TestFlyoutPanelSurvivesAMove(t *testing.T) {
+	f := FlyoutPanel(Button("Owner").SetSize(200, 100), Label("Panel text"))
+	from, to := VBox(0).Add(Label("first"), f), HBox(0).Add(Button("other"))
+	tt := NewTester(t, VBox(0).Add(from, to), 400, 400)
+	f.ShowPopup()
+	tt.Settle()
+	tt.Advance(time.Second)
+	from.Remove(f)
+	to.Add(f)
+	tt.Settle()
+	tt.Advance(time.Second)
+	tt.Settle()
+	if !f.IsOpen() || !tt.Has(ByLabel("Panel text")) {
+		t.Fatalf("after a move: open %v, the panel shows %v", f.IsOpen(), tt.Has(ByLabel("Panel text")))
+	}
 }

@@ -119,6 +119,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 	look, lookFind, lookLeft, lookRow := custLookUp().SetSelected(1), searchLookUp(), custLookUp(), searchLookUp()
 	fontKey, fontClick, fontHold := newFontEdit(fontFamilies), newFontEdit(fontFamilies), newFontEdit(fontFamilies)
 	lookHold := searchLookUp()
+	fly := FlyoutPanel(Button("Owner").SetSize(200, 100), Label("Panel text"))
 	reversed := func() []cust { c := custs(); return []cust{c[2], c[1], c[0]} }
 	for _, r := range []row{
 		num("Up", false, nil, 50, keys(ui.KeyUp), 51),
@@ -190,6 +191,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "FontEdit click on a row after SetFixedPitchOnly", w: fontClick, first: keys(ui.KeyDown), set: func() { fontClick.SetFixedPitchOnly(true) }, do: click("Arcade Mono"), got: func() any { return fontClick.Family() }, want: "Arcade Mono"},
 		{name: "FontEdit Enter after SetFamily keeps the highlight", w: fontHold, first: keys(ui.KeyDown, ui.KeyDown, ui.KeyDown), set: func() { fontHold.SetFamily("Gamma") }, do: keys(ui.KeyEnter), got: func() any { return fontHold.Family() }, want: "Arial"},
 		{name: "LookUpEdit search, Enter after SetSelected keeps the highlight", w: lookHold, first: keys(ui.KeyDown, ui.KeyDown, ui.KeyDown), set: func() { lookHold.SetSelected(1) }, do: keys(ui.KeyEnter), got: func() any { k, _ := lookHold.Selected(); return k }, want: 2},
+		{name: "FlyoutPanel Escape after ShowPopup", w: fly, set: func() { fly.ShowPopup() }, do: keys(ui.KeyEscape), got: func() any { return fly.IsOpen() }, want: false, nofoci: true},
 		{name: "ButtonEdit typing", w: edit, first: keys(ui.KeyEnd), set: func() { edit.SetText("xyz") }, do: text("1"), got: func() any { return edit.Text() }, want: "xyz1"},
 		{name: "SplitContainer", w: split, set: func() { split.SetSplitterPercent(30) }, do: keys(ui.KeyRight), got: func() any { return split.SplitterPercent() > 30 && split.SplitterPercent() < 40 }, want: true},
 		{name: "TrackBar arrow", w: track, set: func() { track.SetValue(50) }, do: keys(ui.KeyRight), got: func() any { return track.Value() }, want: 60.0},

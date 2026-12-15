@@ -91,6 +91,9 @@ type place struct {
 	// stripped says the widget is a control of a ToolStrip, whose overflow
 	// menu may hide it, on the window's thread.
 	stripped bool
+	// d is how the box holding the widget lays out, set by bind, on the
+	// window's thread: a FlyoutPanel places its box as its owner.
+	d direction
 }
 
 // building holds customMu until the function it returns runs, for a build of a

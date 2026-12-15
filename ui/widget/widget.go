@@ -269,6 +269,7 @@ func renderCell(w Control, d direction, grows func() grow, cell func(e ui.Elemen
 // bind binds on e, the element of w, what every widget has.
 func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows func() grow) {
 	field := e // what takes the focus
+	p.d = d
 	if p.field != (ui.Element{}) {
 		field, p.field = p.field, ui.Element{}
 	}
