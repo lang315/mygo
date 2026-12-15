@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -171,5 +172,23 @@ func TestDomainUpDownStepperRange(t *testing.T) {
 	a := yNode(t, tt, ui.RoleStepper)
 	if a.Min != 0 || a.Max != 2 || a.Now != 1 || a.Step != 1 {
 		t.Errorf("stepper range %g..%g now %g step %g, want 0..2 now 1 step 1", a.Min, a.Max, a.Now, a.Step)
+	}
+}
+
+// The color well's description is its color in hex, read where buttons have
+// no value (Linux).
+func TestColorEditWellDescription(t *testing.T) {
+	tt := zTester(t, VBox(4).Add(ColorEdit().SetColor(style.Hex("#3b82f6"))), 500, 200)
+	if a := yNode(t, tt, ui.RoleColorWell); a.Description != "#3b82f6" {
+		t.Errorf("color well description %q, want #3b82f6", a.Description)
+	}
+}
+
+// In a VBox the ColorEdit stretches across, as the other controls do.
+func TestColorEditStretches(t *testing.T) {
+	tt := zTester(t, VBox(4).Add(ColorEdit().SetColor(style.Hex("#3b82f6")), TextBox()), 500, 200)
+	well, box := yNode(t, tt, ui.RoleColorWell), yNode(t, tt, ui.RoleTextField)
+	if well.Bounds.W != box.Bounds.W {
+		t.Errorf("color well %v wide, a TextBox beside it %v", well.Bounds.W, box.Bounds.W)
 	}
 }

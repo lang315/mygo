@@ -40,5 +40,6 @@ func (e *ColorEditWidget) OnChange(fn func()) *ColorEditWidget {
 
 func (e *ColorEditWidget) build(c *ui.Context) ui.Element {
 	s := e.color.signal(&e.core, "color")
-	return ui.ColorWell(s).OnChange(edited(&e.core, &e.color, s, &e.onChange)).OnPress(pressed(c))
+	// Across its container, as the other controls and the fork's well.
+	return ui.ColorWell(s).Style(style.AlignSelf(style.Stretch)).OnChange(edited(&e.core, &e.color, s, &e.onChange)).OnPress(pressed(c))
 }

@@ -274,7 +274,14 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	}
 	e.Hidden(read(b, b.isHidden))
 	e.Disabled(read(b, func() bool { return b.disabled || b.disabledBy != nil && b.disabledBy() }))
-	e.Tooltip(read(b, b.tip))
+	// No tooltip until the widget has one: an empty one would take the place
+	// of the element's own description, as a color well's hex color.
+	tip, tipped := read(b, b.tip), false
+	ui.Watch(tip, func(s, _ string) {
+		if tipped = tipped || s != ""; tipped {
+			e.Tooltip(s)
+		}
+	})
 	if b.control {
 		e.Style(style.Dynamic(func() style.Attr { p.ver.Get(); return b.controlHeight(c) }))
 	}
