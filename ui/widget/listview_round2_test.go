@@ -76,9 +76,10 @@ func TestListViewIdleCheckBoxesHaveNoPanelWithoutAPicture(t *testing.T) {
 		tt := tester(t, lv)
 		box := nodeOf(t, tt, ui.RoleCheckBox, "Check Apple")
 		n := 0
+		img := tt.Image()
 		for y := int(box.Bounds.Y); y < int(box.Bounds.Y+box.Bounds.H); y++ {
 			for x := int(box.Bounds.X); x < int(box.Bounds.X+box.Bounds.W); x++ {
-				if tt.Image().RGBAAt(x, y) == red {
+				if img.RGBAAt(x, y) == red {
 					n++
 				}
 			}

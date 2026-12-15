@@ -76,9 +76,10 @@ func lineOf(t *testing.T, scale float32) float32 {
 // pixel: the ink of its text.
 func darkRows(tt *ui.Tester, box ui.Rect) (first, last int) {
 	first, last = -1, -1
+	img := tt.Image() // ui 1.0's Image draws the frame again on each call
 	for y := int(box.Y); y < int(box.Y+box.H); y++ {
 		for x := int(box.X); x < int(box.X+box.W); x++ {
-			if c := tt.Image().RGBAAt(x, y); int(c.R)+int(c.G)+int(c.B) < 300 {
+			if c := img.RGBAAt(x, y); int(c.R)+int(c.G)+int(c.B) < 300 {
 				if first < 0 {
 					first = y
 				}
@@ -130,9 +131,10 @@ func inkFits(n int, side float32) bool {
 // inkHeight is how many pixel rows of box hold ink of color c.
 func inkHeight(tt *ui.Tester, box ui.Rect, c style.Color) int {
 	n := 0
+	img := tt.Image()
 	for y := int(box.Y); y < int(box.Y+box.H); y++ {
 		for x := int(box.X); x < int(box.X+box.W); x++ {
-			if near(tt.Image().RGBAAt(x, y), c) {
+			if near(img.RGBAAt(x, y), c) {
 				n++
 				break
 			}

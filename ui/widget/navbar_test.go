@@ -117,9 +117,10 @@ func navInk(t *testing.T, tt *Tester, s string, bg style.Color) color.RGBA {
 	}
 	var best color.RGBA
 	far := -1
+	img := tt.Image() // ui 1.0's Image draws the frame again on each call
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
-			c := tt.Image().RGBAAt(x, y)
+			c := img.RGBAAt(x, y)
 			if d := dist(c, bg); d > far {
 				best, far = c, d
 			}
@@ -373,9 +374,10 @@ func TestNavBarSelectedFadesInAnInactiveWindow(t *testing.T) {
 			x0, side := int(b.X+space(5)), 16
 			var ink color.RGBA
 			far := -1
+			img := tt.Image()
 			for y := int(b.Y + b.H/2 - 8); y < int(b.Y+b.H/2+8); y++ {
 				for x := x0; x < x0+side; x++ {
-					if c := tt.Image().RGBAAt(x, y); dist(c, bg) > far {
+					if c := img.RGBAAt(x, y); dist(c, bg) > far {
 						ink, far = c, dist(c, bg)
 					}
 				}

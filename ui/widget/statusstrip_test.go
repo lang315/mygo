@@ -96,9 +96,10 @@ func TestStatusProgressShowsItsFraction(t *testing.T) {
 	f := NewForm("Shell", 800, 600).StatusStrip(StatusStrip(p))
 	tt := formTester(t, f)
 	accent := ui.LightTheme().Accent
+	img := tt.Image()
 	filled := func(x int) bool {
 		for y := 600 - 40; y < 600; y++ {
-			if near(tt.Image().RGBAAt(x, y), accent) {
+			if near(img.RGBAAt(x, y), accent) {
 				return true
 			}
 		}
