@@ -396,6 +396,7 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 	}
 	g.AccentChoice()
 	g.KeepLookInactive()
+	g.ShiftClickReplaces()
 	g.BeforePress(f.pressed)
 	g.ExtendWithCmd()
 	g.OnChange(f.userChanged)

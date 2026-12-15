@@ -34,7 +34,8 @@ func (f *gridFrame[T, K]) dress(grid bool) {
 		tb.HeaderHeight(f.headerHeight() + f.lineHeight())
 	}
 	tb.RowLook(style.Attr{}, hover, style.Color{}, text)
-	tb.Rows.KeepLookInactive() // as the fork's, not gray in an inactive window
+	tb.Rows.KeepLookInactive()   // as the fork's, not gray in an inactive window
+	tb.Rows.ShiftClickReplaces() // as the fork's, also on macOS
 	tb.KeepScrollbars(true)
 	if t.framer != nil {
 		t.frameList(c, tb.Element, t.framer) // a ListView's style frames it too

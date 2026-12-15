@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -229,4 +230,33 @@ func TestInactiveWindowKeepsTheChoicesColor(t *testing.T) {
 		}
 	}
 	useCalm(t, false)
+}
+
+// 9. macOS keys: Shift-click replaces the choice with the rows from the pivot
+// (the last Cmd-clicked) to the row clicked.
+func TestShiftClickChoosesFromThePivotAlone(t *testing.T) {
+	if !platform.MacKeys {
+		t.Skip("macOS keys only: elsewhere Shift-click already replaces")
+	}
+	views := []struct {
+		name string
+		make func() (Control, func() []string)
+	}{{"DataGridView", func() (Control, func() []string) { g := dgvOf(20); return g, g.Selected }}}
+	for _, m := range allModes {
+		views = append(views, struct {
+			name string
+			make func() (Control, func() []string)
+		}{"ListView " + m.name, func() (Control, func() []string) { lv := lvOf(20, m.mode); return lv, lv.Selected }})
+	}
+	for _, v := range views {
+		c, chosen := v.make()
+		tt := tester(t, c)
+		clickItem(t, tt, "Item 01", 0)
+		clickItem(t, tt, "Item 05", ui.Cmd)
+		tt.Advance(2e9)
+		clickItem(t, tt, "Item 08", ui.Shift)
+		if got := fmt.Sprint(chosen()); got != "[i05 i06 i07 i08]" {
+			t.Errorf("%s: click 01, Cmd-click 05, Shift-click 08: chose %s; want [i05 i06 i07 i08]", v.name, got)
+		}
+	}
 }

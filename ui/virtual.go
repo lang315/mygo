@@ -1764,6 +1764,9 @@ type choice[K comparable] struct {
 	// sel's key for none (ChooseOneAsMany).
 	oneAsMany bool
 	none      K
+	// shiftReplaces has Shift-click choose from the pivot in place of all
+	// others on macOS too (ShiftClickReplaces).
+	shiftReplaces bool
 	// selector tells each row whether it is chosen, waking two when the
 	// choice moves.
 	selector *reactive.Selector[K]
@@ -1949,8 +1952,11 @@ func (ch *choice[K]) skipped(i int) bool { return ch.skip != nil && ch.skip(i) }
 // extend chooses the items from the pivot to i, as Shift does: on macOS
 // in place of those it last chose, elsewhere in place of all others
 // unless keep.
-func (ch *choice[K]) extend(i int, keep bool) {
-	if keep && !macKeys && ch.records != nil {
+func (ch *choice[K]) extend(i int, keep bool) { ch.extendAs(i, keep, macKeys) }
+
+// extendAs is extend, on macOS's terms if mac.
+func (ch *choice[K]) extendAs(i int, keep, mac bool) {
+	if keep && !mac && ch.records != nil {
 		ch.extendBeside(i, false)
 		return
 	}
@@ -1961,7 +1967,7 @@ func (ch *choice[K]) extend(i int, keep bool) {
 		return
 	}
 	lo, hi := min(p, i), max(p, i)
-	trackRange := !macKeys && !keep && ch.rangeTracked
+	trackRange := !mac && !keep && ch.rangeTracked
 	reactive.Batch(func() {
 		if trackRange {
 			gen := ch.gen()
@@ -1974,7 +1980,7 @@ func (ch *choice[K]) extend(i int, keep bool) {
 		}
 		ch.rangeSet = nil
 		switch {
-		case macKeys:
+		case mac:
 			last := max(0, min(p+ch.span, n-1))
 			for j := min(p, last); j <= max(p, last); j++ {
 				if (j < lo || j > hi) && s.Set(ch.key(j), false) {
@@ -2065,7 +2071,7 @@ func (ch *choice[K]) click(i int, mods Modifiers) {
 			ch.choose(i)
 		}
 	case mods&Shift != 0:
-		ch.extend(i, mods&Cmd != 0)
+		ch.extendAs(i, mods&Cmd != 0, macKeys && (!ch.shiftReplaces || mods&Cmd != 0))
 	case mods&Cmd != 0:
 		ch.toggle(i)
 	default:
