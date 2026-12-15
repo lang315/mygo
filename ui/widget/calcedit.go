@@ -128,7 +128,7 @@ func (e *CalcEditWidget) typedIn(s *ui.Signal[string]) func() {
 
 func (e *CalcEditWidget) build(c *ui.Context) ui.Element {
 	text := e.text.signal(&e.core, "text")
-	open := e.open.signal(&e.core, "open")
+	open, user := e.open.signalUser(&e.core, "open")
 	win := windowOf(c)
 	var in *ui.TextInputElement
 	// press presses key k of the calculator; = closes it, and the field
@@ -174,7 +174,6 @@ func (e *CalcEditWidget) build(c *ui.Context) ui.Element {
 	}
 	// The user's open and close are the widget's, a setter's come back equal;
 	// the calculator starts from the value as it opens.
-	user := e.open.userChange()
 	ui.Watch(open.Get, func(on, _ bool) {
 		locked(func() {
 			if user() {

@@ -32,6 +32,16 @@ func (m *mirror[T]) set(v T) {
 // closes: what was typed, as a password, does not outlive it. It holds no lock,
 // as a build.
 func (m *mirror[T]) signal(b *core, part string) *ui.Signal[T] {
+	s, _ := m.signalUser(b, part)
+	return s
+}
+
+// signalUser is signal, with a check, for a Watch of the signal, of whether
+// the change it just took is the user's: not while a setter's value is on its
+// way to it, which follows. A setter's value coming back is the user's too, to
+// that check, and commit finds it changes nothing. For values ui edits
+// without an OnChange, as a popover's open state. The check runs under mu.
+func (m *mirror[T]) signalUser(b *core, part string) (*ui.Signal[T], func() bool) {
 	win := windowOf(ui.Current())
 	type now struct {
 		value T
@@ -52,9 +62,14 @@ func (m *mirror[T]) signal(b *core, part string) *ui.Signal[T] {
 		win.hold(b, "value:"+part, s)
 	}
 	// The first apply sets what the window kept to the value of now, which a
-	// setter changed meanwhile.
-	ui.Watch(cur, func(v, _ now) { s.Set(v.value) })
-	return s
+	// setter changed meanwhile. applied counts the setters whose value s took,
+	// also one it held already, which changes nothing in s.
+	var applied uint32
+	ui.Watch(cur, func(v, _ now) {
+		applied = v.sets
+		s.Set(v.value)
+	})
+	return s, func() bool { return m.sets == applied }
 }
 
 // commit takes what the user entered in s, in ui's OnChange, and reports
@@ -69,22 +84,4 @@ func (m *mirror[T]) commit(b *core, s *ui.Signal[T]) bool {
 	m.value = v
 	b.changed()
 	return true
-}
-
-// userChange returns, for a Watch of s, m's signal of a window, a check of
-// whether the change s just took is the user's: a setter's value coming back
-// is not, nor what s held while a setter's was on its way, which follows.
-// For values ui edits without an OnChange, as a popover's open state. The
-// check runs under mu.
-func (m *mirror[T]) userChange() func() bool {
-	mu.Lock()
-	seen := m.sets
-	mu.Unlock()
-	return func() bool {
-		if m.sets != seen {
-			seen = m.sets
-			return false
-		}
-		return true
-	}
 }

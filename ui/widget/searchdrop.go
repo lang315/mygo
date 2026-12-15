@@ -48,7 +48,7 @@ func searchRowHeight(c *ui.Context) float32 {
 
 // build makes the field and its drop-down.
 func (d *searchDrop) build(c *ui.Context) ui.Element {
-	open := d.open.signal(d.b, "open")
+	open, user := d.open.signalUser(d.b, "open")
 	value := read(d.b, d.value)
 	field := ui.ButtonBase().Role(ui.RoleComboBox).Value(value)
 	field.Style(style.Dynamic(func() style.Attr {
@@ -70,7 +70,6 @@ func (d *searchDrop) build(c *ui.Context) ui.Element {
 		}
 		return false
 	})
-	user := d.open.userChange()
 	ui.Watch(open.Get, func(bool, bool) { locked(func() { _ = user() && d.open.commit(d.b, open) }) })
 	// A hide closes it: the widget's value first, so that the signal's close
 	// is no user's.

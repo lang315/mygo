@@ -64,7 +64,7 @@ func (p *PopupEditWidget) OnClosed(fn func()) *PopupEditWidget {
 }
 
 func (p *PopupEditWidget) build(c *ui.Context) ui.Element {
-	open := p.open.signal(&p.core, "open")
+	open, user := p.open.signalUser(&p.core, "open")
 	field := ui.ButtonBase().Role(ui.RolePopUpButton).Value(read(&p.core, func() string { return p.text }))
 	comboTrigger(c, field, read(&p.core, func() string { return p.text }))
 	// A press on the field is not outside the drop-down: it toggles what a
@@ -79,7 +79,6 @@ func (p *PopupEditWidget) build(c *ui.Context) ui.Element {
 	})
 	// The user's open and close are the widget's; a setter's come back
 	// equal, and a close by the user runs OnClosed.
-	user := p.open.userChange()
 	ui.Watch(open.Get, func(on, _ bool) {
 		var fn func()
 		locked(func() {
