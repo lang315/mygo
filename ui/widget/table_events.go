@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"math"
 	"slices"
 	"strings"
 
@@ -232,6 +233,21 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 			}
 		})
 	}
+	t.listMenu(f, rows.Element, menu, menuFunc)
+}
+
+// belowRows is the item of lateMenu for a right-click below the rows.
+const belowRows = math.MinInt
+
+// listMenu gives the list el, below and beside its rows, the menu of the rows
+// chosen, as the fork's: a right-click there opens it.
+func (t *DataGridViewWidget[T, K]) listMenu(f *gridFrame[T, K], el ui.Element, menu []MenuItem, menuFunc func([]K) []MenuItem) {
+	switch {
+	case menuFunc != nil:
+		el.ContextMenu(func(m *ui.Menu) { t.lateMenu(f, m, belowRows, menuFunc) })
+	case len(menu) > 0:
+		el.ContextMenu(func(m *ui.Menu) { buildMenu(m, menu) })
+	}
 }
 
 // pressed has the window take what setters changed before a press on a row, as
@@ -256,19 +272,22 @@ func (f *gridFrame[T, K]) pressed() {
 // opens the menu posts fn, with the keys of the rows chosen; the one that
 // follows fn's return (Menu.Later) makes the items. On the window's thread.
 func (t *DataGridViewWidget[T, K]) lateMenu(f *gridFrame[T, K], m *ui.Menu, item int, fn func([]K) []MenuItem) {
-	if item < 0 {
-		return
+	if item < 0 && item != belowRows {
+		return // a group's header
 	}
 	if open := m.Later(); open != nil {
 		// The right-click chose its row in ui's set: take it now, not in a
 		// later event, which may come while fn runs and would replace what fn
 		// set with SetSelected.
 		f.userChanged()
-		k := f.keyOf(item).k
+		var k K
+		if item >= 0 {
+			k = f.keyOf(item).k
+		}
 		mu.Lock()
-		ks := []K{k}
-		if t.chosen.value.Has(k) {
-			ks = t.shown(&t.chosen.value)
+		ks := t.shown(&t.chosen.value) // below the rows: those chosen
+		if item >= 0 && !t.chosen.value.Has(k) {
+			ks = []K{k}
 		}
 		t.lateSeq++
 		seq := t.lateSeq

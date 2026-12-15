@@ -281,3 +281,33 @@ func TestGroupsFirstHeaderIsReadFirst(t *testing.T) {
 		}
 	}
 }
+
+// 5. A right-click below the rows opens the menu of the rows chosen.
+func TestRightClickBelowTheRowsOpensTheChoicesMenu(t *testing.T) {
+	type view struct {
+		name string
+		make func(menu func([]string) []MenuItem) Control
+	}
+	views := []view{{"DataGridView", func(menu func([]string) []MenuItem) Control { return dgvOf(5).ContextMenuFunc(menu) }}}
+	for _, m := range allModes {
+		views = append(views, view{"ListView " + m.name, func(menu func([]string) []MenuItem) Control {
+			return lvOf(5, m.mode).ContextMenuFunc(menu)
+		}})
+	}
+	for _, v := range views {
+		called := 0
+		tt := tester(t, v.make(func(ks []string) []MenuItem {
+			called++
+			return []MenuItem{{Text: fmt.Sprint("For ", ks)}}
+		}))
+		clickItem(t, tt, "Item 01", 0)
+		tt.Advance(2e9)
+		tt.RightClickAt(point(700, 500))
+		tt.Frame()
+		<-posted()
+		tt.Frame()
+		if called != 1 || fmt.Sprint(tt.Menu()) != "[For [i01]]" {
+			t.Errorf("%s: right-click below the rows: menu %q, ContextMenuFunc ran %d times; want For [i01]", v.name, tt.Menu(), called)
+		}
+	}
+}

@@ -422,6 +422,7 @@ func (lv *ListViewWidget[T, K]) icons(f *gridFrame[T, K]) {
 	}
 	g.KeepScrollbars(true) // as the fork's lists: also with the pointer elsewhere
 	t.frameList(c, g.Element, &lv.core)
+	t.listMenu(f, g.Element, menu, menuFunc)
 	keep(t, "place", func() any { return viewPlace[K]{g.Place(), g.ChoiceKeys(), mode} }, func(v any) {
 		switch p := v.(type) {
 		case viewPlace[K]:
