@@ -4,7 +4,41 @@ package widget
 
 import (
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
+
+// Enter in a NumericUpDown or an editable ComboBox on a wizard's page is
+// Next, before the form's accept button, as in a TextBox.
+func TestWizardEnterInSpinAndEditableCombo(t *testing.T) {
+	for _, e := range []struct {
+		name string
+		mk   func() Control
+	}{
+		{"NumericUpDown", func() Control { return NumericUpDown(0, 10, 1) }},
+		{"ComboEditable", func() Control { return ComboBox(Option{"a", "Alpha"}).Editable() }},
+	} {
+		for _, accept := range []bool{true, false} {
+			var oks yCount
+			ok := Button("OK").OnClick(oks.fn())
+			w := Wizard().AddStep("One", VBox(4).Add(Button("before"), e.mk())).AddStep("Two", Label("two"))
+			f := NewForm("wz", 600, 400)
+			f.SetContent(VBox(8).Pack(w, true, true).Add(ok))
+			if accept {
+				f.SetAcceptButton(ok)
+			}
+			tt := TestForm(t, f)
+			tt.Settle()
+			tt.Find(ByLabel("before")).Focus()
+			tt.Settle()
+			zKey(tt, 0, ui.KeyTab)
+			zKey(tt, 0, ui.KeyEnter)
+			if n := oks.take(); w.Step() != 1 || n != 0 {
+				t.Errorf("%s, accept button %v: Enter gives step %d and %d OK clicks, want step 1 and none", e.name, accept, w.Step(), n)
+			}
+		}
+	}
+}
 
 // A disabled control neither drags nor takes drops: a disabled target sees
 // no hover and no drop, and a disabled source does not drag.

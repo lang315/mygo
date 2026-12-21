@@ -719,17 +719,7 @@ func (c *ComboBoxWidget) buildEditable(ctx *ui.Context) ui.Element {
 		cb.Input.ContentWidth(inputWidth)
 		cb.Input.OnChange(typed)
 		win := windowOf(ctx)
-		cb.Input.OnSubmit(func() { // Enter clicks the form's accept button
-			var accept *ButtonWidget
-			locked(func() {
-				if f := win.form; f != nil {
-					accept = f.accept
-				}
-			})
-			if accept.canClick(win) {
-				accept.onClicked()
-			}
-		})
+		cb.Input.OnSubmit(func() { acceptForm(win) }) // Enter clicks the form's accept button
 		cb.Popup(func(panel ui.Element) {
 			comboPanel(ctx, panel)
 			c.options(ctx, func(sec comboSection, i int) {
