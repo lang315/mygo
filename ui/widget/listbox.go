@@ -581,7 +581,14 @@ func (l *ListBoxWidget[T, K]) show(c *ui.Context, grow style.Attr) *listFrame[T,
 	mu.Unlock()
 	f.update()
 
-	e := ui.List(func() []int { f.moved.Get(); return f.order }, f.keyOf, f.row)
+	measuring := windowOf(c).measuring
+	e := ui.List(func() []int {
+		f.moved.Get()
+		if measuring { // a window fitted to its content counts a few rows
+			return f.order[:min(len(f.order), fitRows)]
+		}
+		return f.order
+	}, f.keyOf, f.row)
 	f.list = e
 	e.KeepRows().RowLabel(f.labelOf).Select(l.cursor)
 	e.KeepScrollbars(true) // as the fork's lists: also with the pointer elsewhere

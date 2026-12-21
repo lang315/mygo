@@ -625,8 +625,20 @@ func typedOption(ctx *ui.Context, item ui.Element, fn func()) ui.Element {
 }
 
 // highlightOf returns the fill and the text of the option the keys or the
-// pointer are on: the accent, as ui's options.
-func highlightOf(t *ui.Theme) (bg, fg style.Color) { return t.Accent, t.AccentText }
+// pointer are on: the skin's RowSelected and the text of a selected row
+// (Text when zero), or the accent where it sets none, as ui's options. The
+// fork's theme held the row colors; ui 1.0's has none, so they are the skin's
+// tokens in t's appearance.
+func highlightOf(t *ui.Theme) (bg, fg style.Color) {
+	tk := skinhook.Get(t.Dark)
+	if tk == nil || tk.RowSelected.A == 0 {
+		return t.Accent, t.AccentText
+	}
+	if fg = skinhook.RowText(tk); fg.A == 0 {
+		fg = t.Text
+	}
+	return tk.RowSelected, fg
+}
 
 // sectionHeader shows the title of a section that is no option. A press on
 // it leaves the keys on the option they were on.

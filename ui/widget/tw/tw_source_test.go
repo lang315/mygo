@@ -1,4 +1,4 @@
-//go:build !mygo_noinspector && widget_unported
+//go:build !mygo_noinspector
 
 package tw
 

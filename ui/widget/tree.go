@@ -795,9 +795,10 @@ func (t *TreeViewWidget[T, K]) itemVersion(it treeItem[K]) uint64 {
 // treeFrame is the tree as a window shows it, on the window's thread; what
 // reads a node, which UpdateNode changes in place, is under mu.
 type treeFrame[T any, K comparable] struct {
-	t  *TreeViewWidget[T, K]
-	c  *ui.Context
-	el ui.Element
+	t         *TreeViewWidget[T, K]
+	c         *ui.Context
+	el        ui.Element
+	measuring bool // made for a measure: a fitted window counts a few rows
 	// name, place and setPlace are those of ui's list of the rows, whose
 	// items are ui's own, Tree's or OutlineTable's.
 	name     func(it treeItem[K], name string)
@@ -851,7 +852,11 @@ func (f *treeFrame[T, K]) roots() []treeItem[K] {
 	f.shape.Get()
 	mu.Lock()
 	defer mu.Unlock()
-	return f.t.shownRoots()
+	r := f.t.shownRoots()
+	if f.measuring { // a window fitted to its content counts a few rows
+		r = r[:min(len(r), fitRows)]
+	}
+	return r
 }
 
 // children is ui's children.
@@ -869,6 +874,7 @@ func (t *TreeViewWidget[T, K]) show(c *ui.Context, grow style.Attr) *treeFrame[T
 	t.frame = f
 	f.shapes = t.shapes
 	checks, activate, columns := t.checks, t.onActivate != nil, t.inColumns
+	f.measuring = windows[c].measuring
 	mu.Unlock()
 	f.update()
 
