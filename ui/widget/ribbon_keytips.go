@@ -174,7 +174,7 @@ func (v *ribbonView) run(tp ribbonTip, held ui.Key) {
 	mu.Lock()
 	file, gallery := r.fileTip, r.galleryTip
 	mu.Unlock()
-	if file != nil && file(tp) || gallery != nil && gallery(tp, v.elementOf(tp), v.back) {
+	if file != nil && file(tp, v.elementOf(tp), v.back) || gallery != nil && gallery(tp, v.elementOf(tp), v.back) {
 		v.leave(false, 0) // it takes the focus, and gives it back
 		return
 	}
@@ -258,6 +258,11 @@ func (r *RibbonWidget) tipsShown() []ribbonTip {
 func (r *RibbonWidget) tabTips() []ribbonTip {
 	taken := r.qatTaken
 	var out []ribbonTip
+	if r.fileName != nil { // the File tab's, first in the strip
+		if s := keyTip(r.fileName(), &taken); s >= 0 {
+			out = append(out, ribbonTip{slot: int8(s), key: fileKey{}})
+		}
+	}
 	for _, tb := range r.tabs {
 		if s := keyTip(tb.title, &taken); s >= 0 {
 			out = append(out, ribbonTip{slot: int8(s), tab: tb})

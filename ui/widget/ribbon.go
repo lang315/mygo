@@ -49,13 +49,15 @@ type RibbonWidget struct {
 
 	// The Backstage view (backstage.go), nil until SetBackstage installs it:
 	// fileTab builds its File tab first in the strip, fileTip opens it for its
-	// tip and reports whether tp was its tip, and stage builds it over the
-	// form while it shows. backstage is a Control, not its type, so that a
+	// tip, on e, giving the focus back to back as it closes, and reports
+	// whether tp was its tip, stage builds it over the form while it shows,
+	// and fileName is the File tab's title, whose tip comes first. backstage is a Control, not its type, so that a
 	// ribbon without one keeps none of its methods.
 	backstage Control
-	fileTab   func(c *ui.Context, tabs *ui.TabsParts)
-	fileTip   func(tp ribbonTip) bool
-	stage     func(c *ui.Context)
+	fileTab   func(v *ribbonView, tabs *ui.TabsParts)
+	fileTip   func(tp ribbonTip, e, back ui.Element) bool
+	stage     func(v *ribbonView)
+	fileName  func() string
 }
 
 // The levels of the key tips: none, a letter on each tab, a letter on each
@@ -265,7 +267,7 @@ func (r *RibbonWidget) build(c *ui.Context) ui.Element {
 }
 
 // parts builds the ribbon's parts: the toolbar above, the tabs, the groups of
-// the tab shown, the toolbar below.
+// the tab shown, the toolbar below, and the Backstage while it shows.
 func (v *ribbonView) parts(page *ui.Signal[int]) {
 	r := v.r
 	type shown struct {
@@ -292,10 +294,16 @@ func (v *ribbonView) parts(page *ui.Signal[int]) {
 	if hook != nil {
 		hook(v, true)
 	}
+	mu.Lock()
+	stage := r.stage
+	mu.Unlock()
+	if stage != nil && !v.win.measuring {
+		stage(v)
+	}
 }
 
 // finish gives the ribbon's column, as a window has it, its keys: Ctrl+F1,
-// the key tips, and the Backstage.
+// and the key tips.
 func (r *RibbonWidget) finish(c *ui.Context, v *ribbonView, col ui.Element) ui.Element {
 	win := v.win
 	if win.measuring {
@@ -309,12 +317,6 @@ func (r *RibbonWidget) finish(c *ui.Context, v *ribbonView, col ui.Element) ui.E
 	})
 	ui.ShortcutWhen(ui.Ctrl, ui.KeyF1, col.Available, func() { r.change(func() { r.collapsed = !r.collapsed }) })
 	v.keyTips()
-	mu.Lock()
-	stage := r.stage
-	mu.Unlock()
-	if stage != nil {
-		stage(c)
-	}
 	return col
 }
 
@@ -333,7 +335,7 @@ func (v *ribbonView) strip(page *ui.Signal[int]) {
 		file := r.fileTab
 		mu.Unlock()
 		if file != nil {
-			file(c, tabs)
+			file(v, tabs)
 		}
 		mu.Lock()
 		bands := r.bands

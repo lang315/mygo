@@ -305,6 +305,7 @@ func TestSuperTipOnStripItems(t *testing.T) {
 	}{
 		{"ToolStrip", func(w Control) Control { return ToolStrip(w) }},
 		{"StatusStrip", func(w Control) Control { return StatusStrip(w) }},
+		{"Ribbon", func(w Control) Control { return Ribbon().AddLarge(w.(*ToolButtonWidget)) }},
 	} {
 		var w Control = ToolButton("Cut").SetIcon(chevronDown).SetTooltip("Plain").SetSuperTip(SuperTip{Title: "Rich cut"})
 		if c.name == "StatusStrip" {
