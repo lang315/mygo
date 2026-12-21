@@ -3346,7 +3346,7 @@ func TestAutoHideMenuBar(t *testing.T) {
 	mygo.App.SetMenu(menu)
 	defer mygo.App.SetMenu(nil)
 	w.Focus()
-	time.Sleep(200 * time.Millisecond)
+	eventually(t, "the window focused", w.IsFocused)
 
 	shown, supported := menuBarShown(w)
 	if !supported {
@@ -3361,6 +3361,9 @@ func TestAutoHideMenuBar(t *testing.T) {
 		expectClick(t, clicks, "ping")
 	}
 	for _, key := range []string{"Alt_L", "F10"} {
+		// A menu that closed gives the keyboard back to the window as its
+		// grab ends, which X tells later.
+		eventually(t, key+": the window focused", w.IsFocused)
 		during, after, ok := enterMenuBar(w, key)
 		if !ok {
 			t.Logf("%s: the keyboard cannot reach the window", key)

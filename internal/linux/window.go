@@ -59,11 +59,13 @@ type window struct {
 	rolePlaces map[rolePlace]ptr
 	menuSpec   *platform.Menu
 	// menuKeys reveals a menu bar that hides; revealed are the popovers
-	// of its menus whose closing hides it again.
-	menuKeys ptr
-	revealed map[ptr]bool
-	owner    int
-	ownMenu  bool
+	// of its menus whose closing hides it again, and menuFocus the widget
+	// that had the keyboard as it showed, held until it hides.
+	menuKeys  ptr
+	revealed  map[ptr]bool
+	menuFocus ptr
+	owner     int
+	ownMenu   bool
 	// autoHideMenu shows the menu bar only while its menus are open;
 	// altAlone is an Alt press no other key or click has joined.
 	autoHideMenu, altAlone bool
@@ -462,6 +464,7 @@ func (w *window) cleanup() {
 	w.b.flyouts = slices.DeleteFunc(w.b.flyouts, func(x *window) bool { return x == w })
 	delete(w.b.byWebView, w.web)
 	dropOwner(w.owner)
+	w.releaseMenuFocus()
 	w.shortcuts, w.roleShortcuts = 0, 0
 	if w.surface != nil {
 		w.surface.destroy()

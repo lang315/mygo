@@ -221,6 +221,9 @@ func (w *window) revealMenu() {
 	if item == 0 {
 		return
 	}
+	if f := gtkWindowGetFocus(w.win); w.menuFocus == 0 && f != 0 && !gtkWidgetIsAncestor(f, w.menubar) {
+		w.menuFocus = gObjectRef(f)
+	}
 	gtkWidgetSetVisible(w.menubar, true)
 	for i := item; i != 0; i = gtkWidgetGetNextSibling(i) {
 		if p := menuBarPopover(i); p != 0 && !w.revealed[p] {
@@ -259,6 +262,23 @@ func menuBarOpen(bar ptr) bool {
 func (w *window) menuBarClosed() {
 	if w.menubar != 0 && w.menuHides() && !menuBarOpen(w.menubar) {
 		gtkWidgetSetVisible(w.menubar, false)
+		// The window's focus stays on the item of the menu that had it,
+		// in a popover that hides: keys would go there, not to the
+		// window, until a click.
+		if f := gtkWindowGetFocus(w.win); w.menuFocus != 0 && (f == 0 || gtkWidgetIsAncestor(f, w.menubar)) &&
+			gtkWidgetGetRoot(w.menuFocus) == w.win {
+			gtkWidgetGrabFocus(w.menuFocus)
+		}
+		w.releaseMenuFocus()
+	}
+}
+
+// releaseMenuFocus lets go of the widget that had the keyboard as the menu
+// bar showed.
+func (w *window) releaseMenuFocus() {
+	if w.menuFocus != 0 {
+		gObjectUnref(w.menuFocus)
+		w.menuFocus = 0
 	}
 }
 
