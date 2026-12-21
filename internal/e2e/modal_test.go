@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -210,10 +211,15 @@ func TestNestedModalBlocksTheOuterChild(t *testing.T) {
 // clickBox fills the view with a box that counts the clicks it takes and the
 // frames that paint it.
 func clickBox(clicks, frames *atomic.Int32) {
-	ui.Box().Style(style.Size(style.Fill)).
+	box := ui.Box().Style(style.Size(style.Fill)).
 		Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).
 		OnClick(func() { clicks.Add(1) })
+	clickBoxes.Store(frames, box)
 }
+
+// clickBoxes are the boxes clickBox made, by the counter of their frames,
+// for frameAfter to repaint.
+var clickBoxes sync.Map
 
 // frameAfter waits for a frame of w, whose view counts its frames in
 // frames, drawn after the click before it. OnClick runs once a frame,
@@ -222,7 +228,10 @@ func clickBox(clicks, frames *atomic.Int32) {
 func frameAfter(t *testing.T, w *mygo.Window, frames *atomic.Int32) {
 	t.Helper()
 	before := frames.Load()
-	w.Update(func() { ui.Current().Root().Repaint() })
+	// The box itself: the root repainted paints its children as they
+	// were, without running their Draw (ui's retained paint).
+	box, _ := clickBoxes.Load(frames)
+	w.Update(func() { box.(ui.Element).Repaint() })
 	eventually(t, "a frame after the click", func() bool { return frames.Load() > before })
 }
 
