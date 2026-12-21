@@ -4,6 +4,7 @@ package skin
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"testing"
 
 	"github.com/egoist/mygo/style"

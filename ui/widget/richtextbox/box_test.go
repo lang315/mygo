@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package richtextbox
 
 import (
@@ -380,5 +378,34 @@ func TestRichTextBoxStillFillsAColumn(t *testing.T) {
 	tt := widget.NewTester(t, widget.VBox(8).Add(r), 600, 300)
 	if w := tt.Find(widget.ByRole(ui.RoleTextField)).Bounds().W; w < 500 {
 		t.Errorf("a RichTextBox in a VBox is %v wide in a 600 window", w)
+	}
+}
+
+// A worker calls the setters and Edit while the window draws and the user
+// types: richtext's document is the main thread's, so the box takes them
+// there, and nothing races.
+func TestRichTextBoxSettersFromAWorkerDoNotRace(t *testing.T) {
+	r := New().SetText("start")
+	tt := widget.NewTester(t, r, 500, 300)
+	box := tt.Find(widget.ByRole(ui.RoleTextField)).Focus()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 100 {
+			r.SetText("worker").SetSelection(0, i%6)
+			r.Edit(func(d *richtext.Document) { d.ToggleBold() })
+			_ = r.Text() + r.Markup()
+			r.Selection()
+		}
+	}()
+	for range 50 {
+		box.Type("x")
+		tt.Frame()
+	}
+	<-done
+	r.SetText("end")
+	tt.Settle()
+	if got := tt.Find(widget.ByRole(ui.RoleTextField)).Value(); r.Text() != "end" || got != "end" {
+		t.Fatalf("Text %q, the box shows %q, want end", r.Text(), got)
 	}
 }
