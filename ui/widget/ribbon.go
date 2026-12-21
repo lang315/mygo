@@ -106,7 +106,11 @@ func Ribbon() *RibbonWidget {
 	r := &RibbonWidget{}
 	r.init(r)
 	mu.Lock()
-	toolLarge = largeFace
+	if toolLarge == nil { // made here, not at init: apps without a ribbon carry none of it
+		toolLarge = largeFace
+		ribbonFlat = style.Of(style.Background(style.Transparent), style.BorderColor(style.Transparent),
+			style.Hover(style.Background(style.Palette.SurfaceHover)), style.Pressed(style.Background(style.Palette.SurfacePressed)))
+	}
 	mu.Unlock()
 	return r
 }
@@ -549,8 +553,8 @@ func (v *ribbonView) command(w Control, e ui.Element) {
 
 // ribbonFlat gives a plain tool button of the ribbon no face until hovered,
 // pressed or checked, as a tool strip's: outside ui.Toolbar a button has one.
-var ribbonFlat = style.Of(style.Background(style.Transparent), style.BorderColor(style.Transparent),
-	style.Hover(style.Background(style.Palette.SurfaceHover)), style.Pressed(style.Background(style.Palette.SurfacePressed)))
+// Ribbon makes it, under mu, before any ribbon builds.
+var ribbonFlat style.Attr
 
 // largeFace shows b's icon, 32 DIPs at the text scale, above its text,
 // centred, the text in two lines at most no wider than twice the icon.

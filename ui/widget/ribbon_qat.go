@@ -482,7 +482,7 @@ func (r *RibbonWidget) bandTabs(v *ribbonView, tabs *ui.TabsParts, disabled func
 				ui.Text(cat).Style(style.SingleLine(true), style.Dynamic(func() style.Attr {
 					v.win.skin.Get()
 					t := c.Theme()
-					colors := plainBandColors
+					colors := plainBandColors()
 					if tk := skinhook.Get(t.Dark); tk != nil {
 						colors = tk.Chart[:]
 					}
@@ -506,9 +506,11 @@ func (r *RibbonWidget) bandTabs(v *ribbonView, tabs *ui.TabsParts, disabled func
 
 // plainBandColors are the bands' colors without a skin: a chart's series', as
 // Chart draws them.
-var plainBandColors = []style.Color{
-	style.Hex("#2563eb"), style.Hex("#16a34a"), style.Hex("#ea580c"), style.Hex("#9333ea"),
-	style.Hex("#0891b2"), style.Hex("#db2777"), style.Hex("#ca8a04"), style.Hex("#4b5563"),
+func plainBandColors() []style.Color {
+	return []style.Color{
+		style.Hex("#2563eb"), style.Hex("#16a34a"), style.Hex("#ea580c"), style.Hex("#9333ea"),
+		style.Hex("#0891b2"), style.Hex("#db2777"), style.Hex("#ca8a04"), style.Hex("#4b5563"),
+	}
 }
 
 // pageMoved tells what follows shows that a kept page hid or showed. On the
