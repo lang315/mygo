@@ -189,3 +189,20 @@ func TestReview3k1EscapeLeavesTheTabFocusedWhenNothingWas(t *testing.T) {
 	}
 	t.Fatal("after F10 and Escape nothing has the focus; the fork leaves it on the Home tab")
 }
+
+// Finding 6: on a collapsed ribbon, a press on a tab released off it (a
+// press the user takes back by dragging away) is no click: the fork keeps the
+// ribbon collapsed. The branch expands it on the press.
+func TestReview3k1PressOnATabReleasedOffItExpandsNothing(t *testing.T) {
+	k := newRibbonKit(t)
+	k.r.SetCollapsed(true)
+	tt := k.tester(800)
+	h := rnode(t, tt, "Home")
+	tt.Press(ui.Point{X: h.X + h.W/2, Y: h.Y + h.H/2}, 0)
+	tt.Frame()
+	tt.Release(ui.Point{X: 700, Y: 300})
+	tt.Frame()
+	if !k.r.Collapsed() {
+		t.Fatal("a press on Home released off it expanded the collapsed ribbon; the fork expands it on a click only")
+	}
+}

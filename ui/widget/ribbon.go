@@ -19,8 +19,8 @@ type RibbonWidget struct {
 	// made anew.
 	gen       int
 	collapsed bool
-	// expanded is set by the press of a click on a tab that expanded the
-	// ribbon, so that the double click it starts does not collapse it again.
+	// expanded is set by a click on a tab that expanded the ribbon, so that
+	// the double click it starts does not collapse it again.
 	expanded bool
 	// tips is the level of the key tips: tipsOff, tipsTabs or tipsCommands.
 	tips int8
@@ -393,9 +393,25 @@ func (v *ribbonView) stripTab(tabs *ui.TabsParts, tb *ribbonTab, look bool, disa
 			delete(v.tabs, tb)
 		}
 	})
+	armed := false // the press of a click, released on the tab
 	tab.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerPress && ev.Button == 0 {
-			v.tabPressed(ev.Clicks)
+		if ev.Button != 0 {
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			armed = ev.Clicks == 1
+			if ev.Clicks == 2 {
+				v.tabDoubleClicked()
+			}
+		case ui.PointerRelease:
+			b := tab.Bounds()
+			if armed && ev.X >= 0 && ev.Y >= 0 && ev.X < b.W && ev.Y < b.H {
+				v.tabClicked()
+			}
+			armed = false
+		case ui.PointerCancel:
+			armed = false
 		}
 	})
 	// Alt and a tab's tip show its commands' tips: one of the form's access
@@ -415,19 +431,20 @@ func tipRune(s int) rune {
 	return rune(tipLetters[s]) | 0x20
 }
 
-// tabPressed is a press on a tab: the first of a click expands a collapsed
-// ribbon, and a double click collapses it, unless its first click expanded it.
-func (v *ribbonView) tabPressed(clicks int) {
+// tabClicked is a click on a tab, which expands a collapsed ribbon.
+func (v *ribbonView) tabClicked() {
 	r := v.r
 	r.change(func() {
-		switch {
-		case clicks == 1:
-			r.expanded = r.collapsed
-			r.collapsed = false
-		case clicks == 2:
-			r.collapsed = r.collapsed || !r.expanded
-		}
+		r.expanded = r.collapsed
+		r.collapsed = false
 	})
+}
+
+// tabDoubleClicked is a double click on a tab, which collapses the ribbon,
+// unless its first click expanded it.
+func (v *ribbonView) tabDoubleClicked() {
+	r := v.r
+	r.change(func() { r.collapsed = r.collapsed || !r.expanded })
 }
 
 // groups builds the groups of tab tb in a row filled with the skin's Chrome
