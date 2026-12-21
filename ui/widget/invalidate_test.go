@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/wait"
 )
 
 // recordInvalidations has a change record the windows it redraws, instead
@@ -45,10 +46,45 @@ func recordInvalidations(t *testing.T) (redrawn func() map[*mygo.Window]int) {
 		rec.Unlock()
 	}
 	t.Cleanup(func() { tell = prev })
-	return func() map[*mygo.Window]int {
-		// A window takes a change on its thread, and one change it has
-		// not taken yet holds the next: let them take what they were told.
+	// A window takes a change on its thread, and one change it has not
+	// taken yet holds the next. A window that takes without a pause puts
+	// the take off on a timer (come), so a turn of the main thread is not
+	// enough: wait until the forms' windows took what they were told.
+	taken := func() {
+		t.Helper()
+		// A form's view may be a Tester's, which takes at its frames only,
+		// or a closed window's, which never does: wait for those that run
+		// what is posted to them.
+		var views []*window
+		mu.Lock()
+		for _, w := range windows {
+			if w.form != nil && w.form.win != nil {
+				views = append(views, w)
+			}
+		}
+		mu.Unlock()
+		live := map[*window]bool{}
+		for _, w := range views {
+			w.c.Post(func() { live[w] = true })
+		}
 		mygo.RunOnMain(func() {})
+		wait.Until(t, "the windows to take their changes", func() (done bool) {
+			// On the main thread, so that the take under way has ended.
+			mygo.RunOnMain(func() {
+				mu.Lock()
+				defer mu.Unlock()
+				done = true
+				for w := range live {
+					done = done && !w.posted
+				}
+			})
+			return done
+		})
+	}
+	taken()
+	return func() map[*mygo.Window]int {
+		t.Helper()
+		taken()
 		rec.Lock()
 		defer rec.Unlock()
 		out := map[*mygo.Window]int{}
