@@ -4,6 +4,7 @@ package widget
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -72,6 +73,49 @@ func TestSuperTipDescribesTheField(t *testing.T) {
 				t.Errorf("%s, SuperTip %v: no focusable node is described %q", e.name, super, want)
 			}
 		}
+	}
+}
+
+// jSlide lets a panel finish sliding in.
+func jSlide(tt *Tester) { tt.Settle(); tt.Advance(time.Second); tt.Settle() }
+
+// jClick clicks the middle of a node with the pointer.
+func jClick(tt *Tester, n *Node) {
+	x, y := zCenter(n.Bounds())
+	tt.ClickAt(ui.Point{X: x, Y: y})
+	tt.Frame()
+	tt.Settle()
+}
+
+// A button its own click disables gives the focus to the next tab stop, as
+// WinForms does: Previous clicked back to the first step, and a plain button
+// that disables itself.
+func TestDisabledByItsClickFocusesTheNextTabStop(t *testing.T) {
+	w := Wizard().AddStep("One", Label("a")).AddStep("Two", Label("b"))
+	tt := zTester(t, w, 600, 400)
+	wizButton(tt, "Next").Click()
+	tt.Settle()
+	jClick(tt, wizButton(tt, "Previous"))
+	if got := zFocused(tt); w.Step() != 0 || got != `button "Next"` {
+		t.Errorf("Previous clicked to the first step: step %d, focus %s; want 0 and Next", w.Step(), got)
+	}
+	var b *ButtonWidget
+	b = Button("Self").OnClick(func() { b.SetDisabled(true) })
+	tt2 := zTester(t, VBox(4).Add(Button("Before"), b, Button("Other")), 300, 200)
+	jClick(tt2, tt2.Find(ByLabel("Self")))
+	if got := zFocused(tt2); got != `button "Other"` {
+		t.Errorf("a button that disables itself as it is clicked: focus %s, want Other", got)
+	}
+	// A box disabled from another goroutine with the focus inside: the focus
+	// goes past it.
+	box := VBox(4).Add(TextBox().SetAccessibleName("in"))
+	tt3 := zTester(t, VBox(4).Add(Button("Before"), box, Button("Past")), 300, 200)
+	tt3.Find(ByLabel("in")).Focus()
+	tt3.Settle()
+	zGo(func() { box.SetDisabled(true) })
+	tt3.Settle()
+	if got := zFocused(tt3); got != `button "Past"` {
+		t.Errorf("a box disabled with the focus inside: focus %s, want Past", got)
 	}
 }
 
