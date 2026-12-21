@@ -1274,14 +1274,36 @@ func TestTitleButtonSizes(handle uintptr) [][2]int {
 
 // TestTitleButtonBoxes returns the sizes of the title buttons over the
 // page of a window with a hidden title bar, in DIPs, inside their CSS
-// margins: their border boxes, 0 by 0 until GTK lays them out.
+// margins: their border boxes, none until GTK has laid them out.
 func TestTitleButtonBoxes(handle uintptr) [][2]int {
-	_, buttons := titleButtons(windowByHandle(handle))
+	w := windowByHandle(handle)
+	_, buttons := titleButtons(w)
+	if len(buttons) == 0 {
+		return nil
+	}
+	// The size of the border area, which gtk_widget_compute_bounds(b, b) of
+	// GTK 4.14 does not give (it gives less than a button's
+	// allocation); gtk_widget_get_allocated_width, deprecated since 4.12,
+	// gives it on every GTK 4.
+	var width, height func(ptr) int32
+	mustBind(libGTK, &width, "gtk_widget_get_allocated_width")
+	mustBind(libGTK, &height, "gtk_widget_get_allocated_height")
+	// None until the buttons have their room: GTK 4.14 first allocates the
+	// window controls a few px, less than they ask, and the buttons in
+	// them squeezed, before it lays the bar out again.
+	for _, c := range w.controls.buttons {
+		if c == 0 || !gtkWidgetGetVisible(c) {
+			continue
+		}
+		var minimum int32
+		gtkWidgetMeasure(c, gtkOrientationHorizontal, -1, &minimum, nil, nil, nil)
+		if width(c) < minimum {
+			return nil
+		}
+	}
 	sizes := make([][2]int, len(buttons))
 	for i, b := range buttons {
-		var r grapheneRect
-		gtkWidgetComputeBounds(b, b, &r)
-		sizes[i] = [2]int{int(r.Width), int(r.Height)}
+		sizes[i] = [2]int{int(width(b)), int(height(b))}
 	}
 	return sizes
 }
