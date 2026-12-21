@@ -1,4 +1,4 @@
-//go:build widget_unported
+//go:build !mygo_noinspector
 
 package skin
 
@@ -15,7 +15,7 @@ import (
 )
 
 // textStyle is the font size and weight the text label draws with, as the
-// inspector shows them (the size to one decimal): its own, else the nearest
+// inspector shows them (the size to two decimals): its own, else the nearest
 // ancestor's; -1 where none is set.
 func textStyle(t *testing.T, tt *widget.Tester, label string) (size float32, weight int) {
 	t.Helper()
@@ -23,20 +23,20 @@ func textStyle(t *testing.T, tt *widget.Tester, label string) (size float32, wei
 		t.Fatal(err)
 	}
 	texts := tt.Texts()
-	i := slices.Index(texts, "Styles")
+	i := slices.Index(texts, "Drawn with")
 	if i < 0 {
-		t.Fatalf("the inspector shows no styles: %q", texts)
+		t.Fatalf("the inspector shows no text style: %q", texts)
 	}
 	size, weight = -1, -1
 	for _, s := range texts[i:] {
-		if v, ok := strings.CutPrefix(s, "Value of font-size: "); ok && size < 0 {
-			f, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 32)
+		if v, ok := strings.CutPrefix(s, "FontSize: "); ok && size < 0 {
+			f, err := strconv.ParseFloat(v, 32)
 			if err != nil {
 				t.Fatalf("font-size %q: %v", v, err)
 			}
 			size = float32(f)
 		}
-		if v, ok := strings.CutPrefix(s, "Value of font-weight: "); ok && weight < 0 {
+		if v, ok := strings.CutPrefix(s, "FontWeight: "); ok && weight < 0 {
 			weight, _ = strconv.Atoi(v)
 		}
 	}

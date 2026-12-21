@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package widget
 
 import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,7 +53,7 @@ func describedValue(t *testing.T, fs []ui.InspectorField, name string) string {
 
 func TestNoteNamesTheCursor(t *testing.T) {
 	th := ui.LightTheme()
-	got := NewStyle().Cursor(ui.CursorPointer).describe(th)
+	got := NewStyle().Cursor(style.CursorPointer).describe(th)
 	if v := describedValue(t, got, "cursor"); v != "pointer" {
 		t.Errorf("cursor: %q, want pointer", v)
 	}
