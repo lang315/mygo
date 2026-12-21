@@ -147,3 +147,25 @@ func TestReview3k1QATButtonKeepsItsSuperTip(t *testing.T) {
 	}
 	t.Fatal("no Undo in the toolbar")
 }
+
+// Finding 4: a ribbon tab's Alt+letter is one of the form's access keys. With
+// a button of the same letter, the fork moves the focus between the two and
+// runs neither, as WinForms does with two controls of one key; the branch's
+// tab has a shortcut of its own beside the form's mnemonics, and one of the
+// two acts.
+func TestReview3k1RibbonTabSharesAltLetterWithAButton(t *testing.T) {
+	withMac(t, false)
+	clicks := make(chan struct{}, 4)
+	r := Ribbon().AddTab("Home").AddGroup("G").AddLarge(ToolButton("Paste").SetIcon(chevronDown))
+	f := NewForm("m", 800, 400).SetContent(VBox(0).Add(r, Button("&Help").OnClick(func() { clicks <- struct{}{} })))
+	tt := ui.NewTester(f.view, 800, 400)
+	tt.Frame()
+	tt.Key(ui.Alt, ui.KeyH)
+	tt.Frame()
+	Update(func() {})
+	tt.Frame()
+	clicked := len(clicks)
+	if tips := tipsRead(tt); clicked != 0 || len(tips) != 0 {
+		t.Fatalf("Alt+H, taken by the Home tab and the &Help button: Help clicked %d times, tips %v; want neither to act, the focus moving between them", clicked, tips)
+	}
+}

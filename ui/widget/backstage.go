@@ -216,26 +216,14 @@ func (s *BackstageWidget) buildTab(v *ribbonView, _ *ui.TabsParts) {
 			delete(v.others, key)
 		}
 	})
-	if v.win.answersMnemonics() {
-		ui.DynamicOn(read(&r.core, func() int {
-			for _, tp := range r.tabTips() {
-				if tp.key == key {
-					return int(tp.slot)
-				}
+	registerMnemonic(read(&r.core, func() rune {
+		for _, tp := range r.tabTips() {
+			if tp.key == key {
+				return tipRune(int(tp.slot))
 			}
-			return -1
-		}), func(sl int) {
-			if sl < 0 {
-				return
-			}
-			k, ch := tipKey(sl), rune(tipLetters[sl])|0x20 // lower case, as foldKey gives
-			for _, mods := range []ui.Modifiers{ui.Alt, ui.Alt | ui.Shift} {
-				ui.ShortcutWhen(mods, k, func() bool { return e.Available() && v.win.form.leavesMnemonic(ch, k) }, func() {
-					s.change(func() { s.openFor(ui.Element{}) })
-				})
-			}
-		})
-	}
+		}
+		return 0
+	}), v.col, false, func() { s.change(func() { s.openFor(ui.Element{}) }) })
 }
 
 // buildStage builds the Backstage over the form while it shows. The ribbon

@@ -398,21 +398,21 @@ func (v *ribbonView) stripTab(tabs *ui.TabsParts, tb *ribbonTab, look bool, disa
 			v.tabPressed(ev.Clicks)
 		}
 	})
-	// Alt and a tab's tip show its commands' tips.
-	if v.win.answersMnemonics() {
-		ui.DynamicOn(read(&r.core, func() int { return r.tabSlot(tb) }), func(s int) {
-			if s < 0 {
-				return
-			}
-			k, ch := tipKey(s), rune(tipLetters[s])|0x20 // lower case, as foldKey gives
-			for _, mods := range []ui.Modifiers{ui.Alt, ui.Alt | ui.Shift} {
-				ui.ShortcutWhen(mods, k, func() bool { return tab.Available() && v.win.form.leavesMnemonic(ch, k) }, func() {
-					v.enter()
-					v.showTab(tb)
-				})
-			}
-		})
+	// Alt and a tab's tip show its commands' tips: one of the form's access
+	// keys, aimed at the ribbon, as the fork's.
+	registerMnemonic(read(&r.core, func() rune { return tipRune(r.tabSlot(tb)) }), v.col, false, func() {
+		v.enter()
+		v.showTab(tb)
+	})
+}
+
+// tipRune is the access key of slot s, lower case, as foldKey gives; 0 for
+// none.
+func tipRune(s int) rune {
+	if s < 0 {
+		return 0
 	}
+	return rune(tipLetters[s]) | 0x20
 }
 
 // tabPressed is a press on a tab: the first of a click expands a collapsed
