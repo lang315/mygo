@@ -152,15 +152,13 @@ func (v *ribbonView) leave(restore bool, held ui.Key) {
 	}
 }
 
-// giveBack gives the focus back to what had it before the tips, and takes it
-// off the ribbon where nothing had it.
+// giveBack gives the focus back to what had it before the tips. Where
+// nothing had it, the tab the tips focused keeps it, as the fork's.
 func (v *ribbonView) giveBack() {
 	back := v.back
 	v.back = ui.Element{}
 	if back.Available() {
 		back.Focus()
-	} else if v.col.Contains(v.c.FocusedElement()) {
-		v.c.ClearFocus()
 	}
 }
 

@@ -169,3 +169,23 @@ func TestReview3k1RibbonTabSharesAltLetterWithAButton(t *testing.T) {
 		t.Fatalf("Alt+H, taken by the Home tab and the &Help button: Help clicked %d times, tips %v; want neither to act, the focus moving between them", clicked, tips)
 	}
 }
+
+// Finding 5: F10 with nothing focused, then Escape. The fork gives the focus
+// back only to a control that had it, so the tab the tips focused keeps it
+// (the arrows then move along the tabs); the branch takes the focus off the
+// ribbon.
+func TestReview3k1EscapeLeavesTheTabFocusedWhenNothingWas(t *testing.T) {
+	_, tt := tipKit(t)
+	typeTip(tt, ui.KeyF10)
+	typeTip(tt, ui.KeyEscape)
+	tt.Frame()
+	for _, a := range tt.AccessAll() {
+		if a.Focused {
+			if a.Name != "Home" {
+				t.Fatalf("after F10 and Escape %q has the focus, want the Home tab", a.Name)
+			}
+			return
+		}
+	}
+	t.Fatal("after F10 and Escape nothing has the focus; the fork leaves it on the Home tab")
+}
