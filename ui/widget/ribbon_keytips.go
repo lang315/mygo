@@ -19,8 +19,12 @@ func (v *ribbonView) keyTips() {
 		return
 	}
 	level := read(&r.core, func() int8 { return r.tips })
-	first := func() bool {
-		if !v.col.Available() {
+	win.ribbons = append(win.ribbons, v)
+	ui.OnCleanup(func() { win.ribbons = slices.DeleteFunc(win.ribbons, func(o *ribbonView) bool { return o == v }) })
+	first := func() bool { // the first ribbon of the form takes F10, as the fork's
+		if !v.col.Available() || slices.ContainsFunc(win.ribbons, func(o *ribbonView) bool {
+			return o != v && o.col.Available() && o.col.Precedes(v.col)
+		}) {
 			return false
 		}
 		mu.Lock()

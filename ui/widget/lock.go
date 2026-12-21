@@ -52,6 +52,9 @@ type window struct {
 	// mnemonics are the keys the controls shown answer with Alt, on the window's
 	// thread alone (registerMnemonic).
 	mnemonics []*mnemonic
+	// ribbons are the views of the ribbons that answer F10 in a form's
+	// window, on the window's thread alone (keyTips).
+	ribbons []*ribbonView
 	// strips are those of the TabControls shown, the outer before what its
 	// pages hold, on the window's thread alone.
 	strips []tabStrip

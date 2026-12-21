@@ -206,3 +206,20 @@ func TestReview3k1PressOnATabReleasedOffItExpandsNothing(t *testing.T) {
 		t.Fatal("a press on Home released off it expanded the collapsed ribbon; the fork expands it on a click only")
 	}
 }
+
+// Finding 7: F10 in a form with two ribbons shows the first one's tips in the
+// fork (keyTipsHook: the first ribbon of the form to build); the branch's
+// ribbons each register F10, and the last registered takes it.
+func TestReview3k1F10GoesToTheFirstRibbon(t *testing.T) {
+	withMac(t, false)
+	a := Ribbon().AddTab("Alpha").AddGroup("G").AddLarge(ToolButton("One").SetIcon(chevronDown))
+	b := Ribbon().AddTab("Beta").AddGroup("G").AddLarge(ToolButton("Two").SetIcon(chevronDown))
+	f := NewForm("m", 800, 400).SetContent(VBox(0).Add(a, b))
+	tt := ui.NewTester(f.view, 800, 400)
+	tt.Frame()
+	tt.Key(0, ui.KeyF10)
+	tt.Frame()
+	if got := tipsRead(tt); len(got) != 1 || got["Alpha"] != "A" {
+		t.Fatalf("F10 with two ribbons: tips %v, want the first ribbon's, map[Alpha:A]", got)
+	}
+}
