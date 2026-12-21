@@ -39,7 +39,8 @@ type Config struct {
 // WebView2. It is defense in depth, not the barrier. WebKitGTK does not say which
 // frame posted a message; there the barrier is that the page is never restored
 // from the back/forward cache, so the bridge's hello comes before the page has a
-// frame (enable-page-cache, see "Trust" in the architecture guide). WebView2
+// frame (enable-page-cache), and a hello counts only once the web view's
+// document confirms it (see "Trust" in the architecture guide). WebView2
 // raises its message event for the top-level document only. macOS rejects the
 // messages of subframes natively.
 //

@@ -42,6 +42,7 @@ type window struct {
 	box     ptr // GtkBox holding the menu bar and the content
 	web     ptr // WebKitWebView
 	ucm     ptr // WebKitUserContentManager
+	hello   helloGate
 	menubar ptr
 	// shortcuts is the GtkShortcutController of the menus' accelerators
 	// (menu.go).

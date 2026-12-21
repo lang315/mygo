@@ -15,6 +15,7 @@ import (
 
 	"github.com/ebitengine/purego"
 
+	"github.com/egoist/mygo/internal/bridge"
 	"github.com/egoist/mygo/internal/platform"
 )
 
@@ -69,6 +70,18 @@ func (w *window) createWebView() {
 		w.b.applyWebLanguages()
 	}
 	w.web = w.newWebView()
+	w.hello = helloGate{
+		confirm: func(k string, ok func(bool)) {
+			w.CallAsyncFunction(`return typeof __mygoOwnHello === "function" && __mygoOwnHello("`+k+`")`, func(v string, err error) {
+				ok(err == nil && v == "true")
+			})
+		},
+		deliver: func(msg string) {
+			if !w.closed {
+				w.h.Message(msg)
+			}
+		},
+	}
 	webkitUserContentManagerRegisterHandler(w.ucm, cs("mygo"), nil)
 	connect(w.ucm, "script-message-received::mygo", cbScriptMessage, data)
 	w.addUserScripts()
@@ -76,6 +89,16 @@ func (w *window) createWebView() {
 	settings := webkitWebViewGetSettings(w.web)
 	webkitSettingsSetEnableDeveloperExtras(settings, o.DevTools)
 	webkitSettingsSetAllowFileAccessFromFileURLs(settings, true)
+	// Back and Forward load the page again rather than restore it from the
+	// back/forward cache. A restored document keeps its bridge, which does not
+	// start again, and WebKitGTK does not say which frame posted a message: the
+	// frames of a restored page run their pageshow before the main frame's, so
+	// one of them could say a hello of its own before the bridge says its secret
+	// again, and a page left for another posts from its pagehide after the next
+	// page commits. A new load runs the bridge at document start, before any
+	// frame exists (see "Trust" in the architecture guide). Pages lose the state
+	// the cache kept (form fields, scroll of a page that unloads) on Back.
+	gObjectSetBool(settings, cs("enable-page-cache"), false, 0)
 	webkitSettingsSetJavascriptCanAccessClipboard(settings, true)
 	if o.UserAgent != "" {
 		webkitSettingsSetUserAgent(settings, cs(userAgentWithSuffix(o.UserAgent, o.UserAgentSuffix)))
@@ -167,6 +190,8 @@ func (w *window) addUserScripts() {
 		webkitUserContentManagerAddScript(w.ucm, script)
 		webkitUserScriptUnref(script)
 	}
+	// Before the bridge, which binds what it puts on the handler.
+	add(ownHelloScript, 1, 0)
 	for _, s := range w.opts.UserScripts {
 		frames, when := int32(1), int32(0) // top frame, document start
 		if s.AllFrames {
@@ -181,6 +206,9 @@ func (w *window) addUserScripts() {
 		// After the bridge, which it tells; top frame, document start.
 		add(w.titleBarScript(), 1, 0)
 	}
+	// WebKitGTK does not say which frame posted a message, so the frames that
+	// are not the page's own get no handler to post to.
+	add(bridge.HideHandlerScript, 0, 0)
 }
 
 // SetUserScripts replaces the user scripts, all of them, as the content
@@ -584,7 +612,7 @@ func initWebCallbacks() {
 	// WebKitGTK 6.0 passes the message's JSCValue.
 	cbScriptMessage = purego.NewCallback(func(ucm, value, data ptr) {
 		if w := b().window(data); w != nil {
-			w.h.Message(takeStr(jscValueToString(value)))
+			w.hello.message(takeStr(jscValueToString(value)))
 		}
 	})
 	cbLoadChanged = purego.NewCallback(func(web ptr, event int32, data ptr) {

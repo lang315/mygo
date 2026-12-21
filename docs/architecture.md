@@ -1926,6 +1926,17 @@ bridge does. The backends hold that, not Go:
   (`enable-page-cache` is off for every web view): the bridge runs at document
   start, before the page has a frame. The cost is that a page on Linux does
   not keep what the cache kept (form fields, a scroll position) on Back.
+  WebKitGTK 6.0 also swaps web processes on every navigation to another site,
+  and the page that is left runs its `pagehide` in its own process after the
+  next page commits: what it posts then reaches the handler while the window
+  waits for the next page's hello. So the Linux backend takes a hello only
+  when the web view's document of the moment confirms it (`helloGate` in
+  `internal/linux`): a user script at document start, before the bridge, wraps
+  the handler's `postMessage`, which the bridge then binds, remembers the
+  secret of the document's first message (the bridge's hello), and answers
+  whether a secret is that one; the backend asks with evaluate, which runs in
+  the web view's main frame only, and holds the messages after a hello until
+  the answer comes. A page that was left, or a subframe, cannot confirm.
 
 `HideHandlerScript` (`internal/bridge`), a user script for every frame of
 WebKitGTK and WebView2, removes the handler from subframes at document start,
