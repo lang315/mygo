@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package widget
 
 import (
@@ -120,7 +118,7 @@ func (k *galleryKit) button(t *testing.T, name string) ui.AccessInfo {
 
 func (k *galleryKit) click(t *testing.T, a ui.AccessInfo) {
 	t.Helper()
-	k.tt.ClickAt(centre(a.Bounds))
+	k.tt.ClickAt(centrePt(a.Bounds))
 	k.tt.Frame()
 }
 
@@ -250,12 +248,12 @@ func TestRibbonGalleryStripClickPicks(t *testing.T) {
 func TestRibbonGalleryHover(t *testing.T) {
 	k := newGalleryKit(t, 10)
 	strip := k.items(t, false)
-	k.tt.Move(centre(strip["Style 2"].Bounds))
+	k.tt.MoveTo(centrePt(strip["Style 2"].Bounds))
 	k.tt.Frame()
-	k.tt.Move(centre(strip["Style 3"].Bounds))
+	k.tt.MoveTo(centrePt(strip["Style 3"].Bounds))
 	k.tt.Frame()
-	body, _ := k.tt.Access("Body")
-	k.tt.Move(centre(body.Bounds))
+	body, _ := k.tt.AccessNamed("Body")
+	k.tt.MoveTo(centrePt(body.Bounds))
 	k.tt.Frame()
 	if got := gotPosted(k.hovers); !slices.Equal(got, []int{2, 3, -1}) {
 		t.Fatalf("the pointer over Style 2, Style 3, then off: OnHover %v, want [2 3 -1]", got)
@@ -274,9 +272,9 @@ func TestRibbonGalleryHover(t *testing.T) {
 	}
 	// Own case: the pointer in the drop-down posts as in the strip.
 	k.openDropDown(t)
-	k.tt.Move(centre(k.items(t, true)["Style 9"].Bounds))
+	k.tt.MoveTo(centrePt(k.items(t, true)["Style 9"].Bounds))
 	k.tt.Frame()
-	k.tt.Move(790, 395) // off the items and the drop-down, the drop-down open
+	k.tt.MoveTo(ui.Point{X: 790, Y: 395}) // off the items and the drop-down, the drop-down open
 	k.tt.Frame()
 	if got := gotPosted(k.hovers); !slices.Equal(got, []int{9, -1}) {
 		t.Fatalf("the pointer over Style 9 in the drop-down, then off: OnHover %v, want [9 -1]", got)
@@ -306,13 +304,13 @@ func TestRibbonGalleryHoverGaps(t *testing.T) {
 		if at == [2]float32{} {
 			at[0], at[1] = gap(s2, s3)
 		}
-		k.tt.Move(at[0], at[1])
+		k.tt.MoveTo(ui.Point{X: at[0], Y: at[1]})
 		k.tt.Frame()
 	}
 	if got := gotPosted(k.hovers); !slices.Equal(got, []int{2, 3}) {
 		t.Fatalf("the pointer over Style 2, the gap, Style 3 in the strip: OnHover %v, want [2 3]", got)
 	}
-	k.tt.Move(790, 395)
+	k.tt.MoveTo(ui.Point{X: 790, Y: 395})
 	k.tt.Frame()
 	if got := gotPosted(k.hovers); !slices.Equal(got, []int{-1}) {
 		t.Fatalf("the pointer off the strip: OnHover %v, want [-1]", got)
@@ -323,16 +321,16 @@ func TestRibbonGalleryHoverGaps(t *testing.T) {
 	if g6.X-(g5.X+g5.W) < 1 {
 		t.Fatalf("no gap between Style 5 %v and Style 6 %v", g5, g6)
 	}
-	k.tt.Move(centre(g5))
+	k.tt.MoveTo(centrePt(g5))
 	k.tt.Frame()
-	k.tt.Move(gap(g5, g6))
+	k.tt.MoveTo(ui.Point{X: (g5.X + g5.W + g6.X) / 2, Y: g5.Y + g5.H/2})
 	k.tt.Frame()
-	k.tt.Move(centre(g6))
+	k.tt.MoveTo(centrePt(g6))
 	k.tt.Frame()
 	if got := gotPosted(k.hovers); !slices.Equal(got, []int{5, 6}) {
 		t.Fatalf("the pointer over Style 5, the gap, Style 6 in the drop-down: OnHover %v, want [5 6]", got)
 	}
-	k.tt.Move(790, 395)
+	k.tt.MoveTo(ui.Point{X: 790, Y: 395})
 	k.tt.Frame()
 	if got := gotPosted(k.hovers); !slices.Equal(got, []int{-1}) {
 		t.Fatalf("the pointer off the drop-down: OnHover %v, want [-1]", got)
@@ -344,7 +342,7 @@ func TestRibbonGalleryHoverGaps(t *testing.T) {
 // that had it before F10, which the drop-down holds while open.
 func TestRibbonGalleryKeyTipGivesFocusBack(t *testing.T) {
 	k := newGalleryKit(t, 10)
-	body, _ := k.tt.Access("Body")
+	body, _ := k.tt.AccessNamed("Body")
 	g, _ := k.tt.AccessByRole(ui.RoleGroup, "Gallery")
 	closes := []struct {
 		name string
@@ -352,7 +350,10 @@ func TestRibbonGalleryKeyTipGivesFocusBack(t *testing.T) {
 	}{
 		{"Escape", func() { typeTip(k.tt, ui.KeyEscape) }},
 		{"Enter", func() { typeTip(k.tt, ui.KeyDown); typeTip(k.tt, ui.KeyEnter) }},
-		{"a press outside", func() { k.tt.ClickAt(g.Bounds.X+g.Bounds.W+100, g.Bounds.Y+g.Bounds.H/2); k.tt.Frame() }},
+		{"a press outside", func() {
+			k.tt.ClickAt(ui.Point{X: g.Bounds.X + g.Bounds.W + 100, Y: g.Bounds.Y + g.Bounds.H/2})
+			k.tt.Frame()
+		}},
 	}
 	for _, cl := range closes {
 		k.click(t, body)
@@ -617,7 +618,7 @@ func TestRibbonGalleryDisabled(t *testing.T) {
 	k := newGalleryKit(t, 10)
 	k.g.SetDisabled(true)
 	k.tt.Frame()
-	body, _ := k.tt.Access("Body")
+	body, _ := k.tt.AccessNamed("Body")
 	k.click(t, body)
 	if !k.tt.Focused("Body") {
 		t.Fatal("the text box did not take the focus")

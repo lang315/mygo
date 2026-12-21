@@ -42,9 +42,10 @@ type RibbonWidget struct {
 	qatTips  func(tips []ribbonTip) []ribbonTip
 
 	// galleryTip opens the drop-down of a command's tip when the command is
-	// an enabled gallery (ribbon_gallery.go), and reports whether it did: nil
-	// until AddGallery installs it.
-	galleryTip func(tp ribbonTip) bool
+	// an enabled gallery (ribbon_gallery.go), on e, giving the focus back to
+	// back as it closes, and reports whether it did: nil until AddGallery
+	// installs it.
+	galleryTip func(tp ribbonTip, e, back ui.Element) bool
 
 	// The Backstage view (backstage.go), nil until SetBackstage installs it:
 	// fileTab builds its File tab first in the strip, fileTip opens it for its

@@ -174,7 +174,7 @@ func (v *ribbonView) run(tp ribbonTip, held ui.Key) {
 	mu.Lock()
 	file, gallery := r.fileTip, r.galleryTip
 	mu.Unlock()
-	if file != nil && file(tp) || gallery != nil && gallery(tp) {
+	if file != nil && file(tp) || gallery != nil && gallery(tp, v.elementOf(tp), v.back) {
 		v.leave(false, 0) // it takes the focus, and gives it back
 		return
 	}
