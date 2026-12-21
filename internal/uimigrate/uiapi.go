@@ -256,8 +256,8 @@ var uiMethods = set(
 	"SectionLook", "Select", "SelectColumns", "SelectMany", "Selectable", "Selected",
 	"SelectedColumns", "SelectedTexts", "Selecting", "SelectionColor", "SelectionLook",
 	"SelectionTextColor", "SetChanged", "SetChoiceKeys", "SetColumnWidth", "SetPlace",
-	"SetRowName", "SetTextSelection", "ShiftClickReplaces", "Shown", "Size", "Skip",
-	"SliderSteps", "Sort", "SortBy", "Step", "Style", "TabRowsFirst", "TabStop",
+	"SetRowName", "SetTextSelection", "ShiftClickReplaces", "Showing", "Shown", "Size",
+	"Skip", "SliderSteps", "Sort", "SortBy", "Step", "Style", "TabRowsFirst", "TabStop",
 	"TextClient", "TextInputClient", "TextInsetEnd", "TextRanges", "TextSelection",
 	"ToolbarDanger", "ToolbarWraps", "Tooltip", "TooltipFollowsPointer", "TooltipPlacement",
 	"TooltipTruncated", "Totals", "TrackLines", "TrackScroll", "Transitioning",
@@ -269,7 +269,7 @@ var uiMethods = set(
 var elementReaders = set(
 	"AttachedPlacement", "Available", "BorderWidths", "Bounds", "FocusPlace", "FocusVisible",
 	"FocusWithin", "Focused", "ID", "LayoutBounds", "Radii", "SelectedTexts", "Selecting",
-	"Shown", "Size", "Transitioning", "Truncated", "Valid",
+	"Showing", "Shown", "Size", "Transitioning", "Truncated", "Valid",
 )
 
 // elementFuncs are the functions of package ui returning an element or its parts.

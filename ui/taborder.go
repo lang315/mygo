@@ -70,6 +70,13 @@ func (el Element) Available() bool {
 	return id != 0 && el.c.e.shown(id) && !el.c.e.disabledIn(id, 0)
 }
 
+// Showing reports whether the element shows: neither it nor what it is in
+// is hidden, removed or leaving. Unlike Available, a disabled one shows.
+func (el Element) Showing() bool {
+	id := el.node()
+	return id != 0 && el.c.e.shown(id)
+}
+
 // ShortcutWhen is Shortcut taking the key only while when reports true, as it
 // is pressed: one it leaves goes on, as an Escape that closes the window
 // (mygo.WindowOptions.CloseOnEscape).

@@ -319,7 +319,7 @@ func (r *RibbonWidget) finish(c *ui.Context, v *ribbonView, col ui.Element) ui.E
 			r.change(func() { r.tab.set(r.clamped()) })
 		}
 	})
-	ui.ShortcutWhen(ui.Ctrl, ui.KeyF1, col.Available, func() { r.change(func() { r.collapsed = !r.collapsed }) })
+	ui.ShortcutWhen(ui.Ctrl, ui.KeyF1, col.Showing, func() { r.change(func() { r.collapsed = !r.collapsed }) })
 	v.keyTips()
 	return col
 }

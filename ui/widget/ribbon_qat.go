@@ -522,14 +522,11 @@ func (w *window) pageMoved() {
 }
 
 // shows reports whether e shows, following the kept pages around it as they
-// hide and show. On the window's thread.
-//
-// shortcut: Available is also false for a disabled element, so a disabled
-// ribbon draws its toolbar above its tabs; a ui reader of "shown" would tell.
+// hide and show, disabled or not. On the window's thread.
 func (w *window) shows(e ui.Element) bool {
 	if w.pages == nil {
 		w.pages = ui.NewSignal(0)
 	}
 	w.pages.Get()
-	return e.Available()
+	return e.Showing()
 }

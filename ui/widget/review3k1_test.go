@@ -37,3 +37,52 @@ func TestReview3k1HiddenContextualTabTakesNoLetter(t *testing.T) {
 		t.Fatalf("the Fonts tab's tip is %q, want F: the hidden Format tab shows no tip and takes no letter", got)
 	}
 }
+
+// Finding 2a: Backstage.Show on a disabled ribbon. The fork builds the
+// Backstage over the form whatever the ribbon's state (as an app showing its
+// start page with the ribbon's commands off); the branch keeps it closed in
+// sight, IsOpen true and nothing drawn, as it reads the ribbon's Available.
+func TestReview3k1BackstageShowsOverADisabledRibbon(t *testing.T) {
+	k := newStageKit(t)
+	k.r.SetDisabled(true)
+	k.tt.Frame()
+	k.s.Show()
+	k.tt.Frame()
+	if _, ok := k.stage(); !ok || !k.s.IsOpen() {
+		t.Fatalf("Show on a disabled ribbon: open %v, shows %v; want it open and drawn", k.s.IsOpen(), ok)
+	}
+}
+
+// Finding 2b: Ctrl+F1 on a disabled ribbon. The fork's is a window shortcut
+// whatever the ribbon's state; the branch's takes the key only while the
+// ribbon's column is Available, which a disabled one is not.
+func TestReview3k1CtrlF1CollapsesADisabledRibbon(t *testing.T) {
+	k := newRibbonKit(t)
+	k.r.SetDisabled(true)
+	tt := k.tester(800)
+	tt.Key(ui.Ctrl, ui.KeyF1)
+	tt.Frame()
+	if !k.r.Collapsed() {
+		t.Fatal("Ctrl+F1 left a disabled ribbon expanded; the fork collapses it")
+	}
+}
+
+// Finding 2c: a disabled ribbon's Quick Access Toolbar, with a header bar.
+// The fork draws it in the title bar whatever the ribbon's state; the branch
+// draws it above the tabs (the window.shows shortcut: Available is false for
+// a disabled element).
+func TestReview3k1DisabledRibbonKeepsItsToolbarInTheHeaderBar(t *testing.T) {
+	r := Ribbon().AddTab("One").AddGroup("G").AddSmall(ToolButton("A")).AddQuickAccess(ToolButton("Save").SetIcon(chevronDown))
+	r.SetDisabled(true)
+	f := NewForm("Off", 800, 500).SetContent(VBox(0).Add(r))
+	f.UseHeaderBar("")
+	tt := ui.NewTester(f.view, 800, 500)
+	tt.SetTitleBar(windowsBar)
+	for range 3 {
+		tt.Frame()
+	}
+	title, save := nodeOf(t, tt, ui.RoleText, "Off").Bounds, rnode(t, tt, "Save")
+	if cy := save.Y + save.H/2; cy < title.Y || cy > title.Y+title.H {
+		t.Fatalf("a disabled ribbon: Save %v is not in the title bar (the title %v)", save, title)
+	}
+}
