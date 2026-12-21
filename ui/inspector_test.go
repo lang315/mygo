@@ -90,6 +90,25 @@ func TestInspectorOpensAndCloses(t *testing.T) {
 	}
 }
 
+// At its narrowest the panel's toolbar breaks the tabs onto more lines,
+// and keeps every tab and Close in it, whatever the font's widths.
+func TestInspectorToolbarFitsNarrowPanel(t *testing.T) {
+	tt, in := inspected(func() { Text("Hello") })
+	in.width = 260
+	openInspector(tt, in)
+	for _, s := range []string{pickLabel, "Elements", "Widgets", "Performance", "Issues", "RTL", "Close"} {
+		if r, ok := tt.Find(s); !ok || r.X < 1000-260 || r.X+r.W > 1000 {
+			t.Errorf("%s is at %v, outside the panel", s, r)
+		}
+	}
+	if err := tt.Click("Issues"); err != nil || in.tab.Peek() != inspIssues {
+		t.Errorf("Issues did not take the click: %v", err)
+	}
+	if err := tt.Click("Close"); err != nil || in.open {
+		t.Errorf("Close did not close the inspector: %v", err)
+	}
+}
+
 func TestInspectorNarrowWindow(t *testing.T) {
 	tt, in := inspected(func() { Text("Hello") })
 	tt.Resize(400, 300)

@@ -121,7 +121,10 @@ func (in *inspector) toolbar() {
 		Button("Pick").Style(inspSmall.get(), style.Checked(style.Background(style.Palette.Selection))).
 			Label(pickLabel).Checked(in.picking).
 			OnClick(func() { in.setPicking(!in.picking.Peek()) })
-		Tabs(in.tab, "Elements", "Widgets", "Performance", "Issues")
+		// The tabs break onto more lines where the panel is too narrow for
+		// them, which keeps Close in it with any font's widths.
+		Tabs(in.tab, "Elements", "Widgets", "Performance", "Issues").
+			Style(style.NoShrink(false), style.MinWidth(0), style.Wrap(true))
 		Text(func() string {
 			if n := len(in.issues.Get()); n > 0 {
 				return fmt.Sprintf("%d ⚠", n)
