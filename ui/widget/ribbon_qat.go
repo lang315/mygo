@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -245,24 +246,37 @@ func (v *ribbonView) qatBar() {
 }
 
 // qatButton builds b in the toolbar: its icon alone, at the size of a tool
-// strip's, named by its text, or its tooltip with none, checked as a toggle
-// is, with the toolbar button's context menu. It is b's face: a click does
-// what a click on b does.
+// strip's, named by its text, or its tooltip with none, with the toolbar
+// button's context menu. It is b's face, made anew as b becomes a toggle or
+// a button again: a click does what a click on b does, and it has b's
+// tooltip, SuperTip and style, and a toggle's checked state (qatMirror).
 func (v *ribbonView) qatButton(b *ToolButtonWidget) {
+	ui.DynamicOn(read(&b.core, func() bool { return b.toggle }), func(toggle bool) { v.qatFace(b, toggle) })
+}
+
+func (v *ribbonView) qatFace(b *ToolButtonWidget, toggle bool) {
 	r, c := v.r, v.c
 	type look struct {
-		svg        *ui.SVG
-		png        *ui.Bitmap
-		name       string
-		toggle, on bool
+		svg  *ui.SVG
+		png  *ui.Bitmap
+		name string
+		on   bool
 	}
-	st := read(&b.core, func() look { return look{b.icon, b.png, tipName(b), b.toggle, b.on.value} })
-	e := ui.Button("").OnClick(func() { pressTool(b) })
+	st := read(&b.core, func() look { return look{b.icon, b.png, tipName(b), b.on.value} })
+	var e ui.Element
+	if toggle {
+		on := ui.NewSignal(st().on)
+		ui.Watch(func() bool { return st().on }, func(now, _ bool) { on.Set(now) })
+		e = ui.ToggleFace(on, "").OnChange(func() { pressTool(b) })
+	} else {
+		e = ui.Button("").OnClick(func() { pressTool(b) })
+	}
 	e.Label(func() string { return st().name })
 	e.Hidden(read(&b.core, b.isHidden))
 	e.Disabled(read(&b.core, func() bool { return b.disabled }))
 	e.Style(ribbonFlat, toolFlat)
-	e.Style(style.Dynamic(func() style.Attr { s := st(); return pressedLook(c, s.toggle && s.on) }))
+	e.Style(style.Dynamic(func() style.Attr { return pressedLook(c, toggle && st().on) }))
+	qatMirror(c, &b.core, e)
 	side := func() float32 {
 		if tk, scale := skinOf(c); tk != nil && tk.ToolbarIcon > 0 {
 			return tk.ToolbarIcon * scale
@@ -291,6 +305,38 @@ func (v *ribbonView) qatButton(b *ToolButtonWidget) {
 			delete(v.others, key)
 		}
 	})
+}
+
+// qatMirror gives e, b's face in the toolbar, what bind gives b's own
+// element of its look: its tooltip, its SuperTip once it has one, and its
+// style over the toolbar's.
+func qatMirror(c *ui.Context, b *core, e ui.Element) {
+	p := b.follow(c)
+	tip, tipped := read(b, b.tip), false
+	ui.Watch(tip, func(s, _ string) {
+		if tipped = tipped || s != ""; tipped {
+			e.Tooltip(s)
+		}
+	})
+	scope, superTip := reactive.CurrentOwner(), false
+	ui.Watch(read(b, func() bool { return b.buildTip != nil }), func(on, _ bool) {
+		mu.Lock()
+		build := b.buildTip
+		mu.Unlock()
+		if on && !superTip && build != nil {
+			superTip = true
+			scope.Run(func() { build(ui.Current(), b, e) })
+		}
+	})
+	e.Style(style.Dynamic(func() style.Attr {
+		p.ver.Get()
+		p.win.skin.Get()
+		t, hc := c.Theme(), c.Preferences().HighContrast
+		own := ownEdges{e.BorderWidths(), e.Radii()}
+		mu.Lock()
+		defer mu.Unlock()
+		return b.styleAttrs(t, hc, own, false)
+	}))
 }
 
 // pressTool does what a click on b does: a toggle checks or unchecks and runs

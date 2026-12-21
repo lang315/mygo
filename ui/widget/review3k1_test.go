@@ -86,3 +86,64 @@ func TestReview3k1DisabledRibbonKeepsItsToolbarInTheHeaderBar(t *testing.T) {
 		t.Fatalf("a disabled ribbon: Save %v is not in the title bar (the title %v)", save, title)
 	}
 }
+
+// Finding 3a: a Quick Access Toolbar button keeps its button's tooltip. The
+// fork builds the button itself in the toolbar; the branch builds a face of
+// its own, with no tooltip (nor SuperTip, style).
+func TestReview3k1QATButtonKeepsItsTooltip(t *testing.T) {
+	k := newQATKit(t)
+	k.undo.SetTooltip("Undo typing")
+	k.r.AddQuickAccess(k.undo) // Undo is in the toolbar alone, not a command
+	tt := k.tester(800)
+	tt.Frame()
+	for _, a := range tt.AccessAll() {
+		if a.Name == "Undo" {
+			if a.Description != "Undo typing" {
+				t.Fatalf("the toolbar's Undo reads description %q, want its tooltip %q", a.Description, "Undo typing")
+			}
+			return
+		}
+	}
+	t.Fatal("no Undo in the toolbar")
+}
+
+// Finding 3b: a toggle in the toolbar reads as checked while on. The fork's
+// is the toggle itself; the branch's face is a plain button.
+func TestReview3k1QATToggleReadsChecked(t *testing.T) {
+	k := newQATKit(t)
+	k.r.AddQuickAccess(k.bold)
+	k.bold.SetChecked(true)
+	tt := k.tester(800)
+	tt.Frame()
+	n := 0
+	for _, a := range tt.AccessAll() {
+		if a.Name == "Bold" {
+			n++
+			if !a.Checked {
+				t.Fatalf("a Bold (%v, bounds %v) does not read checked while on", a.Role, a.Bounds)
+			}
+		}
+	}
+	if n != 2 {
+		t.Fatalf("%d Bold nodes, want 2: the group's and the toolbar's", n)
+	}
+}
+
+// Finding 3c: and its SuperTip, which assistive technology reads as the
+// description in place of the tooltip, as the group's Undo does.
+func TestReview3k1QATButtonKeepsItsSuperTip(t *testing.T) {
+	k := newQATKit(t)
+	k.undo.SetTooltip("Undo typing").SetSuperTip(SuperTip{Title: "Undo, richly"})
+	k.r.AddQuickAccess(k.undo)
+	tt := k.tester(800)
+	tt.Frame()
+	for _, a := range tt.AccessAll() {
+		if a.Name == "Undo" {
+			if a.Description != "Undo, richly" {
+				t.Fatalf("the toolbar's Undo reads description %q, want its SuperTip's %q", a.Description, "Undo, richly")
+			}
+			return
+		}
+	}
+	t.Fatal("no Undo in the toolbar")
+}
