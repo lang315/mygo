@@ -434,6 +434,14 @@ jobs:
         env:
           MYGO_E2E: 1
         run: go test ./internal/e2e
+      # WebKitGTK 6.0 starts its web processes in bubblewrap, which needs
+      # unprivileged user namespaces; Ubuntu 24.04's AppArmor denies them
+      # ("bwrap: setting up uid map: Permission denied"), and WebKit aborts.
+      - name: Let WebKit's sandbox make user namespaces
+        if: runner.os == 'Linux' && steps.affected.outputs.e2e == 'true'
+        run: |
+          f=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$f" ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
       - name: GUI tests
         if: runner.os == 'Linux' && steps.affected.outputs.e2e == 'true'
         env:
@@ -518,6 +526,13 @@ jobs:
         run: |
           go test -count=1 -run '^$' ./...
           go test -count=1 ./internal/linux
+      # WebKitGTK 6.0 starts its web processes in bubblewrap, which needs
+      # unprivileged user namespaces; Ubuntu 24.04's AppArmor denies them
+      # ("bwrap: setting up uid map: Permission denied"), and WebKit aborts.
+      - name: Let WebKit's sandbox make user namespaces
+        run: |
+          f=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$f" ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
       - name: GUI tests
         env:
           MYGO_E2E: 1
