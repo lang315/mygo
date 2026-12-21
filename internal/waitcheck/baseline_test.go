@@ -19,7 +19,6 @@ var baseline = map[string]int{
 	"internal/e2e/cookie_view_windows_test.go cookieViewApp time.Sleep":                                        1,
 	"internal/e2e/cookies_test.go cookiesWhileOpening time.Sleep":                                              1,
 	"internal/e2e/dialog_darwin_test.go TestDialogFromClick time.Sleep":                                        1,
-	"internal/e2e/e2e_test.go TestAutoHideMenuBar time.Sleep":                                                  1,
 	"internal/e2e/e2e_test.go TestCallsEndWithTheWindow time.Sleep":                                            1,
 	"internal/e2e/e2e_test.go TestCapturePage time.Sleep":                                                      1,
 	"internal/e2e/e2e_test.go TestContentWindowTransparent time.Now().Before":                                  1,
