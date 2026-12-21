@@ -253,8 +253,8 @@ func (r *RibbonWidget) tipsShown() []ribbonTip {
 	return nil
 }
 
-// tabTips is the tips of the tabs, which their access keys take with Alt
-// whether the tips show or not. Under mu.
+// tabTips is the tips of the tabs shown, which their access keys take with
+// Alt whether the tips show or not. Under mu.
 func (r *RibbonWidget) tabTips() []ribbonTip {
 	taken := r.qatTaken
 	var out []ribbonTip
@@ -263,7 +263,10 @@ func (r *RibbonWidget) tabTips() []ribbonTip {
 			out = append(out, ribbonTip{slot: int8(s), key: fileKey{}})
 		}
 	}
-	for _, tb := range r.tabs {
+	for i, tb := range r.tabs {
+		if r.cats != nil && r.cats.hides(r.tabs, i) { // a hidden contextual tab has none
+			continue
+		}
 		if s := keyTip(tb.title, &taken); s >= 0 {
 			out = append(out, ribbonTip{slot: int8(s), tab: tb})
 		}
