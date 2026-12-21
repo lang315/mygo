@@ -483,6 +483,24 @@ var awaitComposition = func() {
 	}
 }
 
+// readyToShow is the window's readyToShow for a window of native UI, not
+// visible yet.
+func (s *surface) readyToShow() (shown func(), ok bool) {
+	if !s.cloaked {
+		return nil, true
+	}
+	s.drawFirst()
+	if s.w.closed {
+		return nil, false
+	}
+	if !s.drawn {
+		// The content holds its first frame back: the window shows
+		// cloaked, and WM_PAINT's frame reveals it.
+		return nil, true
+	}
+	return s.showDrawn(), true
+}
+
 // showDrawn readies the window, cloaked and hidden though its first frame
 // was drawn, to show that frame as Windows shows it, and returns what to do
 // once it is shown. The window uncloaks before it shows, as DWM plays its

@@ -27,6 +27,9 @@ type surfaceHost interface {
 	liftKeys()
 	eatActivationRelease(down uint16)
 	uncloak(byTimer bool)
+	readyToShow() (shown func(), ok bool)
+	paintHidden()
+	tellOcclusion()
 }
 
 // makeSurfaceFunc makes the surface of a window. It is nil until UseSurface.

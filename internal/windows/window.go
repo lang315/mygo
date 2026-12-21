@@ -912,13 +912,12 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 		// Shown or hidden, by ShowWindow or SetWindowPos: WM_SHOWWINDOW
 		// comes before the window changes, and not from SetWindowPos.
 		if f := (*windowPos)(native(lp)).Flags; f&(swpShowWindow|swpHideWindow) != 0 && w.sf != nil {
-			s := w.surf()
 			if f&swpShowWindow != 0 {
 				// Visible now, before DWM composes it: the frame drawn
 				// while it was hidden shows as it does.
-				s.paintHidden()
+				w.sf.paintHidden()
 			}
-			s.tellOcclusion()
+			w.sf.tellOcclusion()
 		}
 	case wmWindowPosChanging:
 		pos := (*windowPos)(native(lp))
@@ -1039,8 +1038,8 @@ func (w *window) sized(kind uintptr) {
 		w.putIsVisible()
 		w.syncEmbeddedShown()
 	}
-	if s := w.surf(); s != nil {
-		s.tellOcclusion()
+	if w.sf != nil {
+		w.sf.tellOcclusion()
 	}
 	w.h.Resized()
 }
@@ -1513,22 +1512,15 @@ func (w *window) focusable() bool {
 // readyToShow readies a window of native UI, hidden and cloaked, to show
 // its first frame uncloaked, which DWM animates (surface.showDrawn), and
 // returns what to do once it is shown, if anything. ok is false when the
-// first frame, drawn now (surface.drawFirst), closed the window.
+// first frame, drawn now (surface.drawFirst), closed the window. The
+// surface does it (surface.readyToShow), reached through surfaceHost as
+// the window reaches it everywhere, so that an app without one links none
+// of it.
 func (w *window) readyToShow() (shown func(), ok bool) {
-	s := w.surf()
-	if s == nil || !s.cloaked || w.IsVisible() {
+	if w.sf == nil || w.IsVisible() {
 		return nil, true
 	}
-	s.drawFirst()
-	if w.closed {
-		return nil, false
-	}
-	if !s.drawn {
-		// The content holds its first frame back: the window shows
-		// cloaked, and WM_PAINT's frame reveals it.
-		return nil, true
-	}
-	return s.showDrawn(), true
+	return w.sf.readyToShow()
 }
 
 func (w *window) Show() {
