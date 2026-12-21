@@ -239,6 +239,13 @@ func (w *window) Eval(js string) {
 // reply of that process is lost).
 const webkitJavascriptErrorInvalidResult = 601
 
+// lostReply reports whether a call failed because its document went away:
+// with WebKit's "no value" error (js is the quark of its domain), after a
+// commit crossed the call.
+func lostReply(domain, js uint32, code int32, crossed bool) bool {
+	return domain == js && code == webkitJavascriptErrorInvalidResult && crossed
+}
+
 func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
 	commits := w.commits
 	id := pending.add(func(source, res ptr) {
@@ -247,7 +254,7 @@ func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
 		if gerr != 0 {
 			// The callers' bodies return strings, which have a value: no
 			// value, after a commit, is the document that went away.
-			if field[int32](gerr, 4) == webkitJavascriptErrorInvalidResult && w.commits != commits {
+			if lostReply(field[uint32](gerr, 0), webkitJavascriptErrorQuark(), field[int32](gerr, 4), w.commits != commits) {
 				gErrorFree(gerr)
 				cb("", platform.ErrNavigated)
 				return
@@ -667,7 +674,12 @@ func initWebCallbacks() {
 			w.loadAgain(goStr(uri))
 			return true
 		}
-		w.h.LoadFailed(goStr(uri), int(code), goStr(field[ptr](gerr, 8)))
+		url, desc := goStr(uri), goStr(field[ptr](gerr, 8))
+		w.hello.loadFailed(func() {
+			if !w.closed {
+				w.h.LoadFailed(url, int(code), desc)
+			}
+		})
 		return false
 	})
 	cbTitle = purego.NewCallback(func(web, pspec, data ptr) {

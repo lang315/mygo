@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"runtime"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -109,6 +110,12 @@ func TestAccessLandmarksAndLiveRegions(t *testing.T) {
 		// banner no name.
 		want["Folders"], want["Footer"] = "panel", "panel"
 		delete(want, "Top bar")
+		// The banner, found by what it holds: the node before its text.
+		eventually(t, "the unnamed banner as filler", func() bool {
+			nodes, _ := accessibility(w)
+			i := slices.IndexFunc(nodes, func(n accessNode) bool { return n.label == "Mail" })
+			return i > 0 && nodes[i-1].label == "" && nodes[i-1].role == "filler"
+		})
 	}
 	for label, role := range want {
 		eventually(t, label+" as "+role, func() bool {

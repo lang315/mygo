@@ -103,6 +103,7 @@ func TestHelloGateKeepsTheLoadsEndInOrder(t *testing.T) {
 	}
 
 	got = nil
+	g.committed() // the next document's, whose hello is asked about again
 	g.message(hello(one))
 	g.message(one + "color")
 	g.loadFinished()
@@ -116,5 +117,137 @@ func TestHelloGateKeepsTheLoadsEndInOrder(t *testing.T) {
 	answer[2](true)
 	if want := []string{"finished", hello(two), two + "color"}; !slices.Equal(got, want) {
 		t.Fatalf("delivered %q, want %q", got, want)
+	}
+}
+
+// A delivery runs the app's code, which may wait on the main loop: what the
+// loop brings then waits for its turn, and a commit drops what the left
+// document said.
+func TestHelloGateKeepsOrderWhenDeliveryReenters(t *testing.T) {
+	const (
+		one = "0123456789abcdef0123456789abcdef"
+		two = "ffcc8473a6f2a13a25011f2488042ea0"
+	)
+	hello := func(k string) string { return `{"t":"hello","k":"` + k + `"}` }
+	var answer []func(bool)
+	var got []string
+	var g helloGate
+	reenter := map[string]func(){
+		hello(one): func() { g.message("during hello") },
+		"a":        func() { g.message("during a"); g.loadFinished() },
+		"b": func() {
+			g.committed()
+			g.message(hello(two))
+			g.message("new")
+		},
+	}
+	g = helloGate{
+		confirm: func(k string, ok func(bool)) { answer = append(answer, ok) },
+		deliver: func(m string) {
+			got = append(got, m)
+			if f := reenter[m]; f != nil {
+				f()
+			}
+		},
+		finished: func() { got = append(got, "finished") },
+	}
+	g.message(hello(one))
+	g.message("a")
+	answer[0](true)
+	want := []string{hello(one), "a", "during hello", "during a", "finished"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("delivered %q, want %q", got, want)
+	}
+
+	got = nil
+	g.committed()
+	g.message(hello(one))
+	g.message("b")
+	g.message("left")
+	g.loadFinished()
+	answer[1](true)
+	// The end of the left page's load is told at the commit; "left" is not.
+	want = []string{hello(one), "b", "finished"}
+	if !slices.Equal(got, want) || len(answer) != 3 {
+		t.Fatalf("delivered %q, want %q, asked %d times", got, want, len(answer))
+	}
+	answer[2](true)
+	want = append(want, hello(two), "new")
+	if !slices.Equal(got, want) {
+		t.Fatalf("delivered %q, want %q", got, want)
+	}
+}
+
+// Once the document's hello is confirmed, another one is not asked about nor
+// held until the next commit.
+func TestHelloGateAsksOnceADocument(t *testing.T) {
+	const k = "0123456789abcdef0123456789abcdef"
+	hello := `{"t":"hello","k":"` + k + `"}`
+	var answer []func(bool)
+	var got []string
+	g := helloGate{
+		confirm:  func(k string, ok func(bool)) { answer = append(answer, ok) },
+		deliver:  func(m string) { got = append(got, m) },
+		finished: func() {},
+	}
+	g.message(hello)
+	g.message(hello)
+	answer[0](true)
+	for range 100 {
+		g.message(hello)
+	}
+	if len(answer) != 1 || len(g.held) != 0 || !slices.Equal(got, []string{hello}) {
+		t.Fatalf("asked %d times, held %d, delivered %q", len(answer), len(g.held), got)
+	}
+	g.committed()
+	g.message(hello)
+	if len(answer) != 2 {
+		t.Fatalf("after a commit: asked %d times", len(answer))
+	}
+}
+
+// A failed load waits with the messages held, as a finished one does.
+func TestHelloGateKeepsALoadsFailureInOrder(t *testing.T) {
+	const k = "0123456789abcdef0123456789abcdef"
+	hello := `{"t":"hello","k":"` + k + `"}`
+	var answer []func(bool)
+	var got []string
+	g := helloGate{
+		confirm:  func(k string, ok func(bool)) { answer = append(answer, ok) },
+		deliver:  func(m string) { got = append(got, m) },
+		finished: func() { got = append(got, "finished") },
+	}
+	failed := func() { got = append(got, "failed") }
+	g.message(hello)
+	g.message("color")
+	g.loadFailed(failed)
+	g.loadFinished()
+	if len(got) != 0 {
+		t.Fatalf("delivered %q while the hello is confirmed", got)
+	}
+	answer[0](true)
+	if want := []string{hello, "color", "failed", "finished"}; !slices.Equal(got, want) {
+		t.Fatalf("delivered %q, want %q", got, want)
+	}
+}
+
+// Only WebKit's "no value" error of a call that a commit crossed is a
+// document that went away.
+func TestLostReply(t *testing.T) {
+	const js, other = 7, 8
+	for _, c := range []struct {
+		domain  uint32
+		code    int32
+		crossed bool
+		want    bool
+	}{
+		{js, 601, true, true},
+		{other, 601, true, false},
+		{js, 699, true, false},
+		{js, 601, false, false},
+	} {
+		if got := lostReply(c.domain, js, c.code, c.crossed); got != c.want {
+			t.Errorf("lostReply(%d, %d, %v) = %v", c.domain, c.code, c.crossed, got)
+		}
 	}
 }

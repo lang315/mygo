@@ -51,11 +51,14 @@ func helloSecret(msg string) (string, bool) {
 
 // helloGate passes the messages of a web view on in order, holding a hello
 // and those after it until the document confirms the hello's secret, and
-// dropping a hello it does not confirm. The end of the page's load waits
-// with the messages: the window settles the page's state (its theme color)
-// when it loaded, after what its bridge said before. A navigation that
-// commits while a hello is held drops the messages held, which the document
-// left said. Main thread only.
+// dropping a hello it does not confirm, or one after the document's was
+// confirmed. The end of the page's load, finished or failed, waits with the
+// messages: the window settles the page's state (its theme color) when it
+// loaded, after what its bridge said before. A navigation that commits while
+// a hello is held, or while what was held is passed on, drops the messages
+// held, which the document left said. What passing them on brings, as it
+// runs the app's code, which may run the main loop, waits for its turn.
+// Main thread only.
 type helloGate struct {
 	// confirm asks the web view's document whether k is its bridge's secret,
 	// and calls back with the answer.
@@ -65,16 +68,18 @@ type helloGate struct {
 	// finished tells the window that the page finished loading.
 	finished func()
 
-	waiting bool       // a hello is being confirmed
-	hello   string     // the hello being confirmed
-	left    bool       // its document was left
-	held    []gateItem // what came after it
+	waiting  bool       // a hello is being confirmed
+	draining bool       // what was held is being passed on
+	said     bool       // the document's hello was confirmed
+	hello    string     // the hello being confirmed
+	left     bool       // its document was left
+	held     []gateItem // what came after it
 }
 
-// gateItem is a message, or the end of the page's load.
+// gateItem is a message, or else the end of the page's load.
 type gateItem struct {
-	msg      string
-	finished bool
+	msg string
+	end func()
 }
 
 // message takes a message the web view's handler received.
@@ -82,10 +87,17 @@ func (g *helloGate) message(msg string) { g.take(gateItem{msg: msg}) }
 
 // loadFinished takes the end of the page's load, which comes after the
 // messages held.
-func (g *helloGate) loadFinished() { g.take(gateItem{finished: true}) }
+func (g *helloGate) loadFinished() { g.take(gateItem{end: g.finished}) }
+
+// loadFailed takes the failure of the page's load, which failed tells the
+// window of after the messages held.
+func (g *helloGate) loadFailed(failed func()) { g.take(gateItem{end: failed}) }
 
 func (g *helloGate) take(it gateItem) {
-	if g.waiting {
+	if g.said && strings.HasPrefix(it.msg, helloPrefix) {
+		return
+	}
+	if g.waiting || g.draining {
 		g.held = append(g.held, it)
 		return
 	}
@@ -96,22 +108,23 @@ func (g *helloGate) take(it gateItem) {
 // window does: the messages held came before it, from the document left, and
 // are dropped; the end of a load held is told now, before the commit.
 func (g *helloGate) committed() {
-	if !g.waiting {
+	g.said = false
+	if !g.waiting && !g.draining {
 		return
 	}
 	held := g.held
 	g.held, g.left = nil, true
 	for _, it := range held {
-		if it.finished {
-			g.finished()
+		if it.end != nil {
+			it.end()
 		}
 	}
 }
 
 // pass delivers it, unless it is a hello, which it holds and confirms.
 func (g *helloGate) pass(it gateItem) {
-	if it.finished {
-		g.finished()
+	if it.end != nil {
+		it.end()
 		return
 	}
 	msg := it.msg
@@ -120,7 +133,7 @@ func (g *helloGate) pass(it gateItem) {
 		return
 	}
 	k, ok := helloSecret(msg)
-	if !ok {
+	if !ok || g.said {
 		return // the window takes no other hello
 	}
 	g.waiting, g.hello, g.left = true, msg, false
@@ -130,16 +143,15 @@ func (g *helloGate) pass(it gateItem) {
 // confirmed delivers the held hello if the document said it and was not left
 // since, then passes on what came after it, until a hello is held again.
 func (g *helloGate) confirmed(ok bool) {
-	held := g.held
-	g.held, g.waiting = nil, false
+	g.waiting, g.draining = false, true
 	if ok && !g.left {
+		g.said = true
 		g.deliver(g.hello)
 	}
-	for i, it := range held {
+	for len(g.held) > 0 && !g.waiting {
+		it := g.held[0]
+		g.held = g.held[1:]
 		g.pass(it)
-		if g.waiting {
-			g.held = append(g.held, held[i+1:]...)
-			return
-		}
 	}
+	g.draining = false
 }

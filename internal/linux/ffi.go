@@ -543,6 +543,7 @@ var (
 	webkitWebViewEvaluateJavascript                   func(wv ptr, script *byte, length int, world, sourceURI *byte, cancellable, cb, data ptr)
 	webkitWebViewCallAsyncJavascriptFunction          func(wv ptr, body *byte, length int, args ptr, world, sourceURI *byte, cancellable, cb, data ptr)
 	webkitWebViewCallAsyncJavascriptFunctionFinish    func(wv, res ptr, err *ptr) ptr
+	webkitJavascriptErrorQuark                        func() uint32
 	webkitWebViewGetInspector                         func(wv ptr) ptr
 	webkitWebInspectorShow                            func(i ptr)
 	webkitWebInspectorClose                           func(i ptr)
@@ -1161,6 +1162,7 @@ func loadWebKit() error {
 	mustBind(w, &webkitWebViewEvaluateJavascript, "webkit_web_view_evaluate_javascript")
 	bind(w, &webkitWebViewCallAsyncJavascriptFunction, "webkit_web_view_call_async_javascript_function")
 	bind(w, &webkitWebViewCallAsyncJavascriptFunctionFinish, "webkit_web_view_call_async_javascript_function_finish")
+	mustBind(w, &webkitJavascriptErrorQuark, "webkit_javascript_error_quark")
 	mustBind(w, &webkitWebViewGetInspector, "webkit_web_view_get_inspector")
 	mustBind(w, &webkitWebInspectorShow, "webkit_web_inspector_show")
 	mustBind(w, &webkitWebInspectorClose, "webkit_web_inspector_close")
