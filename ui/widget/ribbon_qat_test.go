@@ -432,8 +432,8 @@ func TestRibbonContextualTabs(t *testing.T) {
 	if !near1(home.Y+home.H, tab.Y+tab.H) {
 		t.Fatalf("Home ends at %v, Format at %v: the tabs are not on one line", home.Y+home.H, tab.Y+tab.H)
 	}
-	if c := tt.Image().RGBAAt(int(tab.X+1), int(band.Y+1)); !near(c, bandColors[0]) {
-		t.Fatalf("the band is %v, want the first series color %v", c, bandColors[0])
+	if c := tt.Image().RGBAAt(int(tab.X+1), int(band.Y+1)); !near(c, plainBandColors[0]) {
+		t.Fatalf("the band is %v, want the first series color %v", c, plainBandColors[0])
 	}
 	click(t, tt, "Format")
 	if k.r.Tab() != 2 || !tt.HasText("Rotate") {
@@ -508,7 +508,7 @@ func TestRibbonContextualBandReads(t *testing.T) {
 			}
 		}
 	}
-	t.Run("none", func(t *testing.T) { check(t, bandColors, *ui.LightTheme()) })
+	t.Run("none", func(t *testing.T) { check(t, plainBandColors, *ui.LightTheme()) })
 	for _, name := range []string{"Calm", "Classic", "HighContrast"} {
 		for _, dark := range []bool{false, true} {
 			t.Run(name+map[bool]string{false: "-light", true: "-dark"}[dark], func(t *testing.T) {
@@ -826,7 +826,7 @@ func TestRibbonQATAllocNothingAtRest(t *testing.T) {
 	band := Custom(func(c *ui.Context) ui.Element {
 		return ui.Text("Picture Tools").Style(style.SingleLine(true), style.Dynamic(func() style.Attr {
 			t := c.Theme()
-			return style.Of(style.FontSize(t.Rem(0.8)), style.TextColor(t.Text), style.Background(bandColors[0]), style.Padding(t.Space(0.5), t.Space(2)))
+			return style.Of(style.FontSize(t.Rem(0.8)), style.TextColor(t.Text), style.Background(plainBandColors[0]), style.Padding(t.Space(0.5), t.Space(2)))
 		}))
 	})
 	ref := ui.NewTester(content(VBox(0).Add(HBox(0).Add(q.undo, q.redo), band, q.r, q.body)), 800, 400)
