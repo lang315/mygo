@@ -6948,7 +6948,10 @@ DevTools protocol), on macOS the WKWebView class, the handler of the app's
 schemes and the delegate methods WebKit calls (the window delegate still
 answers NSWindowDelegate's), on Linux the loading of WebKitGTK,
 JavaScriptCore and libsoup and the signal handlers of web views (the
-callbacks of windows are created as before). counter-native is 231 KB smaller
+callbacks of windows are created as before), and in package mygo the bridge of
+pages (`bridge.js`, the JSON of its configuration and of the preferences),
+which every window and every change of language or theme reached: 33 KB of
+counter-native on macOS arm64. counter-native is 231 KB smaller
 on Windows amd64 and 212 KB on arm64, 185 KB on macOS arm64, 119 KB on Linux
 amd64 and 131 KB on Linux arm64. A window that would show a page, or a web
 view in a surface, is an error that says so, from package mygo on every

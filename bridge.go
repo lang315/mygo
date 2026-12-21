@@ -94,8 +94,12 @@ func (w *Window) zoomChanged() {
 const preferencesScriptIndex = 1
 
 // pageScripts are the scripts a page of the window gets at document start:
-// the bridge, the preferences of the page and the preload script.
+// the bridge, the preferences of the page and the preload script. A build
+// with mygo_nowebview has no page, nor the bridge.
 func (w *Window) pageScripts() []platform.UserScript {
+	if noWebView {
+		return nil
+	}
 	scripts := []platform.UserScript{{Source: w.bridgeScript()}, {Source: preferencesScript()}}
 	if w.preload != "" {
 		scripts = append(scripts, platform.UserScript{Source: w.preload, AllFrames: w.preloadAllFrames})
@@ -129,8 +133,11 @@ func (w *Window) sendLocale() {
 
 // pagesLocaleChanged tells the pages of every window the language the app
 // shows, and makes it the one of the pages they load later. Main thread
-// only.
+// only. A build with mygo_nowebview has no page, nor the bridge.
 func pagesLocaleChanged(locale string) {
+	if noWebView {
+		return
+	}
 	msg, err := localeEvent(locale)
 	if err != nil {
 		return
@@ -156,8 +163,12 @@ func preferencesScript() string {
 }
 
 // sendPreferences tells the pages that the desktop's preferences changed.
-// Main thread only.
+// Main thread only. A build with mygo_nowebview has no page, nor the
+// preferences' JSON.
 func sendPreferences() {
+	if noWebView {
+		return
+	}
 	prefs, script := Theme.preferences(), preferencesScript()
 	for _, w := range pageWindows() {
 		w.sendPreferences(prefs, script)
