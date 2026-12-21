@@ -51,29 +51,70 @@ func helloSecret(msg string) (string, bool) {
 
 // helloGate passes the messages of a web view on in order, holding a hello
 // and those after it until the document confirms the hello's secret, and
-// dropping a hello it does not confirm. Main thread only.
+// dropping a hello it does not confirm. The end of the page's load waits
+// with the messages: the window settles the page's state (its theme color)
+// when it loaded, after what its bridge said before. A navigation that
+// commits while a hello is held drops the messages held, which the document
+// left said. Main thread only.
 type helloGate struct {
 	// confirm asks the web view's document whether k is its bridge's secret,
 	// and calls back with the answer.
 	confirm func(k string, ok func(bool))
 	// deliver passes a message on to the window.
 	deliver func(msg string)
+	// finished tells the window that the page finished loading.
+	finished func()
 
-	waiting bool     // a hello is being confirmed
-	held    []string // the hello being confirmed, then what came after it
+	waiting bool       // a hello is being confirmed
+	hello   string     // the hello being confirmed
+	left    bool       // its document was left
+	held    []gateItem // what came after it
+}
+
+// gateItem is a message, or the end of the page's load.
+type gateItem struct {
+	msg      string
+	finished bool
 }
 
 // message takes a message the web view's handler received.
-func (g *helloGate) message(msg string) {
+func (g *helloGate) message(msg string) { g.take(gateItem{msg: msg}) }
+
+// loadFinished takes the end of the page's load, which comes after the
+// messages held.
+func (g *helloGate) loadFinished() { g.take(gateItem{finished: true}) }
+
+func (g *helloGate) take(it gateItem) {
 	if g.waiting {
-		g.held = append(g.held, msg)
+		g.held = append(g.held, it)
 		return
 	}
-	g.pass(msg)
+	g.pass(it)
 }
 
-// pass delivers msg, unless it is a hello, which it holds and confirms.
-func (g *helloGate) pass(msg string) {
+// committed takes the commit of a navigation in the main frame, before the
+// window does: the messages held came before it, from the document left, and
+// are dropped; the end of a load held is told now, before the commit.
+func (g *helloGate) committed() {
+	if !g.waiting {
+		return
+	}
+	held := g.held
+	g.held, g.left = nil, true
+	for _, it := range held {
+		if it.finished {
+			g.finished()
+		}
+	}
+}
+
+// pass delivers it, unless it is a hello, which it holds and confirms.
+func (g *helloGate) pass(it gateItem) {
+	if it.finished {
+		g.finished()
+		return
+	}
+	msg := it.msg
 	if !strings.HasPrefix(msg, helloPrefix) {
 		g.deliver(msg)
 		return
@@ -82,23 +123,22 @@ func (g *helloGate) pass(msg string) {
 	if !ok {
 		return // the window takes no other hello
 	}
-	g.waiting = true
-	g.held = []string{msg}
+	g.waiting, g.hello, g.left = true, msg, false
 	g.confirm(k, g.confirmed)
 }
 
-// confirmed delivers the held hello if the document said it, then passes on
-// what came after it, until a hello is held again.
+// confirmed delivers the held hello if the document said it and was not left
+// since, then passes on what came after it, until a hello is held again.
 func (g *helloGate) confirmed(ok bool) {
 	held := g.held
 	g.held, g.waiting = nil, false
-	if ok {
-		g.deliver(held[0])
+	if ok && !g.left {
+		g.deliver(g.hello)
 	}
-	for i, msg := range held[1:] {
-		g.pass(msg)
+	for i, it := range held {
+		g.pass(it)
 		if g.waiting {
-			g.held = append(g.held, held[i+2:]...)
+			g.held = append(g.held, held[i+1:]...)
 			return
 		}
 	}

@@ -81,6 +81,11 @@ func (w *window) createWebView() {
 				w.h.Message(msg)
 			}
 		},
+		finished: func() {
+			if !w.closed {
+				w.h.LoadFinished()
+			}
+		},
 	}
 	webkitUserContentManagerRegisterHandler(w.ucm, cs("mygo"), nil)
 	connect(w.ucm, "script-message-received::mygo", cbScriptMessage, data)
@@ -227,11 +232,26 @@ func (w *window) Eval(js string) {
 	webkitWebViewEvaluateJavascript(w.web, unsafe.StringData(js), len(js), nil, nil, 0, 0, 0)
 }
 
+// webkitJavascriptErrorInvalidResult is WEBKIT_JAVASCRIPT_ERROR_INVALID_RESULT,
+// "Unsupported result type": WebKit fails a call with it when the call's
+// reply came without a value, which it does too for a call whose document
+// was left for another site, in a web process WebKit swapped out (the
+// reply of that process is lost).
+const webkitJavascriptErrorInvalidResult = 601
+
 func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
+	commits := w.commits
 	id := pending.add(func(source, res ptr) {
 		var gerr ptr
 		v := webkitWebViewCallAsyncJavascriptFunctionFinish(source, res, &gerr)
 		if gerr != 0 {
+			// The callers' bodies return strings, which have a value: no
+			// value, after a commit, is the document that went away.
+			if field[int32](gerr, 4) == webkitJavascriptErrorInvalidResult && w.commits != commits {
+				gErrorFree(gerr)
+				cb("", platform.ErrNavigated)
+				return
+			}
 			cb("", gErr(gerr))
 			return
 		}
@@ -625,9 +645,11 @@ func initWebCallbacks() {
 			w.h.NavigationStarted(w.URL())
 		case 2: // WEBKIT_LOAD_COMMITTED
 			w.canceledLoads = 0
+			w.commits++
+			w.hello.committed()
 			w.h.NavigationCommitted(w.URL())
 		case 3: // WEBKIT_LOAD_FINISHED
-			w.h.LoadFinished()
+			w.hello.loadFinished()
 		}
 	})
 	cbLoadFailed = purego.NewCallback(func(web ptr, event int32, uri, gerr, data ptr) bool {

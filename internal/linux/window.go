@@ -43,6 +43,8 @@ type window struct {
 	web     ptr // WebKitWebView
 	ucm     ptr // WebKitUserContentManager
 	hello   helloGate
+	// commits counts the navigations committed in the web view's main frame.
+	commits uint
 	menubar ptr
 	// shortcuts is the GtkShortcutController of the menus' accelerators
 	// (menu.go).
