@@ -243,21 +243,27 @@ func (v *galleryView) strip() {
 	})
 	area.Children(func() {
 		ui.DynamicOn(read(&g.core, func() galleryShape { return galleryShape{g.gen, g.row, len(g.items), g.columns} }), func(s galleryShape) {
+			items := v.items() // those of now: a SetItems since s ran it anew
 			from := s.row * s.columns
-			for i := from; i < min(from+s.columns, s.n); i++ {
-				v.item(i, false)
+			for i := from; i < min(from+s.columns, len(items)); i++ {
+				v.item(i, items[i], false)
 			}
 		})
 	})
 }
 
-// item builds item i, marked when selected, lit when the pointer or the
-// drop-down's arrows (inPanel) are on it.
-func (v *galleryView) item(i int, inPanel bool) ui.Element {
-	g, c := v.g, v.c
+// items returns the gallery's items, read once: SetItems replaces the
+// slice, never writes in it.
+func (v *galleryView) items() []GalleryItem {
 	mu.Lock()
-	it := g.items[i]
-	mu.Unlock()
+	defer mu.Unlock()
+	return v.g.items
+}
+
+// item builds it, item i, marked when selected, lit when the pointer or the
+// drop-down's arrows (inPanel) are on it.
+func (v *galleryView) item(i int, it GalleryItem, inPanel bool) ui.Element {
+	g, c := v.g, v.c
 	sel := read(&g.core, func() bool { return g.sel == i })
 	e := ui.ButtonBase().TabStop(false).Label(it.Text).Checked(sel).OnClick(func() { v.pick(i) })
 	e.KeepFocus()
@@ -421,9 +427,9 @@ func (v *galleryView) panel(panel ui.Element) {
 		}
 	})
 	grid.Children(func() {
-		ui.DynamicOn(read(&g.core, func() galleryShape { return galleryShape{g.gen, 0, len(g.items), g.columns} }), func(s galleryShape) {
-			for i := range s.n {
-				e := v.item(i, true)
+		ui.DynamicOn(read(&g.core, func() galleryShape { return galleryShape{g.gen, 0, len(g.items), g.columns} }), func(galleryShape) {
+			for i, it := range v.items() { // those of now: a SetItems since the key ran it anew
+				e := v.item(i, it, true)
 				ui.Watch(func() bool { return v.hl.Get() == i }, func(on, _ bool) {
 					if on {
 						panel.ActiveDescendant(e) // assistive technology reads the item the arrows are on

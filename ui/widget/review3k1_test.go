@@ -267,3 +267,36 @@ func TestReview3k1QATMovesToAHeaderBarGivenLater(t *testing.T) {
 		t.Fatalf("a header bar given after the form showed: Save %v is not in the title bar (the title %v)", save, title)
 	}
 }
+
+// Finding 10: SetItems from another goroutine while the gallery builds. The
+// fork builds the gallery under mu, whole; the branch reads the items' count
+// (galleryShape) and then each item (g.items[i]) under separate locks, so a
+// SetItems that shortens the items in between indexes past their end on the
+// window's thread: "index out of range". The interleaving is not forced: the
+// test repeats it a fixed number of times (40000 SetItems), and hangs on the
+// branch: the panic leaves mu locked. Run it with -timeout 20s.
+func TestReview3k1GallerySetItemsFromAGoroutineWhileItBuilds(t *testing.T) {
+	k := newGalleryKit(t, 40)
+	k.openDropDown(t)
+	long, short := galleryItems(40), galleryItems(1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 40000 {
+			if i%2 == 0 {
+				k.g.SetItems(long)
+			} else {
+				k.g.SetItems(short)
+			}
+		}
+	}()
+	for {
+		select {
+		case <-done:
+			k.tt.Frame()
+			return
+		default:
+			k.tt.Frame()
+		}
+	}
+}
