@@ -66,7 +66,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45 # -race: Linux took 24 minutes, macOS 18
+    # macOS: vetting for iOS builds every package with cgo, 30 minutes on a
+    # cold Go cache, which only main saves (a branch starts from main's).
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 75 || 45 }} # -race: Linux took 24 minutes, macOS 18
     env:
       MYGO_E2E_CALLBACKS_FILE: ${{ github.workspace }}/callbacks.txt # what the GUI tests print, which go test hides
       CI_DIFF: ${{ github.event_name == 'pull_request' && 'HEAD^1 HEAD' || '' }} # the change of a pull request (its merge commit and the base)
