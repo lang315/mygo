@@ -8,7 +8,7 @@ is the picker in a dialog, with the same `ui.Color`.
 
 ```go
 var tint *widget.ColorEditWidget
-tint = widget.ColorEdit().SetColor(ui.Hex("#3b82f6")).OnChange(func() { theme.SetTint(tint.Color()) })
+tint = widget.ColorEdit().SetColor(style.Hex("#3b82f6")).OnChange(func() { theme.SetTint(tint.Color()) })
 ```
 
 - `Color()` and `SetColor(c)`; `SetColor` does not run `OnChange`. A new

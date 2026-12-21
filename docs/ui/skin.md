@@ -74,7 +74,7 @@ has a blue Info of its own, as its accent sits too near green.
 (`"#7c3aed"`), and gives it to the skin:
 
 ```go
-skin.Use(skin.Calm.WithAccent(ui.Hex("#7c3aed")))
+skin.Use(skin.Calm.WithAccent(style.Hex("#7c3aed")))
 ```
 
 It moves the color only as far as the floors need. In light, the color stays
@@ -93,8 +93,8 @@ a base, hover, pressed and text color (and, in dark, the color on the base):
 
 ```go
 brand := skin.NewPalette("Brand",
-	skin.LightFamily(ui.Hex("#7c3aed"), ui.Hex("#6d28d9"), ui.Hex("#5b21b6"), ui.Hex("#6d28d9")),
-	skin.DarkFamily(ui.Hex("#a78bfa"), ui.Hex("#c4b5fd"), ui.Hex("#8b5cf6"), ui.Hex("#ddd6fe"), ui.Hex("#1e1033")))
+	skin.LightFamily(style.Hex("#7c3aed"), style.Hex("#6d28d9"), style.Hex("#5b21b6"), style.Hex("#6d28d9")),
+	skin.DarkFamily(style.Hex("#a78bfa"), style.Hex("#c4b5fd"), style.Hex("#8b5cf6"), style.Hex("#ddd6fe"), style.Hex("#1e1033")))
 skin.Use(skin.Calm.WithPalette(brand))
 ```
 
@@ -135,7 +135,7 @@ tokens, change what you want, and make a skin of them:
 
 ```go
 l, d := skin.Calm.Tokens(false), skin.Calm.Tokens(true)
-l.Background, l.RowHeight = ui.Hex("#fffaf0"), 28
+l.Background, l.RowHeight = style.Hex("#fffaf0"), 28
 ui.RegisterFont(interTTF, "Inter")
 l.Font, d.Font = "Inter", "Inter"
 s := skin.New("Brand", l, d).WithPalette(brand)

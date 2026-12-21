@@ -30,7 +30,7 @@ test ends (`t.Cleanup`), which frees what its controls hold.
 | | |
 |---|---|
 | `ByLabel(s)` | elements named exactly `s`, case-sensitive: a button's text, a field's label, a text shown |
-| `ByRole(r)` | elements of a `ui.Role` (`ui.RoleButton`, `ui.RoleTextField`, ...) |
+| `ByRole(r)` | elements of a `ui.AccessRole` (`ui.RoleButton`, `ui.RoleTextField`, ...) |
 | `q.Label(s)`, `q.Role(r)` | narrow a query |
 | `q.Nth(i)` | the i-th match (from 0), in tree order |
 | `tt.Find(q)` | the one match; the test fails where none or several match |

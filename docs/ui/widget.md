@@ -1344,7 +1344,7 @@ shade of it while the pointer is over it. Dividers, grid lines and the edges
 of containers and popups keep the lighter `Border`. `SetControlBorder(light, dark)` sets the outline in
 each appearance, with no control touched; a zero color leaves the theme's, and
 every window follows the appearance as before. Call it once at startup:
-`widget.SetControlBorder(ui.Hex("#6b7280"), ui.Hex("#9ca3af"))`. An app's own
+`widget.SetControlBorder(style.Hex("#6b7280"), style.Hex("#9ca3af"))`. An app's own
 `ui.Theme` that sets no `ControlBorder` outlines its controls with `Border`
 (`Theme.Outline`).
 Inputs and buttons do not share a fill: `TextBox`, `MultilineTextBox`,

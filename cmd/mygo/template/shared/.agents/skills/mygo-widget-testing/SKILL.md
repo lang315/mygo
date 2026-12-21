@@ -39,7 +39,7 @@ func TestSignIn(t *testing.T) {
 
 ## Finding
 
-- `widget.ByLabel(s)` matches the elements named exactly `s`, case-sensitive: a button's text, a field's label, a text shown. `widget.ByRole(r)` matches a `ui.Role` (`ui.RoleButton`, `ui.RoleTextField`, `ui.RoleCheckBox`, …). `widget.Query.Label`, `widget.Query.Role` and `widget.Query.Nth(i)` narrow a query.
+- `widget.ByLabel(s)` matches the elements named exactly `s`, case-sensitive: a button's text, a field's label, a text shown. `widget.ByRole(r)` matches a `ui.AccessRole` (`ui.RoleButton`, `ui.RoleTextField`, `ui.RoleCheckBox`, …). `widget.Query.Label`, `widget.Query.Role` and `widget.Query.Nth(i)` narrow a query.
 - `widget.Tester.Find(q)` returns the one match and fails the test when none or several match, listing what it found (`no button labeled "OK" (found: button "Ok", button "Cancel")`). Add `Nth(i)` for the i-th of several, in tree order. `widget.Tester.FindAll(q)` and `widget.Tester.Has(q)` do not fail.
 - A control with no text needs a label for the test and for screen readers: give it one in the app rather than selecting it by position.
 

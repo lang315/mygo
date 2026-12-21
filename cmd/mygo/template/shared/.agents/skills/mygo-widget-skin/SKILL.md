@@ -25,13 +25,13 @@ package main
 import (
 	"log"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/skin"
 )
 
 func main() {
-	skin.Use(skin.Calm.WithAccent(ui.Hex("#7c3aed")).WithDensity(skin.Compact))
+	skin.Use(skin.Calm.WithAccent(style.Hex("#7c3aed")).WithDensity(skin.Compact))
 	err := widget.Run("Brand", func(w *widget.Form) {
 		w.SetContent(widget.VBox(8).Add(
 			widget.Label("Appearance"),
@@ -62,13 +62,13 @@ The `SettingsCard` look styles each section's card of `widget.FieldsWidget.Setti
 package app
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/skin"
 )
 
 func warm() *skin.Skin {
 	l, d := skin.Calm.Tokens(false), skin.Calm.Tokens(true)
-	l.Background = ui.Hex("#fffaf0")
+	l.Background = style.Hex("#fffaf0")
 	return skin.Calm.Derive("Warm", l, d)
 }
 
@@ -140,13 +140,13 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/skin"
 )
 
 func TestSkinsPassContrast(t *testing.T) {
 	for _, s := range []*skin.Skin{
-		skin.Calm.WithAccent(ui.Hex("#7c3aed")),
+		skin.Calm.WithAccent(style.Hex("#7c3aed")),
 		skin.Classic,
 		skin.HighContrast,
 	} {
