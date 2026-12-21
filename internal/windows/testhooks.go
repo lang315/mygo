@@ -1508,10 +1508,7 @@ func TestSurfaceTyping(hwnd uintptr, vk byte, char rune, mods ...byte) bool {
 	}
 	setState.Call(uintptr(unsafe.Pointer(&state)))
 	defer setState.Call(uintptr(unsafe.Pointer(&saved)))
-	down, chr, up := uint32(wmKeyDown), uint32(wmChar), uint32(wmKeyUp)
-	if state[vkMenu] != 0 {
-		down, chr, up = wmSysKeyDown, wmSysChar, wmSysKeyUp
-	}
+	down, chr, up := typingMessages(&state)
 	procSendMessageW.Call(w.surf().hwnd, uintptr(down), uintptr(vk), 1)
 	if char != 0 {
 		for _, u := range utf16.Encode([]rune{char}) {
@@ -1520,6 +1517,18 @@ func TestSurfaceTyping(hwnd uintptr, vk byte, char rune, mods ...byte) bool {
 	}
 	procSendMessageW.Call(w.surf().hwnd, uintptr(up), uintptr(vk), 1|3<<30)
 	return true
+}
+
+// typingMessages returns the messages of a key pressed with the keyboard
+// state state: Windows' system keys while Alt is held down. Only the high
+// bit says it is: the low one is Alt's toggle, which the Alt presses before
+// may leave set with Alt up, and with it the characters went to the menu
+// (WM_SYSCHAR) instead of the field.
+func typingMessages(state *[256]byte) (down, chr, up uint32) {
+	if state[vkMenu]&0x80 != 0 {
+		return wmSysKeyDown, wmSysChar, wmSysKeyUp
+	}
+	return wmKeyDown, wmChar, wmKeyUp
 }
 
 // TestGeneralAutofill reports whether WebView2 saves and suggests what is

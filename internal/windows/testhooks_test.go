@@ -64,3 +64,18 @@ func TestResendFront(t *testing.T) {
 		}
 	}
 }
+
+// Alt's toggle bit alone, which earlier Alt presses leave, is no Alt held:
+// the characters typed go to the field (WM_CHAR), not to the menu.
+func TestTypingMessagesAltDownOnly(t *testing.T) {
+	var state [256]byte
+	for _, c := range []struct {
+		alt  byte
+		want uint32
+	}{{0, wmChar}, {0x01, wmChar}, {0x80, wmSysChar}, {0x81, wmSysChar}} {
+		state[vkMenu] = c.alt
+		if _, chr, _ := typingMessages(&state); chr != c.want {
+			t.Errorf("Alt's state %#x: character message %#x, want %#x", c.alt, chr, c.want)
+		}
+	}
+}
