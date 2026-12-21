@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/wait"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/egoist/mygo/ui/widget"
@@ -264,7 +263,9 @@ func shownBox(t *testing.T, b *Box) (asked func() bool) {
 }
 
 // Changes from a toolbar or a worker must schedule a frame by themselves; a
-// Tester's Settle forces one, which hides the lack.
+// Tester's Settle forces one, which hides the lack. The window may take a
+// change a moment later, by a timer, when setters follow each other closely
+// (window.come), so each check waits for the frame.
 func TestRichTextBoxEditAndSetSelectionAskForAFrame(t *testing.T) {
 	b := New().SetText("some text")
 	asked := shownBox(t, b)
@@ -272,15 +273,15 @@ func TestRichTextBoxEditAndSetSelectionAskForAFrame(t *testing.T) {
 		t.Fatal("a frame was still pending")
 	}
 	b.SetSelection(0, 4)
-	if !asked() {
+	if !wait.Poll(asked) {
 		t.Error("SetSelection asked for no frame")
 	}
 	b.Edit(func(d *richtext.Document) { d.ToggleBold() })
-	if !asked() {
+	if !wait.Poll(asked) {
 		t.Error("Edit asked for no frame")
 	}
 	b.SetText("other")
-	if !asked() {
+	if !wait.Poll(asked) {
 		t.Error("SetText asked for no frame")
 	}
 }
