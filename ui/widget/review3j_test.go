@@ -40,6 +40,41 @@ func TestWizardEnterInSpinAndEditableCombo(t *testing.T) {
 	}
 }
 
+// The SuperTip describes the field of a composite control, which assistive
+// technology reads, as SetTooltip's text does.
+func TestSuperTipDescribesTheField(t *testing.T) {
+	for _, e := range []struct {
+		name string
+		mk   func() Control
+	}{
+		{"ComboEditable", func() Control { return ComboBox(Option{"a", "Alpha"}).Editable() }},
+		{"ButtonEdit", func() Control { return ButtonEdit() }},
+		{"CalcEdit", func() Control { return CalcEdit() }},
+		{"TimeSpanEdit", func() Control { return TimeSpanEdit() }},
+	} {
+		for _, super := range []bool{true, false} {
+			c := e.mk()
+			want := "Rich. Body"
+			if super {
+				c.base().change(func() { c.base().setSuperTip(SuperTip{Title: "Rich", Body: "Body"}) })
+			} else {
+				want = "Plain"
+				c.base().change(func() { c.base().tooltip = want })
+			}
+			tt := zTester(t, VBox(4).Add(c), 500, 200)
+			found := false
+			for _, a := range tt.AccessAll() {
+				if a.Focusable && a.Description == want {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("%s, SuperTip %v: no focusable node is described %q", e.name, super, want)
+			}
+		}
+	}
+}
+
 // A disabled control neither drags nor takes drops: a disabled target sees
 // no hover and no drop, and a disabled source does not drag.
 func TestDisabledControlsNeitherDragNorTakeDrops(t *testing.T) {

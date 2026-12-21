@@ -601,13 +601,13 @@ func (l *ListBoxWidget[T, K]) show(c *ui.Context, grow style.Attr) *listFrame[T,
 	e.KeepLookInactive() // not gray in an inactive window, as the fork's
 	e.Style(grow)
 	l.frameList(c, e.Element)
-	// The name and the tooltip are the list's, not a box's around it.
+	// The name is the list's, not a box's around it; the core gives it the
+	// tooltip's description.
 	ui.Watch(read(&l.core, func() string { return l.accName }), func(name, was string) {
 		if name != was {
 			e.Label(name)
 		}
 	})
-	e.Description(read(&l.core, l.tip))
 	if checks {
 		e.OnShortcut(0, ui.KeySpace, l.toggleChecks)
 	}

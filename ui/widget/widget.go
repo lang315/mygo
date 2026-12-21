@@ -289,6 +289,12 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 			e.Tooltip(s)
 		}
 	})
+	if field != e {
+		// The tip shows over the whole control, and describes the field
+		// that takes the focus, which assistive technology reads, as the
+		// fork's: e is no access node of its own.
+		field.Description(tip)
+	}
 	if b.control {
 		e.Style(style.Dynamic(func() style.Attr { p.ver.Get(); return b.controlHeight(c) }))
 	}
