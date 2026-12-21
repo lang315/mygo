@@ -41,11 +41,11 @@ nav := widget.NavBar().
   group, stopping at its ends. `Focus()`, and the access key of a `Fields` row
   holding the NavBar (`Row("&Go", nav)`), focus the first header.
 - A selected item is ui's selected row (`Element.Selected`), as a list's: it
-  fills with the theme's `RowSelected` and its text and icon take
-  `RowSelectedText` (`Text` when zero); a theme that sets no `RowSelected`
-  gives the accent and `AccentText`, the accent faded in a window not drawn
-  as active. A hovered item fills with `RowHover`, or `SurfaceHover` where
-  that is zero. Skins reach the NavBar through these tokens: HighContrast
+  fills with the skin's `RowSelected` token and its text and icon take
+  the skin's selected-row text (`Text` when zero); with no skin, or a skin that
+  sets no `RowSelected`, it gives the accent and `AccentText`, the accent faded in a window not drawn
+  as active. A hovered item fills with the skin's `RowHover`, or the theme's `SurfaceHover`
+  with none. Skins reach the NavBar through these tokens: HighContrast
   inverts the selected text. Screen readers get the selected item as the
   current page (`ui.CurrentPage`) and as checked, a pressed button.
 - The headers show their title in semibold, on the theme's `Surface` with a

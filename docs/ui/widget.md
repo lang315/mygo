@@ -153,7 +153,7 @@ value and the layer and variant that set it, and the values it won over, struck
 through. The Widgets tab lists the controls as the tree you wrote. The notes are
 made only when the inspector is open and not at all in a build with
 `-tags mygo_noinspector`. A test reads them with `Tester.Inspect(label)`
-(`docs/ui/testing.md`). A Style made by `tw.S` notes its classes (not
+(see [Notes from controls](inspector.md#notes-from-controls)). A Style made by `tw.S` notes its classes (not
 public API: `tw` tells `widget` through an internal package), which the tab shows
 under the style they made; if a method (`Bold`, `Hover`, …) changed it after, the
 line says "then changed by methods". `reflect.DeepEqual` of a `tw.S` Style with a
@@ -639,10 +639,10 @@ styles; a later one wins, and the control's own methods (`Padding`,
 
 ```go
 card := widget.NewStyle().Padding(4).Radius(3).
-	Background(widget.RoleSurface).Shadow(0, 4, 12, 0, widget.Fixed(ui.RGBA(0, 0, 0, 0.12))).
+	Background(widget.RoleSurface).Shadow(0, 4, 12, 0, widget.Fixed(style.RGBA(0, 0, 0, 0.12))).
 	Hover(widget.NewStyle().Background(widget.RoleSurfaceHover)).
 	Pressed(widget.NewStyle().Background(widget.RoleSurfacePressed)).
-	Dark(widget.NewStyle().Shadow(0, 4, 12, 0, widget.Fixed(ui.RGBA(0, 0, 0, 0.4)))).
+	Dark(widget.NewStyle().Shadow(0, 4, 12, 0, widget.Fixed(style.RGBA(0, 0, 0, 0.4)))).
 	Transition(150 * time.Millisecond)
 
 widget.VBox(8).Add(
@@ -665,9 +665,11 @@ widget.VBox(8).Add(
   window's edge), `RoleControlBorder` (inputs' outline), `RoleButtonBorder`
   (buttons' outline), `RoleRowHover`, `RoleRowSelected` and `RoleInfo` (the
   running and info state). Without a skin each is the plain theme's nearest
-  field: `Surface`, `Border`, `ControlBorder` (else `Border`),
-  `ButtonBorder` (else as `RoleControlBorder`), `RowHover` (else
-  `SurfaceHover`), `RowSelected` (else `Accent`), and `Accent`.
+  field: `Surface` for `RoleChrome`, `Border` for `RoleBorderStrong`, for
+  `RoleControlBorder` and `RoleButtonBorder` the `BorderStrong` of the app's
+  `ui.Theme` if it sets one, else `SetControlBorder`'s color, else `#8a8a93`
+  (`#71717a` dark), `SurfaceHover` for `RoleRowHover`, and `Accent` for
+  `RoleRowSelected` and `RoleInfo`.
 - **Variants** apply on top while their state holds, in this order, a later
   one winning: `Dark`, `Hover`, `Selected`, `Focused`, `Pressed`,
   `Disabled`. A state's variant can have a `Dark` of its own, as Tailwind's
@@ -1193,7 +1195,7 @@ err := export.XLSX(f, header, rows) // or export.CSV; package ui/widget/export
   ```go
   grid.CheckboxColumn().BottomPanel().
   	PanelText(widget.PanelText{Rows: "%d rows", Selected: "%d selected", Search: "Find"}). // no checked count
-  	ApplyPanel(widget.Style{}.Background(widget.Fixed(ui.RGB(240, 244, 250))).TextSize(widget.SM)).
+  	ApplyPanel(widget.Style{}.Background(widget.Fixed(style.RGB(240, 244, 250))).TextSize(widget.SM)).
   	SetSearchWidth(320).JoinSearch(true).
   	SetRowHeight(28).SetGridLines(true)
   ```
@@ -1335,7 +1337,7 @@ the `TabControl` holding it, or it gets no room.
 use the system clipboard. `SetTheme(ThemeSystem/ThemeLight/ThemeDark)` sets
 the app's appearance, which every window follows, and `IsDark` reports it.
 The outline of the controls (`TextBox`, `ComboBox`, `NumericUpDown`, buttons
-and the other inputs) is the theme's `ControlBorder`: `#8a8a93` in the light
+and the other inputs) is, with no skin, the `BorderStrong` of the app's `ui.Theme` when it sets one, else `#8a8a93` in the light
 appearance (3.4:1 against the window, 3.1:1 against a control's face) and
 `#71717a` in the dark (3.7:1 and 3.1:1), where WCAG 1.4.11 asks 3:1 of a
 control's boundary. The box of a check box and a radio button, and the off
@@ -1345,18 +1347,21 @@ of containers and popups keep the lighter `Border`. `SetControlBorder(light, dar
 each appearance, with no control touched; a zero color leaves the theme's, and
 every window follows the appearance as before. Call it once at startup:
 `widget.SetControlBorder(style.Hex("#6b7280"), style.Hex("#9ca3af"))`. An app's own
-`ui.Theme` that sets no `ControlBorder` outlines its controls with `Border`
-(`Theme.Outline`).
+`ui.Theme` that sets `BorderStrong` outlines its controls with it, over
+`SetControlBorder`'s colors; ui 1.0's `ui.Theme` has no `ControlBorder` field.
+With a skin, the outline is its `ControlBorder` token, which `SetControlBorder`
+overrides.
 Inputs and buttons do not share a fill: `TextBox`, `MultilineTextBox`,
 `MaskedTextBox`, `NumericUpDown`, `DomainUpDown`, `DateTimePicker` and an
-editable `ComboBox` are filled with the theme's `Field` (`#ffffff` light,
-`#101012` dark), and `Button`, `ToolButton`, a drop-down `ComboBox` and the
-toggles with its `Surface` (`#f4f4f5`, `#27272a`), so that a button is not
+editable `ComboBox` are filled, with no skin, white in the light appearance
+and `#101012` in the dark (ui 1.0's `ui.Theme` has no `Field`; a skin's
+`Surface` token fills them under a skin), and `Button`, `ToolButton`, a
+drop-down `ComboBox` and the toggles with the theme's `Surface`, so that a button is not
 read as a second text box. The rule: the controls you type a value into,
 and the date field (as in WinForms), take the `Field`; the controls that
 open a list to choose from (`Select`, a drop-down `ComboBox`) keep the
-button look. `widget.RoleField` is the `Field` for a `Style`;
-a theme that sets none fills the inputs with `Surface`. A destructive
+button look. `widget.RoleField` is the input fill for a `Style`: the skin's
+`Surface` token under a skin, else the theme's `Background`. A destructive
 button is the danger color, darker by 8% hovered and 16% pressed, and
 darker still where the white text on it would be under 4.5:1 (the dark
 theme's `#ef4444` is 3.76:1), and the focus ring
@@ -1367,7 +1372,7 @@ is 3.6:1 against the light window.
 
 Style methods take theme units of 4 DIPs, with half steps: `Padding(2)` is
 8 DIPs. Box spacing (`VBox(8)`) and `SetSize` are in DIPs. Colors come from
-the theme (`Muted`) or `ui.RGB`. To share a look between controls, or to
+the theme (`Muted`) or `style.RGB`. To share a look between controls, or to
 style hover, focus, pressed, disabled and dark states, see
 [Styles](#styles).
 
@@ -1393,6 +1398,15 @@ returns; the app quitting does not wait for it), `OnClick` (gota's `EventBox`), 
 moves the keyboard focus to it, once it is shown and enabled unless the focus
 moves first, and `AssignTo(&v)`, which keeps a widget
 made inside a chain.
+
+`SetDisabled(true)` on a widget with the keyboard focus in it, or in a box it
+disables, gives the focus to the next tab stop (the first widget after it in the
+Tab order that is outside it, else the first of the form), as WinForms does,
+whichever goroutine disabled it. A disabled widget neither drags nor takes
+drops (see [Drag and drop](widget/drag-and-drop.md)). A control's tooltip
+(`SetTooltip`) is also the accessible description of the control that holds the
+focus, not only of its outer box, so a `ButtonEdit`'s text field is described
+as well as the box around it.
 
 ## What a widget keeps
 
@@ -1706,7 +1720,7 @@ Input and display:
 - `MenuBar(menus...)`: a menu bar in the content; see [MenuBar](widget/menubar.md).
 - `NumericUpDown(min, max, step)`: a number; `Value`, `Int`, `SetValue`;
   `SetAccessibleName(s)` names it and its buttons for assistive technology.
-  It is a classic spin box, as WinForms' (`ui.SpinBox`): an up arrow over a
+  It is a classic spin box, as WinForms': an up arrow over a
   down one joined at the end of the box, which `Apply`, a `Style` or tw's
   classes style (background, border, radius, padding, size). Padding pads
   the text: the arrows stay at the edge, as high as the box. Up and Down

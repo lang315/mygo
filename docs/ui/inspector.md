@@ -84,7 +84,8 @@ an attribute set too), then
 the styles of its states (`Hover`, `Pressed`, `Focused`, `Disabled`,
 `Checked`, `Enter`, `Exit`), marked when they apply, then the text styles
 it inherits and the element they come from, its box and what assistive
-technology sees of it.
+technology sees of it. A text also shows **Drawn with**: the `FontSize`
+it draws at, and its `FontWeight` when something sets one.
 
 Click a value to type another, in Go, as you would give it to the
 property's attribute: `120`, `s.Fill`, `s.Percent(50)`, `s.Pad(8, 16)`,
@@ -117,6 +118,44 @@ element's own, and the properties to remove:
 .Style(s.Width(180), s.Background(s.Palette.Accent), s.Opacity(0.5))
 // Remove Radius (10)
 ```
+
+## Notes from controls
+
+A control of an app can describe itself to the inspector with
+`Element.InspectNote(title, fields)`, as the controls of `ui/widget` do. The
+inspector then has two more places:
+
+- The **Widget** tab, beside **Styles** above the element chosen, when it or
+  one around it left a note. It shows the note's title, "from Tag, N up" when
+  the note is on an element around the one chosen, the chips that force the
+  hover, pressed and focus states on the one that left it, and the fields:
+  a `ui.InspectorField` with no `Value` is a heading, one with a `Value` is a
+  `name: value` line, and a `Struck` one is dim and struck through, a value
+  that something else took the place of.
+- The **Widgets** main tab, the Elements panel with only the elements that left
+  a note, by title: the tree of the app's controls as you wrote them.
+
+`fields` runs only while the note shows, for the one element chosen, with the
+`ui.InspectorState` it is in (`Hovered`, `Pressed`, `Focused`, `Disabled`),
+the forced states included, so a note costs nothing while the panel is
+closed. A view is built once in 1.0: leave the note as the view makes the
+element, and only if `ui.Current().Inspecting()` is true (the window has
+developer tools, or it is a `ui.Tester`'s); the note goes when its element
+does. With `-tags mygo_noinspector` there is no inspector, `Inspecting` is the
+constant false, and a note does nothing and costs nothing.
+
+```go
+if ui.Current().Inspecting() {
+	el.InspectNote("Badge", func(st ui.InspectorState) []ui.InspectorField {
+		return []ui.InspectorField{{Name: "Disabled", Value: strconv.FormatBool(st.Disabled)}}
+	})
+}
+```
+
+A test reads a note with `Tester.Inspect(label)`: it opens the inspector and
+chooses the element whose label or text is `label` (of a labeled element it
+prefers the text inside that shows the label), so that the tester's texts list
+what the Widget tab shows. It returns an error where no element has the label.
 
 ## Where an element is made
 

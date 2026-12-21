@@ -60,7 +60,7 @@ form := widget.Fields().Row("&Customer", customer)
   choosing none otherwise.
 - The field takes the `Field` look of the skin, as a `TextBox` and an
   editable `ComboBox`; the drop-down the theme's popup surface, border and
-  shadow, the record the arrows are on the theme's `RowSelected`.
+  shadow, the record the arrows are on the skin's `RowSelected` token (the accent with no skin).
   `Focus()`, and the label of a `Fields` row with its access key
   (`Row("&Customer", customer)`), reach the field's input, which assistive
   technology sees as a combo box whose options match what was typed.
