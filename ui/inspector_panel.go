@@ -63,8 +63,16 @@ func (in *inspector) buildPanel() {
 			Show(func() bool { return in.dockH.Get() > 0 }, func() { Divider() })
 			in.toolbar()
 			Divider()
-			TabPanels(in.tab, func() { in.elementsTab() }, func() { in.perfTab() }, func() { in.issuesTab() })
+			// The Widgets tab is the Elements tab with the tree of the
+			// controls.
+			panel := NewMemo(func() int { return max(in.tab.Get()-1, 0) })
+			TabPanels(panel, func() { in.elementsTab() }, func() { in.perfTab() }, func() { in.issuesTab() })
 		})
+	})
+	Watch(in.tab.Get, func(now, was int) {
+		if now == inspWidgets || was == inspWidgets {
+			in.refresh()
+		}
 	})
 	// The element chosen shows in the Styles tab and over the content.
 	Watch(in.sel.Get, func(inspKey, inspKey) {
@@ -113,7 +121,7 @@ func (in *inspector) toolbar() {
 		Button("Pick").Style(inspSmall.get(), style.Checked(style.Background(style.Palette.Selection))).
 			Label(pickLabel).Checked(in.picking).
 			OnClick(func() { in.setPicking(!in.picking.Peek()) })
-		Tabs(in.tab, "Elements", "Performance", "Issues")
+		Tabs(in.tab, "Elements", "Widgets", "Performance", "Issues")
 		Text(func() string {
 			if n := len(in.issues.Get()); n > 0 {
 				return fmt.Sprintf("%d ⚠", n)
@@ -148,12 +156,29 @@ func (in *inspector) elementsTab() {
 			x.onKey = func(k KeyEvent) bool { return in.treeKey(k) || keys(k) }
 		}
 		OnCleanup(func() { in.tree = nil })
+		Show(func() bool { return in.tab.Get() == inspWidgets && len(in.rows.Get()) == 0 }, func() {
+			Text("No controls: this window is built with package ui alone, or its controls left no notes.").
+				Style(inspMuted.get(), style.Padding(10))
+		})
 		Divider()
+		// The Widget tab shows where the element chosen is a control's.
+		noted := NewMemo(func() bool { in.detailsVer.Get(); return in.details.widget != nil })
+		Show(noted.Get, func() {
+			Row().Style(style.Padding(4, 8)).Children(func() { Tabs(in.side, "Styles", "Widget") })
+		})
 		ScrollView().Style(style.Height(style.Percent(55))).Label("Styles").Children(func() {
 			Dynamic(func() {
 				in.detailsVer.Get()
 				in.editing.Get()
-				Untrack(func() struct{} { in.stylesView(); return struct{}{} })
+				widget := noted.Get() && in.side.Get() == inspSideWidget
+				Untrack(func() struct{} {
+					if widget {
+						in.widgetView()
+					} else {
+						in.stylesView()
+					}
+					return struct{}{}
+				})
 			})
 		})
 	})
@@ -170,6 +195,9 @@ func (in *inspector) treeRow(r inspRow, lr ListRow) {
 			in.hover(0)
 		}
 	})
+	if r.widget {
+		lr.Element().Label(r.tag)
+	}
 	Row().Style(style.Padding(0, 8, 0, float32(6+12*r.depth)), style.Gap(4), style.Align(style.Center), style.Height(style.Fill)).Children(func() {
 		if r.kids && !r.key.close {
 			arrow, label := "▸", "Expand"
@@ -180,6 +208,10 @@ func (in *inspector) treeRow(r inspRow, lr ListRow) {
 				OnClick(func() { in.setOpen(id, !r.open, in.e.mods&Alt != 0) })
 		} else {
 			Box().Style(style.Width(10))
+		}
+		if r.widget {
+			in.widgetRow(r)
+			return
 		}
 		Text(r.tag).Style(style.NoWrap(true), style.MaxLines(1))
 		if r.badge && !r.key.close {
@@ -236,6 +268,16 @@ type inspDetails struct {
 	edited       bool
 	// source is where the app made it, file:line, or "".
 	source string
+	// widget is the note of the control it belongs to, if one left it
+	// (InspectNote).
+	widget *inspNoteView
+	// drawn is the font size and weight its text draws with, or the texts
+	// inside it, what it inherits and the theme's included: weight 0 where
+	// nothing sets it.
+	drawn struct {
+		size   float32
+		weight int
+	}
 }
 
 type inspCrumb struct {
@@ -381,6 +423,11 @@ func (in *inspector) describe(id nodeID) inspDetails {
 	if n.flags&flagMoving != 0 {
 		d.props = append(d.props, "moving (a transition)")
 	}
+	if n.kind != kindGroup {
+		ts := e.textStyleOf(id).ts
+		d.drawn.size, d.drawn.weight = ts.Size, ts.Weight
+	}
+	d.widget = in.widgetNote(id)
 	return d
 }
 
@@ -511,6 +558,15 @@ func (in *inspector) stylesView() {
 						Text(x.value).Style(inspMuted.get(), style.Strikethrough(x.off))
 						Text("from " + x.inherited).Style(inspMuted.get())
 					})
+				}
+			})
+		}
+		if d.drawn.size > 0 {
+			Column().Style(inspSection.get()).Children(func() {
+				Text("Drawn with").Style(inspMuted.get())
+				Text("FontSize: " + fmtNum(d.drawn.size))
+				if d.drawn.weight > 0 {
+					Text("FontWeight: " + strconv.Itoa(d.drawn.weight))
 				}
 			})
 		}

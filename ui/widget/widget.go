@@ -250,6 +250,9 @@ func renderCell(w Control, d direction, grows func() grow, cell func(e ui.Elemen
 				focus = e.FocusPlace()
 			}
 			b.bind(c, p, e, d, grows)
+			if c.Inspecting() {
+				b.leaveNote(c, w, e)
+			}
 			if cell != nil {
 				cell(e)
 			}

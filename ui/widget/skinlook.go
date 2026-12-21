@@ -113,8 +113,10 @@ func (r *textRole) attr(c *ui.Context) style.Attr {
 	if tk, _ := skinOf(c); tk != nil {
 		return skinType(c, r.role)
 	}
-	size := sizeScale[r.size] * c.Theme().FontSize
-	return style.Of(style.FontWeight(style.Bold), style.FontSize(size))
+	if r.size == Base {
+		return style.FontWeight(style.Bold) // the size of the text around it
+	}
+	return style.Of(style.FontWeight(style.Bold), style.FontSize(sizeScale[r.size]*c.Theme().FontSize))
 }
 
 // The roles of a dialog's title, today LG and bold, and of a Fields

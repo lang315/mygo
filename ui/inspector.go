@@ -67,6 +67,7 @@ const inspHistory = 120
 // The tabs of the panel.
 const (
 	inspElements = iota
+	inspWidgets  // the tree of the controls, the elements that left a note
 	inspPerformance
 	inspIssues
 )
@@ -90,6 +91,8 @@ type inspRow struct {
 	badge, layout bool
 	// grid says it lays out a grid, whose badge says so.
 	grid bool
+	// widget says it is a control of the Widgets tab, tag its type.
+	widget bool
 }
 
 // inspEdits are what the Styles tab changed of an element's style.
@@ -143,6 +146,9 @@ type inspector struct {
 	dockW *Signal[float32]
 	dockH *Signal[float32]
 	tab   *Signal[int]
+	// side is the tab below the tree: the Styles of the element chosen,
+	// or the note of its control (inspSideWidget).
+	side *Signal[int]
 
 	// rows are the rows of the tree; sel the row chosen, whose element
 	// the Styles tab shows; opened the elements the user opened or
@@ -201,6 +207,9 @@ type inspector struct {
 
 	// remakes counts what the view's Dynamics make anew (remakes.go).
 	remakes *remakeLog
+
+	// notes are what the elements left for it (InspectNote), by element.
+	notes map[nodeID]inspNote
 }
 
 // attachInspector gives a window whose developer tools are on its
@@ -239,6 +248,7 @@ func newInspector(e *engine) *inspector {
 		dockW:      NewSignal[float32](0),
 		dockH:      NewSignal[float32](0),
 		tab:        NewSignal(inspElements),
+		side:       NewSignal(inspSideStyles),
 		rows:       NewSignalFunc[[]inspRow](nil, slices.Equal),
 		sel:        NewSignal(inspKey{}),
 		detailsVer: NewSignal(0),
@@ -636,10 +646,14 @@ func (in *inspector) snapshot() []inspRow {
 	e := in.e
 	rows := make([]inspRow, 0, len(in.rows.Peek()))
 	in.dupes = in.dupes[:0]
-	rows = in.walk(rows, e.root, 0)
+	walk := in.walk
+	if in.widgets() {
+		walk = in.walkWidgets
+	}
+	rows = walk(rows, e.root, 0)
 	for _, l := range e.layers {
 		if !in.ours(l) && !l.ghost {
-			rows = in.walk(rows, l.root, 0)
+			rows = walk(rows, l.root, 0)
 		}
 	}
 	return rows

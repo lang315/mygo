@@ -650,6 +650,10 @@ func (e *engine) retire(id nodeID) {
 	if e.groups != nil {
 		e.groups.retired(e, id)
 	}
+	if inspectorBuilt {
+		// What its note holds, as the control that left it, goes with it.
+		e.dropNote(id)
+	}
 	if x := e.ext[id]; x != nil {
 		if x.owner != nil {
 			x.owner.Dispose()

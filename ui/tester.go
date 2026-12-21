@@ -46,6 +46,9 @@ type Tester struct {
 type testHost struct {
 	// remakes counts what the view's Dynamics make anew (Remakes).
 	remakes *remakeLog
+	// notes are what the elements left for the inspector (InspectNote),
+	// which Inspect shows.
+	notes map[nodeID]inspNote
 	// text is the window's text system, set before it starts, or one of
 	// the Testers' (useTesterText).
 	text   *text.System
