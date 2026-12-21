@@ -29,6 +29,7 @@ type FlyoutPanelWidget struct {
 	edge           FlyoutEdge
 	keepOpen       bool // SetCloseOnOutsideClick(false)
 	open           mirror[bool]
+	shows          int // ShowPopup's calls, each giving the panel the focus
 	onClosed       func()
 }
 
@@ -49,7 +50,7 @@ func FlyoutPanel(owner, content Control) *FlyoutPanelWidget {
 // asks for less motion. HidePopup slides it out. Neither runs OnClosed, as a
 // setter runs no handler.
 func (f *FlyoutPanelWidget) ShowPopup() *FlyoutPanelWidget {
-	f.change(func() { f.open.set(true) })
+	f.change(func() { f.open.set(true); f.shows++ })
 	return f
 }
 
@@ -114,6 +115,23 @@ func (f *FlyoutPanelWidget) build(c *ui.Context) ui.Element {
 		}
 	})
 	ownerHidden := read(f.owner.base(), f.owner.base().isHidden)
+	// The panel takes the focus at each ShowPopup, and as it opens, once the
+	// flyout shows: AutoFocus alone gives it the focus once, as it first
+	// appears, and not to one opened while the flyout was hidden.
+	type showing struct {
+		shows        int
+		open, hidden bool
+	}
+	pending := false
+	ui.Watch(read(&f.core, func() showing { return showing{f.shows, f.open.value, f.isHidden()} }), func(now, was showing) {
+		if now.open && (now.shows != was.shows || !was.open) {
+			pending = true
+		}
+		if pending && now.open && !now.hidden {
+			pending = false
+			panel.AutoFocus() // in the frame after: the panel made anew has its own
+		}
+	})
 	edge := read(&f.core, func() FlyoutEdge { return f.edge })
 	keepOpen := read(&f.core, func() bool { return f.keepOpen })
 	ob := f.owner.base()
@@ -134,12 +152,12 @@ func (f *FlyoutPanelWidget) build(c *ui.Context) ui.Element {
 		return style.Of(a...)
 	})))
 	return box.Children(func() {
-		// The owner fills the box, as high as the flyout or the owner sets.
-		renderCell(f.owner, vertical, func() grow { return always }, func(e ui.Element) { owner = e })
+		// The panel first in the order, as the fork's: Tab goes from it to the
+		// owner under it, then on after the flyout. It paints over the owner.
 		ui.Show(func() bool { return !ownerHidden() && (open.Get() || in.Get() >= 0.01) }, func() {
 			// Over the owner's box, clipping the panel on its way; it takes the
 			// pointer from the owner.
-			ui.Box().Style(style.Position(style.Absolute), style.Insets(0), style.Overflow(style.Clip)).OnPress(func(bool) {}).Children(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Insets(0), style.Overflow(style.Clip), style.ZIndex(1)).OnPress(func(bool) {}).Children(func() {
 				panel = ui.Column().Role(ui.RoleGroup)
 				comboPanel(c, panel)
 				panel.Style(style.Position(style.Absolute), style.Overflow(style.Clip), style.Dynamic(func() style.Attr {
@@ -174,6 +192,8 @@ func (f *FlyoutPanelWidget) build(c *ui.Context) ui.Element {
 				panel.Children(func() { render(f.content, vertical, nil) })
 			})
 		})
+		// The owner fills the box, as high as the flyout or the owner sets.
+		renderCell(f.owner, vertical, func() grow { return always }, func(e ui.Element) { owner = e })
 	})
 }
 

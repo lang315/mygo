@@ -119,6 +119,66 @@ func TestDisabledByItsClickFocusesTheNextTabStop(t *testing.T) {
 	}
 }
 
+// The panel takes the focus as it shows: opened while the flyout was
+// hidden, then shown; ShowPopup again while open.
+func TestFlyoutTakesTheFocusAsItShows(t *testing.T) {
+	owner := VBox(8).Add(TextBox().SetAccessibleName("ownerField")).SetSize(400, 250)
+	f := FlyoutPanel(owner, VBox(4).Add(Button("Inside"), Button("Inside2")))
+	tt := zTester(t, VBox(8).Add(f), 600, 450)
+	tt.Find(ByLabel("ownerField")).Focus()
+	tt.Settle()
+	f.SetVisible(false)
+	tt.Settle()
+	f.ShowPopup()
+	tt.Settle()
+	f.SetVisible(true)
+	jSlide(tt)
+	if got := zFocused(tt); got != `group ""` {
+		t.Errorf("opened while hidden, then shown: focus %s, want the panel (group)", got)
+	}
+	tt.Find(ByLabel("Inside2")).Focus()
+	tt.Settle()
+	f.ShowPopup()
+	tt.Settle()
+	if got := zFocused(tt); got != `group ""` {
+		t.Errorf("ShowPopup while open: focus %s, want the panel (group)", got)
+	}
+}
+
+// Tab from the panel's last control goes to the owner under it before what
+// follows the flyout: the panel comes first in the order.
+func TestFlyoutTabOrder(t *testing.T) {
+	owner := VBox(8).Add(TextBox().SetAccessibleName("ownerField")).SetSize(400, 250)
+	f := FlyoutPanel(owner, VBox(4).Add(Button("Inside")))
+	tt := zTester(t, VBox(8).Add(f, Button("After")), 600, 450)
+	f.ShowPopup()
+	jSlide(tt)
+	zKey(tt, 0, ui.KeyTab) // the panel to Inside
+	zKey(tt, 0, ui.KeyTab)
+	if got := zFocused(tt); got != `text field "ownerField"` {
+		t.Errorf("Tab after the panel's last control: focus %s, want the owner's field", got)
+	}
+	zKey(tt, 0, ui.KeyTab)
+	if got := zFocused(tt); got != `button "After"` {
+		t.Errorf("Tab after the owner's field: focus %s, want After", got)
+	}
+	zKey(tt, ui.Shift, ui.KeyTab)
+	zKey(tt, ui.Shift, ui.KeyTab)
+	if got := zFocused(tt); got != `button "Inside"` {
+		t.Errorf("Shift+Tab from After, twice: focus %s, want Inside", got)
+	}
+	// The panel paints over the owner and takes its clicks.
+	var clicks yCount
+	g := FlyoutPanel(VBox(8).Add(Button("Under")).SetSize(400, 250), VBox(4).Add(Button("Over").OnClick(clicks.fn())))
+	tt2 := zTester(t, g, 600, 450)
+	g.ShowPopup()
+	jSlide(tt2)
+	jClick(tt2, tt2.Find(ByLabel("Over")))
+	if n := clicks.take(); n != 1 || zFocused(tt2) != `button "Over"` {
+		t.Errorf("a click on the panel's button: %d clicks, focus %s", n, zFocused(tt2))
+	}
+}
+
 // A disabled control neither drags nor takes drops: a disabled target sees
 // no hover and no drop, and a disabled source does not drag.
 func TestDisabledControlsNeitherDragNorTakeDrops(t *testing.T) {
