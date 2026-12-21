@@ -103,6 +103,13 @@ func TestAccessLandmarksAndLiveRegions(t *testing.T) {
 	if want == nil {
 		t.Skipf("no roles to expect on %s", runtime.GOOS)
 	}
+	if runtime.GOOS == "linux" && gtkMinor() < 16 {
+		// GTK 4.14 presents groups as panels (GTK 4.16's ad8613876c, "Improve
+		// mapping for container roles", made them groupings), and gives the
+		// banner no name.
+		want["Folders"], want["Footer"] = "panel", "panel"
+		delete(want, "Top bar")
+	}
 	for label, role := range want {
 		eventually(t, label+" as "+role, func() bool {
 			nodes, _ := accessibility(w)

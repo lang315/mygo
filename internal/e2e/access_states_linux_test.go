@@ -50,10 +50,15 @@ func TestAccessBusyAndCurrent(t *testing.T) {
 		n, ok := find("Path")
 		return ok && n.Role == "filler"
 	})
-	eventually(t, "the current page", func() bool {
-		n, ok := find("Settings")
-		return ok && n.Is("active")
-	})
+	// GTK reads the platform state of elements that are not widgets, which
+	// says the current one active, from 4.18 (as the focused state,
+	// TestAccessFocusRebuilt).
+	if gtkMinor() >= 18 {
+		eventually(t, "the current page", func() bool {
+			n, ok := find("Settings")
+			return ok && n.Is("active")
+		})
+	}
 	if n, _ := find("Home"); n.Is("active") {
 		t.Errorf("the link home is current: %+v", n)
 	}

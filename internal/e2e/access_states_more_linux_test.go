@@ -58,10 +58,13 @@ func TestAccessControlsPopupSortSelected(t *testing.T) {
 		_, _, rel, ok := read("Details")
 		return ok && slices.Equal(rel["controller-for"], []string{"More details"})
 	})
-	eventually(t, "the region controlled by the button", func() bool {
-		_, _, rel, ok := read("More details")
-		return ok && slices.Equal(rel["controlled-by"], []string{"Details"})
-	})
+	// The reverse relation, from GTK 4.18 (2484f6e486).
+	if gtkMinor() >= 18 {
+		eventually(t, "the region controlled by the button", func() bool {
+			_, _, rel, ok := read("More details")
+			return ok && slices.Equal(rel["controlled-by"], []string{"Details"})
+		})
+	}
 	eventually(t, "the button opening a list box", func() bool {
 		_, states, _, ok := read("Fruit")
 		return ok && slices.Contains(states, "has-popup")

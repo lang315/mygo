@@ -712,3 +712,6 @@ func pointerOnContent(w *mygo.Window, x, y float64) {
 // accessCan reports whether assistive technology can do an action: on
 // Windows, all the tests do.
 func accessCan(string) bool { return true }
+
+// gtkMinor is GTK's minor version on Linux, 0 elsewhere.
+func gtkMinor() int { return 0 }

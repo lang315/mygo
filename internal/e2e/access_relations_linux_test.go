@@ -74,14 +74,21 @@ func TestAccessDescribedByErrorOrientationSearch(t *testing.T) {
 	})
 	// Then with the element holding it, read first.
 	mygo.RunOnMain(func() { message.Set(true) })
+	// GTK 4.14 takes the error message as one element but its AT-SPI bridge
+	// reads a list (a critical of gtk_reference_list_accessible_value_get),
+	// so the relation reaches assistive technology from 4.16; the reverse
+	// relation, error-for, from 4.18 (2484f6e486, "Introduce the label for
+	// relation and the concept of reverse relations").
 	eventually(t, "the field pointing at its error", func() bool {
 		n, _, rel, ok := read("Find")
-		return ok && n.Description == "Type a word\nTitles only" && slices.Equal(rel["error-message"], []string{"Type a word"})
+		return ok && n.Description == "Type a word\nTitles only" && (gtkMinor() < 16 || slices.Equal(rel["error-message"], []string{"Type a word"}))
 	})
-	eventually(t, "the error naming its field", func() bool {
-		_, _, rel, ok := read("Type a word")
-		return ok && slices.Equal(rel["error-for"], []string{"Find"})
-	})
+	if gtkMinor() >= 18 {
+		eventually(t, "the error naming its field", func() bool {
+			_, _, rel, ok := read("Type a word")
+			return ok && slices.Equal(rel["error-for"], []string{"Find"})
+		})
+	}
 	// Valid again, the message points at nothing.
 	mygo.RunOnMain(func() { bad.Set(false) })
 	eventually(t, "the valid field", func() bool {

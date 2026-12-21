@@ -162,6 +162,10 @@ type TestAccessNode struct {
 // Is reports whether the element has the state named state.
 func (n TestAccessNode) Is(state string) bool { return slices.Contains(n.States, state) }
 
+// TestGTKMinor returns the running GTK's minor version: what GTK passes on
+// to assistive technology grew with it.
+func TestGTKMinor() int { return int(gtkMinor) }
+
 // TestAccessibility reads the elements of a window showing native UI, in
 // the order of the tree, as assistive technology does: over AT-SPI, from
 // a connection of its own to the accessibility bus. It must not run on

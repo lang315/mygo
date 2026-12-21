@@ -31,6 +31,9 @@ func TestAccessKeyShortcuts(t *testing.T) {
 	if _, ok := accessibility(w); !ok {
 		t.Skip("accessibility automation not available on this platform")
 	}
+	if gtkMinor() < 18 {
+		t.Skip("GTK passes keyshortcuts on from 4.18 (e3a5d68b8a, \"a11y: Set the keyshortcuts attribute\")")
+	}
 	for label, want := range map[string]string{"Search": "Ctrl+K", "Redo": "Ctrl+Shift+Z Ctrl+Y"} {
 		eventually(t, label+"'s key shortcuts", func() bool {
 			n, ok := find(label)

@@ -544,3 +544,7 @@ func hitView(*mygo.Window, float64, float64) string { return "" }
 func pointerOnContent(w *mygo.Window, x, y float64) {
 	fake(func() bool { return linux.TestMoveSurfacePointer(w.NativeHandle(), x, y) })
 }
+
+// gtkMinor is the running GTK's minor version: what GTK passes on to
+// assistive technology grew with it.
+func gtkMinor() int { return linux.TestGTKMinor() }

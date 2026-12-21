@@ -67,7 +67,9 @@ func TestAccessGrid(t *testing.T) {
 	if g, _ := find("Files"); g.Role != "table" || g.Is("multiselectable") {
 		t.Errorf("the list shown as a grid: %+v", g)
 	}
-	if r, ok := find("File 1", "table row"); !ok || r.Attributes["posinset"] != "2" || r.Attributes["setsize"] != "500" {
+	// GTK passes posinset and setsize on from 4.22 (9d56cdf17f, "atspi: Add
+	// posinset and setsize attributes").
+	if r, ok := find("File 1", "table row"); !ok || gtkMinor() >= 22 && (r.Attributes["posinset"] != "2" || r.Attributes["setsize"] != "500") {
 		t.Errorf("a row of the list shown as a grid: %+v", r)
 	}
 	if g, _ := find("Outline"); g.Role != "tree table" {

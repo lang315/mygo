@@ -82,9 +82,10 @@ func TestAccessListBox(t *testing.T) {
 	})
 	eventually(t, "Result 12 of 50 selected", func() bool {
 		n, ok := find("Result 12")
-		return ok && n.Role == "list item" && n.Is("selectable") && n.Is("selected") && n.Attributes["posinset"] == "12" && n.Attributes["setsize"] == "50"
+		// GTK passes posinset and setsize on from 4.22 (9d56cdf17f).
+		return ok && n.Role == "list item" && n.Is("selectable") && n.Is("selected") && (gtkMinor() < 22 || n.Attributes["posinset"] == "12" && n.Attributes["setsize"] == "50")
 	})
-	if n, _ := find("Result 11"); n.Is("selected") || n.Attributes["posinset"] != "11" || n.Attributes["setsize"] != "50" {
+	if n, _ := find("Result 11"); n.Is("selected") || gtkMinor() >= 22 && (n.Attributes["posinset"] != "11" || n.Attributes["setsize"] != "50") {
 		t.Errorf("Result 11: %+v", n)
 	}
 	if n, _ := find("Board"); n.Role != "page tab" || !n.Is("selected") {
