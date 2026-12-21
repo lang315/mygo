@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -31,10 +32,13 @@ func TestFieldsNameTheirControls(t *testing.T) {
 		}{
 			{"TextBox", TextBox(), ui.RoleTextField},
 			{"MultilineTextBox", MultilineTextBox(), ui.RoleTextField},
+			{"MaskedTextBox", MaskedTextBox("00-00"), ui.RoleTextField},
 			{"NumericUpDown", NumericUpDown(0, 10, 1), ui.RoleTextField},
 			{"ComboBox", ComboBox(opts...), ui.RolePopUpButton},
 			{"Switch", Switch(), ui.RoleSwitch},
+			{"TrackBar", TrackBar(0, 10), ui.RoleSlider},
 			{"RadioGroup", RadioGroup(false, opts...), ui.RoleRadioGroup},
+			{"DateTimePicker", DateTimePicker().SetValue(time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)), ui.RolePopUpButton},
 		} {
 			name := c.name
 			if stacked {

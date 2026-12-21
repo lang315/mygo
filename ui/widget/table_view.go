@@ -172,6 +172,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 		}
 	}
 	icons := t.icons
+	measuring := windows[c].measuring
 	mu.Unlock()
 	f.update()
 	if shape.mode != ViewDetails && icons != nil {
@@ -217,7 +218,15 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 			f.cell(item, ci)
 		}
 	}
-	in(func() { tb = ui.Table(func() []int { f.moved.Get(); return f.order }, f.keyOf, cols, cell) })
+	in(func() {
+		tb = ui.Table(func() []int {
+			f.moved.Get()
+			if measuring { // a window fitted to its content counts a few rows
+				return f.order[:min(len(f.order), fitRows)]
+			}
+			return f.order
+		}, f.keyOf, cols, cell)
+	})
 	tb.Style(style.Grow(1))
 	f.tb, f.view = tb, tb.Rows.Element
 	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).RecordKeys().Columns(f.layout).

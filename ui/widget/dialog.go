@@ -26,6 +26,11 @@ type Dialog struct {
 // shows: changes of the content later do not resize it, and SetSize wins.
 // A list in the content counts eight rows. To open a dialog
 // from a dialog, pass the outer one's Form as parent.
+// fitRows is how many rows of a list count in the height of a dialog fitted
+// to its content (NewDialog's height 0), as the fork's ui counted in its
+// measure: ui 1.0's counts them all.
+const fitRows = 8
+
 func NewDialog(parent *Form, title, subtitle string, width, height int, content Control) *Dialog {
 	d := &Dialog{
 		Form:     NewForm(title, width, height),

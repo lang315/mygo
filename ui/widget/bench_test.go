@@ -156,21 +156,20 @@ func BenchmarkUIFrame(b *testing.B) {
 	}
 }
 
-type widgetKind struct {
-	name string
-	own  int
-	make func(i int) Control
-}
-
 // widgetKinds make a control of each kind a form is made of. own is what
 // package ui itself allocates for a control of the kind in each frame (a
 // text input, a styled button, a check box's painting): the widget layer adds
 // nothing to it.
-var widgetKinds = []widgetKind{
+var widgetKinds = []struct {
+	name string
+	own  int
+	make func(i int) Control
+}{
 	{"Label", 0, func(i int) Control { return Label(fmt.Sprintf("Label %d", i)) }},
 	{"Button", 1, func(i int) Control { return Button(fmt.Sprintf("Button %d", i)).OnClick(func() {}) }},
 	{"TextBox", 1, func(i int) Control { return TextBox().SetText(fmt.Sprintf("Text %d", i)) }},
 	{"MultilineTextBox", 1, func(i int) Control { return MultilineTextBox().SetText(fmt.Sprintf("Text %d", i)) }},
+	{"MaskedTextBox", 1, func(i int) Control { return MaskedTextBox("000-0000") }},
 	{"CheckBox", 2, func(i int) Control { return CheckBox(fmt.Sprintf("Check %d", i)) }},
 	{"Toggle", 1, func(i int) Control { return Toggle(fmt.Sprintf("Toggle %d", i)) }},
 	{"Switch", 1, func(i int) Control { return Switch() }},

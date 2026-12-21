@@ -72,6 +72,11 @@ func TestInfoBarWarning(t *testing.T) {
 	if bar.Status() != StatusDanger || bar.Title() != "Cần xác minh" || bar.Message() != longMessage {
 		t.Errorf("the getters give %v %q %q", bar.Status(), bar.Title(), bar.Message())
 	}
+	// The title in semibold, read from the inspector.
+	wt := NewTester(t, InfoBar(StatusWarning, "Tiêu đề", "Nội dung"), 600, 400)
+	if _, w := inspected(t, wt, "Tiêu đề"); w != 600 {
+		t.Errorf("the title's weight is %d, want 600", w)
+	}
 }
 
 // Case 2 for the bar: without a skin, the theme's color at 0.14, no border.
