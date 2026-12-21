@@ -90,21 +90,15 @@ func (s *NumericUpDownWidget) build(c *ui.Context) ui.Element {
 		edited(&s.core, &s.value, v, &s.onChange), func() { s.submitted(win) })
 }
 
-// submitted runs OnEnter, or clicks the form's accept button, as Enter does
-// in a TextBox.
+// submitted runs OnEnter, or clicks the form's accept button (a wizard's
+// Next before it), as Enter does in a TextBox.
 func (s *NumericUpDownWidget) submitted(win *window) {
 	var h func()
-	var accept *ButtonWidget
-	locked(func() {
-		h = s.onEnter
-		if f := win.form; f != nil {
-			accept = f.accept
-		}
-	})
+	locked(func() { h = s.onEnter })
 	if h != nil {
 		Post(h)
-	} else if accept.canClick(win) {
-		accept.onClicked()
+	} else {
+		acceptForm(win)
 	}
 }
 

@@ -180,7 +180,8 @@ func (c *common[W]) AssignTo(p **W) *W { *p = c.self; return c.self }
 // Visible reports whether the widget is shown.
 func (c *common[W]) Visible() bool { mu.Lock(); defer mu.Unlock(); return !c.hidden }
 
-// SetDisabled disables the widget, or enables it again.
+// SetDisabled disables the widget, or enables it again. A widget disabled
+// with the focus in it gives the focus to the next tab stop, as WinForms does.
 func (c *common[W]) SetDisabled(d bool) *W { c.change(func() { c.disabled = d }); return c.self }
 
 // SetTooltip sets the text shown while the pointer rests on the widget.
@@ -280,7 +281,18 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 		field, p.field = p.field, ui.Element{}
 	}
 	e.Hidden(read(b, b.isHidden))
-	e.Disabled(read(b, func() bool { return b.disabled || b.disabledBy != nil && b.disabledBy() }))
+	disabled := read(b, func() bool { return b.disabled || b.disabledBy != nil && b.disabledBy() })
+	// A control that turns disabled with the focus in it gives the focus to
+	// the next tab stop, as WinForms does, where ui would drop it: before
+	// e.Disabled's binding, while the focus is still in it.
+	ui.Watch(disabled, func(now, _ bool) {
+		if now && e.FocusWithin() {
+			if next := nextTabStop(c, e); next != (ui.Element{}) {
+				next.Focus()
+			}
+		}
+	})
+	e.Disabled(disabled)
 	// No tooltip until the widget has one: an empty one would take the place
 	// of the element's own description, as a color well's hex color.
 	tip, tipped := read(b, b.tip), false
@@ -289,6 +301,12 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 			e.Tooltip(s)
 		}
 	})
+	if field != e {
+		// The tip shows over the whole control, and describes the field
+		// that takes the focus, which assistive technology reads, as the
+		// fork's: e is no access node of its own.
+		field.Description(tip)
+	}
 	if b.control {
 		e.Style(style.Dynamic(func() style.Attr { p.ver.Get(); return b.controlHeight(c) }))
 	}
@@ -317,6 +335,24 @@ func (b *core) bind(c *ui.Context, p *place, e ui.Element, d direction, grows fu
 	// asked for its focus has to take it.
 	has := lateParts{scope: reactive.CurrentOwner(), field: field}
 	ui.Watch(p.ver.Get, func(int, int) { b.late(p, e, &has) })
+}
+
+// nextTabStop returns the first tab stop after e, outside it, round to the
+// first of the window; the zero Element for none.
+func nextTabStop(c *ui.Context, e ui.Element) ui.Element {
+	var first ui.Element
+	for _, x := range c.TabOrder() {
+		if e.Contains(x) {
+			continue
+		}
+		if e.Precedes(x) {
+			return x
+		}
+		if first == (ui.Element{}) {
+			first = x
+		}
+	}
+	return first
 }
 
 // isHidden reports whether the widget is hidden, itself or with another. Under mu.
