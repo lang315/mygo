@@ -153,11 +153,12 @@ func (r *RibbonWidget) qatChanged() {
 
 // qatHost holds, in the start items of a form's header bar, the toolbar of
 // the ribbon that claims it, hidden while none does: the first of the form's
-// ribbons to show with its toolbar above its tabs.
+// ribbons to show with its toolbar above its tabs, then the next of those
+// still showing once it gives the header bar up.
 type qatHost struct {
 	common[qatHost]
-	r *RibbonWidget
-	v *ribbonView // r's in the form's window
+	v     *ribbonView   // the view whose toolbar shows, wants[0]
+	wants []*ribbonView // the views claiming it, in the order they did
 }
 
 func (h *qatHost) build(c *ui.Context) ui.Element {
@@ -171,39 +172,37 @@ func (h *qatHost) build(c *ui.Context) ui.Element {
 }
 
 // buildQAT builds the toolbar where it goes: before the tabs (below false),
-// above them, unless the form's header bar shows it; after the groups (below
-// true), below them (qatHook).
+// above them, unless the form's header bar of the moment shows it; after the
+// groups (below true), below them (qatHook).
 func (r *RibbonWidget) buildQAT(v *ribbonView, below bool) {
 	if below {
 		ui.Show(read(&r.core, func() bool { return r.qat.below }), v.qatBar)
 		return
 	}
-	var host *qatHost
 	mu.Lock()
 	f := v.win.form
 	mu.Unlock()
-	if f != nil && !v.win.measuring {
-		locked(func() { host = hostIn(f) })
+	if f == nil || v.win.measuring {
+		ui.Show(read(&r.core, func() bool { return !r.qat.below }), v.qatBar)
+		return
 	}
-	if host != nil {
-		// Only while it shows: a page not shown keeps the ribbon, hidden.
-		above := read(&r.core, func() bool { return !r.qat.below && !f.header.hidden })
-		ui.Watch(func() bool { return above() && v.win.shows(v.col) }, func(want, _ bool) { r.claim(host, v, want) })
-		ui.OnCleanup(func() { r.claim(host, v, false) })
-	}
-	ui.Show(read(&r.core, func() bool { return !r.qat.below && (host == nil || host.v != v) }), v.qatBar)
+	ui.DynamicOn(read(&f.core, func() *HeaderBarWidget { return f.header }), func(h *HeaderBarWidget) {
+		var host *qatHost
+		if h != nil {
+			locked(func() { host = hostIn(h) })
+			// Only while it shows: a page not shown keeps the ribbon, hidden.
+			above := read(&r.core, func() bool { return !r.qat.below })
+			shown := read(&h.core, func() bool { return !h.hidden })
+			ui.Watch(func() bool { return above() && shown() && v.win.shows(v.col) }, func(want, _ bool) { claim(host, v, want) })
+			ui.OnCleanup(func() { claim(host, v, false) })
+		}
+		ui.Show(read(&r.core, func() bool { return !r.qat.below && (host == nil || host.v != v) }), v.qatBar)
+	})
 }
 
-// hostIn returns the host of the toolbar in f's header bar, which it makes
-// there as a ribbon with one first shows; nil without a header bar. Under mu.
-//
-// shortcut: the header bar is read as the ribbon shows; one the form gets
-// later holds no toolbar until the ribbon shows again.
-func hostIn(f *Form) *qatHost {
-	h := f.header
-	if h == nil {
-		return nil
-	}
+// hostIn returns the host of the toolbar in header bar h, which it makes
+// there as a ribbon with one first shows with h. Under mu.
+func hostIn(h *HeaderBarWidget) *qatHost {
 	for _, w := range h.start {
 		if q, ok := w.(*qatHost); ok {
 			return q
@@ -217,23 +216,34 @@ func hostIn(f *Form) *qatHost {
 	return q
 }
 
-// claim has the host show r's toolbar, of view v, while want is set and no
-// other ribbon has it, and gives it up otherwise.
-//
-// shortcut: a ribbon that found the host taken does not take it as the
-// other gives it up; it keeps its toolbar above its tabs until it shows again.
-func (r *RibbonWidget) claim(h *qatHost, v *ribbonView, want bool) {
+// claim has host h show the toolbar of view v while want is set and no
+// ribbon claimed it before, and gives it up otherwise: to the next view
+// claiming it.
+func claim(h *qatHost, v *ribbonView, want bool) {
 	locked(func() {
+		i := slices.Index(h.wants, v)
 		switch {
-		case want && h.v == nil:
-			h.r, h.v = r, v
-		case !want && h.v == v:
-			h.r, h.v = nil, nil
+		case want && i < 0:
+			h.wants = append(h.wants, v)
+		case !want && i >= 0:
+			h.wants = slices.Delete(h.wants, i, i+1)
 		default:
 			return
 		}
+		was := h.v
+		h.v = nil
+		if len(h.wants) > 0 {
+			h.v = h.wants[0]
+		}
+		if h.v == was {
+			return
+		}
 		h.changed()
-		r.changed()
+		for _, o := range []*ribbonView{was, h.v} {
+			if o != nil {
+				o.r.changed()
+			}
+		}
 	})
 }
 

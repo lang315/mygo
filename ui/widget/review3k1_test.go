@@ -223,3 +223,47 @@ func TestReview3k1F10GoesToTheFirstRibbon(t *testing.T) {
 		t.Fatalf("F10 with two ribbons: tips %v, want the first ribbon's, map[Alpha:A]", got)
 	}
 }
+
+// Finding 8: two ribbons with toolbars in a form with a header bar. The first
+// has the header bar; once it hides, the fork gives the header bar to the
+// other (endQAT frees it, the next ribbon to build takes it). The branch's
+// second ribbon found the host taken and keeps its toolbar above its own tabs
+// until it shows again (the claim shortcut).
+func TestReview3k1QATHeaderGoesToTheOtherRibbon(t *testing.T) {
+	r1 := Ribbon().AddTab("One").AddGroup("G").AddSmall(ToolButton("A")).AddQuickAccess(ToolButton("Save").SetIcon(chevronDown))
+	r2 := Ribbon().AddTab("Two").AddGroup("G").AddSmall(ToolButton("B")).AddQuickAccess(ToolButton("Print").SetIcon(chevronDown))
+	f := NewForm("Two", 800, 500).SetContent(VBox(0).Add(r1, r2))
+	f.UseHeaderBar("")
+	tt := ui.NewTester(f.view, 800, 500)
+	tt.SetTitleBar(windowsBar)
+	tt.Frame()
+	r1.SetVisible(false)
+	for range 4 {
+		tt.Frame()
+	}
+	title, prt := nodeOf(t, tt, ui.RoleText, "Two").Bounds, rnode(t, tt, "Print")
+	if cy := prt.Y + prt.H/2; cy < title.Y || cy > title.Y+title.H {
+		t.Fatalf("the first ribbon hidden, Print %v is not in the title bar (the title %v)", prt, title)
+	}
+}
+
+// Finding 9: AddQuickAccess promises the toolbar in the title bar's start
+// area "when the form has a HeaderBar". The fork reads the form's header bar
+// in each build, so a header bar the form gets after it showed takes the
+// toolbar; the branch reads it once as the ribbon shows (the hostIn shortcut),
+// and keeps the toolbar above the tabs.
+func TestReview3k1QATMovesToAHeaderBarGivenLater(t *testing.T) {
+	r := Ribbon().AddTab("One").AddGroup("G").AddSmall(ToolButton("A")).AddQuickAccess(ToolButton("Save").SetIcon(chevronDown))
+	f := NewForm("Late", 800, 500).SetContent(VBox(0).Add(r))
+	tt := ui.NewTester(f.view, 800, 500)
+	tt.SetTitleBar(windowsBar)
+	tt.Frame()
+	f.UseHeaderBar("")
+	for range 4 {
+		tt.Frame()
+	}
+	title, save := nodeOf(t, tt, ui.RoleText, "Late").Bounds, rnode(t, tt, "Save")
+	if cy := save.Y + save.H/2; cy < title.Y || cy > title.Y+title.H {
+		t.Fatalf("a header bar given after the form showed: Save %v is not in the title bar (the title %v)", save, title)
+	}
+}
