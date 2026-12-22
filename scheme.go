@@ -21,8 +21,9 @@ import (
 
 // The serving of custom schemes and of the frontend is package protocol,
 // which imports net/http and so is not imported here (2.2 MB of every app):
-// it sets schemehook.Linked when an app imports it. Until then
-// serveUnlinked answers.
+// it sets schemehook.Linked when an app imports it. Until then mygo://
+// serves the frontend of SetFrontend, without net/http (frontend_files.go),
+// and serveUnlinked answers the rest.
 
 // schemeCall is what the serving of a request of the window gets from it.
 func (w *Window) schemeCall(req *platform.SchemeRequest) schemehook.Call {
@@ -42,7 +43,7 @@ func (h *windowHandler) SchemeRequest(req *platform.SchemeRequest) {
 	if h.w.ipcRequest(req) {
 		return
 	}
-	if l := schemehook.Linked.Load(); l != nil {
+	if l := schemeServing(req.URL); l != nil {
 		l.Serve(req, h.w.schemeCall(req))
 		return
 	}
@@ -88,9 +89,9 @@ func (w *Window) ipcRequest(req *platform.SchemeRequest) bool {
 }
 
 // serveUnlinked answers a request of an app that does not import package
-// protocol, so it has no handler and no frontend, as the serving would
-// without any (a test checks that the answers are the same, the page of mygo://
-// apart): the only scheme such an app has is mygo, which says it has no
+// protocol and did not call SetFrontend, so it has no handler and no
+// frontend, as the serving would without any (a test checks that the
+// answers are the same, the page of mygo:// apart): the only scheme such an app has is mygo, which says it has no
 // frontend, and a request of another gets what a scheme without a handler
 // gets.
 func serveUnlinked(win *Window, req *platform.SchemeRequest) {
@@ -135,8 +136,7 @@ const noFrontendPage = `<!doctype html>
 <h1>No frontend</h1>
 <p>Run the app with <code>mygo dev</code>, which loads <code>devUrl</code> from mygo.config.ts,
 or build it with <code>mygo build</code>, which embeds <code>frontendDist</code>.</p>
-<p>An app built another way imports <code>github.com/egoist/mygo/protocol</code>
-and calls <code>protocol.SetFrontend</code>.</p>
+<p>An app built another way calls <code>mygo.SetFrontend</code>.</p>
 `
 
 // validRequest reports whether http.NewRequest would make a request of req:
@@ -153,7 +153,7 @@ func validRequest(req *platform.SchemeRequest) bool {
 }
 
 func (h *windowHandler) SchemeDownload(rawURL string) {
-	if l := schemehook.Linked.Load(); l != nil {
+	if l := schemeServing(rawURL); l != nil {
 		// ctl is the download's controls' write, nil unless the app
 		// controls it (schemeControl): set by Started, read by the writes
 		// after it, on the download's goroutine.

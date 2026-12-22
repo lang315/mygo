@@ -164,8 +164,8 @@ framework safely. Read it before changing anything under `internal/`.
 ├── ffi/                native libraries (Rust, Zig, C) that packages name in
 │                       mygo-plugin.json: finding, loading and binding them
 ├── transfer/           immutable data items, representations, lazy providers and drag effects
-├── protocol/           custom URL schemes served by http.Handler, FileServer and the app's
-│                       frontend (SetFrontend): imports net/http, so apps import it themselves
+├── protocol/           custom URL schemes served by http.Handler, and FileServer: imports
+│                       net/http, so apps import it themselves (the frontend needs none)
 ├── updates/            the updater (Check, Install, SetSource): signatures, archives, deltas;
 │                       not in package mygo, so apps that do not update do not link it
 ├── updatefeed/         the HTTP feed of package updates: importing it links net/http (mygo
@@ -2589,7 +2589,7 @@ Backends turn responses into native ones:
 Schemes are registered per webview at creation time, so call
 `protocol.Handle` before creating windows. `protocol.FileServer(fsys)` serves an
 `fs.FS` with an index.html fallback for client-side routing. These were
-`mygo.Protocol`, `mygo.FileServer` and `mygo.SetFrontend` before they moved.
+`mygo.Protocol` and `mygo.FileServer` before they moved.
 
 ## The frontend (`frontend.go`)
 
@@ -2601,18 +2601,30 @@ as in Tauri:
   configuration (only honored when `IsDev`);
 - otherwise `mygo://localhost/`. The `mygo` scheme is registered with every
   webview and, unless the app handles it with `protocol.Handle`, serves the
-  files given to `protocol.SetFrontend`. `mygo build` calls it from a
-  generated file that embeds `frontendDist` and imports package `protocol`
-  (see CLI), so app code has no `//go:embed` and development builds need no
-  built frontend. During `mygo dev` without a dev server it serves the
+  files given to `mygo.SetFrontend` (`protocol.SetFrontend` is the same
+  call; both keep the files in `internal/schemehook`). Package `mygo` serves
+  them itself, without net/http (`frontend_files.go`: index.html for
+  directories and for unknown paths without an extension, content types by
+  extension or sniffed, one byte range, 404 and redirects as
+  `http.FileServer`, which `TestServeFilesAsFileServer` and
+  `TestFrontendWithoutProtocolAnswersAsServing` compare), through the
+  response writer it shares with package `protocol`
+  (`schemehook.Writer`, streaming to `SchemeBodyWriter` backends). An app
+  that links `protocol` serves the frontend with `protocol.FileServer`. The
+  file server is reached only through `SetFrontend`, which registers it, so
+  apps without a frontend link none of it. `mygo build` calls it from a
+  generated file that embeds `frontendDist` (see CLI), so app code has no
+  `//go:embed` and development builds need no built frontend. During `mygo dev` without a dev server it serves the
   `frontendDist` files from disk: only `mygo dev` uses `MYGO_FRONTEND_DIST`,
   through a generated file it adds to the dev build
-  (`0mygo_devfrontend_gen.go`) that calls `protocol.SetFrontend` with those
+  (`0mygo_devfrontend_gen.go`) that calls `mygo.SetFrontend` with those
   files, and the app itself reads no variable. The generated files are named
   to sort before the app's, so that their `init` runs first and a
   `SetFrontend` of the app's own wins. With nothing to serve, the page
-  explains how to get a frontend. An app whose go.mod pins a MyGo that has no
-  package `protocol` gets the old call, `mygo.SetFrontend` (`appHasPackage`:
+  explains how to get a frontend. An app whose go.mod pins a MyGo whose
+  package `mygo` has no `frontend_files.go` gets the call that MyGo had:
+  `protocol.SetFrontend` if it has package `protocol`, else the older
+  `mygo.SetFrontend` (`appMygoServesFrontend`, `appHasPackage`:
   it looks for the package in the directory of the MyGo the app builds with,
   which `go list -m` gives, or `go mod download` fetches at the version the
   app requires, never raising it; in a vendor directory when the app builds
@@ -6565,7 +6577,7 @@ make it work, and phones a fourth:
   failed build keeps the previous artifacts. `frontendDist` is embedded without touching the project
   (`embed.go`): `go build -overlay` adds a generated `0mygo_frontend_gen.go`
   to the main package, with `//go:embed all:mygo_frontend` and a call to
-  `protocol.SetFrontend`, and maps every `frontendDist` file into that virtual
+  `mygo.SetFrontend`, and maps every `frontendDist` file into that virtual
   directory, so the frontend may live anywhere; with `updates`, it adds
   `0mygo_updates_gen.go` too, which imports `updatefeed`. The same overlay
   compresses an app's catalogs (see "Catalogs of messages"). macOS targets become `.app`
