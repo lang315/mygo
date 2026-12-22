@@ -302,11 +302,12 @@ because the system shows them in a loop of its own.
 
 The popup menus MyGo builds (`ContextMenu`, `Menu`, the table's header and
 cell menus, the editing menu of text) are in reach: a window of native UI
-draws them in the window (`ui.PopoverMenus`) while the plugin is attached,
-so a right click through `input` opens one, its items are `menuItem`
-elements of the next `snapshot`, and a click on one chooses it. An app
-that calls `Context.SetMenuPresentation` itself keeps its choice. Without
-`MYGO_AUTOMATION` nothing changes.
+draws them in the window (`ui.PopoverMenus`) once a client sends the app
+a request (other than discovery's `instance`), so a right click through
+`input` opens one, its items are `menuItem` elements of the next
+`snapshot`, and a click on one chooses it. An app that calls
+`Context.SetMenuPresentation` itself keeps its choice. An app no client
+drives keeps the system's menus.
 
 ### capture
 
