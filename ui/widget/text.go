@@ -287,24 +287,19 @@ func placeholderColor(c *ui.Context, el ui.Element) {
 	}))
 }
 
-// fieldLook gives el, a field, the fork's look of an input: without a skin,
-// the controls' outline (controlBorder's, or plainOutline), darker under the
-// pointer, the accent with the focus in it, Danger while invalid, and, if
-// fill, the fill of what is typed into (plainField). Under a skin it gives the
-// outline SetControlBorder set, if any.
+// fieldLook gives el, a field, the fork's look of an input: the controls'
+// outline (SetControlBorder's, the skin's ControlBorder, or plainOutline),
+// darker under the pointer, the accent with the focus in it, Danger while
+// invalid, and, if fill, without a skin, the fill of what is typed into
+// (plainField).
 func fieldLook(c *ui.Context, el ui.Element, fill bool) {
 	el.Style(style.Dynamic(func() style.Attr {
 		t := c.Theme()
-		if tk, _ := skinOf(c); tk != nil { // SetControlBorder tells the windows as a skin does
-			if cb := controlBorder(t.Dark); cb.IsSet() {
-				return style.BorderColor(cb)
-			}
-			return style.Attr{}
-		}
+		tk, _ := skinOf(c) // SetControlBorder tells the windows as a skin does
 		line := skinRole(roleControlBorder, t)
 		a := style.Of(style.BorderColor(line), style.Hover(style.BorderColor(line.Mix(t.Resolve(t.Text), 0.25))),
 			style.FocusWithin(style.BorderColor(t.Resolve(t.Accent))), style.Invalid(style.BorderColor(t.Resolve(t.Danger))))
-		if fill {
+		if fill && tk == nil {
 			f := plainField
 			if t.Dark {
 				f = plainFieldDark

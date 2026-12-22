@@ -183,3 +183,22 @@ func TestButtonWithBadPNGNamedByTooltip(t *testing.T) {
 	tt := NewTester(t, VBox(0).Add(Button("").SetIconPNG([]byte("no image")).SetTooltip("Paint")), 0, 0)
 	tt.Find(ByRole(ui.RoleButton).Label("Paint"))
 }
+
+// A PNG icon is in the middle of its button's height, as the text beside it.
+func TestButtonPNGIconIsCentered(t *testing.T) {
+	b := Button("Paint").SetIconPNG(testPNG(t, color.RGBA{R: 255, B: 255, A: 255}))
+	tt := tester(t, HBox(0).Add(b))
+	img := tt.Image()
+	top, bottom := img.Bounds().Dy(), 0
+	for y := range img.Bounds().Dy() {
+		for x := range img.Bounds().Dx() {
+			if p := img.RGBAAt(x, y); p.R > 250 && p.G < 5 && p.B > 250 {
+				top, bottom = min(top, y), max(bottom, y+1)
+			}
+		}
+	}
+	r, _ := tt.Find("Paint")
+	if mid, want := float32(top+bottom)/2, r.Center().Y; bottom == 0 || mid < want-1 || mid > want+1 {
+		t.Errorf("the icon's rows %d to %d are around %v, want the button's middle %v", top, bottom, mid, want)
+	}
+}

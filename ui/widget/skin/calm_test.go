@@ -229,3 +229,45 @@ func TestCalmName(t *testing.T) {
 		t.Errorf("Calm.Name() is %q", Calm.Name())
 	}
 }
+
+// Every field's outline at rest is the skin's ControlBorder, 3:1 against the
+// window, and not the theme's Border, the hairline of dividers.
+func TestFieldsTakeTheControlBorder(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	Use(Calm)
+	for _, c := range []struct {
+		name  string
+		field widget.Control
+	}{
+		{"TextBox", widget.TextBox()},
+		{"MultilineTextBox", widget.MultilineTextBox()},
+		{"MaskedTextBox", widget.MaskedTextBox("00/00")},
+		{"ComboBox", widget.ComboBox(widget.Option{Value: "a", Text: "a"})},
+		{"NumericUpDown", widget.NumericUpDown(0, 9, 1)},
+		{"DomainUpDown", widget.DomainUpDown("a", "b")},
+		{"DateTimePicker", widget.DateTimePicker()},
+		{"TokenEdit", widget.TokenEdit()},
+		{"ButtonEdit", widget.ButtonEdit()},
+	} {
+		tt := widget.NewTester(t, widget.VBox(0).Padding(10).Add(c.field), 300, 200)
+		for _, dark := range []bool{false, true} {
+			tt.SetDark(dark)
+			tt.Settle()
+			want := Calm.light.ControlBorder
+			if dark {
+				want = Calm.dark.ControlBorder
+			}
+			img, n := tt.Image(), 0
+			for y := range img.Bounds().Dy() {
+				for x := range img.Bounds().Dx() {
+					if p := img.RGBAAt(x, y); p.R == want.R && p.G == want.G && p.B == want.B {
+						n++
+					}
+				}
+			}
+			if n < 100 { // the glyphs of an icon may have a few
+				t.Errorf("%s, dark %v: %d pixels of the control border", c.name, dark, n)
+			}
+		}
+	}
+}

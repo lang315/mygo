@@ -60,7 +60,8 @@ var bitmapIcon func(bmp *ui.Bitmap, side func() float32)
 func drawBitmapIcon(bmp *ui.Bitmap, side func() float32) {
 	w, h := bmp.Size()
 	// As wide as its aspect makes it: an image's width of Auto stays its own.
-	ui.Image(bmp).Style(style.Height(side), style.Width(func() float32 { return side() * float32(w) / float32(max(h, 1)) }))
+	// In the middle of the text's line, which is higher, as an SVG icon is.
+	ui.Image(bmp).Style(style.AlignSelf(style.Center), style.Height(side), style.Width(func() float32 { return side() * float32(w) / float32(max(h, 1)) }))
 }
 
 // Suggested draws the button as the main action, gota's suggested-action
