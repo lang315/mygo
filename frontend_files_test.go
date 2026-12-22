@@ -39,8 +39,24 @@ func (r *filesRecorder) Write(p []byte) (int, error) {
 	return r.body.Write(p)
 }
 
-// testFrontend is a frontend with the files the frontend's requests hit.
+// testFrontend is a frontend with the files the frontend's requests hit. It
+// gives their extensions the types of Go's own table: package mime, which
+// net/http asks, prefers the system's (a Windows registry may say
+// application/javascript of .js), and the tests compare with net/http.
 func testFrontend() fstest.MapFS {
+	for ext, typ := range map[string]string{
+		".html": "text/html; charset=utf-8",
+		".js":   "text/javascript; charset=utf-8",
+		".css":  "text/css; charset=utf-8",
+		".svg":  "image/svg+xml",
+		".json": "application/json",
+		".mp4":  "video/mp4",
+		".txt":  "text/plain; charset=utf-8",
+	} {
+		if err := mime.AddExtensionType(ext, typ); err != nil {
+			panic(err)
+		}
+	}
 	return fstest.MapFS{
 		"index.html":           {Data: []byte("<!doctype html><title>app</title>")},
 		"assets/app.js":        {Data: []byte("console.log(1)")},
