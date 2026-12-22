@@ -231,7 +231,9 @@ func (r *Renderer) finishOffscreenVideo() {
 	if len(r.video.images) != 0 {
 		r.sweepVideo()
 	}
-	r.releaseHeld(r.inUse)
+	if releaseHeldFn != nil {
+		releaseHeldFn(r, r.inUse)
+	}
 }
 
 // releaseHeld releases the CVMetalTextures given up while the frame of a
