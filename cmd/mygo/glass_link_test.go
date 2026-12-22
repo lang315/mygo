@@ -62,7 +62,7 @@ func TestAppWithoutGlassLinksNoNativeGlassPlacement(t *testing.T) {
 // can end in a name that has the symbol's.
 func linksSymbol(dump, sym string) bool {
 	full := "github.com/egoist/mygo/" + sym
-	for _, line := range strings.Split(dump, "\n") {
+	for line := range strings.SplitSeq(dump, "\n") {
 		if line == full || strings.HasSuffix(line, " -> "+full) {
 			return true
 		}

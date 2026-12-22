@@ -110,7 +110,7 @@ func firstLine(s string) string {
 
 // lineWith returns the first line of s that has sub in it, or its first line.
 func lineWith(s, sub string) string {
-	for _, l := range strings.Split(s, "\n") {
+	for l := range strings.SplitSeq(s, "\n") {
 		if strings.Contains(l, sub) {
 			return strings.TrimSpace(l)
 		}
@@ -410,7 +410,7 @@ func validImportPath(p string) bool {
 	if p == "" || strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") {
 		return false
 	}
-	for _, elem := range strings.Split(p, "/") {
+	for elem := range strings.SplitSeq(p, "/") {
 		if elem == "" || elem == "." || elem == ".." {
 			return false
 		}

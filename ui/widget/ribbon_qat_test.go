@@ -788,9 +788,7 @@ func TestRibbonQATFromGoroutine(t *testing.T) {
 	k := newQATKit(t)
 	tt := k.tester(800)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		k.r.AddQuickAccess(k.undo)
 		k.r.SetQuickAccess("Undo", "Paste")
 		k.r.SetQuickAccessBelow(true)
@@ -799,7 +797,7 @@ func TestRibbonQATFromGoroutine(t *testing.T) {
 		k.r.AddContextualTab("Picture Tools", "Format").AddGroup("Arrange").AddSmall(ToolButton("Rotate"))
 		k.r.SetCategoryVisible("Picture Tools", true)
 		k.r.OnQuickAccessChange(func() {})
-	}()
+	})
 	for range 20 {
 		tt.Frame()
 	}

@@ -5,6 +5,7 @@ package mygo
 import (
 	"bytes"
 	"context"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -219,6 +220,23 @@ func TestFrontendWithoutProtocolDownloads(t *testing.T) {
 		if gotBody != wantBody || gotErr != wantErr {
 			t.Errorf("%s: without protocol %q %q, with it %q %q", url, gotBody, gotErr, wantBody, wantErr)
 		}
+	}
+}
+
+// typeByExtension has a type for the files of a frontend, which parses. It is
+// Go's own table: the system's tables, which mime.TypeByExtension reads too,
+// may name some otherwise (macOS: .ico image/x-icon, .wav audio/x-wav, .xml
+// application/xml), which the webviews take alike.
+func TestTypeByExtension(t *testing.T) {
+	for _, ext := range []string{".html", ".HTML", ".js", ".mjs", ".css", ".json", ".svg", ".png", ".jpg", ".webp", ".avif",
+		".gif", ".ico", ".wasm", ".mp4", ".webm", ".mp3", ".ogg", ".wav", ".txt", ".xml", ".pdf", ".zip", ".woff", ".woff2", ".ttf", ".otf"} {
+		got := typeByExtension(ext)
+		if _, _, err := mime.ParseMediaType(got); err != nil {
+			t.Errorf("typeByExtension(%q) = %q: %v", ext, got, err)
+		}
+	}
+	if got := typeByExtension(".unknownxt"); got != "" {
+		t.Errorf("an unknown extension has %q", got)
 	}
 }
 

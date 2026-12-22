@@ -442,12 +442,10 @@ func TestRibbonTipsChangesFromAnotherGoroutine(t *testing.T) {
 	k, tt := tipKit(t)
 	typeTip(tt, ui.KeyF10)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		k.r.AddTab("Late")
 		k.r.AddSmall(ToolButton("Button"))
-	}()
+	})
 	for range 20 {
 		tt.Frame()
 	}

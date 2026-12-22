@@ -604,10 +604,8 @@ func (c *Config) validate() error {
 			return fmt.Errorf("%s holds a control character, a new line for one", field)
 		}
 	}
-	for _, v := range c.Linux.Categories {
-		if hasControl(v) {
-			return errors.New("linux.categories holds a control character, a new line for one")
-		}
+	if slices.ContainsFunc(c.Linux.Categories, hasControl) {
+		return errors.New("linux.categories holds a control character, a new line for one")
 	}
 	// An empty name is the project folder's, which applyDefaults fills in.
 	// The uninstaller removes the install folder, which must not resolve to

@@ -262,7 +262,7 @@ func TestChartPieNarrowBoxStaysInside(t *testing.T) {
 	plot := tt.Find(ByLabel("Box")).Bounds()
 	lo, hi := 400, -1
 	for y := int(plot.Y); y < int(plot.Y+plot.H); y++ {
-		for x := 0; x < 400; x++ {
+		for x := range 400 {
 			for _, c := range plainChartColors[:3] {
 				if nearTol(img.RGBAAt(x, y), c, 6) {
 					lo, hi = min(lo, x), max(hi, x+1)

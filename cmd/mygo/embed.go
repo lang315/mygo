@@ -321,7 +321,7 @@ func modEdit(dir, gomod string) (path, version string, err error) {
 // (modulesTextIsForWorkspace). Otherwise go ignores the directory.
 func (e buildEnv) vendorMode() (bool, error) {
 	mod := ""
-	for _, f := range strings.Fields(e.GOFLAGS) {
+	for f := range strings.FieldsSeq(e.GOFLAGS) {
 		if v, ok := strings.CutPrefix(strings.TrimLeft(f, "-"), "mod="); ok {
 			mod = v // the last one wins
 		}
@@ -358,7 +358,7 @@ func (e buildEnv) vendorMode() (bool, error) {
 	line, _, _ := strings.Cut(string(head), "\n")
 	forWorkspace := false
 	if notes, ok := strings.CutPrefix(line, "## "); ok {
-		for _, n := range strings.Split(notes, ";") {
+		for n := range strings.SplitSeq(notes, ";") {
 			forWorkspace = forWorkspace || strings.TrimSpace(n) == "workspace"
 		}
 	}

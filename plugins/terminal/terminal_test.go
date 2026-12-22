@@ -4197,7 +4197,7 @@ func TestQuotePathsInAnotherShellRunNothingOfThePath(t *testing.T) {
 				cmd.Run()
 				// A shell that refuses the line may print it back in its message;
 				// one that runs a word of it says the command is not found.
-				for _, line := range strings.Split(stderr.String(), "\n") {
+				for line := range strings.SplitSeq(stderr.String(), "\n") {
 					l := strings.ToLower(line)
 					if strings.Contains(l, "nosuchword") && (strings.Contains(l, "not found") || strings.Contains(l, "unknown command") || strings.Contains(l, "no such file")) {
 						t.Errorf("%s tried to run a word of the path %q quoted as %s: %s", bin, p, q.quote(p), line)

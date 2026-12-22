@@ -21,15 +21,13 @@ func TestValueControlsFromGoroutine(t *testing.T) {
 	tt := NewTester(t, VBox(8).Add(r, g, b, s, sp), 600, 400)
 	var wg sync.WaitGroup
 	for i := range 50 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			r.SetValues(float64(i), 100-float64(i)).SetStep(float64(i % 2))
 			g.SetValue(i % 6)
 			b.SetChecked(i%2 == 0)
 			s.SetSelected(i % 2)
 			sp.SetIcon(nil).OnClick(func() {})
-		}()
+		})
 		tt.Frame()
 	}
 	wg.Wait()

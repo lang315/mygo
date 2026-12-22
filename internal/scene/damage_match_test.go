@@ -3,6 +3,7 @@ package scene
 import (
 	"image"
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -10,12 +11,7 @@ func damaged(r image.Rectangle, dmg []image.Rectangle) bool {
 	if r.Empty() {
 		return true
 	}
-	for _, d := range dmg {
-		if r.In(d) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(dmg, r.In)
 }
 
 // TestMatchIsConsistentWithTheDamage: Match agrees with the damage: a matched pair is the same op with the same

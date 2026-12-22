@@ -173,13 +173,11 @@ func TestFollowEndSettersFromAWorkerDoNotRace(t *testing.T) {
 	tb := testTable(followRows(1, 200)...)
 	tt := tester(t, tb)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 200 {
 			tb.FollowEnd(i%2 == 0).ScrollToEnd()
 		}
-	}()
+	})
 	for range 100 {
 		tt.Frame()
 	}
@@ -227,13 +225,11 @@ func TestFollowEndSettersFromAWorkerDoNotRaceUnported(t *testing.T) {
 	lb := newListBox().SetItems(followItems(1, 200)).Expand()
 	tt := tester(t, lb)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 200 {
 			lb.FollowEnd(i%2 == 0).ScrollToEnd()
 		}
-	}()
+	})
 	for range 100 {
 		tt.Frame()
 	}

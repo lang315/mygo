@@ -65,7 +65,7 @@ func TestWebBrowserMakesItsViewOnlyOnceTheFormIsShown(t *testing.T) {
 	f, s := shownBrowser(t, shown)
 	_ = f
 	v := theView(t, shown, s)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		webViews(s)
 	}
 	if n := len(webViews(s)); n != 1 {
@@ -82,7 +82,7 @@ func TestWebBrowserCreatesItsViewOffTheLock(t *testing.T) {
 	hook := func() {
 		// Another goroutine (a frame) may hold mu for a moment; this one
 		// holding it would never let go.
-		for i := 0; i < 100000; i++ {
+		for range 100000 {
 			if mu.TryLock() {
 				mu.Unlock()
 				return
@@ -414,7 +414,7 @@ func TestWebBrowserOpensNoWindowByItselfAndTellsTheApp(t *testing.T) {
 	v := theView(t, b, s)
 	before := len(fake.OpenedExternal())
 	mygo.RunOnMain(func() { v.H.NewWindow(platform.NewWindowRequest{URL: "https://example.com/popup"}) })
-	for i := 0; i < 20000; i++ {
+	for range 20000 {
 		runtime.Gosched()
 	}
 	if n := len(fake.OpenedExternal()) - before; n != 0 {
@@ -457,11 +457,11 @@ func TestWebBrowserNavigateFromTwoThreadsDoesNotDeadlock(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for i := 0; i < 200; i++ {
+		for i := range 200 {
 			b.Navigate(fmt.Sprintf("https://example.com/%d", i))
 		}
 	}()
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		mygo.RunOnMain(func() { v.H.WillNavigate(navigationTo("https://example.com/link")) })
 	}
 	wait.For(t, "the navigations", done)

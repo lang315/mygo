@@ -675,7 +675,8 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 	front, _, _ := procGetForegroundWindow.Call()
 	// Who was in front along the way, for a click that did not come back:
 	// when the front went, and to whom.
-	fronts := "; in front at the start: " + describeWindow(front)
+	var fronts strings.Builder
+	fronts.WriteString("; in front at the start: " + describeWindow(front))
 	// No window of the app is in front, as after the test before closed
 	// the one that was: a click on w then reached the app's move and
 	// lost its button (TestParentStaysBlockedWhileAModalChildIsOpen).
@@ -757,7 +758,7 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 		// The front can go while the cursor moves (unproven: the failure
 		// that lost its button said nothing of a raise before the click).
 		fg, _, _ := procGetForegroundWindow.Call()
-		fronts += "; after the move: " + describeWindow(fg)
+		fronts.WriteString("; after the move: " + describeWindow(fg))
 		raise("after the move")
 		if again != w.hwnd && w.active {
 			// The click sent again is not the one sent first: an inactive
@@ -826,7 +827,7 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 			}
 			if !pumped {
 				fg, _, _ := procGetForegroundWindow.Call()
-				fronts += "; after the button: " + describeWindow(fg)
+				fronts.WriteString("; after the button: " + describeWindow(fg))
 				// The front went at the button, to no window of the app, and
 				// the button has not come (TestParentStaysBlockedWhileAModalChildIsOpen:
 				// it never did, with the window still under the point). A move
@@ -845,7 +846,7 @@ func TestInputClick(hwnd uintptr, x, y float64, within time.Duration) (ok bool, 
 			pumped = true
 		}
 	}
-	return true, describe() + diagnoseClick(pt, placed != 0, downs, seen) + fmt.Sprintf("; the cursor moved %d times to reach the window", moves) + fronts + resent + windowsAbove(w.hwnd), moves, resent
+	return true, describe() + diagnoseClick(pt, placed != 0, downs, seen) + fmt.Sprintf("; the cursor moved %d times to reach the window", moves) + fronts.String() + resent + windowsAbove(w.hwnd), moves, resent
 }
 
 // lastClick describes what the last click TestInputClick sent to a window

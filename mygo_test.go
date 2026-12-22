@@ -737,12 +737,10 @@ func TestReadyToShowListenersAddedAroundReady(t *testing.T) {
 	release := [3]chan struct{}{make(chan struct{}), make(chan struct{}), make(chan struct{})}
 	for g := range release {
 		for i := range n {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				<-release[g]
 				w.OnReadyToShow(func() { ran[g*n+i].Add(1) })
-			}()
+			})
 		}
 	}
 	close(release[0])
@@ -3112,7 +3110,7 @@ func TestSingleInstanceSocketPerTestProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := ""
-	for _, line := range strings.Split(string(out), "\n") {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		if p, ok := strings.CutPrefix(line, "socket "); ok {
 			other = p
 		}

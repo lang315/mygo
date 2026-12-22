@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"log"
-	"mime"
 	"net/url"
 	"path"
 	"runtime/debug"
@@ -85,7 +84,7 @@ func downloadFrontend(d schemehook.Download) {
 		d.Finished("", fmt.Errorf("mygo: cannot download %s", d.URL))
 		return
 	}
-	schemehook.ServeDownload(d, func(w *schemehook.DownloadWriter) {
+	schemehook.ServeDownload(d, nil, func(w *schemehook.DownloadWriter) {
 		serveFiles(schemehook.Frontend(), w, "GET", d.URL, map[string][]string{})
 	})
 }
@@ -170,7 +169,7 @@ func serveFile(fsys fs.FS, name string, info fs.FileInfo, w filesWriter, method 
 	defer func() { f.Close() }()
 	size := info.Size()
 	if header.Get("Content-Type") == "" {
-		ctype := mime.TypeByExtension(path.Ext(name))
+		ctype := typeByExtension(path.Ext(name))
 		if ctype == "" {
 			// The first bytes tell, as net/http sniffs them: read them, then
 			// start again.
@@ -288,4 +287,114 @@ func redirect(w filesWriter, u *url.URL, location string) {
 	}
 	httplite.Header(w.Header()).Set("Location", location)
 	w.WriteHeader(301) // http.StatusMovedPermanently
+}
+
+// typeByExtension is mime.TypeByExtension of the extensions a frontend has,
+// without package mime, whose init every app would pay for (about 30 KB):
+// Go's own table, which the system's adds to, and the fonts of the web,
+// which it leaves to the system. Another extension is sniffed.
+func typeByExtension(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".ai", ".eps", ".ps":
+		return "application/postscript"
+	case ".apk":
+		return "application/vnd.android.package-archive"
+	case ".apng":
+		return "image/apng"
+	case ".avif":
+		return "image/avif"
+	case ".bin", ".com", ".exe":
+		return "application/octet-stream"
+	case ".bmp":
+		return "image/bmp"
+	case ".css":
+		return "text/css; charset=utf-8"
+	case ".csv":
+		return "text/csv; charset=utf-8"
+	case ".doc":
+		return "application/msword"
+	case ".docx":
+		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	case ".ehtml", ".htm", ".html", ".shtml":
+		return "text/html; charset=utf-8"
+	case ".eml":
+		return "message/rfc822"
+	case ".flac":
+		return "audio/flac"
+	case ".gif":
+		return "image/gif"
+	case ".gz":
+		return "application/gzip"
+	case ".ico":
+		return "image/vnd.microsoft.icon"
+	case ".ics":
+		return "text/calendar; charset=utf-8"
+	case ".jfif", ".jpeg", ".jpg", ".pjp", ".pjpeg":
+		return "image/jpeg"
+	case ".js", ".mjs":
+		return "text/javascript; charset=utf-8"
+	case ".json":
+		return "application/json"
+	case ".m4a":
+		return "audio/mp4"
+	case ".mp3":
+		return "audio/mpeg"
+	case ".mp4":
+		return "video/mp4"
+	case ".oga", ".ogg", ".opus":
+		return "audio/ogg"
+	case ".ogv":
+		return "video/ogg"
+	case ".pdf":
+		return "application/pdf"
+	case ".png":
+		return "image/png"
+	case ".ppt":
+		return "application/vnd.ms-powerpoint"
+	case ".pptx":
+		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	case ".rdf":
+		return "application/rdf+xml"
+	case ".rtf":
+		return "application/rtf"
+	case ".svg":
+		return "image/svg+xml"
+	case ".text", ".txt":
+		return "text/plain; charset=utf-8"
+	case ".tif", ".tiff":
+		return "image/tiff"
+	case ".vtt":
+		return "text/vtt; charset=utf-8"
+	case ".wasm":
+		return "application/wasm"
+	case ".wav":
+		return "audio/wav"
+	case ".weba":
+		return "audio/webm"
+	case ".webm":
+		return "video/webm"
+	case ".webp":
+		return "image/webp"
+	case ".xbl", ".xml", ".xsl":
+		return "text/xml; charset=utf-8"
+	case ".xbm":
+		return "image/x-xbitmap"
+	case ".xht", ".xhtml":
+		return "application/xhtml+xml"
+	case ".xls":
+		return "application/vnd.ms-excel"
+	case ".xlsx":
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	case ".zip":
+		return "application/zip"
+	case ".otf":
+		return "font/otf"
+	case ".ttf":
+		return "font/ttf"
+	case ".woff":
+		return "font/woff"
+	case ".woff2":
+		return "font/woff2"
+	}
+	return ""
 }

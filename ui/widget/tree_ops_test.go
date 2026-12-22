@@ -521,9 +521,7 @@ func TestTreeOpsFromGoroutine(t *testing.T) {
 	tt := tester(t, tv)
 	tick := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 60 {
 			<-tick
 			switch i {
@@ -541,7 +539,7 @@ func TestTreeOpsFromGoroutine(t *testing.T) {
 				})
 			}
 		}
-	}()
+	})
 	for range 60 {
 		tick <- struct{}{}
 		tt.Frame()

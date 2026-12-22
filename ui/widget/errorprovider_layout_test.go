@@ -85,7 +85,7 @@ func TestErrorMarkShiftsNothingAndStaysInsideTheControl(t *testing.T) {
 		{"scroll-clip", 400, 200, false, func() (Control, []Control) {
 			v := VBox(8)
 			var es []Control
-			for i := 0; i < 12; i++ {
+			for i := range 12 {
 				e := TextBox().SetText(fmt.Sprintf("ERR%02d", i))
 				es = append(es, e)
 				v.Add(e)

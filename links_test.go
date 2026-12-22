@@ -41,7 +41,9 @@ func TestLinksNoHTTP(t *testing.T) {
 				t.Fatalf("go list for %s: %v", goos, err)
 			}
 			for p := range strings.FieldsSeq(string(out)) {
-				if p == "net/http" || p == "crypto/tls" || p == "net/http/cookiejar" {
+				// mime too: its init keeps its parsers (about 30 KB), so the
+				// frontend's file server has a table of its own.
+				if p == "net/http" || p == "crypto/tls" || p == "net/http/cookiejar" || p == "mime" {
 					t.Errorf("on %s (tags %q), package mygo or an example app links %s", goos, tags, p)
 				}
 			}

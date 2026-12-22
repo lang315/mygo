@@ -210,11 +210,12 @@ var goEnvCache sync.Map
 var goEnvInputs = []string{"HOME", "GOPATH", "GOMODCACHE", "GOROOT", "GOENV"}
 
 func goEnv(key string) string {
-	cacheKey := key
+	var cacheKey strings.Builder
+	cacheKey.WriteString(key)
 	for _, name := range goEnvInputs {
-		cacheKey += "\x00" + os.Getenv(name)
+		cacheKey.WriteString("\x00" + os.Getenv(name))
 	}
-	if v, ok := goEnvCache.Load(cacheKey); ok {
+	if v, ok := goEnvCache.Load(cacheKey.String()); ok {
 		return v.(string)
 	}
 	out, err := exec.Command("go", "env", key).Output()
@@ -222,7 +223,7 @@ func goEnv(key string) string {
 		return ""
 	}
 	v := strings.TrimSpace(string(out))
-	goEnvCache.Store(cacheKey, v)
+	goEnvCache.Store(cacheKey.String(), v)
 	return v
 }
 

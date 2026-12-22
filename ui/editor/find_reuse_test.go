@@ -31,7 +31,7 @@ func TestFindEditDoesNotAllocateTheMatches(t *testing.T) {
 	const edits = 4
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	for i := 0; i < edits; i++ {
+	for i := range edits {
 		edit(i)
 	}
 	runtime.ReadMemStats(&after)

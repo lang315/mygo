@@ -80,7 +80,7 @@ func TestAWindowsCloseWaitsForATestersTurn(t *testing.T) {
 	tt := NewTester(func() {
 		Button("Open").OnClick(func() {
 			close(parked)
-			for i := 0; i < 2000; i++ {
+			for i := range 2000 {
 				o.count.Set(i) // the closing window's Text reads count
 			}
 			<-release

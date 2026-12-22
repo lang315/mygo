@@ -116,14 +116,12 @@ func TestFocusFirstAfterValidateChildren(t *testing.T) {
 func TestFocusFirstFromAWorkerDoesNotRace(t *testing.T) {
 	f, tt, boxes, ep := focusForm(t, vbox)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 200 {
 			ep.SetError(boxes[i%3], "bad")
 			ep.FocusFirst(f)
 		}
-	}()
+	})
 	for range 100 {
 		tt.Frame()
 	}

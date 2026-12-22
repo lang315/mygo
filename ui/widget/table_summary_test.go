@@ -320,14 +320,12 @@ func TestGridSummaryUpdatedFromAGoroutine(t *testing.T) {
 	tt := profTester(g)
 	tick := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 300 {
 			<-tick
 			g.UpdateRow(i*32, func(p *prof) { p.Status = "running" }) // idle rows 0, 32, ..., 9568
 		}
-	}()
+	})
 	for range 300 {
 		tick <- struct{}{}
 		tt.Frame()

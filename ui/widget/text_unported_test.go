@@ -225,7 +225,7 @@ func TestTextBoxIconIsAtTheLeadingEdgeRightToLeft(t *testing.T) {
 	tt.Frame()
 	img := tt.Image()
 	right, left := false, false
-	for x := 0; x < 800; x++ {
+	for x := range 800 {
 		if img.RGBAAt(x, 16) == red {
 			if x > 400 {
 				right = true

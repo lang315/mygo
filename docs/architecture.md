@@ -2605,7 +2605,8 @@ as in Tauri:
   call; both keep the files in `internal/schemehook`). Package `mygo` serves
   them itself, without net/http (`frontend_files.go`: index.html for
   directories and for unknown paths without an extension, content types by
-  extension or sniffed, one byte range, 404 and redirects as
+  extension (Go's table of `mime`, without the package, whose init would
+  cost every app about 30 KB) or sniffed, one byte range, 404 and redirects as
   `http.FileServer`, which `TestServeFilesAsFileServer` and
   `TestFrontendWithoutProtocolAnswersAsServing` compare), through the
   response writer it shares with package `protocol`

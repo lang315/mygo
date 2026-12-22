@@ -3,6 +3,7 @@ package widget
 import (
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -290,11 +291,12 @@ func (c *ChartWidget) buildPlot(ctx *ui.Context, kind ChartKind, name string, la
 		if len(parts) == 0 {
 			return labels[i]
 		}
-		out := parts[0]
+		var out strings.Builder
+		out.WriteString(parts[0])
 		for _, s := range parts[1:] {
-			out += "; " + s
+			out.WriteString("; " + s)
 		}
-		return out
+		return out.String()
 	}
 	hover := ui.NewSignal(-1) // the point under the pointer or the keys
 	t := ctx.Theme()
@@ -354,7 +356,7 @@ func (c *ChartWidget) drawLines(p *ui.Painter, r ui.Rect, y chart.Linear, xsAll 
 	for si, s := range series {
 		n := min(len(s.Values), len(labels))
 		xs, ys := c.ensureScratch(n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			xs[i] = xsAll[i]
 			if finite(s.Values[i]) {
 				ys[i] = y.At(s.Values[i])

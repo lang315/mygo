@@ -5,6 +5,7 @@ package protocol
 import (
 	"context"
 	"fmt"
+	"mime"
 	"net/http"
 	"strings"
 
@@ -32,9 +33,17 @@ func download(d schemehook.Download) {
 		finish("", fmt.Errorf("mygo: cannot download %s", rawURL))
 		return
 	}
-	schemehook.ServeDownload(d, func(w *schemehook.DownloadWriter) {
+	schemehook.ServeDownload(d, filename, func(w *schemehook.DownloadWriter) {
 		handler.ServeHTTP(downloadWriter{w}, req)
 	})
+}
+
+// filename is the file name a Content-Disposition gives, or "".
+func filename(contentDisposition string) string {
+	if _, params, err := mime.ParseMediaType(contentDisposition); err == nil {
+		return params["filename"]
+	}
+	return ""
 }
 
 // downloadWriter is the http.ResponseWriter of a download: schemehook's,

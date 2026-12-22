@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"mime"
 	"net/url"
 	"os"
 	"path"
@@ -202,8 +201,11 @@ func (w *Writer) Finish() {
 // ServeDownload serves d with serve, which writes the response into the
 // file the window chose with the DownloadWriter it is given, and finishes
 // d: a handler's panic fails the download rather than ending the app.
-func ServeDownload(d Download, serve func(w *DownloadWriter)) {
-	rw := &DownloadWriter{d: d, header: httplite.Header{}}
+// filename, if not nil, reads the name of the file from a Content-Disposition
+// (mime.ParseMediaType, which package mygo leaves out: its init costs every
+// app); else, or without one, the name is the URL's last element.
+func ServeDownload(d Download, filename func(contentDisposition string) string, serve func(w *DownloadWriter)) {
+	rw := &DownloadWriter{d: d, header: httplite.Header{}, filename: filename}
 	if !serveDownload(d.URL, rw, serve) {
 		// The part of the file written is removed; the download fails at
 		// the path it had, if it started.
@@ -247,12 +249,13 @@ func serveDownload(rawURL string, rw *DownloadWriter, serve func(w *DownloadWrit
 
 // DownloadWriter writes a response into the file the window chose.
 type DownloadWriter struct {
-	d      Download
-	header httplite.Header
-	wrote  bool
-	path   string
-	file   *os.File
-	err    error
+	d        Download
+	header   httplite.Header
+	filename func(string) string
+	wrote    bool
+	path     string
+	file     *os.File
+	err      error
 }
 
 // Header returns the header of the response, an http.Header.
@@ -269,8 +272,8 @@ func (d *DownloadWriter) WriteHeader(status int) {
 		return
 	}
 	name := ""
-	if _, params, err := mime.ParseMediaType(d.header.Get("Content-Disposition")); err == nil {
-		name = params["filename"]
+	if d.filename != nil {
+		name = d.filename(d.header.Get("Content-Disposition"))
 	}
 	if name == "" {
 		if u, err := url.Parse(d.d.URL); err == nil {

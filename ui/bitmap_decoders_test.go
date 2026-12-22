@@ -30,7 +30,7 @@ func TestOptionalDecodersAreNotLinkedByUI(t *testing.T) {
 			t.Errorf("go list for %s/%s: %v\n%s", target[0], target[1], err, out)
 			continue
 		}
-		for _, pkg := range strings.Fields(string(out)) {
+		for pkg := range strings.FieldsSeq(string(out)) {
 			switch pkg {
 			case "image/gif", "compress/lzw", "image/jpeg", "golang.org/x/image/webp", "golang.org/x/image/bmp", "golang.org/x/image/vp8", "golang.org/x/image/vp8l":
 				t.Errorf("%s/%s: these packages link %s, the decoder of an optional format", target[0], target[1], pkg)

@@ -336,9 +336,7 @@ func TestTagSelectOrderedRace(t *testing.T) {
 	tc.tt.Settle()
 	var wg sync.WaitGroup
 	run := func(stop chan struct{}, fn func(i int)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := 0; ; i++ {
 				select {
 				case <-stop:
@@ -347,7 +345,7 @@ func TestTagSelectOrderedRace(t *testing.T) {
 				}
 				fn(i)
 			}
-		}()
+		})
 	}
 	stop := make(chan struct{})
 	run(stop, func(i int) {

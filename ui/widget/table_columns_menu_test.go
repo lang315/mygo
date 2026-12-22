@@ -722,9 +722,7 @@ func TestColumnsFromGoroutine(t *testing.T) {
 	tt := menuTester(t, tb)
 	tick := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 60 {
 			<-tick
 			switch i {
@@ -736,7 +734,7 @@ func TestColumnsFromGoroutine(t *testing.T) {
 				tb.BestFit("Name")
 			}
 		}
-	}()
+	})
 	for range 60 {
 		tick <- struct{}{}
 		tt.Frame()

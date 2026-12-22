@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"maps"
 	"runtime"
 	"sync"
 	"testing"
@@ -88,9 +89,7 @@ func recordInvalidations(t *testing.T) (redrawn func() map[*mygo.Window]int) {
 		rec.Lock()
 		defer rec.Unlock()
 		out := map[*mygo.Window]int{}
-		for w, n := range got {
-			out[w] = n
-		}
+		maps.Copy(out, got)
 		clear(got)
 		return out
 	}

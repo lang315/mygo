@@ -17,12 +17,7 @@ import (
 // that hidden names.
 func threeColumns(n int, hidden ...string) *DataGridViewWidget[acct, int] {
 	hide := func(title string) bool {
-		for _, h := range hidden {
-			if h == title {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(hidden, title)
 	}
 	rows := make([]acct, n)
 	for i := range rows {
@@ -397,9 +392,7 @@ func TestColumnToggledFromAGoroutineWhileRowsBuildLate(t *testing.T) {
 	tt := tester(t, tb)
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for on := false; ; on = !on {
 			select {
 			case <-stop:
@@ -408,7 +401,7 @@ func TestColumnToggledFromAGoroutineWhileRowsBuildLate(t *testing.T) {
 			}
 			tb.SetColumnVisible("Note", on)
 		}
-	}()
+	})
 	defer func() {
 		close(stop)
 		wg.Wait()

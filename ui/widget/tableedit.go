@@ -338,8 +338,8 @@ func (t *DataGridViewWidget[T, K]) beginLocked(k K, ci int, at *ui.Point) bool {
 		return false
 	}
 	text := t.editText(&t.src.rows[i], ci)
-	e := &editState[K]{key: k, editCore: editCore{col: ci, title: t.cols[ci].Title, orig: text, draft: text,
-		fresh: true, selectAll: at == nil}}
+	e := &editState[K]{key: k, col: ci, title: t.cols[ci].Title, orig: text, draft: text,
+		fresh: true, selectAll: at == nil}
 	if at != nil {
 		e.at.has, e.at.x, e.at.y = true, at.X, at.Y
 	}
