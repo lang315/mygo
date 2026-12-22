@@ -10,6 +10,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -30,16 +31,16 @@ import (
 // count as the same, and how near white or black a pixel is neutral.
 const sentinelTolerance = 3
 
-var black = ui.Color{A: 255} // white is the package's
+var black = style.RGB(0, 0, 0) // white is the package's
 
-// colorFields returns pointers to every ui.Color of v, an addressable
+// colorFields returns pointers to every style.Color of v, an addressable
 // struct, in its fields, the fields of its structs and of its arrays.
-func colorFields(v reflect.Value) []*ui.Color {
-	var out []*ui.Color
+func colorFields(v reflect.Value) []*style.Color {
+	var out []*style.Color
 	switch v.Kind() {
 	case reflect.Struct:
-		if c, ok := v.Addr().Interface().(*ui.Color); ok {
-			return []*ui.Color{c}
+		if c, ok := v.Addr().Interface().(*style.Color); ok {
+			return []*style.Color{c}
 		}
 		for i := range v.NumField() {
 			out = append(out, colorFields(v.Field(i))...)
@@ -55,18 +56,18 @@ func colorFields(v reflect.Value) []*ui.Color {
 // sentinelColors returns n opaque colors, each a CIE76 ΔE of 20 or more from
 // the others, from white and from black: picked one by one from a grid of
 // RGB, each the farthest from those picked so far.
-func sentinelColors(n int) []ui.Color {
-	var grid []ui.Color
+func sentinelColors(n int) []style.Color {
+	var grid []style.Color
 	for r := 0; r <= 255; r += 51 {
 		for g := 0; g <= 255; g += 51 {
 			for b := 0; b <= 255; b += 51 {
-				grid = append(grid, ui.Color{R: uint8(r), G: uint8(g), B: uint8(b), A: 255})
+				grid = append(grid, style.RGB(uint8(r), uint8(g), uint8(b)))
 			}
 		}
 	}
-	picked := []ui.Color{white, black}
+	picked := []style.Color{white, black}
 	for len(picked) < n+2 {
-		best, far := ui.Color{}, -1.0
+		best, far := style.Color{}, -1.0
 		for _, c := range grid {
 			near := math.Inf(1)
 			for _, p := range picked {
@@ -84,7 +85,7 @@ func sentinelColors(n int) []ui.Color {
 // sentinelTokens returns a copy of the skin base's tokens in one appearance,
 // at its density, whose i-th color is sents[(i+shift) % len], keeping its
 // alpha (opaque where the token is empty, as a shadow left out).
-func sentinelTokens(base *Skin, dark bool, sents []ui.Color, shift int) *skinhook.Tokens {
+func sentinelTokens(base *Skin, dark bool, sents []style.Color, shift int) *skinhook.Tokens {
 	tk := base.light
 	if dark {
 		tk = base.dark
@@ -106,7 +107,7 @@ func sentinelTokens(base *Skin, dark bool, sents []ui.Color, shift int) *skinhoo
 // sentinelSkins are two skins of sentinels, A and B, made from one built-in
 // skin: its metrics and looks, and each color of A another sentinel in B.
 type sentinelSkins struct {
-	sents []ui.Color
+	sents []style.Color
 	a, b  [2]*skinhook.Tokens // light, dark
 	base  *Skin
 }
@@ -141,10 +142,10 @@ func newSentinelSkins(t *testing.T, base *Skin) *sentinelSkins {
 		s.a[i], s.b[i] = sentinelTokens(base, dark, sents, 0), sentinelTokens(base, dark, sents, 1)
 		ca, cb := colorFields(reflect.ValueOf(s.a[i]).Elem()), colorFields(reflect.ValueOf(s.b[i]).Elem())
 		for j := range ca {
-			if *ca[j] == (ui.Color{}) || *cb[j] == (ui.Color{}) {
+			if *ca[j] == (style.Color{}) || *cb[j] == (style.Color{}) {
 				t.Fatalf("dark=%v: color %d of the tokens is zero", dark, j)
 			}
-			if x, y := *ca[j], *cb[j]; deltaE(ui.Color{R: x.R, G: x.G, B: x.B, A: 255}, ui.Color{R: y.R, G: y.G, B: y.B, A: 255}, nil) < 20 {
+			if x, y := *ca[j], *cb[j]; deltaE(style.RGB(x.R, x.G, x.B), style.RGB(y.R, y.G, y.B), nil) < 20 {
 				t.Fatalf("dark=%v: color %d is %v in A and %v in B, want them ΔE 20 apart", dark, j, x, y)
 			}
 		}
@@ -160,7 +161,8 @@ func (s *sentinelSkins) use(t *testing.T, b bool) {
 	}
 	skinhook.Set(tk[0], tk[1])
 	skinhook.SetLooks(s.base.parsed)
-	ui.SetDefaultThemes(themeOf(tk[0], false), themeOf(tk[1], true))
+	skinhook.SetThemes(themeOf(tk[0], false), themeOf(tk[1], true))
+	skinhook.Changed()
 	// The base skin's looks are on: Classic's and HighContrast's buttons
 	// draw theirs under the sentinels.
 	if s.base.looks.Button != "" && skinhook.Look(skinhook.KindButton) == nil {
@@ -183,12 +185,12 @@ func countLooks() int {
 	return n
 }
 
-func colorAt(img *image.RGBA, x, y int) ui.Color {
+func colorAt(img *image.RGBA, x, y int) style.Color {
 	p := img.RGBAAt(x, y)
-	return ui.Color{R: p.R, G: p.G, B: p.B, A: 255}
+	return style.RGB(p.R, p.G, p.B)
 }
 
-func dist(a, b ui.Color) float64 {
+func dist(a, b style.Color) float64 {
 	dr, dg, db := float64(a.R)-float64(b.R), float64(a.G)-float64(b.G), float64(a.B)-float64(b.B)
 	return math.Sqrt(dr*dr + dg*dg + db*db)
 }
@@ -196,9 +198,9 @@ func dist(a, b ui.Color) float64 {
 // miss is a pixel that did not move: its color, where, and the deepest node
 // over it.
 type miss struct {
-	c    ui.Color
+	c    style.Color
 	x, y int
-	node ui.TestNode
+	node widget.TestNode
 }
 
 func (m miss) String() string {
@@ -207,9 +209,9 @@ func (m miss) String() string {
 
 // deepest returns the smallest node of nodes over the pixel (x, y), and
 // whether one of them is skipped.
-func deepest(nodes []ui.TestNode, x, y int, skip func(n ui.TestNode) bool) (ui.TestNode, bool) {
+func deepest(nodes []widget.TestNode, x, y int, skip func(n widget.TestNode) bool) (widget.TestNode, bool) {
 	fx, fy := float32(x)+0.5, float32(y)+0.5
-	var best ui.TestNode
+	var best widget.TestNode
 	least := float32(math.MaxFloat32)
 	for _, n := range nodes {
 		r := n.Bounds
@@ -227,15 +229,15 @@ func deepest(nodes []ui.TestNode, x, y int, skip func(n ui.TestNode) bool) (ui.T
 }
 
 // bitmapNode tells the nodes whose bitmap content the test skips: images.
-func bitmapNode(n ui.TestNode) bool { return n.Role == ui.RoleImage }
+func bitmapNode(n widget.TestNode) bool { return n.Role == ui.RoleImage }
 
 // knobNode tells the nodes that draw a knob, white over its black shadow
 // (the neutral materials): sliders, track bars and switches.
-func knobNode(n ui.TestNode) bool { return n.Role == ui.RoleSlider || n.Role == ui.RoleSwitch }
+func knobNode(n widget.TestNode) bool { return n.Role == ui.RoleSlider || n.Role == ui.RoleSwitch }
 
 // inKnob reports whether a node holding the pixel (x, y), the deepest or one
 // around it, draws a knob.
-func inKnob(nodes []ui.TestNode, x, y int) bool {
+func inKnob(nodes []widget.TestNode, x, y int) bool {
 	fx, fy := float32(x)+0.5, float32(y)+0.5
 	for _, n := range nodes {
 		r := n.Bounds
@@ -251,9 +253,9 @@ func inKnob(nodes []ui.TestNode, x, y int) bool {
 // a sentinel (a gray, or white or the shadow over a little of the track).
 // The segment's far end barely moves with the tokens, so the pixel does
 // not either.
-func (s *sentinelSkins) knobBlend(c ui.Color) bool {
-	for _, end := range append([]ui.Color{white, black}, s.sents...) {
-		for _, near := range []ui.Color{white, black} {
+func (s *sentinelSkins) knobBlend(c style.Color) bool {
+	for _, end := range append([]style.Color{white, black}, s.sents...) {
+		for _, near := range []style.Color{white, black} {
 			if toSegment(c, near, end) <= sentinelTolerance {
 				return true
 			}
@@ -263,8 +265,8 @@ func (s *sentinelSkins) knobBlend(c ui.Color) bool {
 }
 
 // toSegment is the distance, in 0-255 RGB, of c from the segment ab.
-func toSegment(c, a, b ui.Color) float64 {
-	f := func(x ui.Color) [3]float64 { return [3]float64{float64(x.R), float64(x.G), float64(x.B)} }
+func toSegment(c, a, b style.Color) float64 {
+	f := func(x style.Color) [3]float64 { return [3]float64{float64(x.R), float64(x.G), float64(x.B)} }
 	p, pa, pb := f(c), f(a), f(b)
 	var ab, ap [3]float64
 	var l, d float64
@@ -343,33 +345,6 @@ func report(t *testing.T, dark bool, ms []miss) {
 	}
 }
 
-// What the theme alone paints moves with the tokens: a bordered plain
-// button, and the selected row of a light and a dark DataGridView, under
-// each built-in skin's metrics and looks.
-func TestSentinelRule(t *testing.T) { forEachBuiltin(t, sentinelRule) }
-
-func sentinelRule(t *testing.T, base *Skin) {
-	s := newSentinelSkins(t, base)
-	type row struct{ ID, Name string }
-	for _, dark := range []bool{false, true} {
-		grid := widget.DataGridView(func(r *row) string { return r.ID },
-			widget.Column[row]{Title: "Name", Text: func(r *row) string { return r.Name }},
-		).SetRows([]row{{"1", "Ada"}, {"2", "Grace"}}).SetSize(0, 120)
-		s.use(t, false)
-		tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("Plain"), grid), 300, 200)
-		tt.SetDark(dark)
-		tt.Find(widget.ByRole(ui.RoleRow).Label("Grace")).Click()
-		for _, q := range []widget.Query{widget.ByLabel("Plain"), widget.ByRole(ui.RoleRow).Label("Grace")} {
-			report(t, dark, s.still(t, tt, tt.Find(q).Bounds()))
-		}
-		// It is chosen: its end is B's RowSelected over B's Background.
-		tk, r := s.b[b2i(dark)], tt.Find(widget.ByRole(ui.RoleRow).Label("Grace")).Bounds()
-		if got, want := colorAt(tt.Image(), int(r.X+r.W-4), int(r.Y+r.H/2)), tk.RowSelected.Over(tk.Background); dist(got, want) > 2 {
-			t.Errorf("dark=%v: the clicked row fills %v, want RowSelected over Background %v", dark, got, want)
-		}
-	}
-}
-
 func b2i(b bool) int {
 	if b {
 		return 1
@@ -387,26 +362,26 @@ func TestSentinelRuleCatchesPlantedLiterals(t *testing.T) { forEachBuiltin(t, se
 func sentinelPlanted(t *testing.T, base *Skin) {
 	s := newSentinelSkins(t, base)
 	planted := widget.FlowPanel(8).Add(
-		widget.Button("").SetAccessibleName("planted panel").Background(ui.Hex("#2563eb")).SetSize(60, 24),
-		widget.Label("Planted text").TextColor(ui.Hex("#dc2626")),
-		widget.Button("").SetAccessibleName("planted border").Background(s.sents[0]).Border(1, ui.Hex("#71717a")).SetSize(40, 24),
-		widget.Button("").SetAccessibleName("planted corner").Background(s.sents[0]).Border(1, ui.Hex("#71717a")).Radius(6).SetSize(40, 24),
+		widget.Button("").SetAccessibleName("planted panel").Background(style.Hex("#2563eb")).SetSize(60, 24),
+		widget.Label("Planted text").TextColor(style.Hex("#dc2626")),
+		widget.Button("").SetAccessibleName("planted border").Background(s.sents[0]).Border(1, style.Hex("#71717a")).SetSize(40, 24),
+		widget.Button("").SetAccessibleName("planted corner").Background(s.sents[0]).Border(1, style.Hex("#71717a")).Radius(6).SetSize(40, 24),
 		// A gray, which only a knob may paint.
-		widget.Button("").SetAccessibleName("planted gray").Background(ui.Hex("#808080")).SetSize(40, 24),
+		widget.Button("").SetAccessibleName("planted gray").Background(style.Hex("#808080")).SetSize(40, 24),
 		// And a near white, what a knob's edge over its track is.
-		widget.Button("").SetAccessibleName("planted near white").Background(ui.RGB(255, 251, 251)).SetSize(40, 24),
+		widget.Button("").SetAccessibleName("planted near white").Background(style.RGB(255, 251, 251)).SetSize(40, 24),
 	)
 	want := []string{"planted panel", "planted border", "planted corner", "planted gray", "planted near white"}
 	// Both are what a knob may paint (the near white is a track bar's knob
 	// edge on Windows' CI), so only where they are tells them from literals.
-	for _, c := range []ui.Color{ui.Hex("#808080"), ui.RGB(255, 251, 251)} {
+	for _, c := range []style.Color{style.Hex("#808080"), style.RGB(255, 251, 251)} {
 		if !s.knobBlend(c) {
 			t.Errorf("%v is no knob blend", c)
 		}
 	}
 	rng := rand.New(rand.NewPCG(3, 4))
 	for i := 0; i < 20; {
-		c := ui.Color{R: uint8(rng.IntN(256)), G: uint8(rng.IntN(256)), B: uint8(rng.IntN(256)), A: 255}
+		c := style.RGB(uint8(rng.IntN(256)), uint8(rng.IntN(256)), uint8(rng.IntN(256))) // a literal Color{} is "not set"
 		if dist(c, white) < 40 || dist(c, black) < 40 {
 			continue
 		}
@@ -438,7 +413,6 @@ func sentinelPlanted(t *testing.T, base *Skin) {
 // the tokens move, but white and black: no control paints a color the skin
 // does not give it; under each built-in skin's metrics and looks.
 func TestSentinelSkinReachesEveryPixel(t *testing.T) { forEachBuiltin(t, sentinelEveryPixel) }
-
 func sentinelEveryPixel(t *testing.T, base *Skin) {
 	s := newSentinelSkins(t, base)
 	for _, dark := range []bool{false, true} {

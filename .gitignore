@@ -5,6 +5,8 @@ examples/*/dist/
 examples/*/build/
 /mygo
 /cmd/mygo/mygo
+# Test binaries of go test -c.
+/*.test
 packages/cli/npm/*/bin/
 .DS_Store
 mygo.ts
@@ -51,6 +53,7 @@ docs/superpowers/
 /skin-studio
 /wind
 benchmarks/*/target/
+benchmarks/dashboard/*/target
 
 # What Zig 0.16 fetches into the packages of native libraries.
 zig-pkg/

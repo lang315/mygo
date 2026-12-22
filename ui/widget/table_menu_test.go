@@ -16,14 +16,6 @@ func menuTable(fn func([]int) []MenuItem) (*DataGridViewWidget[acct, int], *ui.T
 	return tb, tt
 }
 
-// posted returns a channel that closes once the event goroutine has run
-// everything posted before the call.
-func posted() <-chan struct{} {
-	done := make(chan struct{})
-	Post(func() { close(done) })
-	return done
-}
-
 func TestContextMenuFuncRunsOffTheLockAndOpensItsItems(t *testing.T) {
 	var tb *DataGridViewWidget[acct, int]
 	var got struct{ sel, count int }
@@ -74,7 +66,7 @@ func TestContextMenuFuncGetsTheKeysSelectedAtTheClick(t *testing.T) {
 func TestContextMenuFuncDropsItsItemsAfterEscapeOrAClickElsewhere(t *testing.T) {
 	for name, undo := range map[string]func(tt *ui.Tester){
 		"escape": func(tt *ui.Tester) { tt.Key(0, ui.KeyEscape) },
-		"click":  func(tt *ui.Tester) { tt.ClickAt(5, 5) },
+		"click":  func(tt *ui.Tester) { tt.ClickAt(point(5, 5)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			release := make(chan struct{})
@@ -195,19 +187,13 @@ func TestContextMenuFuncSetSelectedSurvivesFramesWhileFnRuns(t *testing.T) {
 		<-after // the frames of the right-click have run
 		return []MenuItem{{Text: fmt.Sprintf("Delete %d rows", len(tb.Selected()))}}
 	})
-	// The build that posted fn returns, and its lock is free, before the
-	// frame applies the right-click's choice (commit): fn runs in between.
-	body, seen := content(tb), uint64(0)
-	tt := ui.NewTester(func(c *ui.Context) {
-		body(c)
-		mu.Lock()
-		posted := tb.lateSeq
-		mu.Unlock()
-		if posted > seen {
-			seen = posted
-			<-set
-		}
-	}, 800, 600)
+	tt := ui.NewTester(content(tb), 800, 600)
+	// framesAfterSet draws frames once fn chose its rows, while it still runs.
+	framesAfterSet := func() {
+		<-set
+		tt.Frame()
+		tt.Frame()
+	}
 	tt.Frame()
 	tb.SetChecked([]int{1, 2}, true)
 	tt.Frame()
@@ -215,6 +201,7 @@ func TestContextMenuFuncSetSelectedSurvivesFramesWhileFnRuns(t *testing.T) {
 	if err := tt.RightClick("ann"); err != nil {
 		t.Fatal(err)
 	}
+	framesAfterSet()
 	after <- struct{}{}
 	<-posted()
 	tt.Frame()
@@ -227,6 +214,7 @@ func TestContextMenuFuncSetSelectedSurvivesFramesWhileFnRuns(t *testing.T) {
 	if err := tt.RightClick("cat"); err != nil {
 		t.Fatal(err)
 	}
+	framesAfterSet()
 	after <- struct{}{}
 	<-posted()
 	tt.Frame()

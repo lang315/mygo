@@ -31,3 +31,8 @@ var RelaunchStaged atomic.Pointer[func(args []string) bool]
 // update feed and key: only such an app installs updates, and so leaves
 // the files package mygo cleans up as it starts (cleanUpdateLeftovers).
 var Updates atomic.Bool
+
+// UpdatedStart, set by package updates in builds with updates (the tag
+// mygo_updates), judges the first start of an update as App.Run begins:
+// it rolls back to the previous version when the update cannot start.
+var UpdatedStart atomic.Pointer[func()]

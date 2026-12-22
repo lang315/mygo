@@ -1,11 +1,11 @@
 package widget
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -56,66 +56,11 @@ func TestAlertReturnsOnOK(t *testing.T) {
 	received(t, done)
 }
 
-func TestInputStringTypedThenEnter(t *testing.T) {
-	got := runAsync(func() answer[string] {
-		s, ok := InputString(nil, Question, "Name?", "Your name", "")
-		return answer[string]{s, ok}
-	})
-	fw := waitFake(t, "Name?")
-	typeText(fw, "Ann") // the entry has the focus
-	key(fw, platform.KeyEnter)
-	if a := received(t, got); a.v != "Ann" || !a.ok {
-		t.Fatalf("got %q %v, want Ann true", a.v, a.ok)
-	}
-}
-
-func TestInputIntDefault(t *testing.T) {
-	got := runAsync(func() answer[int] {
-		n, ok := InputInt(nil, Question, "Count?", "Threads", 1, 64, 1, 8)
-		return answer[int]{n, ok}
-	})
-	press(t, waitFake(t, "Count?"), "OK")
-	if a := received(t, got); a.v != 8 || !a.ok {
-		t.Fatalf("got %d %v, want 8 true", a.v, a.ok)
-	}
-}
-
-func TestInputSelectOKDisabledUntilAChoice(t *testing.T) {
-	got := runAsync(func() answer[string] {
-		s, ok := InputSelect(nil, Question, "Pick?", "Proxy", Option{"a", "A"}, Option{"b", "B"})
-		return answer[string]{s, ok}
-	})
-	fw := waitFake(t, "Pick?")
-	press(t, fw, "OK") // disabled: nothing happens
-	select {
-	case a := <-got:
-		t.Fatalf("OK while disabled returned %v", a)
-	default:
-	}
-	press(t, fw, "Cancel")
-	if a := received(t, got); a.ok {
-		t.Fatalf("Cancel returned %v", a)
-	}
-}
-
 func TestIconTakesItsSize(t *testing.T) {
 	svg := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>`))
 	tt := tester(t, HBox(0).Add(Icon(svg, 40), Label("after")))
 	if a := find(t, tt, "after"); a.X < 39 {
 		t.Fatalf("after at %v: the icon is not 40 wide", a)
-	}
-}
-
-func TestInputIntEnter(t *testing.T) {
-	got := runAsync(func() answer[int] {
-		n, ok := InputInt(nil, Question, "Enter?", "Threads", 1, 64, 1, 8)
-		return answer[int]{n, ok}
-	})
-	fw := waitFake(t, "Enter?")
-	frame(fw) // focuses the number
-	key(fw, platform.KeyEnter)
-	if a := received(t, got); a.v != 8 || !a.ok {
-		t.Fatalf("got %d %v, want 8 true", a.v, a.ok)
 	}
 }
 
@@ -145,29 +90,6 @@ func TestEscapeClosesADialog(t *testing.T) {
 	}
 }
 
-// Escape closes an open drop-down of a dialog first, then the dialog.
-func TestEscapeClosesADialogsDropDownFirst(t *testing.T) {
-	got := runAsync(func() answer[string] {
-		s, ok := InputSelect(nil, Question, "Drop?", "Proxy", Option{"a", "Alpha"}, Option{"b", "Beta"})
-		return answer[string]{s, ok}
-	})
-	fw := waitFake(t, "Drop?")
-	frame(fw)
-	press(t, fw, "") // the combo, nothing chosen
-	if !slices.Contains(labels(fw), "Beta") {
-		t.Fatalf("pressing the combo did not open it: %q", labels(fw))
-	}
-	key(fw, platform.KeyEscape)
-	Update(func() {})
-	if fw.IsClosed() || slices.Contains(labels(fw), "Beta") {
-		t.Fatalf("the first Escape did not close only the drop-down: closed %v, %q", fw.IsClosed(), labels(fw))
-	}
-	key(fw, platform.KeyEscape)
-	if a := received(t, got); a.ok {
-		t.Fatalf("Escape returned %v", a)
-	}
-}
-
 // An undeletable dialog stays open on Escape.
 func TestEscapeKeepsAnUndeletableDialog(t *testing.T) {
 	var d *Dialog
@@ -190,7 +112,7 @@ func TestEscapeKeepsAnUndeletableDialog(t *testing.T) {
 // icons. The same kind and colors are parsed once.
 func TestMessageIconsUseSkinColors(t *testing.T) {
 	light, dark := useTestSkin(t)
-	colors := func(tk *skinhook.Tokens, k Kind) (base, glyph ui.Color) {
+	colors := func(tk *skinhook.Tokens, k Kind) (base, glyph style.Color) {
 		switch k {
 		case Info:
 			return tk.Info.Base, tk.Info.On
@@ -234,9 +156,9 @@ func TestMessageIconsUseSkinColors(t *testing.T) {
 	tt := NewTester(t, kindIcon(Error), 120, 80)
 	tt.Settle()
 	other := *light
-	other.Danger.Base, other.Danger.On = ui.Hex("#0d47a1"), ui.Hex("#ffd600")
+	other.Danger.Base, other.Danger.On = style.Hex("#0d47a1"), style.Hex("#ffd600")
 	skinhook.Set(&other, dark)
-	ui.SetDefaultThemes(nil, nil)
+	skinhook.Changed()
 	tt.Settle()
 	img := tt.Image()
 	if n := countNear(img, ui.Rect{}, true, other.Danger.Base, 4); n < 200 {

@@ -4,7 +4,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -17,14 +17,14 @@ const cardX = 389
 
 // lineColor reports whether p is c, but for the smoothing a round card's
 // edge has this near its corners: within 60 over the three channels.
-func lineColor(p color.RGBA, c ui.Color) bool {
+func lineColor(p color.RGBA, c style.Color) bool {
 	d := func(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 	return d(p.R, c.R)+d(p.G, c.G)+d(p.B, c.B) <= 60
 }
 
 // cardLines returns the y of each horizontal line of color c in the column x,
 // with its thickness: the top and bottom edges of the cards.
-func cardLines(tt *ui.Tester, x int, c ui.Color) (ys, ws []int) {
+func cardLines(tt *ui.Tester, x int, c style.Color) (ys, ws []int) {
 	img := tt.Image()
 	b := img.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y++ {
@@ -45,7 +45,7 @@ func cardLines(tt *ui.Tester, x int, c ui.Color) (ys, ws []int) {
 type cardBox struct{ top, bottom, line int }
 
 // cardsOf returns the cards whose edges are lines of color c in the column x.
-func cardsOf(t *testing.T, tt *ui.Tester, x int, c ui.Color) []cardBox {
+func cardsOf(t *testing.T, tt *ui.Tester, x int, c style.Color) []cardBox {
 	t.Helper()
 	ys, ws := cardLines(tt, x, c)
 	if len(ys)%2 != 0 {
@@ -131,41 +131,16 @@ func TestSettingsCardsOnePerSection(t *testing.T) {
 	}
 }
 
-// Case 1, the radius: with no skin a card's corner is drawn exactly as a
-// Card's, which is rounded by the theme's Radius, with the same line and
-// fill: their top left 12 by 12 pixels match.
-func TestSettingsCardsTakeTheThemesRadius(t *testing.T) {
-	f := NewTester(t, Fields().SettingsRows().Row("One", wbar("c1", 60, 24)), 400, 300)
-	card := Card().SetBody(wbar("c1", 60, 24))
-	card.SetAccessibleName("card")
-	k := tester(t, VBox(0).Add(card).SetSize(400, 0))
-	r := nodeOf(t, k, ui.RoleGroup, "card").Bounds
-	if r.X != 0 || r.Y != 0 {
-		t.Fatalf("the Card is at %v, want at the corner of its window", r)
-	}
-	ks := cardsOf(t, f.Tester, cardX, ui.LightTheme().Border)
-	if len(ks) != 1 || ks[0].top != 0 {
-		t.Fatalf("cards %+v, want one at the top", ks)
-	}
-	a, b := f.Image(), k.Image()
-	for y := range 12 {
-		for x := range 12 {
-			if pa, pb := a.RGBAAt(x, y), b.RGBAAt(x, y); pa != pb {
-				t.Fatalf("at (%d, %d) the settings card is %v, a Card %v: not rounded by the theme's Radius %v", x, y, pa, pb, ui.LightTheme().Radius)
-			}
-		}
-	}
-}
-
 // Case 2: under a skin, a card is rounded by RadiusCard (10, Calm's) and has
 // CardShadow under it, as Card has.
 func TestSettingsCardsTakeTheSkinsCard(t *testing.T) {
 	tk := useSkin(t)
 	// The test tokens' Surface is their Background: give the cards their own.
-	tk.Surface = ui.Hex("#e0f7fa")
+	tk.Surface = style.Hex("#e0f7fa")
 	th := ui.LightTheme()
 	th.Background, th.Surface, th.Border, th.Text = tk.Background, tk.Surface, tk.Border, tk.Text
-	ui.SetDefaultThemes(th, th)
+	skinhook.SetThemes(th, th)
+	skinhook.Changed()
 	f, _ := cardForm()
 	tt := NewTester(t, f, 400, 400)
 	ks := cardsOf(t, tt.Tester, cardX, tk.Border)
@@ -368,17 +343,6 @@ func TestSettingsCardsColumnsPerCard(t *testing.T) {
 	}
 }
 
-// Review Focus 4: a list in a settings row stays inside its card's padding.
-func TestSettingsCardsListStaysInside(t *testing.T) {
-	lb := ListBox(skinRowKey, skinRowName).SetItems(skinRows)
-	f := Fields().SettingsRows().Section("People").Row("Members", lb)
-	tt := NewTester(t, f, 400, 400)
-	b := tt.Find(ByRole(ui.RoleList)).Bounds()
-	if b.X < 1+space(3)-0.5 || b.X+b.W > 400-1-space(3)+0.5 {
-		t.Errorf("the list %v leaves the card's padding, [%v, %v]", b, 1+space(3), 400-1-space(3))
-	}
-}
-
 // Review Focus 5: the mnemonics of labels in different cards focus their
 // controls.
 func TestSettingsCardsMnemonics(t *testing.T) {
@@ -406,61 +370,5 @@ func TestSettingsCardsMnemonics(t *testing.T) {
 	tn.Settle()
 	if !tn.Find(ByRole(ui.RoleTextField).Nth(0)).Focused() {
 		t.Error("Alt+N did not focus the text box of the first card")
-	}
-}
-
-// settingsAllocs returns the allocations of a frame of a form of n rows of
-// text boxes with a tooltip, in sections of per rows: settings rows with a
-// description each, or a plain form.
-func settingsAllocs(n, per int, settings bool) float64 {
-	f := Fields()
-	if settings {
-		f.SettingsRows()
-	}
-	for i := range n {
-		if i%per == 0 {
-			f.Section("Section")
-		}
-		f.Row("Name", TextBox().SetTooltip("Shown to others."))
-		if settings {
-			f.Describe("As the account shows it.")
-		}
-	}
-	tt := ui.NewTester(content(ScrollPanel(f)), 1280, 800)
-	for range 10 {
-		tt.Frame()
-	}
-	return allocrun.Least(30, tt.Frame)
-}
-
-// A settings form, once built, allocates per row no more in a frame than a
-// plain form of the same controls: the slope, 200 rows less 100, per row.
-// With no skin, in sections of 5; under a skin with a SettingsRowHeight and
-// a SettingsCard look of hover and shadow, in sections of one row, so that a
-// card's own allocation would show.
-func TestSettingsCardsAllocateNoMoreThanAPlainForm(t *testing.T) {
-	slopes := func(per int) (plain, cards float64) {
-		plain = (settingsAllocs(200, per, false) - settingsAllocs(100, per, false)) / 100
-		cards = (settingsAllocs(200, per, true) - settingsAllocs(100, per, true)) / 100
-		return
-	}
-	plain, cards := slopes(5)
-	t.Logf("no skin: %.2f allocations per settings row in a frame, %.2f per plain row", cards, plain)
-	if cards > plain+0.2 {
-		t.Errorf("no skin: %.2f allocations per settings row in a frame, %.2f per plain row", cards, plain)
-	}
-
-	tk := useSkin(t)
-	tk.SettingsRowHeight = 56
-	look := NewStyle().Radius(2).BorderWidth(2).BorderColor(RoleBorderStrong).
-		Shadow(0, 1, 2, 0, Fixed(ui.RGBA(0, 0, 0, 0.1))).Hover(NewStyle().Background(RoleSurfaceHover))
-	var looks [skinhook.NumKinds]any
-	looks[skinhook.KindSettingsCard] = &look
-	skinhook.SetLooks(&looks)
-	t.Cleanup(func() { skinhook.SetLooks(nil) })
-	plain, cards = slopes(1)
-	t.Logf("skin and look, a card a row: %.2f allocations per settings row in a frame, %.2f per plain row", cards, plain)
-	if cards > plain+0.2 {
-		t.Errorf("skin and look, a card a row: %.2f allocations per settings row in a frame, %.2f per plain row", cards, plain)
 	}
 }

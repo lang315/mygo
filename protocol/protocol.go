@@ -34,6 +34,7 @@ var (
 
 func init() {
 	schemehook.Linked.Store(&schemehook.Serving{Serve: serve, Download: download})
+	schemehook.Sniff = http.DetectContentType
 }
 
 var reservedSchemes = map[string]bool{

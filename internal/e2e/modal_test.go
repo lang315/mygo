@@ -4,11 +4,13 @@ package e2e
 
 import (
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,9 +20,8 @@ import (
 func TestModalChildBlocksItsParent(t *testing.T) {
 	var clicks, frames atomic.Int32
 	parent := newWindow(t, mygo.WindowOptions{Title: "Modal parent", Width: 400, Height: 300,
-		Content: ui.View(func(c *ui.Context) {
-			frames.Add(1)
-			ui.Column(c).Fill().OnClick(func() { clicks.Add(1) })
+		Content: ui.View(func() {
+			clickBox(&clicks, &frames)
 		})})
 	eventually(t, "the parent's first frame", func() bool { return frames.Load() > 0 })
 	// Low on the left, inside the content (Height counts the title bar):
@@ -35,7 +36,7 @@ func TestModalChildBlocksItsParent(t *testing.T) {
 	var closed atomic.Bool
 	child := newWindow(t, mygo.WindowOptions{Title: "Modal child", Width: 200, Height: 100,
 		Parent: parent, Modal: true,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "modal") })})
+		Content: ui.View(func() { ui.Text("modal") })})
 	child.OnClosed(func() { closed.Store(true) })
 	eventually(t, "the child to show", child.IsVisible)
 	appClick(t, parent, x, y)
@@ -56,9 +57,8 @@ func TestModalChildBlocksItsParent(t *testing.T) {
 func TestParentStaysBlockedWhileAModalChildIsOpen(t *testing.T) {
 	var clicks, frames atomic.Int32
 	parent := newWindow(t, mygo.WindowOptions{Title: "Modal parent", Width: 400, Height: 300,
-		Content: ui.View(func(c *ui.Context) {
-			frames.Add(1)
-			ui.Column(c).Fill().OnClick(func() { clicks.Add(1) })
+		Content: ui.View(func() {
+			clickBox(&clicks, &frames)
 		})})
 	eventually(t, "the parent's first frame", func() bool { return frames.Load() > 0 })
 	const x, y = 60, 230 // as in TestModalChildBlocksItsParent
@@ -70,7 +70,7 @@ func TestParentStaysBlockedWhileAModalChildIsOpen(t *testing.T) {
 	modal := func(title string) (w *mygo.Window, drawn, closed *atomic.Bool) {
 		drawn, closed = new(atomic.Bool), new(atomic.Bool)
 		w = newWindow(t, mygo.WindowOptions{Title: title, Width: 200, Height: 100, Parent: parent, Modal: true,
-			Content: ui.View(func(c *ui.Context) { drawn.Store(true); ui.Text(c, title) })})
+			Content: ui.View(func() { drawn.Store(true); ui.Text(title) })})
 		w.OnClosed(func() { closed.Store(true) })
 		return w, drawn, closed
 	}
@@ -121,9 +121,8 @@ func TestParentStaysBlockedWhileAModalChildIsOpen(t *testing.T) {
 func TestModalChildAndOtherWindows(t *testing.T) {
 	var parentClicks, otherClicks, frames atomic.Int32
 	view := func(clicks *atomic.Int32) *ui.Content {
-		return ui.View(func(c *ui.Context) {
-			frames.Add(1)
-			ui.Column(c).Fill().OnClick(func() { clicks.Add(1) })
+		return ui.View(func() {
+			clickBox(clicks, &frames)
 		})
 	}
 	// Side by side, inside Xvfb's 640x480 screen.
@@ -139,7 +138,7 @@ func TestModalChildAndOtherWindows(t *testing.T) {
 	modal := func(title string) (w *mygo.Window, drawn, closed *atomic.Bool) {
 		drawn, closed = new(atomic.Bool), new(atomic.Bool)
 		w = newWindow(t, mygo.WindowOptions{Title: title, Width: 200, Height: 100, Parent: parent, Modal: true,
-			Content: ui.View(func(c *ui.Context) { drawn.Store(true); ui.Text(c, title) })})
+			Content: ui.View(func() { drawn.Store(true); ui.Text(title) })})
 		w.OnClosed(func() { closed.Store(true) })
 		return w, drawn, closed
 	}
@@ -179,11 +178,10 @@ func TestModalChildAndOtherWindows(t *testing.T) {
 func TestNestedModalBlocksTheOuterChild(t *testing.T) {
 	var clicks, frames atomic.Int32
 	parent := newWindow(t, mygo.WindowOptions{Title: "Nested parent", X: 10, Y: 40, Width: 600, Height: 420,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "parent") })})
+		Content: ui.View(func() { ui.Text("parent") })})
 	outer := newWindow(t, mygo.WindowOptions{Title: "Outer child", Width: 400, Height: 300, Parent: parent, Modal: true,
-		Content: ui.View(func(c *ui.Context) {
-			frames.Add(1)
-			ui.Column(c).Fill().OnClick(func() { clicks.Add(1) })
+		Content: ui.View(func() {
+			clickBox(&clicks, &frames)
 		})})
 	eventually(t, "the outer child's first frame", func() bool { return frames.Load() > 0 })
 	// Low on the left, away from the small inner child, which centers or
@@ -196,7 +194,7 @@ func TestNestedModalBlocksTheOuterChild(t *testing.T) {
 
 	var closed atomic.Bool
 	inner := newWindow(t, mygo.WindowOptions{Title: "Inner child", Width: 160, Height: 80, Parent: outer, Modal: true,
-		Content: ui.View(func(c *ui.Context) { ui.Text(c, "inner") })})
+		Content: ui.View(func() { ui.Text("inner") })})
 	inner.OnClosed(func() { closed.Store(true) })
 	eventually(t, "the inner child to show", inner.IsVisible)
 	appClick(t, outer, x, y)
@@ -210,6 +208,19 @@ func TestNestedModalBlocksTheOuterChild(t *testing.T) {
 	eventually(t, "a click on the outer child after the inner closed", func() bool { return clicks.Load() == 2 })
 }
 
+// clickBox fills the view with a box that counts the clicks it takes and the
+// frames that paint it.
+func clickBox(clicks, frames *atomic.Int32) {
+	box := ui.Box().Style(style.Size(style.Fill)).
+		Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).
+		OnClick(func() { clicks.Add(1) })
+	clickBoxes.Store(frames, box)
+}
+
+// clickBoxes are the boxes clickBox made, by the counter of their frames,
+// for frameAfter to repaint.
+var clickBoxes sync.Map
+
 // frameAfter waits for a frame of w, whose view counts its frames in
 // frames, drawn after the click before it. OnClick runs once a frame,
 // however many clicks came: that frame, which handles the click first,
@@ -217,7 +228,10 @@ func TestNestedModalBlocksTheOuterChild(t *testing.T) {
 func frameAfter(t *testing.T, w *mygo.Window, frames *atomic.Int32) {
 	t.Helper()
 	before := frames.Load()
-	w.Invalidate()
+	// The box itself: the root repainted paints its children as they
+	// were, without running their Draw (ui's retained paint).
+	box, _ := clickBoxes.Load(frames)
+	w.Update(func() { box.(ui.Element).Repaint() })
 	eventually(t, "a frame after the click", func() bool { return frames.Load() > before })
 }
 

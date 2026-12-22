@@ -1,6 +1,10 @@
 package widget
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // formShortcut is a Form.Shortcut.
 type formShortcut struct {
@@ -54,60 +58,82 @@ func (w *Form) SetCancelButton(b *ButtonWidget) *Form {
 	return w
 }
 
-// formAccept is, while a form builds, what Enter in a text box without
-// OnEnter does: click the form's accept button. Under mu.
-var formAccept func()
-
-// canClick reports whether b may get the form's Enter or Escape: it is
-// enabled, has a handler, and this form built it in its last frame, which
-// leaves out a hidden one (inside a hidden container too) and one of another
-// form. Under mu.
-func (w *Form) canClick(b *ButtonWidget) bool {
-	return b != nil && !b.hidden && !b.disabled && w.keep.built[b.id] && !b.inertParent
-}
-
-// acceptClick returns what Enter in a text field without OnEnter does while
-// the form builds: click the accept button if it can be clicked then. Under
-// mu.
-func (w *Form) acceptClick() func() {
-	b := w.accept
+// canClick reports whether b may get the form's Enter or Escape in window win:
+// it is enabled and shown there, which leaves out one in a hidden or disabled
+// container, and one of another form. It runs on the window's thread.
+func (b *ButtonWidget) canClick(win *window) bool {
 	if b == nil {
-		return nil
+		return false
 	}
-	return func() {
-		Post(func() {
-			mu.Lock()
-			ok, h := w.canClick(b), b.onClick
-			mu.Unlock()
-			if ok && h != nil {
-				h()
-			}
-		})
-	}
+	mu.Lock()
+	p := b.views[win.c]
+	mu.Unlock()
+	return p != nil && slices.ContainsFunc(p.at, ui.Element.Available)
 }
 
-// formKeys asks for the form's shortcuts and posts the handlers of those
-// pressed. Under mu, while building.
-func (w *Form) formKeys(c *ui.Context) {
-	// Whether a container above the default buttons is disabled is known once
-	// their elements are built; canClick, which runs later, reads it.
-	for _, b := range []*ButtonWidget{w.accept, w.cancel} {
-		if b != nil && w.keep.built[b.id] { // else its element is of an earlier pass
-			b.inertParent = b.el.IsDisabled()
-		}
-	}
-	w.answerMnemonics(c)
-	for _, s := range w.shortcuts {
-		if c.Shortcut(s.mods, s.key) {
-			Post(s.fn)
-		}
-	}
+// formKeys binds the keys of the form's default buttons, then its shortcuts,
+// which win as the later ones, and post their handlers.
+func (w *Form) formKeys(win *window) {
 	for _, k := range []struct {
 		key ui.Key
-		b   *ButtonWidget
-	}{{ui.KeyEnter, w.accept}, {ui.KeyEscape, w.cancel}} {
-		if b := k.b; w.canClick(b) && c.Shortcut(0, k.key) && b.onClick != nil {
-			Post(b.onClick)
+		b   **ButtonWidget
+	}{{ui.KeyEnter, &w.accept}, {ui.KeyEscape, &w.cancel}} {
+		when, act := defaultKey(win, k.key, k.b)
+		ui.ShortcutWhen(0, k.key, when, act)
+	}
+	type chord struct {
+		mods ui.Modifiers
+		key  ui.Key
+	}
+	ui.For(read(&w.core, func() []chord {
+		keys := make([]chord, len(w.shortcuts))
+		for i, s := range w.shortcuts {
+			keys[i] = chord{s.mods, s.key}
+		}
+		return keys
+	}), func(k chord) chord { return k }, func(k chord) {
+		ui.Shortcut(k.mods, k.key, func() {
+			mu.Lock()
+			fn := w.shortcut(k.mods, k.key)
+			mu.Unlock()
+			if fn != nil {
+				Post(fn)
+			}
+		})
+	})
+}
+
+// defaultKey returns when the key of a default button, *b, is the button's in
+// win, and what it does then. Each reads the button once: a setter on another
+// goroutine may take it away between the two.
+func defaultKey(win *window, key ui.Key, b **ButtonWidget) (when func() bool, act func()) {
+	button := func() *ButtonWidget { mu.Lock(); defer mu.Unlock(); return *b }
+	return func() bool { return !win.takenKey(key, false) && button().canClick(win) }, func() {
+		if b := button(); b != nil {
+			b.onClicked()
 		}
 	}
+}
+
+// shortcut returns the handler of the form's Shortcut with mods and key, nil
+// for none. Under mu.
+func (w *Form) shortcut(mods ui.Modifiers, key ui.Key) func() {
+	for _, s := range w.shortcuts {
+		if s.mods == mods && s.key == key {
+			return s.fn
+		}
+	}
+	return nil
+}
+
+// takenKey reports whether a wizard of the window takes key, Enter or Escape,
+// before the form's buttons, and with act, posts what it does with it. It
+// runs on the window's thread.
+func (w *window) takenKey(key ui.Key, act bool) bool {
+	for _, f := range w.keyed {
+		if (*f)(key, act) {
+			return true
+		}
+	}
+	return false
 }

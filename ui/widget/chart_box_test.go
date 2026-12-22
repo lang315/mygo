@@ -6,11 +6,13 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // sentinelColor is a color no chart draws, for the controls around one.
-var sentinelColor = ui.Hex("#ff00ff")
+var sentinelColor = style.Hex("#ff00ff")
 
 // boxChart is a chart of kind k with a legend: two series for lines and
 // bars, three slices for a pie.
@@ -204,8 +206,9 @@ func TestChartTopTickLabelIsWhole(t *testing.T) {
 	t.Run("font 20", func(t *testing.T) {
 		big := ui.LightTheme()
 		big.FontSize = 20
-		ui.SetDefaultThemes(big, nil)
-		t.Cleanup(func() { ui.SetDefaultThemes(nil, nil) })
+		skinhook.SetThemes(big, nil)
+		skinhook.Changed()
+		t.Cleanup(func() { skinhook.SetThemes(nil, nil); skinhook.Changed() })
 		for _, k := range kinds[:2] {
 			checkTopLabel(t, NewTester(t, VBox(0).Add(sentinel("top"), k.mk().SetSize(300, 200)), 400, 300), k.name)
 		}
@@ -259,7 +262,7 @@ func TestChartPieNarrowBoxStaysInside(t *testing.T) {
 	plot := tt.Find(ByLabel("Box")).Bounds()
 	lo, hi := 400, -1
 	for y := int(plot.Y); y < int(plot.Y+plot.H); y++ {
-		for x := 0; x < 400; x++ {
+		for x := range 400 {
 			for _, c := range plainChartColors[:3] {
 				if nearTol(img.RGBAAt(x, y), c, 6) {
 					lo, hi = min(lo, x), max(hi, x+1)
@@ -323,7 +326,7 @@ func TestChartWithNoSizeKeepsItsHeight(t *testing.T) {
 
 // paintedSpan returns the first and past-the-last x of row y within 2 of
 // c: the extent of a box filled with c, whatever its contents cover.
-func paintedSpan(img *image.RGBA, y int, c ui.Color) (lo, hi int) {
+func paintedSpan(img *image.RGBA, y int, c style.Color) (lo, hi int) {
 	lo, hi = -1, -1
 	for x := img.Bounds().Min.X; x < img.Bounds().Max.X; x++ {
 		if nearTol(img.RGBAAt(x, y), c, 2) {
@@ -337,7 +340,7 @@ func paintedSpan(img *image.RGBA, y int, c ui.Color) (lo, hi int) {
 }
 
 // chartBacks are backgrounds no chart draws, to read each chart's box.
-var chartBacks = []ui.Color{ui.Hex("#ff00ff"), ui.Hex("#00ffff"), ui.Hex("#ffff00")}
+var chartBacks = []style.Color{style.Hex("#ff00ff"), style.Hex("#00ffff"), style.Hex("#ffff00")}
 
 func TestChartHasAMinimumWidth(t *testing.T) {
 	var charts []Control

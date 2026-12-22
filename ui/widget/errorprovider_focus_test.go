@@ -86,6 +86,48 @@ func TestFocusFirstSkipsHiddenAndDisabledControls(t *testing.T) {
 	}
 }
 
+// After a failed ValidateChildren, the first invalid control takes the focus.
+func TestFocusFirstAfterValidateChildren(t *testing.T) {
+	f, tt, boxes, ep := focusForm(t, vbox)
+	for i, b := range boxes {
+		b.OnValidating(func() bool {
+			if b.Text() == "" {
+				ep.SetError(b, "required")
+				return false
+			}
+			ep.SetError(b, "")
+			return true
+		})
+		_ = i
+	}
+	boxes[0].SetText("x")
+	if f.ValidateChildren() {
+		t.Fatal("validated")
+	}
+	ep.FocusFirst(f)
+	tt.Settle()
+	if got := typed(tt, boxes); got != 1 {
+		t.Fatalf("the focus went to box %d, want the first invalid one, 1", got)
+	}
+}
+
+// From a worker goroutine while frames run: the request is made under the
+// lock and applied at the next build (red only under -race).
+func TestFocusFirstFromAWorkerDoesNotRace(t *testing.T) {
+	f, tt, boxes, ep := focusForm(t, vbox)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range 200 {
+			ep.SetError(boxes[i%3], "bad")
+			ep.FocusFirst(f)
+		}
+	})
+	for range 100 {
+		tt.Frame()
+	}
+	wg.Wait()
+}
+
 func TestFocusFirstSkipsAControlInADisabledContainer(t *testing.T) {
 	f, tt, boxes, ep := focusForm(t, func(b ...*TextBoxWidget) Control {
 		return VBox(4).Add(GroupBox("g").Add(b[0]).SetDisabled(true), b[1], b[2])
@@ -128,48 +170,4 @@ func TestFocusFirstShowsThePageOfTheControl(t *testing.T) {
 	if got := typed(tt, boxes); got != 1 {
 		t.Fatalf("the focus went to box %d, want 1", got)
 	}
-}
-
-// After a failed ValidateChildren, the first invalid control takes the focus.
-func TestFocusFirstAfterValidateChildren(t *testing.T) {
-	f, tt, boxes, ep := focusForm(t, vbox)
-	for i, b := range boxes {
-		b.OnValidating(func() bool {
-			if b.Text() == "" {
-				ep.SetError(b, "required")
-				return false
-			}
-			ep.SetError(b, "")
-			return true
-		})
-		_ = i
-	}
-	boxes[0].SetText("x")
-	if f.ValidateChildren() {
-		t.Fatal("validated")
-	}
-	ep.FocusFirst(f)
-	tt.Settle()
-	if got := typed(tt, boxes); got != 1 {
-		t.Fatalf("the focus went to box %d, want the first invalid one, 1", got)
-	}
-}
-
-// From a worker goroutine while frames run: the request is made under the
-// lock and applied at the next build (red only under -race).
-func TestFocusFirstFromAWorkerDoesNotRace(t *testing.T) {
-	f, tt, boxes, ep := focusForm(t, vbox)
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := range 200 {
-			ep.SetError(boxes[i%3], "bad")
-			ep.FocusFirst(f)
-		}
-	}()
-	for range 100 {
-		tt.Frame()
-	}
-	wg.Wait()
 }

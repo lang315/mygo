@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,11 +26,6 @@ func TestButtonLastLookWins(t *testing.T) {
 		if got != want {
 			t.Errorf("dark %v: Destructive().Suggested() %v, Suggested() %v", dark, got, want)
 		}
-		got = buttonLook(t, inStrip(ToolButton("Delete").Suggested().Destructive()), "Delete", dark)
-		want = buttonLook(t, inStrip(ToolButton("Delete").Destructive()), "Delete", dark)
-		if got != want {
-			t.Errorf("dark %v: tool button Suggested().Destructive() %v, Destructive() %v", dark, got, want)
-		}
 	}
 }
 
@@ -47,6 +43,77 @@ func TestIconButtonNamedByTooltip(t *testing.T) {
 // TestSetAccessibleNameOnEveryControl.
 type namedRow struct{ id int }
 
+// twoColorPNG is a side×side PNG, red on its left half and blue on its right.
+func twoColorPNG(t *testing.T, side int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, side, side))
+	for y := range side {
+		for x := range side {
+			c := color.RGBA{R: 255, A: 255}
+			if x >= side/2 {
+				c = color.RGBA{B: 255, A: 255}
+			}
+			img.Set(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// A PNG icon and an SVG one replace each other.
+func TestButtonIconKinds(t *testing.T) {
+	data := twoColorPNG(t, 32)
+	b := Button("").SetIconPNG(data).SetIcon(chevronDown)
+	if b.png != nil {
+		t.Fatal("SetIcon kept the PNG")
+	}
+	b.SetIconPNG(data)
+	if b.icon != nil {
+		t.Fatal("SetIconPNG kept the SVG")
+	}
+}
+
+// A PNG icon is as high as an SVG icon at every text size, as both follow
+// the button's text.
+func TestButtonPNGIconFollowsTextSize(t *testing.T) {
+	data := twoColorPNG(t, 32)
+	for _, size := range []Size{XS, Base, XXL} {
+		tt := NewTester(t, VBox(0).Add(
+			Button("").SetIcon(chevronDown).SetTooltip("SVG").TextSize(size),
+			Button("").SetIconPNG(data).SetTooltip("PNG").TextSize(size),
+		), 0, 0)
+		svg := tt.Find(ByLabel("SVG")).Bounds()
+		png := tt.Find(ByLabel("PNG")).Bounds()
+		if svg.H != png.H || svg.W != png.W {
+			t.Errorf("size %v: the SVG button is %vx%v, the PNG one %vx%v", size, svg.W, svg.H, png.W, png.H)
+		}
+	}
+}
+
+// A PNG icon draws in its own colors, not the text's, at 1× and 2×.
+func TestButtonPNGIconDrawsItsColors(t *testing.T) {
+	data := twoColorPNG(t, 32)
+	for _, w := range []Control{
+		Button("").SetIconPNG(data).SetTooltip("Paint"),
+	} {
+		for _, scale := range []float32{1, 2} {
+			tt := NewTester(t, VBox(0).Add(w), 0, 0)
+			tt.SetScale(scale)
+			b := tt.Find(ByRole(ui.RoleButton).Label("Paint")).Bounds()
+			cx, cy := b.X+b.W/2, b.Y+b.H/2
+			img := tt.Image()
+			left := img.RGBAAt(int((cx-3)*scale), int(cy*scale))
+			right := img.RGBAAt(int((cx+3)*scale), int(cy*scale))
+			if !near(left, style.RGB(255, 0, 0)) || !near(right, style.RGB(0, 0, 255)) {
+				t.Errorf("scale %v: left of the icon %v, right %v: want red and blue", scale, left, right)
+			}
+		}
+	}
+}
+
 // SetAccessibleName names the control itself, not a box around it, plain
 // and in a Fields row, whose label it wins over; a group of controls, and a
 // container, is named as a group. An icon-only button's name wins over its
@@ -57,7 +124,7 @@ func TestSetAccessibleNameOnEveryControl(t *testing.T) {
 	ab := []Option{{"a", "A"}, {"b", "B"}}
 	for _, c := range []struct {
 		name string
-		role ui.Role
+		role ui.AccessRole
 		make func() Control
 	}{
 		{"Button", ui.RoleButton, func() Control { return Button("Go").SetAccessibleName("ZZ") }},
@@ -113,83 +180,25 @@ func TestSetAccessibleNameOnEveryControl(t *testing.T) {
 // A button with no text is named by its tooltip even when its PNG icon is
 // no image, so it still has a name.
 func TestButtonWithBadPNGNamedByTooltip(t *testing.T) {
-	junk := []byte("no image")
-	tt := NewTester(t, VBox(0).Add(
-		Button("").SetIconPNG(junk).SetTooltip("Paint"),
-		ToolStrip(ToolButton("").SetIconPNG(junk).SetTooltip("Erase")),
-	), 0, 0)
+	tt := NewTester(t, VBox(0).Add(Button("").SetIconPNG([]byte("no image")).SetTooltip("Paint")), 0, 0)
 	tt.Find(ByRole(ui.RoleButton).Label("Paint"))
-	tt.Find(ByRole(ui.RoleButton).Label("Erase"))
 }
 
-// twoColorPNG is a side×side PNG, red on its left half and blue on its right.
-func twoColorPNG(t *testing.T, side int) []byte {
-	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, side, side))
-	for y := range side {
-		for x := range side {
-			c := color.RGBA{R: 255, A: 255}
-			if x >= side/2 {
-				c = color.RGBA{B: 255, A: 255}
-			}
-			img.Set(x, y, c)
-		}
-	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
-		t.Fatal(err)
-	}
-	return b.Bytes()
-}
-
-// A PNG icon draws in its own colors, not the text's, at 1× and 2×.
-func TestButtonPNGIconDrawsItsColors(t *testing.T) {
-	data := twoColorPNG(t, 32)
-	for _, w := range []Control{
-		Button("").SetIconPNG(data).SetTooltip("Paint"),
-		ToolStrip(ToolButton("").SetIconPNG(data).SetTooltip("Paint")),
-	} {
-		for _, scale := range []float32{1, 2} {
-			tt := NewTester(t, VBox(0).Add(w), 0, 0)
-			tt.SetScale(scale)
-			b := tt.Find(ByRole(ui.RoleButton).Label("Paint")).Bounds()
-			cx, cy := b.X+b.W/2, b.Y+b.H/2
-			img := tt.Image()
-			left := img.RGBAAt(int((cx-3)*scale), int(cy*scale))
-			right := img.RGBAAt(int((cx+3)*scale), int(cy*scale))
-			if !near(left, ui.RGB(255, 0, 0)) || !near(right, ui.RGB(0, 0, 255)) {
-				t.Errorf("scale %v: left of the icon %v, right %v: want red and blue", scale, left, right)
+// A PNG icon is in the middle of its button's height, as the text beside it.
+func TestButtonPNGIconIsCentered(t *testing.T) {
+	b := Button("Paint").SetIconPNG(testPNG(t, color.RGBA{R: 255, B: 255, A: 255}))
+	tt := tester(t, HBox(0).Add(b))
+	img := tt.Image()
+	top, bottom := img.Bounds().Dy(), 0
+	for y := range img.Bounds().Dy() {
+		for x := range img.Bounds().Dx() {
+			if p := img.RGBAAt(x, y); p.R > 250 && p.G < 5 && p.B > 250 {
+				top, bottom = min(top, y), max(bottom, y+1)
 			}
 		}
 	}
-}
-
-// A PNG icon and an SVG one replace each other.
-func TestButtonIconKinds(t *testing.T) {
-	data := twoColorPNG(t, 32)
-	b := Button("").SetIconPNG(data).SetIcon(chevronDown)
-	if b.png != nil {
-		t.Fatal("SetIcon kept the PNG")
-	}
-	b.SetIconPNG(data)
-	if b.icon != nil {
-		t.Fatal("SetIconPNG kept the SVG")
-	}
-}
-
-// A PNG icon is as high as an SVG icon at every text size, as both follow
-// the button's text.
-func TestButtonPNGIconFollowsTextSize(t *testing.T) {
-	data := twoColorPNG(t, 32)
-	for _, size := range []Size{XS, Base, XXL} {
-		tt := NewTester(t, VBox(0).Add(
-			Button("").SetIcon(chevronDown).SetTooltip("SVG").TextSize(size),
-			Button("").SetIconPNG(data).SetTooltip("PNG").TextSize(size),
-		), 0, 0)
-		svg := tt.Find(ByLabel("SVG")).Bounds()
-		png := tt.Find(ByLabel("PNG")).Bounds()
-		if svg.H != png.H || svg.W != png.W {
-			t.Errorf("size %v: the SVG button is %vx%v, the PNG one %vx%v", size, svg.W, svg.H, png.W, png.H)
-		}
+	r, _ := tt.Find("Paint")
+	if mid, want := float32(top+bottom)/2, r.Center().Y; bottom == 0 || mid < want-1 || mid > want+1 {
+		t.Errorf("the icon's rows %d to %d are around %v, want the button's middle %v", top, bottom, mid, want)
 	}
 }

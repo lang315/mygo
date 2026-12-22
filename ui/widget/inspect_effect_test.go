@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,9 +23,9 @@ var setters = []func(s Style, r *rand.Rand) Style{
 	func(s Style, r *rand.Rand) Style { return s.RadiusTopLeft(float32(r.Intn(4))) },
 	func(s Style, r *rand.Rand) Style { return s.BorderWidth(float32(r.Intn(3))) },
 	func(s Style, r *rand.Rand) Style { return s.BorderRight(float32(r.Intn(3))) },
-	func(s Style, r *rand.Rand) Style { return s.Background(Fixed(ui.RGB(uint8(r.Intn(256)), 0, 0))) },
+	func(s Style, r *rand.Rand) Style { return s.Background(Fixed(style.RGB(uint8(r.Intn(256)), 0, 0))) },
 	func(s Style, r *rand.Rand) Style { return s.Background(RoleSurface) },
-	func(s Style, r *rand.Rand) Style { return s.TextColor(Fixed(ui.RGB(0, uint8(r.Intn(256)), 0))) },
+	func(s Style, r *rand.Rand) Style { return s.TextColor(Fixed(style.RGB(0, uint8(r.Intn(256)), 0))) },
 	func(s Style, r *rand.Rand) Style { return s.BorderColor(RoleBorder) },
 	func(s Style, r *rand.Rand) Style { return s.Opacity(float32(r.Intn(10)) / 10) },
 	func(s Style, r *rand.Rand) Style { return s.Width(float32(r.Intn(200))) },
@@ -34,7 +35,7 @@ var setters = []func(s Style, r *rand.Rand) Style{
 	func(s Style, r *rand.Rand) Style { return s.Italic() },
 	func(s Style, r *rand.Rand) Style { return s.Shadow(0, float32(r.Intn(4)), 2, 0, RoleBorder) },
 	func(s Style, r *rand.Rand) Style { return s.NoShadow() },
-	func(s Style, r *rand.Rand) Style { return s.Cursor(ui.CursorPointer) },
+	func(s Style, r *rand.Rand) Style { return s.Cursor(style.CursorPointer) },
 	func(s Style, r *rand.Rand) Style { return s.Transition(time.Duration(r.Intn(300)) * time.Millisecond) },
 	func(s Style, r *rand.Rand) Style { return s.HExpand() },
 	func(s Style, r *rand.Rand) Style { return s.Align(Align(r.Intn(4))) },

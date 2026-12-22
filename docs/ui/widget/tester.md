@@ -22,14 +22,15 @@ func TestSignIn(t *testing.T) {
 `NewTester(t, control, w, h)` draws one control; `TestForm(t, form)` draws a
 form's view, with its header, tool strip and status strip; `TestDialog(t, d)`
 is a `TestForm` whose `Run` blocks without a window (see `Dialog`). `t` is
-any `widget.TB`: `*testing.T` and `*testing.B`.
+any `widget.TB`: `*testing.T` and `*testing.B`. Each closes its window as the
+test ends (`t.Cleanup`), which frees what its controls hold.
 
 ## Finding
 
 | | |
 |---|---|
 | `ByLabel(s)` | elements named exactly `s`, case-sensitive: a button's text, a field's label, a text shown |
-| `ByRole(r)` | elements of a `ui.Role` (`ui.RoleButton`, `ui.RoleTextField`, ...) |
+| `ByRole(r)` | elements of a `ui.AccessRole` (`ui.RoleButton`, `ui.RoleTextField`, ...) |
 | `q.Label(s)`, `q.Role(r)` | narrow a query |
 | `q.Nth(i)` | the i-th match (from 0), in tree order |
 | `tt.Find(q)` | the one match; the test fails where none or several match |

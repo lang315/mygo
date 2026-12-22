@@ -115,7 +115,7 @@ func TestComboSubmenu(t *testing.T) {
 	click(t, tt, "Apple")
 	click(t, tt, "Fruits")
 	var radios, checked int
-	for _, n := range tt.Nodes() {
+	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RoleMenuItemRadio {
 			radios++
 			if n.Checked {
@@ -182,7 +182,7 @@ func TestHidingASubmenuComboClosesItsMenu(t *testing.T) {
 
 // menuWidth is the width of the outermost menu shown, 0 for none.
 func menuWidth(tt *ui.Tester) float32 {
-	for _, n := range tt.Nodes() {
+	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RoleMenu {
 			return n.Bounds.W
 		}
@@ -196,7 +196,7 @@ func TestSubmenuComboMenuIsAsWideAsTheComboAndUpOpensIt(t *testing.T) {
 	c := ComboBox(Option{"a", "Apple"}).AddSubmenu("More", nil, Option{"b", "Banana"}).SetValue("a")
 	tt := tester(t, c)
 	var trigger ui.Rect
-	for _, n := range tt.Nodes() {
+	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RoleMenuButton {
 			trigger = n.Bounds
 		}
@@ -221,25 +221,76 @@ func TestSubmenuComboMenuIsAsWideAsTheComboAndUpOpensIt(t *testing.T) {
 	}
 }
 
+// A plain combo's drop-down is as wide as the combo too, at the window's
+// edges as well.
+func TestComboListIsAsWideAsTheCombo(t *testing.T) {
+	tt := tester(t, ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).SetValue("a"))
+	click(t, tt, "Apple")
+	// The option reaches the list's padding and border, 5 DIPs, from its ends.
+	var option ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Name == "Banana" && n.Bounds.W > option.W { // the option, not its text
+			option = n.Bounds
+		}
+	}
+	if option.W < 789.5 {
+		t.Fatalf("an option is %v, the combo 800 wide", option)
+	}
+}
+
+// The submenu of a combo as wide as the window, with no room beside its
+// item, shows whole in the window, and a click chooses in it.
+func TestSubmenuOfAComboAsWideAsTheWindow(t *testing.T) {
+	c := ComboBox(Option{"a", "Apple"}).AddSubmenu("More", nil, Option{"k", "Kale"}).SetValue("a")
+	tt := tester(t, c)
+	click(t, tt, "Apple")
+	click(t, tt, "More")
+	if r := find(t, tt, "Kale"); r.X < 0 || r.W < 20 || r.X+r.W > 800 {
+		t.Fatalf("the submenu's option shows at %v, want it in the window", r)
+	}
+	click(t, tt, "Kale")
+	if v := c.Value(); v != "k" {
+		t.Fatalf("a click on the submenu's option chose %q, want k", v)
+	}
+}
+
+// Tab with the list open moves the focus on, or back with Shift, and leaves
+// the list open, as before ui 1.0; Escape closes it.
+func TestComboTabLeavesTheListOpen(t *testing.T) {
+	for _, mods := range []ui.Modifiers{0, ui.Shift} {
+		prev, next := TextBox(), TextBox()
+		c := ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).SetValue("a")
+		tt := tester(t, VBox(0).Add(prev, c, next))
+		click(t, tt, "Apple")
+		tt.Key(0, ui.KeyDown)
+		tt.Key(mods, ui.KeyTab)
+		tt.Frame()
+		if !tt.HasText("Banana") || c.Value() != "a" {
+			t.Fatalf("mods %v: after Tab texts %q, value %q; want the list open and a", mods, tt.Texts(), c.Value())
+		}
+		tt.Type("x")
+		tt.Frame()
+		to := next
+		if mods == ui.Shift {
+			to = prev
+		}
+		if to.Text() != "x" {
+			t.Fatalf("mods %v: typing went to prev %q, next %q", mods, prev.Text(), next.Text())
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if tt.HasText("Banana") {
+			t.Fatalf("mods %v: Escape left the list open", mods)
+		}
+	}
+}
+
 // The menu closes when the combo goes out of sight in any way: a box
 // around it hidden, its TabControl page left, its dialog shown again.
 func TestSubmenuComboMenuClosesOutOfSight(t *testing.T) {
 	combo := func() *ComboBoxWidget {
 		return ComboBox(Option{"a", "Apple"}).AddSubmenu("More", nil, Option{"b", "Banana"}).SetValue("a")
 	}
-	t.Run("box hidden", func(t *testing.T) {
-		box := VBox(4).Add(combo())
-		tt := tester(t, VBox(4).Add(box))
-		click(t, tt, "Apple")
-		box.SetVisible(false)
-		tt.Frame()
-		box.SetVisible(true)
-		tt.Frame()
-		tt.Frame()
-		if !tt.HasText("Apple") || tt.HasText("More") {
-			t.Fatalf("the menu showed again with the box: %q", tt.Texts())
-		}
-	})
 	t.Run("page left", func(t *testing.T) {
 		nb := TabControl().AddPage("One", combo()).AddPage("Two", Label("page two"))
 		tt := tester(t, nb)
@@ -251,6 +302,19 @@ func TestSubmenuComboMenuClosesOutOfSight(t *testing.T) {
 		tt.Frame()
 		if !tt.HasText("Apple") || tt.HasText("More") {
 			t.Fatalf("the menu showed again with the page: %q", tt.Texts())
+		}
+	})
+	t.Run("box hidden", func(t *testing.T) {
+		box := VBox(4).Add(combo())
+		tt := tester(t, VBox(4).Add(box))
+		click(t, tt, "Apple")
+		box.SetVisible(false)
+		tt.Frame()
+		box.SetVisible(true)
+		tt.Frame()
+		tt.Frame()
+		if !tt.HasText("Apple") || tt.HasText("More") {
+			t.Fatalf("the menu showed again with the box: %q", tt.Texts())
 		}
 	})
 	t.Run("dialog shown again", func(t *testing.T) {
@@ -306,8 +370,8 @@ func TestComboAddSectionLeavesOutValuesItHas(t *testing.T) {
 func chevronTip(t *testing.T, tt *ui.Tester, label string, rtl bool) int {
 	t.Helper()
 	var item ui.Rect
-	for _, n := range tt.Nodes() {
-		if n.Role == ui.RoleMenuItem && n.Label == label {
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleMenuItem && n.Name == label {
 			item = n.Bounds
 		}
 	}
@@ -412,5 +476,32 @@ func TestSubmenuComboMenuClosesWhenItsFormShowsAgain(t *testing.T) {
 	frame(fw)
 	if !shows("Apple") || shows("More") {
 		t.Fatal("the menu showed again with the form")
+	}
+}
+
+// A combo tells assistive technology its choice as its value: the name may be
+// a row's, which says nothing of it.
+func TestComboTellsItsValue(t *testing.T) {
+	plain := ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).SetValue("a")
+	menu := ComboBox(Option{"a", "Apple"}, Option{"b", "Banana"}).AddSubmenu("More", nil, Option{"c", "Cherry"}).SetValue("a")
+	for _, c := range []struct {
+		w    *ComboBoxWidget
+		role ui.AccessRole
+	}{{plain, ui.RolePopUpButton}, {menu, ui.RoleMenuButton}} {
+		tt := NewTester(t, Fields().Row("Kind", c.w), 400, 200)
+		combo := ByLabel("Kind").Role(c.role)
+		if v := tt.Find(combo).Value(); v != "a" {
+			t.Errorf("%v has the value %q, want a", c.role, v)
+		}
+		c.w.SetValue("b")
+		tt.Settle()
+		if v := tt.Find(combo).Value(); v != "b" {
+			t.Errorf("%v after SetValue(b): value %q", c.role, v)
+		}
+		c.w.SetValue("none of them")
+		tt.Settle()
+		if v := tt.Find(combo).Value(); v != "" {
+			t.Errorf("%v with nothing chosen: value %q", c.role, v)
+		}
 	}
 }

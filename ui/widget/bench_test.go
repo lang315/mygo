@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -23,7 +23,7 @@ import (
 // does: -looks alone, -styled-looks under every widget's -styled Style.
 func BenchmarkWidgetFrame(b *testing.B) {
 	look := NewStyle().Padding(1).Radius(1).Background(RoleSurface).
-		Shadow(0, 1, 2, 0, Fixed(ui.RGBA(0, 0, 0, 0.1))).
+		Shadow(0, 1, 2, 0, Fixed(style.RGBA(0, 0, 0, 0.1))).
 		Hover(NewStyle().Background(RoleSurfaceHover)).
 		Pressed(NewStyle().Background(RoleSurfacePressed))
 	fading := look.Transition(120 * time.Millisecond)
@@ -75,7 +75,7 @@ func BenchmarkWidgetFrame(b *testing.B) {
 					tt.Frame()
 				}
 				if r, ok := tt.Find("Label 0"); ok {
-					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				}
 				// The tester's clock stands still while the loop runs: let
 				// the hover's transition finish, so the pointer rests.
@@ -109,39 +109,30 @@ func BenchmarkUIFrame(b *testing.B) {
 				for i := range texts {
 					texts[i] = fmt.Sprintf("Text %d", i)
 				}
-				look := func(c2 *ui.Context, e ui.Element) {
+				look := func(e ui.Element) {
 					if !c.styled {
 						return
 					}
-					t := c2.Theme()
-					sp := t.Space(1)
-					e.Padding(sp, sp, sp, sp)
-					e.Radius(sp, sp, sp, sp)
-					e.Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.1))
-					bg := t.Surface
-					if e.Hovered() {
-						bg = t.SurfaceHover
-					}
-					if e.Pressed() {
-						bg = t.SurfacePressed
-					}
-					e.Background(bg)
+					t := ui.Current().Theme()
+					e.Style(style.Padding(t.Space(1)), style.Radius(t.Space(1)),
+						style.Shadow(style.BoxShadow{Y: 1, Blur: 2, Color: style.RGBA(0, 0, 0, 0.1)}), style.Background(t.Surface),
+						style.Hover(style.Background(t.SurfaceHover)), style.Pressed(style.Background(t.SurfacePressed)))
 					if c.fade {
-						e.Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
+						e.Style(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}))
 					}
 				}
-				tt := ui.NewTester(func(c2 *ui.Context) {
-					ui.Column(c2).Fill().Children(func() {
-						ui.ScrollBoth(c2).Grow(1).Children(func() {
-							ui.Column(c2).Gap(2).Children(func() {
+				tt := ui.NewTester(func() {
+					ui.Column().Style(style.Size(style.Fill)).Children(func() {
+						ui.ScrollView().Style(style.Grow(1)).Children(func() {
+							ui.Column().Style(style.Gap(2)).Children(func() {
 								for i := range n {
 									switch i % 3 {
 									case 0:
-										look(c2, ui.Text(c2, "Label "+strconv.Itoa(i)))
+										look(ui.Text("Label " + strconv.Itoa(i)))
 									case 1:
-										look(c2, ui.Button(c2, "Button "+strconv.Itoa(i)))
+										look(ui.Button("Button " + strconv.Itoa(i)))
 									default:
-										look(c2, ui.TextInput(c2, &texts[i]))
+										look(ui.TextInput(ui.NewSignal(texts[i])).Element)
 									}
 								}
 							})
@@ -152,7 +143,7 @@ func BenchmarkUIFrame(b *testing.B) {
 					tt.Frame()
 				}
 				if r, ok := tt.Find("Label 0"); ok {
-					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				}
 				tt.Advance(time.Second)
 				b.ReportAllocs()
@@ -184,19 +175,6 @@ var widgetKinds = []struct {
 	{"Switch", 1, func(i int) Control { return Switch() }},
 	{"NumericUpDown", 8, func(i int) Control { return NumericUpDown(0, 100, 1) }},
 	{"TrackBar", 1, func(i int) Control { return TrackBar(0, 100) }},
-}
-
-// frameAllocs returns the allocations of a frame of n controls of a kind.
-func frameAllocs(make func(i int) Control, n int) float64 {
-	box := VBox(2)
-	for i := range n {
-		box.Add(make(i))
-	}
-	tt := ui.NewTester(content(ScrollPanel(box)), 1280, 800)
-	for range 10 {
-		tt.Frame()
-	}
-	return allocrun.Least(30, tt.Frame)
 }
 
 // TestWidgetFrameAllocatesNoClosuresPerWidget keeps the widget layer from

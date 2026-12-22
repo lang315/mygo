@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -12,11 +13,10 @@ import (
 // text. It is ui.Popover underneath, below a field with a ComboBox's look.
 type PopupEditWidget struct {
 	common[PopupEditWidget]
-	text      string
-	controls  []Control
-	open      bool // ui's Popover writes it while the view builds, under mu
-	seenHides int  // the hides the last build saw: a hide closes the drop-down
-	onClosed  func()
+	text     string
+	controls []Control
+	open     mirror[bool]
+	onClosed func()
 }
 
 // PopupEdit makes a closed PopupEdit whose drop-down holds controls, in a
@@ -25,6 +25,7 @@ func PopupEdit(controls ...Control) *PopupEditWidget {
 	p := &PopupEditWidget{controls: controls}
 	p.init(p)
 	p.lookAs(skinhook.KindComboBox)
+	p.control = true
 	for _, w := range controls {
 		adopt(&p.core, w)
 	}
@@ -43,17 +44,17 @@ func (p *PopupEditWidget) Text() string { mu.Lock(); defer mu.Unlock(); return p
 // ShowPopup opens the drop-down, ClosePopup closes it. Neither runs
 // OnClosed, as a setter runs no handler.
 func (p *PopupEditWidget) ShowPopup() *PopupEditWidget {
-	p.change(func() { p.open = true })
+	p.change(func() { p.open.set(true) })
 	return p
 }
 
 func (p *PopupEditWidget) ClosePopup() *PopupEditWidget {
-	p.change(func() { p.open = false })
+	p.change(func() { p.open.set(false) })
 	return p
 }
 
 // IsOpen reports whether the drop-down shows.
-func (p *PopupEditWidget) IsOpen() bool { mu.Lock(); defer mu.Unlock(); return p.open }
+func (p *PopupEditWidget) IsOpen() bool { mu.Lock(); defer mu.Unlock(); return p.open.value }
 
 // OnClosed runs fn, on the event goroutine, after the user closed the
 // drop-down: with Escape, a click outside it or a click on the field.
@@ -63,33 +64,62 @@ func (p *PopupEditWidget) OnClosed(fn func()) *PopupEditWidget {
 }
 
 func (p *PopupEditWidget) build(c *ui.Context) ui.Element {
-	if p.seenHides != p.hides { // out of sight since the last build: it closes
-		p.open, p.seenHides = false, p.hides
-	}
-	was := p.open
-	field := ui.ButtonBase(c).Role(ui.RolePopUpButton).Value(p.text)
-	comboTrigger(c, field, p.text)
-	if field.Clicked() {
-		p.open = !p.open // a press on the field is not outside the drop-down: it toggles
-	} else if field.Shortcut(ui.Alt, ui.KeyDown) {
-		p.open = true
-	}
-	field.Expanded(p.open)
-	if p.open {
-		ui.PopoverBase(c, field, &p.open, func(panel ui.Element) {
-			comboPanel(c, panel)
-			panel.Padding(c.Theme().Space(2)).Gap(c.Theme().Space(2))
-			outer := axis
-			axis = vertical
-			for _, w := range p.controls {
-				render(c, w)
+	open, user := p.open.signalUser(&p.core, "open")
+	field := ui.ButtonBase().Role(ui.RolePopUpButton).Value(read(&p.core, func() string { return p.text }))
+	comboTrigger(c, field, read(&p.core, func() string { return p.text }))
+	// A press on the field is not outside the drop-down: it toggles what a
+	// setter left.
+	field.OnPress(pressed(c)).OnClick(func() { open.Set(!open.Peek()) })
+	field.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods == ui.Alt && k.Key == ui.KeyDown {
+			open.Set(true)
+			return true
+		}
+		return false
+	})
+	// The user's open and close are the widget's; a setter's come back
+	// equal, and a close by the user runs OnClosed.
+	ui.Watch(open.Get, func(on, _ bool) {
+		var fn func()
+		closed := false
+		locked(func() {
+			if user() && p.open.commit(&p.core, open) && !on {
+				fn, closed = p.onClosed, true
 			}
-			axis = outer
 		})
-	}
-	if was && !p.open && p.onClosed != nil {
-		Post(p.onClosed)
-	}
+		// A press outside that closed it on nothing that takes the focus
+		// leaves the focus in the field, as on the fork: after the press,
+		// which takes it off the field.
+		if closed {
+			c.Post(func() {
+				if c.FocusedElement() == (ui.Element{}) && field.Available() {
+					field.Focus()
+				}
+			})
+		}
+		if fn != nil {
+			Post(fn)
+		}
+	})
+	// A hide closes it as ClosePopup does, a ShowPopup while hidden too: the
+	// widget's value first, so that the signal's close is no user's.
+	hidden := read(&p.core, p.isHidden)
+	ui.Watch(func() bool { return hidden() && open.Get() }, func(close, _ bool) {
+		if close {
+			locked(func() { p.open.set(false); p.changed() })
+			open.Set(false)
+		}
+	})
+	ui.PopoverBase(field, open, func(panel ui.Element) {
+		comboPanel(c, panel)
+		panel.Style(style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			return style.Of(style.Padding(t.Space(2)), style.Gap(t.Space(2)))
+		}))
+		for _, w := range p.controls {
+			render(w, vertical, nil)
+		}
+	}, comboPlace)
 	return field
 }
 

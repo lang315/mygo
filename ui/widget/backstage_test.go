@@ -44,16 +44,16 @@ func (k *stageKit) ran() {
 }
 
 // click clicks the node of role r named label, and runs what it posted.
-func (k *stageKit) click(t *testing.T, r ui.Role, label string) {
+func (k *stageKit) click(t *testing.T, r ui.AccessRole, label string) {
 	t.Helper()
-	k.tt.ClickAt(centre(nodeOf(t, k.tt, r, label).Bounds))
+	k.tt.ClickAt(centrePt(nodeOf(t, k.tt, r, label).Bounds))
 	k.tt.Frame()
 	k.ran()
 }
 
 // stage returns the Backstage's box, and whether it shows.
 func (k *stageKit) stage() (ui.Rect, bool) {
-	for _, n := range k.tt.Nodes() {
+	for _, n := range nodesOf(k.tt) {
 		if n.Role == ui.RoleDialog && n.Label == "File" {
 			return n.Bounds, true
 		}
@@ -63,7 +63,7 @@ func (k *stageKit) stage() (ui.Rect, bool) {
 
 // shows reports whether a node labelled label shows.
 func (k *stageKit) shows(label string) bool {
-	for _, n := range k.tt.Nodes() {
+	for _, n := range nodesOf(k.tt) {
 		if n.Label == label && n.Bounds.W > 0 {
 			return true
 		}
@@ -73,8 +73,8 @@ func (k *stageKit) shows(label string) bool {
 
 // column returns the names of the column's buttons, top to bottom.
 func (k *stageKit) column() []string {
-	var ns []ui.TestNode
-	for _, n := range k.tt.Nodes() {
+	var ns []TestNode
+	for _, n := range nodesOf(k.tt) {
 		if n.Role == ui.RoleButton && slices.Contains([]string{"Close", "Info", "Save", "Print", "Exit"}, n.Label) {
 			ns = append(ns, n)
 		}
@@ -89,7 +89,7 @@ func (k *stageKit) column() []string {
 
 // selected returns the name of the column's page shown selected, "" for none.
 func (k *stageKit) selected() string {
-	for _, n := range k.tt.Nodes() {
+	for _, n := range nodesOf(k.tt) {
 		if n.Role == ui.RoleButton && n.Checked && (n.Label == "Info" || n.Label == "Print") {
 			return n.Label
 		}
@@ -206,7 +206,7 @@ func TestBackstageClose(t *testing.T) {
 		{"Escape", func() { typeTip(k.tt, ui.KeyEscape); k.ran() }},
 	} {
 		before := k.closed
-		k.tt.ClickAt(centre(body))
+		k.tt.ClickAt(centrePt(body))
 		k.tt.Frame()
 		if !k.tt.Focused("Body") {
 			t.Fatal("the text box did not take the focus")
@@ -277,7 +277,7 @@ func TestBackstageKeys(t *testing.T) {
 
 	// The tabs' tips show File's, F; F opens it, and its closing gives the
 	// focus back to the text box F10 took it from.
-	k.tt.ClickAt(centre(nodeOf(t, k.tt, ui.RoleTextField, "Body").Bounds))
+	k.tt.ClickAt(centrePt(nodeOf(t, k.tt, ui.RoleTextField, "Body").Bounds))
 	k.tt.Frame()
 	typeTip(k.tt, ui.KeyF10)
 	wantTips(t, k.tt, map[string]string{"File": "F", "Home": "H", "Insert": "I"})
@@ -336,8 +336,8 @@ func TestBackstageOffIsUnchanged(t *testing.T) {
 	_, tt := tipKit(t)
 	home, insert := nodeOf(t, tt, ui.RoleTab, "Home").Bounds, nodeOf(t, tt, ui.RoleTab, "Insert").Bounds
 	// Home first at the window's corner, Insert one gap of the strip after it.
-	if home.X != 0 || home.Y != 0 || !near1(insert.X-(home.X+home.W), offGap) || len(tt.Nodes()) != offNodes {
-		t.Fatalf("without a Backstage: Home %v, Insert %v, %d nodes; before, Home at 0 0, Insert %v after it, %d nodes", home, insert, len(tt.Nodes()), offGap, offNodes)
+	if home.X != 0 || home.Y != 0 || !near1(insert.X-(home.X+home.W), offGap) || len(nodesOf(tt)) != offNodes {
+		t.Fatalf("without a Backstage: Home %v, Insert %v, %d nodes; before, Home at 0 0, Insert %v after it, %d nodes", home, insert, len(nodesOf(tt)), offGap, offNodes)
 	}
 	typeTip(tt, ui.KeyF10)
 	wantTips(t, tt, tabTips)
@@ -438,7 +438,7 @@ func TestBackstageCoversTheForm(t *testing.T) {
 	body := nodeOf(t, k.tt, ui.RoleTextField, "Body").Bounds
 	k.s.Show()
 	k.tt.Frame()
-	k.tt.ClickAt(centre(body))
+	k.tt.ClickAt(centrePt(body))
 	k.tt.Frame()
 	if k.tt.Focused("Body") || !k.s.IsOpen() {
 		t.Fatalf("a click under the Backstage: the text box focused %v, open %v", k.tt.Focused("Body"), k.s.IsOpen())
@@ -467,7 +467,7 @@ func TestBackstageCoversTheForm(t *testing.T) {
 // the Backstage to the frame: it shows, with the focus in it.
 func TestBackstageSurvivesAMeasure(t *testing.T) {
 	k := newStageKit(t)
-	k.tt.ClickAt(centre(nodeOf(t, k.tt, ui.RoleTextField, "Body").Bounds))
+	k.tt.ClickAt(centrePt(nodeOf(t, k.tt, ui.RoleTextField, "Body").Bounds))
 	k.tt.Frame()
 	k.s.Show()
 	k.form.SetSize(700, 0)
@@ -507,10 +507,9 @@ func TestBackstageClosesOutOfSight(t *testing.T) {
 		t.Fatalf("Show as the ribbon shows again: open %v, shows %v", k.s.IsOpen(), ok)
 	}
 	// Its form shown again (Form.Show counts a show for what it holds).
-	mu.Lock()
-	k.form.keep.shown()
-	mu.Unlock()
-	k.tt.Frame()
+	// ui 1.0 makes the view of a form shown again anew: the old one goes.
+	k.tt.Close()
+	k.tt = k.tester(800)
 	k.ran()
 	if _, ok := k.stage(); ok || k.s.IsOpen() || k.closed != 0 {
 		t.Fatalf("its form shown again: open %v, shows %v, OnClosed ran %d times; want closed and none", k.s.IsOpen(), ok, k.closed)
@@ -628,9 +627,9 @@ func TestBackstageEdges(t *testing.T) {
 	s.AddCommand("Nothing", nil).AddPage("Empty", nil)
 	s.Show()
 	tt.Frame()
-	tt.ClickAt(centre(nodeOf(t, tt, ui.RoleButton, "Empty").Bounds))
+	tt.ClickAt(centrePt(nodeOf(t, tt, ui.RoleButton, "Empty").Bounds))
 	tt.Frame()
-	tt.ClickAt(centre(nodeOf(t, tt, ui.RoleButton, "Nothing").Bounds))
+	tt.ClickAt(centrePt(nodeOf(t, tt, ui.RoleButton, "Nothing").Bounds))
 	tt.Frame()
 	Update(func() {})
 	if s.IsOpen() || panics != 0 {

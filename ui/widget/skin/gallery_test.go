@@ -123,6 +123,6 @@ func gallery(extra ...widget.Control) *widget.Form {
 func galleryStates(tt *widget.Tester) {
 	tt.Find(widget.ByRole(ui.RoleRow).Label("Grace").Nth(0)).Click() // the grid's; the list view's is next
 	r := tt.Find(widget.ByLabel("Plain")).Bounds()
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 }

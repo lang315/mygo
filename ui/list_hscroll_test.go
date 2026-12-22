@@ -1,43 +1,47 @@
 package ui
 
 import (
-	"runtime"
 	"testing"
+
+	"github.com/egoist/mygo/style"
 )
 
-// hBarTop returns where the horizontal bar's track of the list s starts
-// (hTrack.Y), and whether the list shows one: its content is wider than it.
-func hBarTop(tt *Tester, s *ListState) (float32, bool) {
-	st := listStateOf(s)
-	g := scrollBars(Rect{st.x, st.y, st.w, st.h}, st.barInset, float32(st.contentW), float32(st.contentH),
-		float32(st.scrollX), float32(st.scrollY), st.flags, ScrollbarStyle{}.Resolve(tt.rt.c.theme), st.rtl)
+// hBarTop returns where the horizontal bar's track of the table's list starts,
+// and whether it shows one: its content is wider than it.
+func hBarTop(tt *Tester, l *ListElement[int, int]) (float32, bool) {
+	e := l.c.e
+	g := e.barGeometry(l.id, e.absRect(l.id))
 	return g.hTrack.Y, g.horizontal
 }
 
 // hTable is a table of n rows whose columns, 900 DIPs, are wider than its
 // 400 DIPs.
-func hTable(n int, rtl bool) (*Tester, *ListState) {
-	s := &ListState{Selection: &Selection[int]{}}
+func hTable(n int, rtl, follow bool) (*Tester, *ListElement[int, int]) {
+	var l *ListElement[int, int]
 	cols := []TableColumn{{Title: "A", Width: 300, Fixed: true}, {Title: "B", Width: 300, Fixed: true}, {Title: "C", Width: 300, Fixed: true}}
-	tt := coreNewTester(func(c *context) {
-		coreTable(c, s, cols, n, func(row, col int) { coreTextf(c, "r%dc%d", row, col) }).Grow(1)
+	tt := NewTester(func() {
+		tb := Table(ints(n), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).SelectMany(NewSet[int]())
+		if follow {
+			tb.Rows.FollowEnd()
+		}
+		l = tb.Rows
 	}, 400, 300)
 	if rtl {
 		tt.SetDirection(RightToLeft)
 	}
 	tt.Frame()
-	return tt, s
+	return tt, l
 }
 
-func wantLastAboveBar(t *testing.T, tt *Tester, s *ListState, n int, what string) {
+func wantLastAboveBar(t *testing.T, tt *Tester, l *ListElement[int, int], n int, what string) {
 	t.Helper()
 	tt.Frame()
 	tt.Frame()
-	top, ok := hBarTop(tt, s)
+	top, ok := hBarTop(tt, l)
 	if !ok {
 		t.Fatalf("%s: no horizontal bar", what)
 	}
-	r, ok := rowBox(tt, s, n-1)
+	r, ok := rowBox(l, n-1)
 	if !ok {
 		t.Fatalf("%s: the last row is not built", what)
 	}
@@ -48,76 +52,84 @@ func wantLastAboveBar(t *testing.T, tt *Tester, s *ListState, n int, what string
 
 func TestTableScrolledToEndKeepsLastRowAboveHorizontalBar(t *testing.T) {
 	const n = 100000
-	tt, s := hTable(n, false)
-	s.ScrollToEnd()
-	wantLastAboveBar(t, tt, s, n, "ScrollToEnd")
+	tt, l := hTable(n, false, false)
+	l.ScrollToEnd()
+	wantLastAboveBar(t, tt, l, n, "ScrollToEnd")
 }
 
 func TestTableCtrlEndKeepsLastRowAboveHorizontalBar(t *testing.T) {
 	const n = 100000
-	tt, s := hTable(n, false)
+	tt, l := hTable(n, false, false)
 	tt.Click("r0c0")
 	tt.Key(0, KeyEnd)
-	wantLastAboveBar(t, tt, s, n, "End")
-	if runtime.GOOS == "darwin" {
-		return // Ctrl+End moves the cursor only elsewhere (list.go keys)
+	wantLastAboveBar(t, tt, l, n, "End")
+	if macKeys {
+		return // Ctrl+End moves the cursor only elsewhere
 	}
-	tt, s = hTable(n, false)
+	tt, l = hTable(n, false, false)
 	tt.Click("r0c0")
 	tt.Key(Ctrl, KeyEnd)
-	wantLastAboveBar(t, tt, s, n, "Ctrl+End")
+	wantLastAboveBar(t, tt, l, n, "Ctrl+End")
 }
 
 func TestTableScrollIntoViewLastRowKeepsItAboveHorizontalBar(t *testing.T) {
 	const n = 1000
-	tt, s := hTable(n, false)
-	s.ScrollIntoView(n - 1)
-	wantLastAboveBar(t, tt, s, n, "ScrollIntoView")
+	tt, l := hTable(n, false, false)
+	l.ScrollTo(n-1, style.Start)
+	wantLastAboveBar(t, tt, l, n, "ScrollTo")
 }
 
 func TestTableFollowEndKeepsLastRowAboveHorizontalBar(t *testing.T) {
 	const n = 1000
-	tt, s := hTable(n, false)
-	s.FollowEnd = true
-	s.ScrollToEnd()
-	wantLastAboveBar(t, tt, s, n, "FollowEnd")
+	tt, l := hTable(n, false, true)
+	wantLastAboveBar(t, tt, l, n, "FollowEnd")
 }
 
 func TestTableRTLScrolledToEndKeepsLastRowAboveHorizontalBar(t *testing.T) {
 	const n = 1000
-	tt, s := hTable(n, true)
-	s.ScrollToEnd()
-	wantLastAboveBar(t, tt, s, n, "RTL ScrollToEnd")
+	tt, l := hTable(n, true, false)
+	l.ScrollToEnd()
+	wantLastAboveBar(t, tt, l, n, "RTL ScrollToEnd")
 }
 
 // A List that scrolls sideways, with rows wider than it, is the same.
 func TestListScrollXScrolledToEndKeepsLastRowAboveHorizontalBar(t *testing.T) {
 	const n = 1000
-	s := &ListState{}
-	tt := coreNewTester(func(c *context) {
-		l := coreList(c, s, n, func(i int) { coreBox(c).Width(900).Height(30) }).Grow(1)
-		l.flags |= flagScrollX
-		l.rowMinW = 900
-	}, 400, 300)
+	var l *ListElement[int, int]
+	tt := NewTester(func() { l = List(ints(n), self, textRow).RowHeight(30).RowWidth(900) }, 400, 300)
 	tt.Frame()
-	s.ScrollToEnd()
-	wantLastAboveBar(t, tt, s, n, "List ScrollX")
+	l.ScrollToEnd()
+	wantLastAboveBar(t, tt, l, n, "List RowWidth")
 }
 
 // A table that fits sideways reserves nothing: its last row ends at the
 // bottom, as before.
 func TestTableWithoutHorizontalScrollKeepsItsLastRowAtTheBottom(t *testing.T) {
 	const n = 1000
-	s := &ListState{}
+	var l *ListElement[int, int]
 	cols := []TableColumn{{Title: "A", Width: 100, Fixed: true}, {Title: "B", Width: 100, Fixed: true}}
-	tt := coreNewTester(func(c *context) {
-		coreTable(c, s, cols, n, func(row, col int) { coreTextf(c, "r%dc%d", row, col) }).Grow(1)
+	tt := NewTester(func() {
+		l = Table(ints(n), self, cols, func(row, col int) { Textf("r%dc%d", row, col) }).Rows
 	}, 400, 300)
-	s.ScrollToEnd()
+	l.ScrollToEnd()
 	tt.Frame()
 	tt.Frame()
-	if r, ok := rowBox(tt, s, n-1); !ok || r.Y+r.H != 300 {
+	if r, ok := rowBox(l, n-1); !ok || r.Y+r.H != 300 {
 		t.Errorf("the last row is at %v (built %v); want it to end at 300", r, ok)
+	}
+}
+
+// A list as high as its rows does not scroll for the room of its bar.
+func TestListAsHighAsItsRowsKeepsNoRoomForItsBar(t *testing.T) {
+	var l *ListElement[int, int]
+	tt := NewTester(func() {
+		Column().Children(func() {
+			l = List(ints(4), self, textRow).RowHeight(30).RowWidth(900).Style(style.Padding(0), style.Grow(0))
+		})
+	}, 400, 300)
+	tt.Frame()
+	if off, content, view := l.v.bar(); content > view || off != 0 {
+		t.Errorf("it scrolls: %v of rows in %v", content, view)
 	}
 }
 
@@ -125,15 +137,15 @@ func TestTableWithoutHorizontalScrollKeepsItsLastRowAtTheBottom(t *testing.T) {
 // moves no row.
 func TestTableHoverDoesNotMoveRowsOfAHorizontalBar(t *testing.T) {
 	const n = 1000
-	tt, s := hTable(n, false)
-	s.ScrollToEnd()
+	tt, l := hTable(n, false, false)
+	l.ScrollToEnd()
 	tt.Frame()
 	tt.Frame()
-	before, _ := rowBox(tt, s, n-1)
-	tt.Move(200, 150)
+	before, _ := rowBox(l, n-1)
+	tt.MoveTo(Point{200, 150})
 	tt.Frame()
 	tt.Frame()
-	if after, _ := rowBox(tt, s, n-1); after != before {
+	if after, _ := rowBox(l, n-1); after != before {
 		t.Errorf("hover moved the last row from %v to %v", before, after)
 	}
 }

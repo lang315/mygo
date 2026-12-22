@@ -13,8 +13,10 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/internal/bridge"
+	"github.com/egoist/mygo/internal/jsexpr"
 	"github.com/egoist/mygo/internal/jsonlite"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/schemehook"
 )
 
 // What windows say to the bridge in their pages, and what they hear from
@@ -31,7 +33,28 @@ func (w *Window) bridgeScript() string {
 		Locale:   App.Locale(),
 		Dir:      appDir(),
 		Fit:      w.fitLimits(),
+		IPC:      ipcConfig(),
 	})
+}
+
+// fetchIPC tells whether the bridge posts its messages with fetch
+// (bridge.IPC) rather than to the script message handler, which the
+// backend says: older WebKit on macOS turns the body of every script
+// message into an Objective-C object with JavaScriptCore on the main
+// thread, whose garbage collector can then catch that thread running Go
+// code, on a stack it does not expect, and crash the app (#3131).
+var fetchIPC = func() bool {
+	b, ok := backend().(interface{ BridgeFetch() bool })
+	return ok && b.BridgeFetch()
+}
+
+// ipcConfig returns where the bridge posts its messages with fetch, or
+// nil where it posts them to the script message handler.
+func ipcConfig() *bridge.IPC {
+	if !fetchIPC() {
+		return nil
+	}
+	return &bridge.IPC{Schemes: schemehook.Schemes(), Path: bridge.IPCPath, Origin: frontendScheme + "://localhost"}
 }
 
 // fitLimits returns the limits of the size of a window that takes its
@@ -71,8 +94,12 @@ func (w *Window) zoomChanged() {
 const preferencesScriptIndex = 1
 
 // pageScripts are the scripts a page of the window gets at document start:
-// the bridge, the preferences of the page and the preload script.
+// the bridge, the preferences of the page and the preload script. A build
+// with mygo_nowebview has no page, nor the bridge.
 func (w *Window) pageScripts() []platform.UserScript {
+	if noWebView {
+		return nil
+	}
 	scripts := []platform.UserScript{{Source: w.bridgeScript()}, {Source: preferencesScript()}}
 	if w.preload != "" {
 		scripts = append(scripts, platform.UserScript{Source: w.preload, AllFrames: w.preloadAllFrames})
@@ -106,8 +133,11 @@ func (w *Window) sendLocale() {
 
 // pagesLocaleChanged tells the pages of every window the language the app
 // shows, and makes it the one of the pages they load later. Main thread
-// only.
+// only. A build with mygo_nowebview has no page, nor the bridge.
 func pagesLocaleChanged(locale string) {
+	if noWebView {
+		return
+	}
 	msg, err := localeEvent(locale)
 	if err != nil {
 		return
@@ -133,8 +163,12 @@ func preferencesScript() string {
 }
 
 // sendPreferences tells the pages that the desktop's preferences changed.
-// Main thread only.
+// Main thread only. A build with mygo_nowebview has no page, nor the
+// preferences' JSON.
 func sendPreferences() {
+	if noWebView {
+		return
+	}
 	prefs, script := Theme.preferences(), preferencesScript()
 	for _, w := range pageWindows() {
 		w.sendPreferences(prefs, script)
@@ -162,24 +196,6 @@ func (w *Window) sendPreferences(prefs ThemePreferences, script string) {
 // decodeResult decodes the JSON result of eval into v.
 func decodeResult(raw []byte, v any) error { return json.Unmarshal(raw, v) }
 
-const (
-	// evalStart and evalEnd run code as an async arrow function, out of
-	// reach of the wrapper's own names, and answer with its result as JSON.
-	// A document that goes away never settles what it was waiting for, and
-	// WebKit answers for its promise only once the garbage collector takes
-	// it, which never happens while the page keeps it, as the back-forward
-	// cache keeps pages whole. So until the code answers, the page's
-	// pagehide answers that it was left. Listening is best effort: a page
-	// that replaced addEventListener or removeEventListener still gets its
-	// answers, as before.
-	evalStart = "return(async p=>{let h;try{return JSON.stringify({ok:true,v:await new Promise((ok,no)=>{try{addEventListener('pagehide',h=()=>no(h),true)}catch{}p.then(ok,no)})})}catch(e){return JSON.stringify(e===h?{left:true}:{ok:false,e:String(e&&e.message||e)})}finally{try{removeEventListener('pagehide',h,true)}catch{}}})((async()=>"
-	evalEnd   = ")())"
-	// The expression form: compile errors mean code is not an expression.
-	evalExpr = evalStart + "(\n%s\n)" + evalEnd
-	// The statement form runs code as a function body.
-	evalBody = evalStart + "{\n%s\n}" + evalEnd
-)
-
 // evalCanceled, a hook of tests, runs after eval delivered the
 // cancellation of its context. Cancellations run on goroutines of their
 // own, which may outlive the test that set it, so it is atomic.
@@ -206,6 +222,13 @@ func (w *Window) eval(ctx context.Context, code string) (jsontext.Value, error) 
 	})
 	defer stop()
 
+	// Code that cannot be an expression runs as a function body at once:
+	// WebKit tells the page's error event of a script that does not compile
+	// ("Script error."). Read here, off the main thread: a big script takes
+	// a while.
+	expr := jsexpr.Expr(code)
+	notExpr := jsexpr.NotExpression(expr)
+
 	ran := false
 	var off func()
 	w.do(func(n platform.Window) {
@@ -218,8 +241,16 @@ func (w *Window) eval(ctx context.Context, code string) (jsontext.Value, error) 
 		}
 		// The page of a closed window never answers.
 		off = w.onClosed.add(func() { deliver(ch, result{err: errDestroyed}) }, false)
-		expr := strings.TrimRight(code, " \t\r\n;")
-		n.CallAsyncFunction(fmt.Sprintf(evalExpr, expr), func(res string, err error) {
+		body := func(n platform.Window) {
+			n.CallAsyncFunction(fmt.Sprintf(jsexpr.BodyForm, code), func(res string, err error) {
+				deliver(ch, result{raw: res, err: err})
+			})
+		}
+		if notExpr {
+			body(n)
+			return
+		}
+		n.CallAsyncFunction(fmt.Sprintf(jsexpr.ExprForm, expr), func(res string, err error) {
 			if err == nil {
 				deliver(ch, result{raw: res})
 				return
@@ -237,9 +268,7 @@ func (w *Window) eval(ctx context.Context, code string) (jsontext.Value, error) 
 					deliver(ch, result{err: errDestroyed})
 					return
 				}
-				w.native.CallAsyncFunction(fmt.Sprintf(evalBody, code), func(res string, err error) {
-					deliver(ch, result{raw: res, err: err})
-				})
+				body(w.native)
 			})
 		})
 	})
@@ -392,9 +421,11 @@ func (w *Window) handleMessage(msg string) {
 	// Calls are decoded and executed off the main thread. The page context
 	// is captured here so a navigation cannot slip in between.
 	if len(msg) > 12 && msg[:12] == `{"t":"call",` {
-		if w.hostile() {
-			// Rejected right away, without a goroutine per message.
-			handleCall(w, nil, msg, false)
+		if !w.trusted {
+			// Refused right away, without a goroutine per message, and
+			// without decoding its arguments, which could expand many
+			// times over in the decoder.
+			refuseCall(w, msg)
 			return
 		}
 		go handleCall(w, w.pageContext(), msg, w.trusted)
@@ -406,6 +437,9 @@ func (w *Window) handleMessage(msg string) {
 	// one written otherwise falls through and is dropped, which only the
 	// page's own bridge could do, and it never does.
 	if len(msg) > 16 && msg[:16] == `{"t":"src-push",` {
+		if !w.trusted {
+			return // a page that may not call holds no sources either
+		}
 		if hooks := sourceHooksPtr.Load(); hooks != nil {
 			if c, k, p, err := parseSourcePush(stringBytes(msg)); err == nil {
 				hooks.message(w, c, k, p, false)
@@ -476,6 +510,9 @@ func (w *Window) handleMessage(msg string) {
 	case "chan-close":
 		w.pageClosedChannel(m.C, m.K)
 	case "src-end":
+		if !w.trusted {
+			return // a page that may not call holds no sources either
+		}
 		if hooks := sourceHooksPtr.Load(); hooks != nil {
 			hooks.message(w, m.C, m.K, nil, true)
 		}

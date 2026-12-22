@@ -773,10 +773,10 @@ func TestCalcDisabled(t *testing.T) {
 		t.Fatal("ShowPopup opened the calculator of a disabled CalcEdit")
 	}
 	r := calcKey(tt, l10n.Open()).Bounds()
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(r.Center())
 	tt.Settle()
 	f := in.Bounds()
-	tt.ClickAt(f.X+f.W/2, f.Y+f.H/2)
+	tt.ClickAt(f.Center())
 	tt.Key(ui.Alt, ui.KeyDown)
 	tt.Type("9")
 	tt.Settle()

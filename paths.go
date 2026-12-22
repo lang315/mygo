@@ -85,10 +85,10 @@ func (a *Application) SetPath(name PathName, path string) {
 }
 
 func defaultPath(name PathName) (path string, create bool, err error) {
-	home, _ := os.UserHomeDir()
 	switch name {
 	case PathHome:
-		return home, false, nil
+		home, err := os.UserHomeDir()
+		return home, false, err
 	case PathAppData:
 		dir, err := os.UserConfigDir()
 		return dir, false, err
@@ -100,6 +100,10 @@ func defaultPath(name PathName) (path string, create bool, err error) {
 		return filepath.Join(dir, App.Name()), true, err
 	case PathLogs:
 		if runtime.GOOS == "darwin" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", false, err
+			}
 			return filepath.Join(home, "Library", "Logs", App.Name()), true, nil
 		}
 		dir, err := os.UserConfigDir()
@@ -121,7 +125,12 @@ func defaultPath(name PathName) (path string, create bool, err error) {
 		exe, err := os.Executable()
 		return exe, false, err
 	case PathDesktop, PathDocuments, PathDownloads, PathMusic, PathPictures, PathVideos:
-		return userDir(home, name), false, nil
+		// Where the user moved it on Windows, as the shell knows it.
+		if p := knownFolder(name); p != "" {
+			return p, false, nil
+		}
+		path, err := userDir(name)
+		return path, false, err
 	}
 	return "", false, fmt.Errorf("mygo: unknown path %q", name)
 }
@@ -156,7 +165,7 @@ func goBuildTemp(dir string) bool {
 
 // userDir resolves the user's standard folders, honoring the XDG user dirs
 // configuration on Linux.
-func userDir(home string, name PathName) string {
+func userDir(name PathName) (string, error) {
 	folder := map[PathName]string{
 		PathDesktop: "Desktop", PathDocuments: "Documents", PathDownloads: "Downloads",
 		PathMusic: "Music", PathPictures: "Pictures", PathVideos: "Videos",
@@ -178,16 +187,25 @@ func userDir(home string, name PathName) string {
 					k, v, ok := strings.Cut(strings.TrimSpace(s.Text()), "=")
 					if ok && k == key {
 						v = strings.Trim(v, `"`)
-						return strings.Replace(v, "$HOME", home, 1)
+						if filepath.IsAbs(v) {
+							return v, nil
+						}
+						if v == "$HOME" || strings.HasPrefix(v, "$HOME/") {
+							home, err := os.UserHomeDir()
+							if err != nil {
+								return "", err
+							}
+							return strings.Replace(v, "$HOME", home, 1), nil
+						}
 					}
 				}
-				if s.Err() != nil {
-					// On purpose, though it is what follows anyway: the file is
-					// optional, and a read error keeps the default.
-					return filepath.Join(home, folder)
-				}
+				// A read error keeps the default, as the file is optional.
 			}
 		}
 	}
-	return filepath.Join(home, folder)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, folder), nil
 }

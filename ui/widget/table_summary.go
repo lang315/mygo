@@ -1,8 +1,8 @@
 package widget
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // enableSummaries gives the grid its row of summaries: a column has a
@@ -11,16 +11,13 @@ import (
 // Summary over the rows shown; the row's state and work are gridFooter's.
 // Before the table is shared.
 func (t *DataGridViewWidget[T, K]) enableSummaries() {
-	f := &gridFooter{version: &t.list.Version, seq: &t.src.seq, disabled: &t.disabled}
-	for i := range t.cols {
-		f.titles = append(f.titles, t.cols[i].Title)
-	}
-	f.summary = func(i int) string {
-		s := t.cols[i].Summary
-		if s == nil {
+	s := &gridFooter{cols: len(t.cols)}
+	s.summary = func(i int) string {
+		fn := t.cols[i].Summary
+		if fn == nil {
 			return ""
 		}
-		return s(func(yield func(*T) bool) { // the rows shown, in their order
+		return fn(func(yield func(*T) bool) { // the rows shown, in their order
 			for p := range t.view.Len() {
 				if !yield(&t.src.rows[t.view.Row(p)]) {
 					return
@@ -28,143 +25,79 @@ func (t *DataGridViewWidget[T, K]) enableSummaries() {
 			}
 		})
 	}
-	t.footer, t.summarize = f, f.frame
+	t.footer, t.summarize = s, s.update
 }
 
-// headCell is a cell of the header as the table built it, with its column's
-// title, alignment, and whether it is the index column (Fixed).
-type headCell struct {
-	cell  ui.Element
-	title string
-	align ui.Align
-	fixed bool
-}
-
-// gridFooter is the state of a DataGridView's row of summaries. Its cells
-// are placed where the header's were laid out in the last frame; a paint
-// that finds them laid out elsewhere asks for one more frame, so a resize, a
-// move or a scroll settles at once.
+// gridFooter is the state of a DataGridView's row of summaries, whose cells ui
+// places under the columns (TableElement.Totals).
 type gridFooter struct {
-	heads []headCell // the header's cells of this build, in order (headerCell)
-	// summary runs the Summary of the grid's column i, "" for none; titles
-	// are the columns' titles, which tell them apart.
+	// summary runs the Summary of the grid's column i, "" for none, of cols.
 	summary func(i int) string
-	titles  []string
-	// The grid's: the view's version as given to ui (ListState.Version), the
-	// source's change, and whether it is disabled.
-	version, seq *uint64
-	disabled     *bool
-	// texts are the columns' Summary texts, as of known's version and seq.
+	cols    int
+	// texts are the columns' Summary texts, as of the view's version atVer and
+	// the source's change atSeq; gen counts their changes.
 	texts        []string
-	known        bool
+	gen          uint64
 	atVer, atSeq uint64
-	placed       []ui.Rect // the bounds of the header's cells the cells were placed by
-	at           ui.Rect   // the row's bounds, which they were placed in
-	row          ui.Element
-	c            *ui.Context
-	check        func(*ui.Painter, ui.Rect) // checkPlaces, made once
-	builds       int                        // test hook: how many builds built the row
+	builds       int // test hook: how many times the row was made
 }
 
-// frame is the grid's summarize: it works the texts out again when the rows
-// shown changed, and builds the row. A Summary's panic is reported as a
-// handler's, on the event goroutine, and leaves its text empty. Under mu,
-// after the table built.
-func (f *gridFooter) frame(c *ui.Context) {
-	if v, s := *f.version, *f.seq; !f.known || v != f.atVer || s != f.atSeq {
-		f.known, f.atVer, f.atSeq = true, v, s
-		f.texts = f.texts[:0]
-		for i := range f.titles {
-			text := ""
-			if v, stack, panicked := runColumnFn(func() { text = f.summary(i) }); panicked {
-				Post(func() { report(v, stack) })
-			}
-			f.texts = append(f.texts, text)
+// update is the grid's summarize: it works the texts out again when the rows
+// shown changed, and returns their gen. A Summary's panic is reported as a
+// handler's, on the event goroutine, and leaves its text empty. Under mu.
+func (s *gridFooter) update(ver, seq uint64) uint64 {
+	if s.gen > 0 && ver == s.atVer && seq == s.atSeq {
+		return s.gen
+	}
+	s.atVer, s.atSeq = ver, seq
+	s.gen++
+	s.texts = make([]string, s.cols)
+	for i := range s.texts {
+		if v, stack, panicked := runColumnFn(func() { s.texts[i] = s.summary(i) }); panicked {
+			Post(func() { report(v, stack) })
 		}
 	}
-	f.build(c)
+	return s.gen
 }
 
-// build builds the row under the table: the header's height, its fill (the
-// skin's GridHeader look on each cell, else the table's), a cell under each
-// of the header's, as wide, the index column's empty. The cells follow one
-// another, with a gap where the header has one (its check boxes); a cell the
-// header scrolled past the row's start keeps its part in view. Under mu,
-// while building.
-func (f *gridFooter) build(c *ui.Context) {
-	f.builds++
-	th := c.Theme()
-	h := th.Metrics.HeaderHeight
-	if h <= 0 {
-		h = th.Metrics.RowHeight
-	}
-	if h <= 0 {
-		h = th.Space(8)
-	}
-	row := ui.Row(c).Height(h + 2).Shrink(0).Clip() // its border takes 1 DIP above and below
-	frameList(c, row)
-	f.row, f.c, f.at = row, c, row.Bounds()
-	if f.check == nil {
-		f.check = f.checkPlaces
-	}
-	if !c.Measuring() {
-		row.Draw(f.check)
-	}
-	f.placed = f.placed[:0]
-	row.Children(func() {
-		x := float32(0) // where the next cell goes, from inside the row's border
-		for i := range f.heads {
-			b := f.heads[i].cell.Bounds()
-			f.placed = append(f.placed, b)
-			left := b.X - f.at.X - 1
-			from := max(left, x)
-			if b.W <= 0 || left+b.W <= from { // not laid out yet (the paint asks for the frame that places it), or scrolled past
-				continue
-			}
-			if from > x {
-				ui.Row(c).Width(from - x).Shrink(0)
-			}
-			f.cell(c, &f.heads[i], left+b.W-from, h)
-			x = left + b.W
+// footer makes the row of summaries under the table: the header's height and its
+// look, a cell under each of the header's, the index column's empty. The check
+// boxes' column has none.
+func (f *gridFrame[T, K]) footer(s *gridFooter) {
+	s.builds++
+	row := f.tb.Totals(func(cell ui.Element, col int) {
+		ci, ok := f.columnOf(col)
+		if !ok {
+			cell.Role(ui.RoleNone)
+			return
 		}
+		f.headerCell(cell)
+		if ci < 0 {
+			return
+		}
+		ui.Text(func() string {
+			f.sums.Get()
+			mu.Lock()
+			defer mu.Unlock()
+			return s.texts[ci]
+		}).Style(style.SingleLine(true), style.FontWeight(style.Semibold))
 	})
+	row.Style(style.Height(f.headerHeight() + 2)) // its border takes 1 DIP above and below
+	f.t.frameList(f.c, row)
 }
 
-// cell builds the cell under the header's cell hc, w wide and h high, with
-// the text of its column's Summary, the header's text size, and the skin's
-// GridHeader look.
-func (f *gridFooter) cell(c *ui.Context, hc *headCell, w, h float32) {
-	text := ""
-	for i, title := range f.titles {
-		if !hc.fixed && title == hc.title && i < len(f.texts) {
-			text = f.texts[i]
+// columnOf returns the index in the grid's columns of ui's column col, -1 for
+// the index column, and false for the check boxes' column.
+func (f *gridFrame[T, K]) columnOf(col int) (ci int, ok bool) {
+	if f.checks {
+		if col--; col < 0 {
+			return 0, false
 		}
 	}
-	th := c.Theme()
-	cell := ui.Row(c).Width(w).Height(h).Shrink(0).Padding(0, th.Space(2.5)).AlignItems(ui.Center).
-		Justify(hc.align).Clip().Role(ui.RoleCell)
-	if tk, scale := skinOf(c); tk != nil {
-		cell.FontSize(tk.Label.Size * scale)
+	if f.numbered {
+		if col--; col < 0 {
+			return -1, true
+		}
 	}
-	if look := lookOf(skinhook.KindGridHeader); look != nil {
-		st := look.effective(th.Dark, false, false, false, false, *f.disabled)
-		st.apply(c, cell, f) // f keys the text color's animation, as a control's textKey
-	}
-	if text != "" {
-		cell.Children(func() { ui.Text(c, text).SingleLine().FontWeight(600) })
-	}
-}
-
-// checkPlaces is the row's paint: it asks for one more frame when the
-// header's cells, or the row, are laid out elsewhere than the cells were
-// placed by, as after a column was resized, moved or scrolled.
-func (f *gridFooter) checkPlaces(*ui.Painter, ui.Rect) {
-	moved := f.row.Bounds().X != f.at.X || len(f.placed) != len(f.heads)
-	for i := 0; !moved && i < len(f.heads); i++ {
-		b, p := f.heads[i].cell.Bounds(), f.placed[i]
-		moved = b.X != p.X || b.W != p.W
-	}
-	if moved {
-		f.c.Invalidate()
-	}
+	return f.vis[col], true
 }

@@ -29,7 +29,7 @@ func TestCopyFuncServesCtrlCAndTheEditMenuAlike(t *testing.T) {
 	tt := tester(t, tb)
 	click(t, tt, "Name") // ann, bob, cat
 	click(t, tt, "cat")
-	if err := tt.ClickWith(ui.Cmd, "ann"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "ann"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyC)

@@ -21,7 +21,7 @@ func fullScreenPeer() {
 	mygo.App.WhenReady(func() {
 		go func() {
 			w := mygo.NewWindow(mygo.WindowOptions{Title: "Full screen", Width: 400, Height: 300,
-				Content: ui.View(func(c *ui.Context) { ui.Text(c, "full screen") })})
+				Content: ui.View(func() { ui.Text("full screen") })})
 			w.Focus()
 			w.SetFullScreen(true)
 			if wait.Poll(w.IsFullScreen) {

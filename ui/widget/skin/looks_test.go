@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 	"github.com/egoist/mygo/ui/widget/tw"
@@ -134,7 +134,7 @@ func TestBlankLooksAreNone(t *testing.T) {
 
 // Palettes, accents and densities keep the looks.
 func TestLooksSurviveTheOtherWiths(t *testing.T) {
-	s := Calm.WithLooks(allLooks).WithPalette(Teal).WithDensity(Compact).WithAccent(ui.Hex("#7c3aed"))
+	s := Calm.WithLooks(allLooks).WithPalette(Teal).WithDensity(Compact).WithAccent(style.Hex("#7c3aed"))
 	if s.Looks() != allLooks {
 		t.Errorf("Looks() = %+v after the other Withs, want %+v", s.Looks(), allLooks)
 	}
@@ -161,7 +161,7 @@ func TestDocLooksParse(t *testing.T) {
 // A class tw does not know is skipped, the rest of the look applies, and the
 // skin still works.
 func TestBadClassSkipped(t *testing.T) {
-	red := ui.Hex("#dc2626") // red-600
+	red := style.Hex("#dc2626") // red-600
 	s := Calm.WithLooks(Looks{Button: "bg-nonsense bg-red-600"})
 	for _, dark := range []bool{false, true} {
 		t.Run(appearance(dark), func(t *testing.T) {

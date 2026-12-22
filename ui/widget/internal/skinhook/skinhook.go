@@ -4,22 +4,23 @@
 // package.
 //
 // A reader reads through Get while it builds or paints a frame, and never
-// keeps a value past that frame unless it keys it by the theme's
-// generation: skin.Use ends with ui.SetDefaultThemes, whose generation bump
-// is what tells kept rows and caches that the tokens changed. Get returns
+// keeps a value past that frame unless it follows the skin: skin.Use ends
+// with Changed, which tells the windows showing controls that the tokens
+// changed. Get returns
 // nil when no skin is on, and the reader keeps its plain look.
 package skinhook
 
 import (
 	"sync/atomic"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // Family is a semantic role: its base fill, the fill hovered and pressed,
 // the subtle fill and its border, text on the subtle fill and text on the
 // base.
-type Family struct{ Base, Hover, Pressed, Subtle, Border, Text, On ui.Color }
+type Family struct{ Base, Hover, Pressed, Subtle, Border, Text, On style.Color }
 
 // Type is a role of text: its size in DIPs and its weight (100 to 900).
 // The text keeps its own line height.
@@ -31,26 +32,26 @@ type Type struct {
 // Shadow is a drop shadow: its offset down, blur, spread and color.
 type Shadow struct {
 	Y, Blur, Spread float32
-	Color           ui.Color
+	Color           style.Color
 }
 
 // Tokens are every value a skin decides in one appearance.
 type Tokens struct {
 	// The layers: Chrome under the frame (header, menus, tool and status
 	// strips), Background under the work area.
-	Chrome, Background ui.Color
+	Chrome, Background style.Color
 	// Border divides; BorderStrong ends headers and the window.
-	Border, BorderStrong ui.Color
+	Border, BorderStrong style.Color
 	// Text, TextMuted (secondary) and TextPlaceholder, the placeholder of a
 	// TextBox and a MultilineTextBox.
-	Text, TextMuted, TextPlaceholder ui.Color
+	Text, TextMuted, TextPlaceholder style.Color
 	// The face of a control at rest, hovered and pressed.
-	Surface, SurfaceHover, SurfacePressed ui.Color
+	Surface, SurfaceHover, SurfacePressed style.Color
 	// ButtonBorder outlines buttons; ControlBorder inputs, check boxes and a
 	// switch that is off.
-	ButtonBorder, ControlBorder ui.Color
+	ButtonBorder, ControlBorder style.Color
 	// Selection is selected text; RowHover and RowSelected rows.
-	Selection, RowHover, RowSelected ui.Color
+	Selection, RowHover, RowSelected style.Color
 
 	// The families. Of Accent, Subtle and Text take no effect yet. Badges and
 	// info bars draw Info's, Success's, Warning's and Danger's Subtle (their
@@ -61,7 +62,7 @@ type Tokens struct {
 	// colors.
 	Info Family
 	// Chart colors the series and slices of charts, in order.
-	Chart [8]ui.Color
+	Chart [8]style.Color
 
 	// The sizes, in DIPs at text scale 1: the heights of controls, of table
 	// and list rows, of their headers, of the rows of a settings page
@@ -179,4 +180,46 @@ func Look(k Kind) any {
 		return l[k]
 	}
 	return nil
+}
+
+// RowText returns the text of a selected row under t, which package skin picks
+// and sets as it is linked: there are tokens only with it.
+var RowText func(t *Tokens) style.Color
+
+var themes atomic.Pointer[[2]*ui.Theme]
+
+// SetThemes makes light and dark the themes of the active skin; nil, nil
+// for none. Call it from any goroutine.
+//
+// ui has no default themes of the process, only a window's
+// (Context.SetThemes), so package widget sets them on the windows that show
+// its controls (Changed).
+func SetThemes(light, dark *ui.Theme) {
+	if light == nil || dark == nil {
+		themes.Store(nil)
+		return
+	}
+	themes.Store(&[2]*ui.Theme{light, dark})
+}
+
+// Themes returns what SetThemes set, nil, nil for none.
+func Themes() (light, dark *ui.Theme) {
+	if p := themes.Load(); p != nil {
+		return p[0], p[1]
+	}
+	return nil, nil
+}
+
+var changed atomic.Pointer[func()]
+
+// OnChange sets the function Changed calls: package widget's, which
+// restyles its controls.
+func OnChange(fn func()) { changed.Store(&fn) }
+
+// Changed tells package widget that the skin changed. Call it after Set,
+// SetLooks and SetThemes, from any goroutine.
+func Changed() {
+	if fn := changed.Load(); fn != nil {
+		(*fn)()
+	}
 }

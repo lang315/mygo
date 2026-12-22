@@ -2,7 +2,7 @@ package widget
 
 import (
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // Clipboard is the system clipboard.
@@ -39,8 +39,11 @@ func SetTheme(t Theme) { mygo.Theme.SetSource(t) }
 // color leaves the theme's. Every window follows, as the appearance changes.
 // Call it once at startup.
 //
-//	widget.SetControlBorder(ui.Hex("#6b7280"), ui.Hex("#9ca3af")) // gray-500, gray-400
-func SetControlBorder(light, dark ui.Color) { ui.SetControlBorder(light, dark) }
+//	widget.SetControlBorder(style.Hex("#6b7280"), style.Hex("#9ca3af")) // gray-500, gray-400
+func SetControlBorder(light, dark style.Color) {
+	controlBorders.Store(&[2]style.Color{light, dark})
+	skinChanged()
+}
 
 // IsDark reports whether the app draws dark.
 func IsDark() bool { return mygo.Theme.IsDark() }

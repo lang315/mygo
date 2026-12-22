@@ -118,13 +118,11 @@ func TestResponseBodyEndsWhileWritten(t *testing.T) {
 		var b responseBody
 		b.start(0)
 		var wg sync.WaitGroup
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for b.write(chunk) == nil {
 			}
-		}()
-		for i := 0; i < 3; i++ {
+		})
+		for range 3 {
 			_ = b.write(chunk)
 		}
 		b.free()

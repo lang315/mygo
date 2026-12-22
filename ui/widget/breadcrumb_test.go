@@ -56,3 +56,14 @@ func TestBreadCrumbLastIsCurrent(t *testing.T) {
 		t.Fatal("the last item is a link")
 	}
 }
+
+// currents are the names of the elements that are the current page.
+func currents(tt *Tester) []string {
+	var names []string
+	for _, a := range tt.AccessAll() {
+		if a.Current == ui.CurrentPage {
+			names = append(names, a.Name)
+		}
+	}
+	return names
+}

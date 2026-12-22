@@ -5,9 +5,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/internal/i18nlink"
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // PanelText holds the words of a table's bottom panel: the formats of its
@@ -41,6 +42,9 @@ func (t *DataGridViewWidget[T, K]) BottomPanel() *DataGridViewWidget[T, K] {
 		keyword = TextBox().SetPlaceholder(l10n.TableKeyword()).OnEnter(t.searchPanel).SetSize(240, 0)
 		button = Button("").OnClick(t.searchPanel) // counts sets its text
 		search = HBox(12).Add(column, keyword, button)
+		search.after = func(_ *ui.Context, e ui.Element) { // JoinSearch changes it
+			e.Style(style.Gap(read(&search.core, func() float32 { return search.spacing })))
+		}
 		panel.PackEnd(search, false, false)
 	}
 	t.change(func() {
@@ -162,6 +166,26 @@ func (t *DataGridViewWidget[T, K]) Search(column, keyword string) *DataGridViewW
 	return t
 }
 
+// refilter gives the view the rows' filter: the search's and the columns'
+// together, nil when none filters.
+// OnSelectionChanged runs when that hides or shows selected rows. Under mu.
+func (t *DataGridViewWidget[T, K]) refilter() {
+	var before []K
+	t.selSeen = nil // the shown selection is taken anew under the new filter
+	watch := t.onSelChanged != nil && t.chosen.value.Len() > 0
+	if watch {
+		before = t.shown(&t.chosen.value)
+	}
+	t.filter = t.search
+	if t.withFilters != nil {
+		t.filter = t.withFilters(t.search)
+	}
+	t.view.SetFilter(t.filter)
+	if watch && !sameKeys(before, t.shown(&t.chosen.value)) {
+		t.selectionChanged()
+	}
+}
+
 // sameKeys reports whether a and b, keys each once, hold the same keys.
 func sameKeys[K comparable](a, b []K) bool {
 	if len(a) != len(b) {
@@ -212,15 +236,17 @@ type panelWords struct {
 	total, sel, chk, find string
 }
 
-// counts sets the panel's counts, and its words. They are worked out again
-// only when a count, the language or PanelText changed: through the catalog
-// each costs allocations, in every frame. Under mu, while building.
-func (t *DataGridViewWidget[T, K]) counts() {
+// counts sets the panel's counts, and its words, once the window took the
+// changes of the rows. They are worked out again only when a count, the
+// language or PanelText changed. Under mu, after sync.
+func (t *DataGridViewWidget[T, K]) counts(locale string) {
 	rows := len(t.src.rows)
 	selected, checked := t.panelCounts()
-	locale, catalogs := "", uint64(0)
-	if !t.textSet {
-		locale, catalogs = i18n.Locale(), i18nlink.Version()
+	catalogs := uint64(0)
+	if t.textSet {
+		locale = ""
+	} else {
+		catalogs = i18nlink.CatalogVersion.Load()
 	}
 	w := &t.words
 	if !w.ok || w.rows != rows || w.selected != selected || w.check != checked || w.locale != locale || w.catalogs != catalogs || w.set != t.textSet {
@@ -233,14 +259,19 @@ func (t *DataGridViewWidget[T, K]) counts() {
 			w.total, w.sel, w.chk = l10n.TableRows(rows), l10n.TableSelected(selected), l10n.TableChecked(checked)
 		}
 	}
-	search, total, sel, chk := w.find, w.total, w.sel, w.chk
-	if t.searchButton != nil {
-		t.searchButton.text = search
+	if b := t.searchButton; b != nil && b.text != w.find {
+		b.text = w.find
+		b.changed()
 	}
-	t.totalLabel.text, t.selectedLabel.text, t.checkedLabel.text = total, sel, chk
-	t.totalLabel.hidden = t.textSet && t.text.Rows == ""
-	t.selectedLabel.hidden = t.textSet && t.text.Selected == ""
-	t.checkedLabel.hidden = !t.checks || t.textSet && t.text.Checked == ""
+	say := func(l *LabelWidget, text string, hidden bool) {
+		if l.text != text || l.hidden != hidden {
+			l.text, l.hidden = text, hidden
+			l.changed()
+		}
+	}
+	say(t.totalLabel, w.total, t.textSet && t.text.Rows == "")
+	say(t.selectedLabel, w.sel, t.textSet && t.text.Selected == "")
+	say(t.checkedLabel, w.chk, !t.checks || t.textSet && t.text.Checked == "")
 }
 
 // countText is a count of n in format; a format with no verb, but %% at
@@ -262,8 +293,8 @@ type shownCounts struct {
 }
 
 // panelCounts returns how many rows shown are selected and checked. Under a
-// search it counts them only when the view, the source or the keys changed:
-// counts runs in every frame. Under mu, while building.
+// search it counts them only when the view, the source or the keys changed.
+// Under mu.
 func (t *DataGridViewWidget[T, K]) panelCounts() (selected, checked int) {
 	if t.filter == nil {
 		return t.chosen.value.Len(), t.checked.value.Len()

@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"github.com/egoist/mygo/style"
 	"math"
 	"strconv"
 	"strings"
@@ -24,47 +25,21 @@ import (
 // division by zero shows E, and changes nothing until C.
 type CalcEditWidget struct {
 	common[CalcEditWidget]
-	value     float64
-	decimals  int
-	onChange  func()
-	text      mirror[string] // the field's
-	typed     bool           // the user typed since the text was made from value
-	open      bool           // ui's Popover writes it while the view builds, under mu
-	wasOpen   bool           // open in the last build
-	refocus   bool           // the calculator closed by its keys: the field takes the keyboard back
-	seenHides int            // the hides the last build saw: a hide closes the calculator
-	calc      calcState
-	// Made once, so a frame at rest allocates nothing.
-	edit, children, toggle, face, keypad func()
-	panel                                func(ui.Element)
-	keys                                 func(ui.InputEvent) bool
-	openKey                              func(ui.TextKey) bool
-	rows                                 [calcRows]func()
-	clicks, faces                        [len(calcPad)]func()
-	in                                   ui.Element  // the build's text field
-	c                                    *ui.Context // the build's, under mu while building
+	value    float64
+	decimals int
+	onChange func()
+	text     mirror[string] // the field's: made from value, or what the user typed
+	open     mirror[bool]
+	wasOpen  bool // open as the windows last saw it: the calculator starts as it opens
+	calc     calcState
 }
 
 // CalcEdit makes a field of 0, with 2 decimals and the calculator closed.
 func CalcEdit() *CalcEditWidget {
 	e := &CalcEditWidget{decimals: 2}
 	e.text.set(e.format(0))
-	e.edit = e.typedIn
-	e.children = e.buildChildren
-	e.toggle = func() { mu.Lock(); e.open = !e.open; mu.Unlock() }
-	e.face = e.buildFace
-	e.keypad = e.buildKeypad
-	e.panel = e.buildPanel
-	e.keys = e.typedKeys
-	e.openKey = e.opensBy
-	for r := range e.rows {
-		e.rows[r] = func() { e.buildRow(r) }
-	}
-	for i := range calcPad {
-		e.clicks[i] = func() { mu.Lock(); e.press(calcPad[i].key); mu.Unlock() }
-		e.faces[i] = func() { e.buildKeyFace(i) }
-	}
 	e.init(e)
+	e.control = true
 	e.lookAs(skinhook.KindField) // typed into, as a TextBox
 	return e
 }
@@ -99,12 +74,12 @@ func (e *CalcEditWidget) OnChange(fn func()) *CalcEditWidget {
 // ShowPopup opens the calculator, ClosePopup closes it, keeping the value.
 // Neither runs OnChange.
 func (e *CalcEditWidget) ShowPopup() *CalcEditWidget {
-	e.change(func() { e.open = true })
+	e.change(func() { e.open.set(true) })
 	return e
 }
 
 func (e *CalcEditWidget) ClosePopup() *CalcEditWidget {
-	e.change(func() { e.open = false })
+	e.change(func() { e.open.set(false) })
 	return e
 }
 
@@ -118,10 +93,7 @@ func (e *CalcEditWidget) format(v float64) string {
 }
 
 // setText makes the field's text from the value. Under mu.
-func (e *CalcEditWidget) setText() {
-	e.text.set(e.format(e.value))
-	e.typed = false
-}
+func (e *CalcEditWidget) setText() { e.text.set(e.format(e.value)) }
 
 // commit takes v, the user's, as the value: OnChange runs, then the
 // binding's write, on the event goroutine. Under mu.
@@ -141,162 +113,179 @@ func (e *CalcEditWidget) commit(v float64) {
 	})
 }
 
-// typedIn is ui's OnChange callback of the field: a text that parses as a
-// number is the value at once, as in a NumericUpDown.
-func (e *CalcEditWidget) typedIn() {
-	mu.Lock()
-	defer mu.Unlock()
-	e.text.value, e.text.dirty = e.text.shown, false
-	e.typed = true
-	if v, err := strconv.ParseFloat(strings.TrimSpace(e.text.value), 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
-		e.commit(v)
+// typedIn is ui's OnChange of the field, edited in s: a text that parses as
+// a number is the value at once, as in a NumericUpDown.
+func (e *CalcEditWidget) typedIn(s *ui.Signal[string]) func() {
+	return func() {
+		locked(func() {
+			e.text.commit(&e.core, s)
+			if v, err := strconv.ParseFloat(strings.TrimSpace(e.text.value), 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
+				e.commit(v)
+			}
+		})
 	}
 }
 
 func (e *CalcEditWidget) build(c *ui.Context) ui.Element {
-	if e.seenHides != e.hides { // out of sight since the last build: it closes
-		e.open, e.seenHides = false, e.hides
+	text := e.text.signal(&e.core, "text")
+	open, user := e.open.signalUser(&e.core, "open")
+	win := windowOf(c)
+	var in *ui.TextInputElement
+	// press presses key k of the calculator; = closes it, and the field
+	// takes the keyboard back.
+	press := func(k byte) {
+		win.catchUp()
+		var closed bool
+		locked(func() {
+			if e.open.value {
+				closed = e.press(k)
+			}
+		})
+		if closed {
+			// After the event: the focus goes back to the field as it closes,
+			// and what was typed with = goes nowhere.
+			c.Post(func() { open.Set(false); in.Focus() })
+		}
 	}
-	if e.disabled { // the drop-down is an overlay, out of the disabled frame
-		e.open = false
+	frame := e.editFrame(c, func() {
+		in = e.editText(c, e, text)
+		in.OnChange(e.typedIn(text))
+		in.OnSubmit(func() { acceptForm(win) }) // Enter in the line clicks the form's accept button
+		in.OnTextKey(func(k ui.TextKey) bool {
+			if k.Mods == ui.Alt && k.Key == ui.KeyDown || k.Mods == ui.Ctrl && k.Key == ui.KeyEnter {
+				open.Set(true)
+				return true
+			}
+			return false
+		})
+		// Left: the value, with its decimals, or the last one where the text
+		// did not parse.
+		in.OnFocus(func(on bool) {
+			if !on {
+				e.change(e.setText)
+			}
+		})
+		b := editButtonBase(c).Label(l10n.Open()).Expanded(open.Get)
+		b.OnPress(pressed(c)).OnClick(func() { open.Set(!open.Peek()) })
+		b.Children(func() { editFace(c, EditButton{Kind: EditDropDown}) })
+	})
+	if win.measuring { // a fitted form's measure: the field alone
+		return frame
 	}
-	e.c = c
-	frame := editFrame(c, e.children)
-	e.edgeEditFrame(c.Theme(), frame)
-	if e.typed && !e.in.Focused() && !c.Measuring() {
-		// Left: the value, with its decimals, or the last one where the
-		// text did not parse. (A measuring pass has no focus.)
-		e.setText()
-		c.After(0)
-	}
-	if e.open && !e.wasOpen {
-		e.calc.start(e.value, e.decimals)
-	}
-	if e.open {
-		ui.PopoverBase(c, frame, &e.open, e.panel)
-	}
-	if e.refocus && !c.Measuring() { // for the real window, as render's wantFocus
-		e.in.Focus()
-		e.refocus = false
-	}
-	e.wasOpen = e.open
-	e.c = nil
+	// The user's open and close are the widget's, a setter's come back equal;
+	// the calculator starts from the value as it opens.
+	ui.Watch(open.Get, func(on, _ bool) {
+		locked(func() {
+			if user() {
+				e.open.commit(&e.core, open)
+			}
+			was := e.wasOpen
+			e.wasOpen = on
+			if on && !was {
+				e.calc.start(e.value, e.decimals)
+				e.changed()
+			}
+		})
+	})
+	// A hide closes it as ClosePopup does, and so does disabling: the
+	// drop-down is an overlay, out of the disabled frame.
+	// A hide with the focus in the calculator has the field take it back as
+	// it shows again, as the fork's: the window keeps it for what hides with
+	// the focus, which the overlay is out of.
+	var calc ui.Element
+	off := read(&e.core, func() bool { return e.isHidden() || e.disabled })
+	hidden := read(&e.core, e.isHidden)
+	ui.Watch(func() bool { return off() && open.Get() }, func(close, _ bool) {
+		if close {
+			if hidden() && calc.FocusWithin() {
+				f := &win.focus
+				f.back, f.backTurn, f.backIn = in.Element, f.turn, nil
+			}
+			open.Set(false) // as the user's close: the watch above commits it
+		}
+	})
+	ui.PopoverBase(frame, open, func(panel ui.Element) {
+		calc = panel
+		e.panel(c, panel, press)
+	})
 	return frame
 }
 
-// buildChildren builds the text and the button. Under mu, building.
-func (e *CalcEditWidget) buildChildren() {
-	c, t := e.c, e.c.Theme()
-	p, _ := e.text.bind()
-	in := ui.TextInputBase(c, p).Grow(1).MinWidth(0).Padding(t.Space(1.5), t.Space(2.5))
-	e.in, e.inner = in, in
-	in.OnChange(e.edit)
-	if h := formAccept; h != nil {
-		in.OnSubmit(h) // Enter in the line clicks the form's accept button
-	}
-	in.OnTextKey(e.openKey)
-	b := editButtonBase(c.Key(editKey(0))).Label(l10n.Open())
-	b.Expanded(e.open).OnClick(e.toggle).Children(e.face)
-}
-
-// opensBy is the field's OnTextKey: Alt+Down and Ctrl+Enter open the
-// calculator.
-func (e *CalcEditWidget) opensBy(k ui.TextKey) bool {
-	if k.Mods == ui.Alt && k.Key == ui.KeyDown || k.Mods == ui.Ctrl && k.Key == ui.KeyEnter {
-		e.change(func() { e.open = true }) // redraws: OnTextKey promises no frame
-		return true
-	}
-	return false
-}
-
-// buildFace draws the button's chevron. Under mu, building.
-func (e *CalcEditWidget) buildFace() {
-	t := e.c.Theme()
-	ui.Icon(e.c, editIcon(EditDropDown)).FontSize(t.Space(3.5)).TextColor(t.TextMuted)
-}
-
-// buildPanel builds the calculator in the drop-down: it takes the keyboard
-// while it shows. Under mu, building.
-func (e *CalcEditWidget) buildPanel(panel ui.Element) {
-	c, t := e.c, e.c.Theme()
+// panel builds the calculator in the drop-down: it takes the keyboard while
+// it shows.
+func (e *CalcEditWidget) panel(c *ui.Context, panel ui.Element, press func(k byte)) {
 	comboPanel(c, panel)
-	panel.Padding(t.Space(2)).Gap(t.Space(1)).Width(t.Space(56)).
-		Focusable().FocusRing(false).AutoFocus().HandleInput(e.keys)
-	switch {
-	case panel.Shortcut(0, ui.KeyEnter):
-		e.press('=')
-	case panel.Shortcut(0, ui.KeyBackspace):
-		e.press('b')
-	case panel.Shortcut(0, ui.KeyDelete):
-		e.press('E')
-	}
-	panel.Children(e.keypad)
-}
-
-// buildKeypad builds the display and the keys' rows. Under mu, building.
-func (e *CalcEditWidget) buildKeypad() {
-	c, t := e.c, e.c.Theme()
-	d := ui.Text(c, e.calc.display).FontSize(t.Space(5)).TextAlign(ui.End).AlignSelf(ui.Stretch).
-		Padding(t.Space(1), t.Space(1.5))
-	if e.calc.err {
-		d.TextColor(t.Danger)
-	}
-	for r := range e.rows {
-		ui.Row(c).Gap(t.Space(1)).Children(e.rows[r])
-	}
-}
-
-// buildRow builds row r of the keys. Under mu, building.
-func (e *CalcEditWidget) buildRow(r int) {
-	c, t := e.c, e.c.Theme()
-	for i := r * calcCols; i < min(r*calcCols+calcCols, len(calcPad)); i++ {
-		k := ui.ButtonBase(c.Key(calcPadKey(i))).Unfocusable().KeepFocus().Role(ui.RoleButton).
-			Grow(1).Basis(0).Height(t.Space(8)).Radius(t.Radius).Border(1, t.Outline()).
-			AlignItems(ui.Center).Justify(ui.Center)
-		switch {
-		case k.Pressed():
-			k.Background(t.SurfacePressed)
-		case k.Hovered():
-			k.Background(t.SurfaceHover)
+	panel.Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		return style.Of(style.Padding(t.Space(2)), style.Gap(t.Space(1)), style.Width(t.Space(56)))
+	}))
+	panel.Focusable().FocusRing(false).AutoFocus()
+	panel.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 {
+			return false
 		}
-		k.Label(calcPad[i].label).OnClick(e.clicks[i]).Children(e.faces[i])
-	}
-}
-
-// buildKeyFace draws key i's label. Under mu, building.
-func (e *CalcEditWidget) buildKeyFace(i int) { ui.Text(e.c, calcPad[i].label) }
-
-// calcPadKey keys a key of the calculator by its index.
-type calcPadKey int
-
-// typedKeys takes the text typed while the calculator has the keyboard:
-// its digits, point and operators.
-func (e *CalcEditWidget) typedKeys(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputText {
-		return false
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	took := false
-	for _, r := range ev.Text {
-		if k := calcRune(r); k != 0 && e.open {
-			e.press(k)
-			took = true
+		switch k.Key {
+		case ui.KeyEnter:
+			press('=')
+		case ui.KeyBackspace:
+			press('b')
+		case ui.KeyDelete:
+			press('E')
+		default:
+			return false
 		}
+		return true
+	})
+	// The text typed while it has the keyboard: its digits, point and
+	// operators.
+	panel.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputText {
+			return
+		}
+		for _, r := range ev.Text {
+			if k := calcRune(r); k != 0 {
+				press(k)
+			}
+		}
+	})
+	shown := read(&e.core, func() calcState { return e.calc })
+	ui.Text(func() string { return shown().display }).Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		a := style.Of(style.FontSize(t.Space(5)), style.TextAlign(style.End), style.AlignSelf(style.Stretch), style.Padding(t.Space(1), t.Space(1.5)))
+		if shown().err {
+			a = style.Of(a, style.TextColor(t.Danger))
+		}
+		return a
+	}))
+	for r := range calcRows {
+		ui.Row().Style(style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(1)) })).Children(func() {
+			for i := r * calcCols; i < min(r*calcCols+calcCols, len(calcPad)); i++ {
+				k := ui.Box().Role(ui.RoleButton).KeepFocus().Label(calcPad[i].label)
+				k.Style(style.Dynamic(func() style.Attr {
+					t := c.Theme()
+					return style.Of(style.Grow(1), style.Basis(0), style.Height(t.Space(8)), style.Radius(t.Radius),
+						style.BorderWidth(1), style.BorderColor(t.Border), style.Align(style.Center), style.Justify(style.Center),
+						style.Hover(style.Background(t.SurfaceHover)), style.Pressed(style.Background(t.SurfacePressed)))
+				}))
+				k.OnClick(func() { press(calcPad[i].key) }).Children(func() { ui.Text(calcPad[i].label) })
+			}
+		})
 	}
-	return took
 }
 
-// press presses key k of the calculator: = puts the result in the field,
-// as the user's change, and closes it. Under mu.
-func (e *CalcEditWidget) press(k byte) {
+// press presses key k of the calculator: = puts the result in the field, as
+// the user's change, and closes it, which it reports. Under mu.
+func (e *CalcEditWidget) press(k byte) (closed bool) {
 	e.calc.key(k)
 	if k == '=' && !e.calc.err {
 		e.commit(e.calc.acc)
 		e.setText()
-		e.open, e.refocus = false, true
+		e.open.set(false)
+		closed = true
 	}
 	e.calc.show(e.decimals)
+	e.changed()
+	return closed
 }
 
 // The calculator's keys, in rows of calcCols, = alone in the last.

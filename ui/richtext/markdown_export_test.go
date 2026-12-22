@@ -151,7 +151,8 @@ func TestMarkdownExportURLsKeepText(t *testing.T) {
 		if len(ps) == 0 {
 			continue
 		}
-		escaped := markdownRuns(ps[0].Runs, false)
+		full, delims := renderRuns(ps[0].Runs, renderOpts{})
+		escaped, _ := markdownOf(ps[0].Runs, renderOpts{}, full, delims)
 		if md := want.Markdown(); readsBackAs(escaped, want) && !readsBackAs(md, want) {
 			failures++
 			if failures <= 10 {
@@ -185,5 +186,21 @@ func TestMarkdownRoundTripStable(t *testing.T) {
 	md := doc.Markdown()
 	if again := ParseMarkdown(md).Markdown(); again != md {
 		t.Errorf("written\n%s\nthen\n%s", md, again)
+	}
+}
+
+// A URL is written as it is also where the text beside it needs escapes.
+func TestMarkdownExportURLBesideEscapes(t *testing.T) {
+	for s, want := range map[string]string{
+		"https://x.com/*a* and *b*": `https://x.com/*a* and \*b\*`,
+		"www.x.com/_a_ *b* [c](d)":  `www.x.com/_a_ \*b\* \[c\](d)`,
+	} {
+		md := TextOf(Paragraph{Runs: []Run{{Text: s}}}).Markdown()
+		if md != want {
+			t.Errorf("%q written %q, want %q", s, md, want)
+		}
+		if got := ParseMarkdown(md).String(); got != s {
+			t.Errorf("%q reads back %q", s, got)
+		}
 	}
 }

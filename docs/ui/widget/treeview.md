@@ -3,7 +3,7 @@
 `TreeView(key, text)` shows nodes in a tree, as WinForms' `TreeView` does:
 roots at the top, and below each node open its children, indented, with an
 arrow that opens and closes it, and optionally a check box before each node.
-It is [`ui.Outline`](../outline.md) underneath, so it builds only the rows in
+It is [`ui.Tree`](../outline.md) underneath, so it builds only the rows in
 view. A node is told apart by a key you choose, of any comparable type, so
 its place, its choice, its checks and whether it is open follow it as nodes
 open and close above it.
@@ -264,7 +264,7 @@ Opening, closing and choosing keep the sets of open, chosen and checked nodes
 by key, and change only the keys that changed, so a click costs what the rows
 shown cost, not the size of the tree. The test of `TreeView` clicks in a tree
 of a million nodes and checks that a click allocates what it does in one of
-two thousand. Each frame walks the nodes that are open, as `ui.Outline` does.
+two thousand. Each frame walks the nodes that are open, as `ui.Tree` does.
 It allocates for the rows in view, not for the tree: an idle frame of the
 test's window (800 by 600) over 300 roots allocated 91 times, and 199 times
 with check boxes, which each hold a closure and a value for their row.

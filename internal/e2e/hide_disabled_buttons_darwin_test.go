@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/darwin"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -60,7 +61,7 @@ func buttonsWindow(t *testing.T, o mygo.WindowOptions, on bool) *mygo.Window {
 	o.Title = "Buttons"
 	o.X, o.Y, o.Width, o.Height = 80, 80, 320, 200
 	o.HideDisabledButtons = on
-	o.Content = ui.View(func(c *ui.Context) { ui.Box(c).Fill() })
+	o.Content = ui.View(func() { ui.Box().Style(style.Size(style.Fill)) })
 	return newWindow(t, o)
 }
 

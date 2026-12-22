@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -55,16 +56,16 @@ var skinKindIcons sync.Map
 
 type kindKey struct {
 	kind        Kind
-	base, glyph ui.Color
+	base, glyph style.Color
 }
 
 // kindSVG returns the icon of kind k in base, its glyph in glyph.
-func kindSVG(k Kind, base, glyph ui.Color) *ui.SVG {
+func kindSVG(k Kind, base, glyph style.Color) *ui.SVG {
 	key := kindKey{k, base, glyph}
 	if s, ok := skinKindIcons.Load(key); ok {
 		return s.(*ui.SVG)
 	}
-	css := func(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x%02x", c.R, c.G, c.B, c.A) }
+	css := func(c style.Color) string { return fmt.Sprintf("#%02x%02x%02x%02x", c.R, c.G, c.B, c.A) }
 	s, _ := skinKindIcons.LoadOrStore(key, kindIconOf(k, css(base), css(glyph)))
 	return s.(*ui.SVG)
 }
@@ -91,11 +92,6 @@ func filledIcon(shapes string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` + shapes + `</svg>`))
 }
 
-// lucide wraps the shapes of a Lucide icon in its svg element.
-func lucide(shapes string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
-}
-
 // IconWidget shows an SVG icon in the color of the text around it.
 type IconWidget struct {
 	common[IconWidget]
@@ -111,10 +107,10 @@ func Icon(svg *ui.SVG, size float32) *IconWidget {
 	return i
 }
 
-func (i *IconWidget) build(c *ui.Context) ui.Element {
-	e := ui.Icon(c, i.svg)
+func (i *IconWidget) build(*ui.Context) ui.Element {
+	e := ui.Icon(i.svg)
 	if i.size > 0 {
-		e.FontSize(i.size)
+		e.Style(style.FontSize(i.size))
 	}
 	return e
 }
@@ -132,7 +128,10 @@ func kindIcon(k Kind) *kindIconWidget {
 }
 
 func (i *kindIconWidget) build(c *ui.Context) ui.Element {
-	return ui.Image(c, kindIconSVG(i.kind, c.Theme().Dark)).Size(32, 32)
+	return ui.Image(func() ui.ImageSource {
+		skinOf(c) // followed: the colors are the skin's
+		return kindIconSVG(i.kind, c.Theme().Dark)
+	}).Style(style.Size(32))
 }
 
 // message runs a dialog over parent showing text, input under it if any,
@@ -212,32 +211,4 @@ func Alert(parent *Form, kind Kind, title, text string) {
 // user chose Yes; No, which is the default, and closing the dialog say no.
 func Confirm(parent *Form, kind Kind, title, text string) bool {
 	return message(parent, kind, 0, title, text, nil, nil, l10n.Yes(), l10n.No()) == 0
-}
-
-// InputString asks for a line of text, label above an entry holding value,
-// and returns it with ok true for OK or Enter.
-func InputString(parent *Form, kind Kind, title, label, value string) (s string, ok bool) {
-	e := TextBox().SetText(value).Focus()
-	n := message(parent, kind, 0, title, label, e, func(_ *ButtonWidget, choose func()) { e.OnEnter(choose) }, l10n.Cancel(), l10n.Ok())
-	return e.Text(), n == 1
-}
-
-// InputInt asks for a whole number from min to max, stepping by step,
-// starting at value.
-func InputInt(parent *Form, kind Kind, title, label string, min, max, step, value int) (n int, ok bool) {
-	s := NumericUpDown(float64(min), float64(max), float64(step)).SetValue(float64(value)).Focus()
-	i := message(parent, kind, 0, title, label, s, func(_ *ButtonWidget, choose func()) { s.OnEnter(choose) }, l10n.Cancel(), l10n.Ok())
-	return s.Int(), i == 1
-}
-
-// InputSelect asks to choose one of opts and returns its Value. OK stays
-// disabled until a choice is made. Its dialog fits its content, no lower
-// than 240 DIPs: the open list is drawn inside the window.
-func InputSelect(parent *Form, kind Kind, title, label string, opts ...Option) (value string, ok bool) {
-	c := ComboBox(opts...)
-	n := message(parent, kind, 240, title, label, c, func(okButton *ButtonWidget, _ func()) {
-		okButton.SetDisabled(true)
-		c.OnChange(func() { okButton.SetDisabled(c.Value() == "") })
-	}, l10n.Cancel(), l10n.Ok())
-	return c.Value(), n == 1
 }

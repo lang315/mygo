@@ -93,7 +93,7 @@ func BenchmarkListViewDetailsGroups1M(b *testing.B) {
 				if i%2 == 1 {
 					dy = -120
 				}
-				tt.Wheel(400, 300, 0, dy)
+				tt.Wheel(ui.Point{X: 400, Y: 300}, 0, dy, true, 0)
 				tt.Frame()
 			}
 		})

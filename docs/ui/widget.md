@@ -85,9 +85,8 @@ done, pending or dropped is in the [WinForms catalogue](winforms.md).
 
 ## Threads
 
-- **Setters and getters** are safe from any goroutine, but not from a
-  `Custom` build (see [Controls of your own](#controls-of-your-own)). A
-  setter returns at once; the windows redraw on the main thread.
+- **Setters and getters** are safe from any goroutine, and from the build of
+  a `Custom` control. A setter returns at once; the windows redraw on the main thread.
 - **Handlers** (`OnClick`, `OnChange`, `OnClose`, ...) run one at a time on
   a goroutine of the package, the event goroutine, never on the main
   thread. A handler may block: the window keeps drawing.
@@ -154,7 +153,7 @@ value and the layer and variant that set it, and the values it won over, struck
 through. The Widgets tab lists the controls as the tree you wrote. The notes are
 made only when the inspector is open and not at all in a build with
 `-tags mygo_noinspector`. A test reads them with `Tester.Inspect(label)`
-(`docs/ui/testing.md`). A Style made by `tw.S` notes its classes (not
+(see [Notes from controls](inspector.md#notes-from-controls)). A Style made by `tw.S` notes its classes (not
 public API: `tw` tells `widget` through an internal package), which the tab shows
 under the style they made; if a method (`Bold`, `Hover`, …) changed it after, the
 line says "then changed by methods". `reflect.DeepEqual` of a `tw.S` Style with a
@@ -324,20 +323,23 @@ they change.
 
 ## Controls of your own
 
-`Custom` makes a control that draws itself with [`ui`](README.md), every
-frame it is shown. It has the methods every control has (`SetVisible`,
+`Custom` makes a control that draws itself with [`ui`](README.md): its build
+runs as the control shows, and again at a change. It has the methods every control has (`SetVisible`,
 `OnClick`, `ContextMenu`, the style methods):
 
 ```go
 badge := widget.Custom(func(c *ui.Context) ui.Element {
-	return ui.Text(c, "NEW").Bold().Padding(2, 6).Radius(999).
-		Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
+	return ui.Text("NEW").Style(
+		style.FontWeight(style.Bold), style.Padding(2, 6), style.Radius(999),
+		style.Background(func() style.Color { return c.Theme().Accent }),
+		style.TextColor(func() style.Color { return c.Theme().AccentText }),
+	)
 })
 ```
 
 To make a control type of your own, as a WinForms UserControl, embed a
-`*widget.CustomWidget` and change the state its build reads within
-`widget.Change`, which is safe from any goroutine:
+`*widget.CustomWidget` and change the state its build reads within the
+control's `Change`, which is safe from any goroutine:
 
 ```go
 type Gauge struct {
@@ -348,25 +350,55 @@ type Gauge struct {
 func NewGauge() *Gauge {
 	g := &Gauge{}
 	g.CustomWidget = widget.Custom(func(c *ui.Context) ui.Element {
-		return ui.Text(c, fmt.Sprintf("%.0f%%", g.value*100))
+		return ui.Text(fmt.Sprintf("%.0f%%", g.value*100))
 	})
 	return g
 }
 
 func (g *Gauge) SetValue(v float64) *Gauge {
-	widget.Change(func() { g.value = v })
+	g.Change(func() { g.value = v })
 	return g
 }
 ```
+
+A change makes the control's elements anew. The keyboard focus stays in the
+same place of them; a press held down and a scroll offset do not. The package's
+`widget.Change(fn)` is for state that several `Custom` controls read: it makes
+every one on screen anew, so prefer the control's own.
 
 The methods every control has (`SetVisible`, `AssignTo`, ...) return the
 `*widget.CustomWidget`, not your type: chain your own setters apart from
 them.
 
-A build runs while the package holds its lock: it must call no method of
-any control (getters lock too) and no `Change`, which would wait forever.
-A control made of other controls needs no `Custom`: return a `VBox` of
-them from a function of your own.
+A build never runs while a `Change` runs its function, so it reads the
+control's own state as it is. It may call the methods of any control, and so
+may `Change`'s function, but neither may call `Change`, which would wait
+forever.
+
+The methods of controls are safe on any goroutine, and track nothing: a build
+that reads another control's `Text` does not run again as that text changes,
+nor does a function it gives `ui`, as `ui.Text(func() string { return
+name.Text() })`. Have the control change with what it shows, in a handler of
+the other:
+
+```go
+name := widget.TextBox()
+var typed string
+greeting := widget.Custom(func(c *ui.Context) ui.Element {
+	return ui.Text("Hello, " + typed)
+})
+name.OnChange(func() {
+	greeting.Change(func() { typed = name.Text() })
+})
+```
+
+or keep it in a `ui.Signal`, which a build and a function it gives `ui` both
+follow, and which is set on the window's thread (`c.Post`). Such a function
+runs with nothing holding a `Change` back: have it read signals and what the
+build read, not the control's own fields.
+
+A control made of other controls needs no `Custom`: return a `VBox` of them
+from a function of your own.
 
 ## App shell
 
@@ -607,10 +639,10 @@ styles; a later one wins, and the control's own methods (`Padding`,
 
 ```go
 card := widget.NewStyle().Padding(4).Radius(3).
-	Background(widget.RoleSurface).Shadow(0, 4, 12, 0, widget.Fixed(ui.RGBA(0, 0, 0, 0.12))).
+	Background(widget.RoleSurface).Shadow(0, 4, 12, 0, widget.Fixed(style.RGBA(0, 0, 0, 0.12))).
 	Hover(widget.NewStyle().Background(widget.RoleSurfaceHover)).
 	Pressed(widget.NewStyle().Background(widget.RoleSurfacePressed)).
-	Dark(widget.NewStyle().Shadow(0, 4, 12, 0, widget.Fixed(ui.RGBA(0, 0, 0, 0.4)))).
+	Dark(widget.NewStyle().Shadow(0, 4, 12, 0, widget.Fixed(style.RGBA(0, 0, 0, 0.4)))).
 	Transition(150 * time.Millisecond)
 
 widget.VBox(8).Add(
@@ -633,9 +665,11 @@ widget.VBox(8).Add(
   window's edge), `RoleControlBorder` (inputs' outline), `RoleButtonBorder`
   (buttons' outline), `RoleRowHover`, `RoleRowSelected` and `RoleInfo` (the
   running and info state). Without a skin each is the plain theme's nearest
-  field: `Surface`, `Border`, `ControlBorder` (else `Border`),
-  `ButtonBorder` (else as `RoleControlBorder`), `RowHover` (else
-  `SurfaceHover`), `RowSelected` (else `Accent`), and `Accent`.
+  field: `Surface` for `RoleChrome`, `Border` for `RoleBorderStrong`, for
+  `RoleControlBorder` and `RoleButtonBorder` the `BorderStrong` of the app's
+  `ui.Theme` if it sets one, else `SetControlBorder`'s color, else `#8a8a93`
+  (`#71717a` dark), `SurfaceHover` for `RoleRowHover`, and `Accent` for
+  `RoleRowSelected` and `RoleInfo`.
 - **Variants** apply on top while their state holds, in this order, a later
   one winning: `Dark`, `Hover`, `Selected`, `Focused`, `Pressed`,
   `Disabled`. A state's variant can have a `Dark` of its own, as Tailwind's
@@ -1161,7 +1195,7 @@ err := export.XLSX(f, header, rows) // or export.CSV; package ui/widget/export
   ```go
   grid.CheckboxColumn().BottomPanel().
   	PanelText(widget.PanelText{Rows: "%d rows", Selected: "%d selected", Search: "Find"}). // no checked count
-  	ApplyPanel(widget.Style{}.Background(widget.Fixed(ui.RGB(240, 244, 250))).TextSize(widget.SM)).
+  	ApplyPanel(widget.Style{}.Background(widget.Fixed(style.RGB(240, 244, 250))).TextSize(widget.SM)).
   	SetSearchWidth(320).JoinSearch(true).
   	SetRowHeight(28).SetGridLines(true)
   ```
@@ -1303,7 +1337,7 @@ the `TabControl` holding it, or it gets no room.
 use the system clipboard. `SetTheme(ThemeSystem/ThemeLight/ThemeDark)` sets
 the app's appearance, which every window follows, and `IsDark` reports it.
 The outline of the controls (`TextBox`, `ComboBox`, `NumericUpDown`, buttons
-and the other inputs) is the theme's `ControlBorder`: `#8a8a93` in the light
+and the other inputs) is, with no skin, the `BorderStrong` of the app's `ui.Theme` when it sets one, else `#8a8a93` in the light
 appearance (3.4:1 against the window, 3.1:1 against a control's face) and
 `#71717a` in the dark (3.7:1 and 3.1:1), where WCAG 1.4.11 asks 3:1 of a
 control's boundary. The box of a check box and a radio button, and the off
@@ -1312,19 +1346,22 @@ shade of it while the pointer is over it. Dividers, grid lines and the edges
 of containers and popups keep the lighter `Border`. `SetControlBorder(light, dark)` sets the outline in
 each appearance, with no control touched; a zero color leaves the theme's, and
 every window follows the appearance as before. Call it once at startup:
-`widget.SetControlBorder(ui.Hex("#6b7280"), ui.Hex("#9ca3af"))`. An app's own
-`ui.Theme` that sets no `ControlBorder` outlines its controls with `Border`
-(`Theme.Outline`).
+`widget.SetControlBorder(style.Hex("#6b7280"), style.Hex("#9ca3af"))`. An app's own
+`ui.Theme` that sets `BorderStrong` outlines its controls with it, over
+`SetControlBorder`'s colors; ui 1.0's `ui.Theme` has no `ControlBorder` field.
+With a skin, the outline is its `ControlBorder` token, which `SetControlBorder`
+overrides.
 Inputs and buttons do not share a fill: `TextBox`, `MultilineTextBox`,
 `MaskedTextBox`, `NumericUpDown`, `DomainUpDown`, `DateTimePicker` and an
-editable `ComboBox` are filled with the theme's `Field` (`#ffffff` light,
-`#101012` dark), and `Button`, `ToolButton`, a drop-down `ComboBox` and the
-toggles with its `Surface` (`#f4f4f5`, `#27272a`), so that a button is not
+editable `ComboBox` are filled, with no skin, white in the light appearance
+and `#101012` in the dark (ui 1.0's `ui.Theme` has no `Field`; a skin's
+`Surface` token fills them under a skin), and `Button`, `ToolButton`, a
+drop-down `ComboBox` and the toggles with the theme's `Surface`, so that a button is not
 read as a second text box. The rule: the controls you type a value into,
 and the date field (as in WinForms), take the `Field`; the controls that
 open a list to choose from (`Select`, a drop-down `ComboBox`) keep the
-button look. `widget.RoleField` is the `Field` for a `Style`;
-a theme that sets none fills the inputs with `Surface`. A destructive
+button look. `widget.RoleField` is the input fill for a `Style`: the skin's
+`Surface` token under a skin, else the theme's `Background`. A destructive
 button is the danger color, darker by 8% hovered and 16% pressed, and
 darker still where the white text on it would be under 4.5:1 (the dark
 theme's `#ef4444` is 3.76:1), and the focus ring
@@ -1335,7 +1372,7 @@ is 3.6:1 against the light window.
 
 Style methods take theme units of 4 DIPs, with half steps: `Padding(2)` is
 8 DIPs. Box spacing (`VBox(8)`) and `SetSize` are in DIPs. Colors come from
-the theme (`Muted`) or `ui.RGB`. To share a look between controls, or to
+the theme (`Muted`) or `style.RGB`. To share a look between controls, or to
 style hover, focus, pressed, disabled and dark states, see
 [Styles](#styles).
 
@@ -1358,18 +1395,29 @@ and `ByLabel`, over the one its text, tooltip or `Fields` row gives; a
 container's, or a group's, names the group), `OnFocusOut` (also when the
 form closes with the focus in the widget, before a dialog's `Run`
 returns; the app quitting does not wait for it), `OnClick` (gota's `EventBox`), `ContextMenu`, `Focus`, which
-moves the keyboard focus to it, and `AssignTo(&v)`, which keeps a widget
+moves the keyboard focus to it, once it is shown and enabled unless the focus
+moves first, and `AssignTo(&v)`, which keeps a widget
 made inside a chain.
+
+`SetDisabled(true)` on a widget with the keyboard focus in it, or in a box it
+disables, gives the focus to the next tab stop (the first widget after it in the
+Tab order that is outside it, else the first of the form), as WinForms does,
+whichever goroutine disabled it. A disabled widget neither drags nor takes
+drops (see [Drag and drop](widget/drag-and-drop.md)). A control's tooltip
+(`SetTooltip`) is also the accessible description of the control that holds the
+focus, not only of its outer box, so a `ButtonEdit`'s text field is described
+as well as the box around it.
 
 ## What a widget keeps
 
-Each widget builds under a key of its own, so the caret, selection, scroll
-position and open popups of its `ui` elements follow it when its box
-reorders or it moves to another box. A widget that is not built (hidden, on
+A widget keeps its caret, selection and scroll position when its box reorders
+or it moves to another box; the undo history of a text goes with a move. A widget that is not built (hidden, on
 a tab not shown, or out of the window's content for a while) keeps all of
 it while your program holds the widget; it shows again as it was, with the
 popup of a select, combobox, date or color picker closed. A widget that
-had the keyboard focus gets it back, unless another took it meanwhile. Moving a widget to another window starts its state anew,
+had the keyboard focus gets it back, unless another took it meanwhile. A
+`Custom` control is the exception: out of the window, or moved, it keeps the
+focus of the element its build returns, and nothing of those inside. Moving a widget to another window starts its state anew,
 and so does the second place of a widget shown in two.
 
 ## Widgets
@@ -1672,7 +1720,7 @@ Input and display:
 - `MenuBar(menus...)`: a menu bar in the content; see [MenuBar](widget/menubar.md).
 - `NumericUpDown(min, max, step)`: a number; `Value`, `Int`, `SetValue`;
   `SetAccessibleName(s)` names it and its buttons for assistive technology.
-  It is a classic spin box, as WinForms' (`ui.SpinBox`): an up arrow over a
+  It is a classic spin box, as WinForms': an up arrow over a
   down one joined at the end of the box, which `Apply`, a `Style` or tw's
   classes style (background, border, radius, padding, size). Padding pads
   the text: the arrows stay at the edge, as high as the box. Up and Down

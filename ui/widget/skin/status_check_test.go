@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -74,7 +74,7 @@ func TestBuiltinsPassStatusPairs(t *testing.T) {
 // these fail "Info Text on Subtle over RowHover" at 6.95 to 6.99:1.
 func TestHighContrastDarkBlueAccentOverRowHover(t *testing.T) {
 	for _, h := range []string{"#002d51", "#003e60", "#004168", "#004a7b", "#005796"} {
-		if err := HighContrast.WithAccent(ui.Hex(h)).Check(); err != nil {
+		if err := HighContrast.WithAccent(style.Hex(h)).Check(); err != nil {
 			t.Errorf("HighContrast.WithAccent(%s): %v", h, err)
 		}
 	}

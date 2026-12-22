@@ -1,3 +1,5 @@
+//go:build widget_unported
+
 // Widget-tour shows every widget of package ui/widget, by tab.
 package main
 

@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -28,13 +28,11 @@ func TestLazySkinBuildsOnce(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if s.Density() != Compact || s.Name() != "Calm" {
 				t.Errorf("a lazy skin reads %v %q, want Compact Calm", s.Density(), s.Name())
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if n := builds.Load(); n != 1 {
@@ -49,7 +47,7 @@ func TestLazySkinBuildsOnce(t *testing.T) {
 // The ClassicIndigo palette is filled on its first use, by WithPalette.
 func TestLazyPalette(t *testing.T) {
 	p := Classic.WithPalette(ClassicSlate).WithPalette(ClassicIndigo)
-	if p.Tokens(false).Accent.Base != ui.Hex("#3949ab") || ClassicIndigo.Name() != "Indigo" {
+	if p.Tokens(false).Accent.Base != style.Hex("#3949ab") || ClassicIndigo.Name() != "Indigo" {
 		t.Errorf("Classic with ClassicIndigo has the accent %v, want #3949ab", hexOf(p.Tokens(false).Accent.Base))
 	}
 }

@@ -10,7 +10,9 @@ real app, private and called the pilot app here, will prove it.
 **Status, 2026-11-03.** An item marked **done** names its evidence: a file, a
 test or a pull request; `go test ./internal/skillsdocs` checks that every path
 named in backticks exists. An item without a mark is open, or has no evidence
-here. Numbers are the CI runs on `benchmarks` (commit `c4cf118`, the machines
+here. A file named `cdfe43403:ui/...` was part of the engine that MyGo 1.0's
+replaced: `git show` prints it, and what its item measured is that engine's.
+Numbers are the CI runs on `benchmarks` (commit `c4cf118`, the machines
 of GitHub Actions) and a local run on an Apple M1 Pro; times on a laptop differ
 by ±25% from layout alone, so allocations and bytes are the figures to compare.
 The M1 Pro figures are medians of `go test -run '^$' -bench
@@ -154,14 +156,14 @@ Windows 11 ARM64.
 
     | Group | macOS | Linux | What keeps it | Next step |
     |---|---|---|---|---|
-    | editor and text areas (`ui/editor*.go`, `textarea.go`, `textbuffer*.go`) | 285 KB | 250 KB | the type descriptor of `widgetTextInput` (used in an interface), `System.Shape` of `internal/text`, `engine.keyDownPhysical` | **Mostly done** in 08058a6f, 5e221a90 and faf94198: the editor's layout, painting and keys are behind hooks (`ui/editorlink.go`). The hit test of selectable text, `commitCompose` of `hideKept` and `wants` of `commandEnabled` are behind hooks too (-33 KB darwin, -41 KB linux, -37 KB windows of `counter-native`, `hello` unchanged). A residual is left, about 8 KB by `go tool nm` on darwin: the `textInputAdapter` methods the engine's edit events reach (`ReplaceText`, `SetMarkedText`...) and with them `replace`, `record`, `edit`, `commitBase` |
+    | editor and text areas (`ui/editor*.go`, `textarea.go`, `textbuffer*.go`) | 285 KB | 250 KB | the type descriptor of `widgetTextInput` (used in an interface), `System.Shape` of `internal/text`, `engine.keyDownPhysical` | **Mostly done** in 08058a6f, 5e221a90 and faf94198: the editor's layout, painting and keys are behind hooks (`cdfe43403:ui/editorlink.go`). The hit test of selectable text, `commitCompose` of `hideKept` and `wants` of `commandEnabled` are behind hooks too (-33 KB darwin, -41 KB linux, -37 KB windows of `counter-native`, `hello` unchanged). A residual is left, about 8 KB by `go tool nm` on darwin: the `textInputAdapter` methods the engine's edit events reach (`ReplaceText`, `SetMarkedText`...) and with them `replace`, `record`, `edit`, `commitBase` |
     | i18n catalog and messages | 215 KB | 188 KB | `mygo.platformTexts`, the package init | the platform's own strings need it: kept |
     | i18n formats (`cldr`, `number`, `format`) | 154 KB | 133 KB | `mygo.regionOf` (on the path of every app), `i18n.loadTables`, `Catalog.format` | **Tried, not merged, measured:** region filled in only when read (`App.Region`, `OnRegionChanged`, native UI) alone: macOS +16.6 KB (a 16 KB page step), Linux 0, Windows -0.5 KB, since `loadTables` and the language-matching tables of the Go text library stay reachable through `Catalog.format` and `i18n.Normalize`; with the number and plural arms of the message formatter removed as well (the most a hook could take): macOS -18 KB, Linux -64 KB (one step), Windows -19 KB. Under the 30 KB bar, and a hook that is not linked would print numbers and plurals wrongly without telling anyone: dropped. The branch feat/lazy-region stays local as a reference |
-    | SVG (`ui/svg.go`, `internal/svg`) | 131 KB | 132 KB | the search icon of the combobox parsed by a package variable, and `*svg.Doc` named by the painting | **Done in #256**: -220 KB macOS, -197 KB Linux, -215 KB Windows, `hello` 0 |
-    | drag and drop (`ui/dragdrop.go`, `data_drag.go`) | 128 KB | 107 KB | `engine.event` and `engine.runFrame`, the surface type on macOS | **Done in 7d5c5132**: drag and drop is behind hooks (`ui/dragfns.go`) |
+    | SVG (`cdfe43403:ui/svg.go`, `internal/svg`) | 131 KB | 132 KB | the search icon of the combobox parsed by a package variable, and `*svg.Doc` named by the painting | **Done in #256**: -220 KB macOS, -197 KB Linux, -215 KB Windows, `hello` 0 |
+    | drag and drop (`ui/dragdrop.go`, `data_drag.go`) | 128 KB | 107 KB | `engine.event` and `engine.runFrame`, the surface type on macOS | **Done in 7d5c5132**: drag and drop is behind hooks (`cdfe43403:ui/dragfns.go`) |
     | accessibility bridge (`internal/darwin/access.go`) | 66 KB | | `registerClasses`, `registerSurfaceClass` | kept: VoiceOver needs it |
-    | list (`ui/list.go`) | 41 KB | 41 KB | `computeBox` calls `layoutList` (`ui/layout.go`), which pulls `listFrame.build`, `extendBy`, the sorts of `listRow` | **Done in 3d16eeec and 56b4cede**: `layoutListFn` and `relayoutListFn` (`ui/layoutcache.go`) are set when the first list is built; `go tool nm` of `counter-native` shows no `layoutList`, `listFrame` or `listRow` symbol |
-    | raster effects, transitions, text selection and menu, path drawing, grid, toast, rich text | 34, 26, 20, 20, 19, 11, 9.5 KB | the same | calls from `ui/layout.go`, `ui/runtime.go`, `ui/paint.go` | after P3 |
+    | list (`ui/list.go`) | 41 KB | 41 KB | `computeBox` calls `layoutList` (`ui/layout.go`), which pulls `listFrame.build`, `extendBy`, the sorts of `listRow` | **Done in 3d16eeec and 56b4cede**: `layoutListFn` and `relayoutListFn` (`cdfe43403:ui/layoutcache.go`) are set when the first list is built; `go tool nm` of `counter-native` shows no `layoutList`, `listFrame` or `listRow` symbol |
+    | raster effects, transitions, text selection and menu, path drawing, grid, toast, rich text | 34, 26, 20, 20, 19, 11, 9.5 KB | the same | calls from `ui/layout.go`, `cdfe43403:ui/runtime.go`, `ui/paint.go` | after P3 |
 
     Table, Outline and TreeView add 1.3 KB: their hooks work. The list, the
     drag and drop and the editor are done (the rows above). The standard
@@ -203,7 +205,7 @@ Windows 11 ARM64.
      (`ui/widget/table_test.go`) reports two figures, and says what each
      measures. **`clickApp`**, the app's work (build + layout + paint of the two
      frames of a click, no rasterizing: `Tester.SkipRaster(true)`,
-     `ui/headless.go`), is the ≤ 1 ms target, and CI shows it on the three
+     `cdfe43403:ui/headless.go`), is the ≤ 1 ms target, and CI shows it on the three
      systems at commit `98bf370` (`latest.json` on `benchmarks`): 0.67 ms Linux
      x86, 0.35 ms Windows, 0.37 ms macOS, with 4.96 KB and 238 allocs (18.6 KB and
      514 before #196, which reuses the check mark's path; #201 took the rest).
@@ -219,7 +221,7 @@ Windows 11 ARM64.
      Pro, `present` of that frame 0.246 → 0.009 ms); and `click` depends on the
      cores (on an M1 Pro, 1.14, 0.86, 0.70 and 0.66 ms at `GOMAXPROCS` 1, 2, 4
      and 10, because the raster is shared among goroutines). Evidence:
-     `internal/scene/damage.go`, `ui/tester_skipraster_test.go`,
+     `internal/scene/damage.go`, `cdfe43403:ui/tester_skipraster_test.go`,
      `internal/raster/damage_multi_test.go`.
 5. **App shell.** Add MenuStrip, StatusStrip, ToolStrip and NotifyIcon.
    **Done:** `ui/widget/menustrip.go`, `ui/widget/statusstrip.go`,
@@ -280,7 +282,7 @@ cannot show: those items are not marked):
   row. The item groups of ListView, the last, work in all four views:
   `SetGroupBy`, `SetGroupOrder` and `Groups` in `ui/widget/listview.go`, on the
   groups of `ui.TableView` (`ui/tableview_groups.go`) and `GridState.SetHeaders`
-  (`ui/gridheader.go`); tests in `ui/widget/listview_groups_test.go`,
+  (`cdfe43403:ui/gridheader.go`); tests in `ui/widget/listview_groups_test.go`,
   `ui/widget/listview_details_groups_test.go` and
   `ui/tableview_groups_test.go`; benchmarks in
   `ui/tableview_groups_bench_test.go` and
@@ -346,7 +348,7 @@ cannot show: those items are not marked):
   frame of 37 µs.
   *Layout cache:* in an idle frame of this table 183 of its 195 elements are
   laid out again, and a plain tree of 62 elements lays out none
-  (`ui/layoutcache.go`: a List builds its rows while it lays out and a Table
+  (`cdfe43403:ui/layoutcache.go`: a List builds its rows while it lays out and a Table
   fits its columns, so they and what is inside them are never "the same").
   Reusing the layout of the rows a List builds is the lead for the 44 µs.
 
@@ -355,7 +357,7 @@ cannot show: those items are not marked):
   `sameLayout` on the row's subtree (its elements keep their state by the
   row's key, so they are compared with the frame before) and `layoutBox` and
   `heightAt` reuse what a row that is the same laid out, though the List
-  itself stays volatile (`layRows` in `ui/layoutcache.go`, the calls in
+  itself stays volatile (`layRows` in `cdfe43403:ui/layoutcache.go`, the calls in
   `layoutList`). A Table's cells get their widths when they are built, so
   the comparison sees a column's width changing; the table's `colFit` is set
   only while a column is being fitted, and then nothing inside is reused.
@@ -434,7 +436,7 @@ cannot show: those items are not marked):
   spec, not in the repository). The phases, each with a measured gate:
 
   - *P0 (#246):* painting leaves the nodes as they were built (the hover looks
-    of `ui/hoverstyle.go` no longer write the node), the themes keep their
+    of `cdfe43403:ui/hoverstyle.go` no longer write the node), the themes keep their
     indexes across frames (`themeGen`), and `BenchmarkTableFrame100kFrames`
     measures the frames users feel: idle, hover, one row updated, scrolled by
     1 px and by half of one.
@@ -442,18 +444,18 @@ cannot show: those items are not marked):
     and its variants ending in `-app` skip the Tester's rasterizer
     (`Tester.SkipRaster`) to measure the app's work alone. The `scroll1px`
     frame is 96% the Tester's CPU rasterizer, not the app
-    (`ui/api_bench_test.go`).
+    (`cdfe43403:ui/api_bench_test.go`).
   - *P1-A (#247):* as the layout cache walks each row (`sameRow`,
-    `ui/layoutcache.go`) it also tells whether the row's elements paint with
+    `cdfe43403:ui/layoutcache.go`) it also tells whether the row's elements paint with
     the same inputs as in the last layout: `layPaint`, from `paintStyle` and
-    `textPaint` (`ui/paintstyle.go`), which hold the node fields that paint
+    `textPaint` (`cdfe43403:ui/paintstyle.go`), which hold the node fields that paint
     and the text styles that paint and do not lay out; static `styleFn`s carry
-    an identity (`ui/staticstyle.go`); `TestPaintInputs` places every field of
+    an identity (`cdfe43403:ui/staticstyle.go`); `TestPaintInputs` places every field of
     `node`, so a field added without a decision fails it. It costs the layout
     lap 3.6 to 4.1 µs and shows nothing alone, so it merged with P1-B.
   - *P1-B (#251):* a row with `layPaint` that paints twice in the same place
     records its operations, glyphs and the atlas entries it used
-    (`ui/replay.go`, `internal/text/uses.go`), and replays them while the key
+    (`cdfe43403:ui/replay.go`, `internal/text/uses.go`), and replays them while the key
     holds: its box, the clip, scale, opacity, the opaque backgrounds around it,
     the atlas generations, the text parameters, `themeGen`, the focus, and each
     element's id, flags and box, with no element hovered, pressed or focused.
@@ -468,7 +470,7 @@ cannot show: those items are not marked):
     `linkPaintCompare`, which building a list calls.
   - *The oracle:* `rt.replayCheck` paints every replayed row fresh as well and
     compares the operations, glyphs and flags; `TestReplayMatches`
-    (`ui/replay_model_test.go`) runs it over random trees with lists and tables
+    (`cdfe43403:ui/replay_model_test.go`) runs it over random trees with lists and tables
     that change, restyle, hide, scroll, hover and take focus, at scales 1 and
     2, against a painting that replays nothing. It found a row's inner clip
     changing with a table column while the row looked the same (every element's
@@ -485,8 +487,8 @@ cannot show: those items are not marked):
   - *P2 (#254):* `ListState.RowVersion func(i int) uint64`: a List or Table
     whose app sets it keeps the rows it built and links them again instead of
     building them while the row's key, version, choice, checks, theme and the
-    pending input of its states hold (`ui/retain.go`, `state.pending` in
-    `ui/state_pending.go` with every field of `state` placed by
+    pending input of its states hold (`cdfe43403:ui/retain.go`, `state.pending` in
+    `cdfe43403:ui/state_pending.go` with every field of `state` placed by
     `TestStatePendingPlacesEveryField`). The widget layer versions its rows
     (`RowSource`, `ListBox`, `ListView`, `Table`, `TreeView`), so apps on it
     get kept rows without writing a RowVersion. *Gate*, 15 interleaved runs on
@@ -509,7 +511,7 @@ cannot show: those items are not marked):
     retaining Tester against one that builds every row over random Lists and
     Tables (tint changes with a version, choice and check changes without
     one, theme, hover, clicks, Tab, scroll, scales 1 and 2) with `replayCheck`
-    on; 18 mutations of `ui/retain.go` (each check dropped in turn) each fail a
+    on; 18 mutations of `cdfe43403:ui/retain.go` (each check dropped in turn) each fail a
     test, except two that are equivalent (keeping `lay` and the per-frame
     measures on a kept node). An independent review found three critical
     problems, all fixed with a test that failed first: rows linked in an
@@ -520,13 +522,13 @@ cannot show: those items are not marked):
     row was recorded with the version read at the end of the frame, not the
     one it was built with. The oracle does not yet generate two-pass hides,
     keys, `EditableText`, `After` or `Draw` (direct tests do; its right-clicks open
-    a menu since #268, `retainRightClicks` in `ui/retain_model_test.go`);
+    a menu since #268, `retainRightClicks` in `cdfe43403:ui/retain_model_test.go`);
     the branch rows of an Outline and TreeView are built every frame (their
     arrow animation leaves `motions` set).
 
   - *P3 (#258):* a kept row that stays where it was, at the same width and
     with the same surroundings, keeps the results of its last layout and
-    commit (`ui/retain_layout.go`): `layoutList` neither compares nor lays it
+    commit (`cdfe43403:ui/retain_layout.go`): `layoutList` neither compares nor lays it
     out (`settle`), `place` finds it where it was (`keptPlace`), and `commit`
     appends the hits and labels it recorded (`commitRow`) while what commit
     reads around it (clip, hidden, parent disabled, focus scope, page, parent
@@ -559,7 +561,7 @@ cannot show: those items are not marked):
     input alone, one (`buildLate` zero) by a pinned model seed, and the rest
     were found equivalent and either dropped or kept with a comment (the
     table is in #258). The audit of what walks into a list's rows after the
-    build (`ui/retain_audit_test.go`) found no hole. The independent review
+    build (`cdfe43403:ui/retain_audit_test.go`) found no hole. The independent review
     found one: **a scroll container inside a kept row showed its old offset**
     when the offset changed with no build of the row (a wheel over it while
     the pointer is pressed elsewhere, a drag of its bar after the pointer left
@@ -585,7 +587,7 @@ cannot show: those items are not marked):
   - *P4b (#270):* the paint of a moved row is replayed shifted, by whole
     device pixels, when every coordinate that is shifted is an integer (solid
     fills, shadows, clips and glyphs; `shiftable`, `translate` in
-    `ui/retain_translate.go`), the row is whole inside the clip in Y when it
+    `cdfe43403:ui/retain_translate.go`), the row is whole inside the clip in Y when it
     records and when it replays, and the cover by an opaque background (which
     decides subpixel text) is the same. A shift by a fraction of a device pixel
     paints anew and keeps the record; a row that stands still there records
@@ -640,7 +642,7 @@ cannot show: those items are not marked):
   `ui/textinput.go`), so the benchmark makes no allocation a frame (66 to 0
   at 100 widgets, 666 to 0 at 1000). #201 did the same for the hover looks of
   rows, items, triggers and cells (`hoverSurface`, `hoverRow`, `pressSurface`
-  in `ui/hoverstyle.go`; `inputStyle` for the combobox's and the buffer input's
+  in `cdfe43403:ui/hoverstyle.go`; `inputStyle` for the combobox's and the buffer input's
   borders), per instance in a frame: calendar 92 to 50 allocations, tree item
   6.03 to 5.03, sidebar item 4.03 to 3.02, breadcrumbs 12 to 10, collapsible 8
   to 7, stepper 15 to 13; list rows (0.23) and grid cells (0.15) made few. The
@@ -671,7 +673,7 @@ cannot show: those items are not marked):
    in effect, and the Tailwind classes that made it. It can force a hover,
    pressed or focus state. **Done** (#187–#189, #204, #205):
    - the notes a control leaves for the inspector: `InspectorField` (with
-     `Struck`) and `Element.InspectNote` in `ui/inspector_api.go`, and the
+     `Struck`) and `Element.InspectNote` in `cdfe43403:ui/inspector_api.go`, and the
      control's note in `ui/widget/inspect.go`: its type, whether it is
      disabled, the Styles that style it by layer (`Apply`'s, then its own
      methods') and by variant, and the Tailwind classes that made each (a
@@ -681,10 +683,10 @@ cannot show: those items are not marked):
      `TestInspectorShowsWhatAControlIsStyledWith`,
      `TestInspectorForcesTheStatesOfAWidget` in `ui/widget/inspect_test.go`,
      `TestInspectorShowsTheClassesOfEachAppliedStyle` in
-     `ui/widget/tw/tw_source_test.go`, `ui/inspector_note_test.go`;
+     `ui/widget/tw/tw_source_test.go`, `cdfe43403:ui/inspector_note_test.go`;
    - the widget tree: the Widgets tab, which lists the controls as the app
      wrote them, nested by their notes, and chooses a control's element
-     (`ui/inspector.go`, `ui/inspector_panel.go`); `ui/inspector_widgets_test.go`,
+     (`ui/inspector.go`, `ui/inspector_panel.go`); `cdfe43403:ui/inspector_widgets_test.go`,
      `TestInspectorWidgetsShowTheControlTree` in `ui/widget/inspect_test.go`;
    - the Style in effect: for the state of the frame, forced states
      included, each property's winning value with its layer and variant, and

@@ -3,24 +3,35 @@ package widget
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // The option the keys or the pointer are on: the accent and AccentText
 // without row colors, as before them; RowSelected with Text on it when
-// RowSelectedText is zero; both when set.
+// RowSelectedText is zero; both when set. The fork's theme held the row
+// colors; on ui 1.0 the skin's tokens do, and the text of a selected row is
+// skinhook.RowText's (Text, or Background on a dark RowSelected).
 func TestHighlightOf(t *testing.T) {
 	th := ui.LightTheme()
 	if bg, fg := highlightOf(th); bg != th.Accent || fg != th.AccentText {
 		t.Errorf("plain: %v on %v, want AccentText %v on Accent %v", fg, bg, th.AccentText, th.Accent)
 	}
-	th.RowSelected = ui.Hex("#e8f0fd")
-	if bg, fg := highlightOf(th); bg != th.RowSelected || fg != th.Text {
-		t.Errorf("RowSelected alone: %v on %v, want Text %v on %v", fg, bg, th.Text, th.RowSelected)
+	tk := useSkin(t)
+	if bg, fg := highlightOf(th); bg != th.Accent || fg != th.AccentText {
+		t.Errorf("a skin with no RowSelected: %v on %v, want AccentText %v on Accent %v", fg, bg, th.AccentText, th.Accent)
 	}
-	th.RowSelectedText = ui.Hex("#102030")
-	if bg, fg := highlightOf(th); bg != th.RowSelected || fg != th.RowSelectedText {
-		t.Errorf("both: %v on %v, want %v on %v", fg, bg, th.RowSelectedText, th.RowSelected)
+	tk.RowSelected = style.Hex("#e8f0fd")
+	if bg, fg := highlightOf(th); bg != tk.RowSelected || fg != tk.Text {
+		t.Errorf("RowSelected alone: %v on %v, want Text %v on %v", fg, bg, tk.Text, tk.RowSelected)
+	}
+	tk.RowSelected = style.Hex("#102030")
+	if want := skinhook.RowText(tk); want != tk.Background {
+		t.Fatalf("the row text on %v is %v, want the Background %v: the case cannot tell it from Text", tk.RowSelected, want, tk.Background)
+	}
+	if bg, fg := highlightOf(th); bg != tk.RowSelected || fg != tk.Background {
+		t.Errorf("both: %v on %v, want %v on %v", fg, bg, tk.Background, tk.RowSelected)
 	}
 }
 
@@ -42,10 +53,10 @@ func TestComboHighlightKeepsThePlainAccent(t *testing.T) {
 		}
 		tt.Frame()
 		r := tt.Find(ByLabel("Kale").Nth(0)).Bounds() // the option, before its text
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(r.Center())
 		tt.Frame()
 		p := tt.Image().RGBAAt(int(r.X+r.W-6), int(r.Y+r.H/2))
-		if got := (ui.Color{R: p.R, G: p.G, B: p.B, A: p.A}); got != accent {
+		if got := style.RGB(p.R, p.G, p.B); got != accent {
 			t.Errorf("editable %v: the option under the pointer fills %v, want the accent %v", editable, got, accent)
 		}
 	}

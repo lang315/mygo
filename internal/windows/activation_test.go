@@ -142,11 +142,13 @@ func TestSurfaceEatActivationRelease(t *testing.T) {
 }
 
 func TestSyncWebViewEnabled(t *testing.T) {
+	runtime.LockOSThread() // the windows' messages go to the thread that made them
+	defer runtime.UnlockOSThread()
 	registerClasses()
 	b := &Backend{
 		windows:      map[uintptr]*window{},
 		captions:     map[uintptr]*captionBar{},
-		topEdges:     map[uintptr]*window{},
+		edges:        map[uintptr]*window{},
 		surfaces:     map[uintptr]surfaceHost{},
 		captionFonts: map[int]captionFont{},
 	}

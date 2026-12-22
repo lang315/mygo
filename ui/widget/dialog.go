@@ -26,6 +26,11 @@ type Dialog struct {
 // shows: changes of the content later do not resize it, and SetSize wins.
 // A list in the content counts eight rows. To open a dialog
 // from a dialog, pass the outer one's Form as parent.
+// fitRows is how many rows of a list count in the height of a dialog fitted
+// to its content (NewDialog's height 0), as the fork's ui counted in its
+// measure: ui 1.0's counts them all.
+const fitRows = 8
+
 func NewDialog(parent *Form, title, subtitle string, width, height int, content Control) *Dialog {
 	d := &Dialog{
 		Form:     NewForm(title, width, height),
@@ -84,16 +89,18 @@ func (d *Dialog) SetMinimumSize(width, height int) *Dialog {
 // it; on another goroutine, Run waits for the event goroutine to run it.
 func (d *Dialog) Run() {
 	notMain("Dialog.Run")
-	mu.Lock()
-	if (d.ran || d.done != nil) && !d.showing { // a Run after a Run, or a Show, is a new show
-		d.closing, d.ran = false, false
-		if d.headless != nil { // a DialogTester's
-			d.headless = make(chan struct{})
-			d.keep.shown()
+	var before func()
+	locked(func() {
+		if (d.ran || d.done != nil) && !d.showing { // a Run after a Run, or a Show, is a new show
+			d.closing, d.ran = false, false
+			if d.headless != nil { // a DialogTester's, whose view is made anew
+				d.headless = make(chan struct{})
+				d.shows++
+				d.changed()
+			}
 		}
-	}
-	before := d.onBeforeRun
-	mu.Unlock()
+		before = d.onBeforeRun
+	})
 	if before != nil {
 		before()
 	}

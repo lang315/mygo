@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,11 +37,16 @@ type shownFrame struct {
 func frameRecorder(form Control, combo *ComboBoxWidget, a, b Control) (*ui.Tester, *[]shownFrame) {
 	view := content(form)
 	frames := new([]shownFrame)
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.base().el, b.base().el = ui.Element{}, ui.Element{} // render sets it for each control it builds
-		view(c)
-		f := shownFrame{combo.Text(), a.base().el != (ui.Element{}), b.base().el != (ui.Element{})}
-		ui.Box(c).Width(1).Height(1).DrawOver(func(*ui.Painter, ui.Rect) { *frames = append(*frames, f) })
+	tt := ui.NewTester(func() {
+		// What the window shows: it takes the widgets' changes as their
+		// elements do, the text of combo and whether a and b show.
+		var f shownFrame
+		ui.Column().Style(style.Grow(1)).Children(func() {
+			view()
+			ui.Watch(read(&combo.core, combo.textOf), func(s, _ string) { f.text = s })
+			ui.Watch(read(a.base(), func() bool { return !a.base().hidden }), func(v, _ bool) { f.a = v })
+			ui.Watch(read(b.base(), func() bool { return !b.base().hidden }), func(v, _ bool) { f.b = v })
+		}).DrawOver(func(*ui.Painter, ui.Rect) { *frames = append(*frames, f) })
 	}, 800, 600)
 	tt.Frame()
 	return tt, frames
@@ -227,46 +233,55 @@ func TestComboShowsRemoveChosenOption(t *testing.T) {
 
 // 10. Shows, SetValue and picks from several goroutines while the form
 // draws (go test -race).
+// Shows of a value and a control it holds already keeps one entry: a loop
+// calling it again does not grow what each change of the choice walks.
+func TestComboShowsKeepsOnePair(t *testing.T) {
+	c, a, _ := shownCombo()
+	for range 100 {
+		c.Shows("socks", a)
+		c.Shows("http", a, nil)
+	}
+	mu.Lock()
+	n := len(c.shows.(*comboShows).list)
+	mu.Unlock()
+	if n != 4 { // http a, http b, socks b, socks a
+		t.Fatalf("%d entries after repeated Shows, want 4", n)
+	}
+	c.SetValue("socks")
+	wantVisible(t, "socks", a, a, true, true)
+}
+
 func TestComboShowsRace(t *testing.T) {
 	c, a, b := shownCombo()
 	c.SetAccessibleName("Proxy")
 	tt := tester(t, VBox(0).Add(a, b, c))
-	var wg sync.WaitGroup
-	stop := make(chan struct{})
-	for i := range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := 0; ; j++ {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				switch (i + j) % 3 {
-				case 0:
-					c.SetValue("http")
-				case 1:
-					c.Shows("socks", a)
-				default:
-					c.SetValue(proxyOptions[j%3].Value)
-				}
-				_ = a.Visible()
-			}
-		}()
-	}
 	picks := 0
 	for i := range 20 {
-		if tt.Click("Proxy") != nil {
-			continue
+		// A Tester's frame runs what is posted until nothing is: setters that
+		// never paused could keep one going for ever, so each click has a
+		// burst of them beside it.
+		var wg sync.WaitGroup
+		for g := range 4 {
+			wg.Go(func() {
+				for j := range 50 {
+					switch (g + j) % 3 {
+					case 0:
+						c.SetValue("http")
+					case 1:
+						c.Shows("socks", a)
+					default:
+						c.SetValue(proxyOptions[j%3].Value)
+					}
+					_ = a.Visible()
+				}
+			})
 		}
-		if tt.Click(proxyOptions[i%3].Text) == nil {
+		if tt.Click("Proxy") == nil && tt.Click(proxyOptions[i%3].Text) == nil {
 			picks++
 		}
 		tt.Frame()
+		wg.Wait()
 	}
-	close(stop)
-	wg.Wait()
 	if picks == 0 {
 		t.Fatal("no pick reached the popup")
 	}

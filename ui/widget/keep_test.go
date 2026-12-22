@@ -3,37 +3,16 @@ package widget
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"testing"
+	"weak"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/ui"
 )
-
-// An entry moved to another box keeps its caret: typing goes where the
-// caret was, not to the end.
-func TestReparentedWidgetKeepsItsState(t *testing.T) {
-	e := TextBox().SetText("abcdef")
-	left, right := VBox(0).Add(e), VBox(0)
-	tt := tester(t, HBox(0).Add(left, right))
-	e.Focus()
-	tt.Frame()
-	tt.Key(0, ui.KeyHome)
-	tt.Key(0, ui.KeyRight)
-	tt.Key(0, ui.KeyRight)
-	tt.Frame()
-	left.Remove(e)
-	right.Add(e)
-	tt.Frame()
-	e.Focus()
-	tt.Frame()
-	tt.Type("X")
-	tt.Frame()
-	if got := e.Text(); got != "abXcdef" {
-		t.Fatalf("text %q after moving the entry and typing X, want abXcdef", got)
-	}
-}
 
 func list100() *ScrollPanelWidget {
 	box := VBox(0)
@@ -58,7 +37,7 @@ func rowY(t *testing.T, tt *ui.Tester) float32 {
 func scrollDown(t *testing.T, tt *ui.Tester) float32 {
 	t.Helper()
 	top := rowY(t, tt)
-	tt.Scroll(100, 100, 0, 300)
+	tt.Scroll(ui.Point{X: 100, Y: 100}, 0, 300)
 	tt.Frame()
 	y := rowY(t, tt)
 	if y >= top {
@@ -111,24 +90,38 @@ func TestNestedHiddenWidgetsKeepState(t *testing.T) {
 	}
 }
 
-// A widget the app no longer holds leaves the keeper after a GC and a
-// frame, and ui then frees its state.
+// alive returns how many of the widgets with these cores are still held.
+func alive(ws []weak.Pointer[core]) (n int) {
+	for _, w := range ws {
+		if w.Value() != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// A widget the app no longer holds is freed after a GC and a frame, and the
+// window keeps nothing of it.
 func TestDroppedWidgetStateIsFreed(t *testing.T) {
 	box := VBox(0)
 	tt := tester(t, box)
-	box.Add(list100())
+	var ws []weak.Pointer[core]
+	func() {
+		l := list100()
+		ws = append(ws, weak.Make(l.base()), weak.Make(l.child.base()))
+		for _, w := range l.child.(*BoxWidget).children() {
+			ws = append(ws, weak.Make(w.base()))
+		}
+		box.Add(l)
+	}()
 	tt.Frame()
-	mu.Lock()
-	n := len(lastKeeper.widgets)
-	mu.Unlock()
+	n := alive(ws)
 	box.Clear()
 	tt.Frame()
 	runtime.GC()
 	runtime.GC()
 	tt.Frame()
-	mu.Lock()
-	left := len(lastKeeper.widgets)
-	mu.Unlock()
+	left := alive(ws)
 	if n < 100 || left >= n {
 		t.Fatalf("keeper holds %d widgets after the list was dropped, had %d", left, n)
 	}
@@ -162,9 +155,12 @@ func TestSetContentBackKeepsState(t *testing.T) {
 		t.Fatalf("row 25 at %v after scrolling down, was %v: the list did not scroll", before, top)
 	}
 	w.SetContent(Label("other"))
-	frame(fw)
+	wait.Until(t, "other shown", func() bool { frame(fw); return labelY(fw, "other") >= 0 })
 	w.SetContent(s)
-	frame(fw)
+	// A window that took changes for a while takes the next after a breath
+	// (window.come), which a slow run, as under -race, can reach: the frame
+	// may come first.
+	wait.Until(t, "row 25 shown again", func() bool { frame(fw); return labelY(fw, "row 25") >= 0 })
 	if after := labelY(fw, "row 25"); after != before {
 		t.Fatalf("row 25 at %v after swapping the content back, was %v", after, before)
 	}
@@ -177,9 +173,9 @@ func TestDroppedInputsAreFreed(t *testing.T) {
 	tt := tester(t, box)
 	ws := []Control{TextBox(), MultilineTextBox(), CheckBox("c"), Toggle("t"), Switch(),
 		RadioGroup(false, Option{"a", "A"}, Option{"b", "B"})}
-	ids := make([]int, len(ws))
+	held := make([]weak.Pointer[core], len(ws))
 	for i, w := range ws {
-		ids[i] = w.base().id
+		held[i] = weak.Make(w.base())
 		box.Add(w)
 	}
 	tt.Frame()
@@ -190,12 +186,29 @@ func TestDroppedInputsAreFreed(t *testing.T) {
 		runtime.GC()
 	}
 	tt.Frame()
-	mu.Lock()
-	defer mu.Unlock()
-	for i, id := range ids {
-		if _, ok := lastKeeper.widgets[id]; ok {
-			t.Errorf("widget %d (id %d) still held after it was dropped", i, id)
+	for i, w := range held {
+		if w.Value() != nil {
+			t.Errorf("widget %d still held after it was dropped", i)
 		}
+	}
+}
+
+// An entry with the focus on a notebook page gets it back as the page
+// comes back: typing goes into it.
+func TestNotebookPageGetsItsFocusBack(t *testing.T) {
+	e := TextBox().SetText("ab")
+	nb := TabControl().AddPage("One", e).AddPage("Two", Label("two"))
+	tt := tester(t, nb)
+	e.Focus()
+	tt.Frame()
+	nb.SetPage(1)
+	tt.Frame()
+	nb.SetPage(0)
+	tt.Frame()
+	tt.Type("X")
+	tt.Frame()
+	if got := e.Text(); got != "abX" {
+		t.Fatalf("text %q after coming back to the page and typing X, want abX", got)
 	}
 }
 
@@ -217,8 +230,15 @@ func TestWidgetMovedToAnotherWindowLeavesTheFirst(t *testing.T) {
 	frame(fb)
 	frame(fa)
 	mu.Lock()
-	_, held := a.keep.widgets[e.id]
+	ws := map[*Form]*window{}
+	for _, w := range windows {
+		ws[w.form] = w
+	}
 	mu.Unlock()
+	held := slices.ContainsFunc(ws[a].kept, func(k weak.Pointer[kept]) bool {
+		at := k.Value()
+		return at != nil && at.b == &e.core
+	})
 	if held {
 		t.Fatal("the first window still keeps the entry moved to another")
 	}
@@ -251,24 +271,5 @@ func TestWidgetMovedToAnotherWindowKeepsItsCaret(t *testing.T) {
 	frame(fb)
 	if st := fb.FakeSurface().TextInputState(); !st.Active || st.Start != 0 || st.End != 0 {
 		t.Fatalf("other window: text input %+v, want active with the caret at 0", st)
-	}
-}
-
-// An entry with the focus on a notebook page gets it back as the page
-// comes back: typing goes into it.
-func TestNotebookPageGetsItsFocusBack(t *testing.T) {
-	e := TextBox().SetText("ab")
-	nb := TabControl().AddPage("One", e).AddPage("Two", Label("two"))
-	tt := tester(t, nb)
-	e.Focus()
-	tt.Frame()
-	nb.SetPage(1)
-	tt.Frame()
-	nb.SetPage(0)
-	tt.Frame()
-	tt.Type("X")
-	tt.Frame()
-	if got := e.Text(); got != "abX" {
-		t.Fatalf("text %q after coming back to the page and typing X, want abX", got)
 	}
 }

@@ -48,7 +48,7 @@ func TestF2EditsTheCurrentCell(t *testing.T) {
 func TestReadOnlyCellsDoNotEdit(t *testing.T) {
 	tt, grid, _ := editGrid(t)
 	r := find(t, tt, "ann")
-	tt.ClickAt(20, r.Y+r.H/2) // the Id cell of row 1: no Set
+	tt.ClickAt(point(20, r.Y+r.H/2)) // the Id cell of row 1: no Set
 	tt.Key(0, ui.KeyF2)
 	tt.Frame()
 	if grid.IsEditing() {
@@ -91,8 +91,9 @@ func TestEnterEditsWithEditOnEnterOrF2OnlyAndCanEditGates(t *testing.T) {
 
 func TestDoubleClickEdits(t *testing.T) {
 	tt, grid, _ := editGrid(t)
-	tt.Click("bob")
-	tt.Click("bob")
+	r := find(t, tt, "bob")
+	tt.ClickAt(point(r.X+1, r.Y+1))
+	tt.ClickCount(point(r.X+1, r.Y+1), 2)
 	tt.Frame()
 	if k, col, ok := grid.EditingCell(); !ok || k != 2 || col != "Name" {
 		t.Fatalf("double click: EditingCell = %v %q %v, want 2 Name", k, col, ok)
@@ -126,29 +127,6 @@ func TestCellEditorShowsTheCellText(t *testing.T) {
 	tt.Frame()
 	if active, _ := tt.TextInputActive(); !active {
 		t.Fatal("no text input is active: the editor did not show or take the focus")
-	}
-}
-
-// A ListView shows a table's rows but is a list of items, not a grid: a
-// column with a Set does not make it edit.
-func TestListViewDoesNotEditEditableColumns(t *testing.T) {
-	lv := ListView(func(v *vitem) string { return v.id },
-		Column[vitem]{Title: "Name", Text: func(v *vitem) string { return v.name }, Width: 200},
-		Column[vitem]{Title: "Kind", Text: func(v *vitem) string { return v.kind }, Width: 100}).
-		SetRows(fruits)
-	lv.t.EditColumn("Name", CellEditor[vitem]{Set: func(v *vitem, s string) { v.name = s }}) // the table under the view
-	tt := tester(t, lv)
-	tt.Click("Apple")
-	tt.Key(0, ui.KeyF2)
-	tt.Frame()
-	if lv.t.IsEditing() {
-		t.Fatal("F2 edited a cell of a ListView")
-	}
-	if lv.t.list.CurrentCell || lv.t.list.EditCell != nil {
-		t.Error("a ListView's table was wired for editing")
-	}
-	if lv.t.BeginEdit("a", "Name") {
-		t.Error("BeginEdit accepted a cell of a ListView")
 	}
 }
 

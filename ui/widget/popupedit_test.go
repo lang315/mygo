@@ -101,7 +101,7 @@ func TestPopupEditClickOutsideCloses(t *testing.T) {
 	p := newPopupEdit().OnClosed(func() { closed <- struct{}{} })
 	tt, f := popupTester(t, p)
 	opened(t, p, f)
-	tt.ClickAt(390, 290) // the page, below and beside everything
+	tt.ClickAt(ui.Point{X: 390, Y: 290}) // the page, below and beside everything
 	tt.Settle()
 	if p.IsOpen() || tt.Has(ByLabel("Inside")) {
 		t.Fatal("a click outside did not close the popup")
@@ -165,7 +165,7 @@ func TestPopupEditDisabled(t *testing.T) {
 		t.Fatal("the field is not disabled")
 	}
 	b := f.Bounds()
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(b.Center())
 	tt.Settle()
 	// A disabled field takes no focus: the keys go to the window.
 	for _, k := range []struct {

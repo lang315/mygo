@@ -129,15 +129,16 @@ const bannerFrame = 110 * time.Millisecond
 // joined, while the command goes on.
 func (c *console) startBanner(command string) {
 	render := func(lit int) string {
-		s := "  " + bold("MyGo")
+		var s strings.Builder
+		s.WriteString("  " + bold("MyGo"))
 		for i, col := range memberColors {
 			if i < lit {
-				s += c.style("1;"+c.fg(col), "!")
+				s.WriteString(c.style("1;"+c.fg(col), "!"))
 			} else {
-				s += dim("!")
+				s.WriteString(dim("!"))
 			}
 		}
-		return s + " " + dim("v"+version) + "  " + command
+		return s.String() + " " + dim("v"+version) + "  " + command
 	}
 	if !c.live || !c.color {
 		c.println("\n" + render(len(memberColors)) + "\n")
@@ -210,7 +211,7 @@ func (c *console) note(symbol, msg string) {
 // indent puts prefix before each line of s, which ends with a newline.
 func indent(s, prefix string) string {
 	var b strings.Builder
-	for _, l := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimRight(s, "\n"), "\n") {
 		b.WriteString(strings.TrimRight(prefix+l, " ") + "\n")
 	}
 	return b.String()
@@ -376,6 +377,13 @@ func (t *task) elapsed() string { return formatDuration(time.Since(t.start)) }
 func (t *task) done(msg string) {
 	if t != nil {
 		t.finish("  " + green(t.c.sym.ok) + " " + msg + "  " + dim(t.elapsed()) + "\n")
+	}
+}
+
+// doneAs ends the step with msg alone, which tells how long it took.
+func (t *task) doneAs(msg string) {
+	if t != nil {
+		t.finish("  " + green(t.c.sym.ok) + " " + msg + "\n")
 	}
 }
 

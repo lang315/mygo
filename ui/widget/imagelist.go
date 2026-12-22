@@ -293,3 +293,20 @@ func ImagesBy[T any](l *ImageListWidget, key func(*T) string) func(*T) *ui.Bitma
 		return nil
 	}
 }
+
+// followImages returns what the rows of a list follow: the version of its
+// place p, and while images holds (under mu) the window's changes that are
+// no widget's, as an image list's.
+func followImages(c *ui.Context, p *place, images func() bool) func() [2]int {
+	win := windowOf(c)
+	return func() [2]int {
+		v := p.ver.Get()
+		mu.Lock()
+		has := images()
+		mu.Unlock()
+		if has {
+			return [2]int{v, win.state.Get()}
+		}
+		return [2]int{v, 0}
+	}
+}

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/wait"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/egoist/mygo/ui/widget"
@@ -170,8 +169,8 @@ func TestRichTextBoxSelectionCountsRunesAndKeepsGraphemesWhole(t *testing.T) {
 	}
 	// A selection that ends between 'a' and its grave accent grows to take both.
 	r := New().SetText(combining)
-	a := strings.Index(combining, "a\u0300")
-	from := len([]rune(combining[:a]))
+	before, _, _ := strings.Cut(combining, "a\u0300")
+	from := len([]rune(before))
 	r.SetSelection(from-1, from+1) // ends between a and the combining mark
 	if got := r.SelectedText(); got != "ha\u0300" {
 		t.Errorf("a selection ending inside a grapheme: %q", got)
@@ -264,7 +263,9 @@ func shownBox(t *testing.T, b *Box) (asked func() bool) {
 }
 
 // Changes from a toolbar or a worker must schedule a frame by themselves; a
-// Tester's Settle forces one, which hides the lack.
+// Tester's Settle forces one, which hides the lack. The window may take a
+// change a moment later, by a timer, when setters follow each other closely
+// (window.come), so each check waits for the frame.
 func TestRichTextBoxEditAndSetSelectionAskForAFrame(t *testing.T) {
 	b := New().SetText("some text")
 	asked := shownBox(t, b)
@@ -272,15 +273,15 @@ func TestRichTextBoxEditAndSetSelectionAskForAFrame(t *testing.T) {
 		t.Fatal("a frame was still pending")
 	}
 	b.SetSelection(0, 4)
-	if !asked() {
+	if !wait.Poll(asked) {
 		t.Error("SetSelection asked for no frame")
 	}
 	b.Edit(func(d *richtext.Document) { d.ToggleBold() })
-	if !asked() {
+	if !wait.Poll(asked) {
 		t.Error("Edit asked for no frame")
 	}
 	b.SetText("other")
-	if !asked() {
+	if !wait.Poll(asked) {
 		t.Error("SetText asked for no frame")
 	}
 }
@@ -378,5 +379,34 @@ func TestRichTextBoxStillFillsAColumn(t *testing.T) {
 	tt := widget.NewTester(t, widget.VBox(8).Add(r), 600, 300)
 	if w := tt.Find(widget.ByRole(ui.RoleTextField)).Bounds().W; w < 500 {
 		t.Errorf("a RichTextBox in a VBox is %v wide in a 600 window", w)
+	}
+}
+
+// A worker calls the setters and Edit while the window draws and the user
+// types: richtext's document is the main thread's, so the box takes them
+// there, and nothing races.
+func TestRichTextBoxSettersFromAWorkerDoNotRace(t *testing.T) {
+	r := New().SetText("start")
+	tt := widget.NewTester(t, r, 500, 300)
+	box := tt.Find(widget.ByRole(ui.RoleTextField)).Focus()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 100 {
+			r.SetText("worker").SetSelection(0, i%6)
+			r.Edit(func(d *richtext.Document) { d.ToggleBold() })
+			_ = r.Text() + r.Markup()
+			r.Selection()
+		}
+	}()
+	for range 50 {
+		box.Type("x")
+		tt.Frame()
+	}
+	<-done
+	r.SetText("end")
+	tt.Settle()
+	if got := tt.Find(widget.ByRole(ui.RoleTextField)).Value(); r.Text() != "end" || got != "end" {
+		t.Fatalf("Text %q, the box shows %q, want end", r.Text(), got)
 	}
 }

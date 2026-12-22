@@ -61,28 +61,26 @@ Pages that are not the app's own cannot call Go methods: see
 
 ### Without the CLI
 
-`mygo build` embeds the frontend by calling `protocol.SetFrontend` (package
-`github.com/egoist/mygo/protocol`, from a file it adds to the build), and a
-program built with `go build` can do the same with `embed`:
+`mygo build` embeds the frontend by calling `mygo.SetFrontend` (from a file
+it adds to the build), and a program built with `go build` can do the same
+with `embed`:
 
 ```go
-import "github.com/egoist/mygo/protocol"
-
 //go:embed all:dist
 var dist embed.FS
 
 func main() {
 	web, _ := fs.Sub(dist, "dist")
-	protocol.SetFrontend(web)
+	mygo.SetFrontend(web)
 	// ...
 }
 ```
 
 ## Custom protocols
 
-`protocol.Handle` (package `github.com/egoist/mygo/protocol`) serves a URL scheme from an `http.Handler`, for
-content your app produces or reads at run time: pages, images, files of
-the user. Handlers run on their own goroutines and stream their responses:
+`protocol.Handle` (package `github.com/egoist/mygo/protocol`) serves a URL
+scheme from an `http.Handler`, for content your app produces or reads at
+run time: pages, images, files of the user. Handlers run on their own goroutines and stream their responses:
 writes wait while the webview is behind, so a large file is never held in
 memory whole. Pages load such URLs like web URLs, with `fetch`, `<img>`,
 ES modules and relative URLs:
@@ -112,8 +110,10 @@ app's own: they may call Go methods, see [trust](#trust).
 Package `protocol` is separate because it imports `net/http`, which costs an
 app 2.2 MB whatever of it the app calls: an app of [native UI](ui/README.md),
 or one whose pages load their own HTML, does not import it and does not
-pay. An app that has a `frontendDist` gets it from `mygo build`, which adds
-a file that imports it. Handlers still tell which page asks with
+pay. Neither does an app with a `frontendDist`: package `mygo` serves the
+frontend itself (index.html, content types, ranges, as `protocol.FileServer`
+does). An app that imports `protocol` serves its frontend with
+`protocol.FileServer`, which answers the same. Handlers still tell which page asks with
 `mygo.CallerPage(r.Context())`.
 
 ### Moved to package protocol
@@ -127,15 +127,13 @@ These were in package `mygo`; the compiler lists what to change.
 | `mygo.Protocol.Unhandle(scheme)` | `protocol.Unhandle(scheme)` |
 | `mygo.Protocol.IsHandled(scheme)` | `protocol.IsHandled(scheme)` |
 | `mygo.FileServer(fsys)` | `protocol.FileServer(fsys)` |
-| `mygo.SetFrontend(fsys)` | `protocol.SetFrontend(fsys)` |
 
 with `import "github.com/egoist/mygo/protocol"`. For browsers (`GOOS=js`) the
 package has `SetFrontend`, `Unhandle` and `IsHandled`, which do nothing, as
 `mygo` had them there; `Handle`, `HandleFunc` and `FileServer` take net/http's
 types and are not there, as before. An app that serves nothing
-and sets no frontend needs no change. An app built with `go build`, without
-the CLI, whose pages load `mygo://` and that does not import the package
-sees the page that says it has no frontend.
+needs no change. `mygo.SetFrontend` moved to `protocol.SetFrontend` and came
+back, without net/http: both are there, and do the same.
 
 Audio and video are the exception: WebKitGTK's media player does not play
 from a custom scheme, so on Linux a `<video>` or `<audio>` of one fails with
@@ -385,8 +383,9 @@ page extends under them and draws the rest of the title bar: set
 the window:
 
 - On macOS, the traffic lights. `mygo.TitleBarHiddenInset` leaves more
-  room around them, and `TrafficLightPosition` moves them: the position of
-  the close button's top-left corner in the window.
+  room around them, `TitleBarHeight` centers them in a title bar that
+  tall, and `TrafficLightPosition` moves them: the position of the close
+  button's top-left corner in the window.
 - On Windows, minimize, maximize or restore, and close at the top-right
   corner, drawn as Windows 11 draws its own. They fill the height of the
   title bar, `TitleBarHeight` (32 by default), and hovering maximize opens
@@ -396,7 +395,9 @@ the window:
   desktop's header bars). The layout decides which buttons show, possibly
   none, as tiling window managers are often set up. A tiling Wayland
   compositor that decorates windows itself, as Hyprland and Sway do, has
-  none, and shows none of its own. On KDE Plasma, KWin draws no title bar
+  none, and shows none of its own. Stacking ones, which offer windows
+  minimizing, have GTK's buttons, as Xfce's xfwl4 and labwc (GTK 4.20 and
+  later tells them apart). On KDE Plasma, KWin draws no title bar
   over the page: the buttons are GTK's, where KDE's layout puts them. The
   outer pixels of the page resize the window, as a frameless one's. The
   window's menu bar hides, as with `AutoHideMenuBar`: Alt and F10 show it
@@ -420,6 +421,7 @@ CSS variables on `:root`:
 | `--mygo-titlebar-height` | the height of the title bar |
 | `--mygo-titlebar-inset-left`, `--mygo-titlebar-inset-right` | the room the controls take from the left and from the right edge |
 | `--mygo-titlebar-controls-bottom` | where the controls end, from the top edge: the bottom of the traffic lights on macOS, the title bar's height on Linux and Windows |
+| `--mygo-titlebar-controls-left`, `--mygo-titlebar-controls-right` | how far from the left edge the controls on the left start (the traffic lights' close button on macOS), and from the right edge those on the right end (`0px` on Windows) |
 
 They are `0px` in full screen, where the controls hide (on macOS they come
 back with the menu bar). The page's title bar keeps clear of the controls
@@ -478,6 +480,9 @@ and Go, with `win.OnFileDrop`. Files dropped on an untrusted page (a
 `WebBrowser`'s) reach neither. The page's own drag and drop keeps working:
 its drop listeners still get the `File` objects, and dropping files where
 the page does not handle them no longer replaces the page with the file.
+On Linux, WebKitGTK 2.50.3 and later keep the `File` objects from pages
+([WebKit bug 323277](https://bugs.webkit.org/show_bug.cgi?id=323277)), so
+there `onFileDrop` is the way to the files.
 
 ## Dark mode
 
@@ -572,7 +577,7 @@ starts active and is told otherwise as its DOM is ready; `windowActive()`
 of `mygo-runtime` reads the state and `onWindowActive` tells its changes.
 The material behind a transparent page follows on its own (macOS's in
 windows other than panels and flyouts, Windows's Mica). See
-[native UI](ui/windows.md#active-and-inactive-windows) for windows that
+[native UI](ui/windows.md#active-hidden-and-region) for windows that
 show it.
 
 ## Pages that size their window

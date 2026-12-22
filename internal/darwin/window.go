@@ -3,12 +3,15 @@
 package darwin
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
 	"math"
 	"os"
 	"strconv"
+	"strings"
 	"unsafe"
 
 	"github.com/ebitengine/purego/objc"
@@ -65,6 +68,9 @@ type window struct {
 	glass  bool
 	// keepActive is SetActiveAppearance's.
 	keepActive bool
+	// minSize and maxSize are SetMinimumSize's and SetMaximumSize's, 0
+	// meaning no limit.
+	minSize, maxSize platform.Size
 	// tint is the material's tint, which only NSGlassEffectView takes.
 	tint *platform.Color
 	// provisionalURL is the URL of the navigation started last, which a
@@ -95,10 +101,23 @@ type window struct {
 	hiddenWithParent bool
 	hiddenRank       int
 	orderPending     bool
+	// fullScreenOnShow tells that the window goes full screen once it
+	// shows (WindowOptions.FullScreen, enterFullScreenLater).
+	fullScreenOnShow bool
 	// hidMiniaturized tells that Hide ordered the window out while it
 	// was miniaturized, which it then no longer shows as (IsVisible),
 	// until it shows or deminiaturizes again.
 	hidMiniaturized bool
+	// orderedOut tells that Hide ordered the window out, until it is
+	// ordered in again (orderWindowRelativeTo): its surface shows
+	// nothing from then on, though AppKit tells so (occlusionState) only
+	// some time after.
+	orderedOut bool
+	// hideAfterFullScreen tells that Hide waits for the window to leave
+	// full screen to order it out, which in full screen would leave its
+	// Space empty; enteringFullScreen that it is on its way in, when
+	// AppKit ignores toggleFullScreen: (endEnteringFullScreen).
+	hideAfterFullScreen, enteringFullScreen bool
 	// onTop is what AlwaysOnTop asked for, which the window's level
 	// follows, or its parent's when higher (applyLevel). attached tells
 	// that a child window is an AppKit child window of its parent, which
@@ -133,17 +152,26 @@ type window struct {
 	regionTracking        id
 
 	lastMouseDown id
+	mouseOrder    mouseOrder
 	dropped       []string         // DroppedFiles
 	downloads     map[id][2]string // WKDownload: URL and path
 	attention     int              // the request of FlashFrame
 	maximized     bool
 	// auxiliary tells that SetVisibleOnAllWorkspaces made a window that
 	// cannot go full screen an auxiliary of full-screen Spaces, to undo.
-	auxiliary     bool
-	programmatic  bool
-	closed        bool
-	sheet         bool
-	trafficLights *platform.Point
+	auxiliary              bool
+	programmatic           bool
+	closed                 bool
+	sheet                  bool
+	trafficLights          *platform.Point
+	layingOutTrafficLights bool
+	trafficLightsAgain     bool
+	trafficLightsPosted    bool
+	// trafficLightGap is how far apart AppKit puts the buttons, and
+	// trafficLightViews the buttons and their container, whose frames
+	// it watches to put them back when AppKit lays them out again.
+	trafficLightGap   float64
+	trafficLightViews [4]id
 	// surface shows the content MyGo draws, in place of the web view.
 	surface *surface
 	// webViews are the web views under the surface (webview.go), and host
@@ -158,12 +186,18 @@ type window struct {
 	clip    id
 	pane    id
 	mask    id
+	// clipsToVisible tells that WebKit paints only the part of the page
+	// that shows and what each placement prepares around it (prepare),
+	// rather than the whole page, for a web view with ScrollToContainer.
+	clipsToVisible bool
 	// pointerIn tells that the page of a web view has the pointer, where
 	// nothing the content painted covers it.
 	pointerIn bool
 	// accessParent is the element of the content showing a web view,
 	// which assistive technology finds its page in.
 	accessParent id
+	// sharePicker is the share sheet Share showed last (share.go).
+	sharePicker id
 	// observesAudio tells that the window observes its web view's
 	// _isPlayingAudio, which WebKit answers (IsAudible).
 	observesAudio bool
@@ -190,6 +224,9 @@ type window struct {
 }
 
 func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler) (platform.Window, error) {
+	if !webViewBuilt && !o.Surface {
+		return nil, errBuiltWithoutWebView
+	}
 	w := &window{b: b, h: h, opts: o, trafficLights: o.TrafficLightPosition, downloads: map[id][2]string{}}
 	if p, ok := o.Parent.(*window); ok && p != nil {
 		w.parent = p
@@ -234,7 +271,7 @@ func (w *window) create() {
 		cls = "MyGoPanel"
 		style |= styleNonactivatingPanel
 	}
-	if !o.Frameless && o.CornerRadius > 0 {
+	if !appStore && !o.Frameless && o.CornerRadius > 0 {
 		// AppKit draws a titled window's corners: a class of its own gives
 		// it a theme frame that draws them at the window's radius.
 		cls = cornerWindowClass(cls)
@@ -252,7 +289,7 @@ func (w *window) create() {
 		send(w.win, "setTitleVisibility:", 1) // NSWindowTitleHidden
 	}
 	if o.Frameless || hiddenTitleBar && o.HideWindowButtons {
-		for i := uintptr(0); i < 3; i++ {
+		for i := range uintptr(3) {
 			send(send(w.win, "standardWindowButton:", i), "setHidden:", 1)
 		}
 	}
@@ -309,7 +346,7 @@ func (w *window) create() {
 	radius := 0
 	if o.Frameless {
 		radius = o.CornerRadius
-	} else {
+	} else if !appStore {
 		w.frameRadius = max(o.CornerRadius, 0) // AppKit draws them (corners.go)
 	}
 	w.fillWindow(content, radius)
@@ -321,6 +358,13 @@ func (w *window) create() {
 		r := rectFromMac(frame)
 		r.X, r.Y = o.X, o.Y
 		msgSetRectBool(w.win, sel("setFrame:display:"), rectToMac(r), false)
+	}
+	if h := o.TitleBarHeight; h > 0 && w.trafficLights == nil && w.hiddenTitleBar() && !o.HideWindowButtons {
+		if closeBtn := send(w.win, "standardWindowButton:", 0); closeBtn != 0 {
+			// Centered in the title bar, where AppKit puts them across.
+			f := msgRect(closeBtn, sel("frame"))
+			w.trafficLights = &platform.Point{X: int(math.Round(f.Origin.X)), Y: max(0, (h-int(math.Round(f.Size.Height)))/2)}
+		}
 	}
 	if w.trafficLights != nil {
 		w.layoutTrafficLights()
@@ -334,9 +378,12 @@ func (w *window) create() {
 	}
 
 	if o.FullScreen {
-		send(w.win, "toggleFullScreen:", 0)
+		w.fullScreenOnShow = true // toggleFullScreen: would show it
 	} else if o.Maximized {
-		send(w.win, "zoom:", 0)
+		// Not zoom: alone, which toggles: a window made at its standard
+		// frame, as one whose state was saved filling the work area is,
+		// is zoomed already, and zoom: would shrink it (#3346).
+		w.Maximize()
 	}
 }
 
@@ -478,7 +525,7 @@ func (w *window) fillWindow(content NSRect, radius int) {
 
 // createContent creates the web view or the surface, in w.view.
 func (w *window) createContent(content NSRect) {
-	if w.opts.Surface {
+	if w.opts.Surface || !webViewBuilt {
 		w.createSurface(content)
 	} else {
 		w.createWebView(content)
@@ -546,9 +593,9 @@ var throttlingPrefs = [...]struct {
 	boolean  bool
 }{
 	{"inactiveSchedulingPolicy", "setInactiveSchedulingPolicy:", 2, false},
-	{"_hiddenPageDOMTimerThrottlingEnabled", "_setHiddenPageDOMTimerThrottlingEnabled:", 0, true},
-	{"_hiddenPageCSSAnimationSuspensionEnabled", "_setHiddenPageCSSAnimationSuspensionEnabled:", 0, true},
-	{"_pageVisibilityBasedProcessSuppressionEnabled", "_setPageVisibilityBasedProcessSuppressionEnabled:", 0, true},
+	{spiHiddenPageDOMTimerThrottlingEnabled, spiSetHiddenPageDOMTimerThrottlingEnabled, 0, true},
+	{spiHiddenPageCSSAnimationSuspensionEnabled, spiSetHiddenPageCSSAnimationSuspensionEnabled, 0, true},
+	{spiPageVisibilityBasedProcessSuppressionEnabled, spiSetPageVisibilityBasedProcessSuppressionEnabled, 0, true},
 }
 
 // setBackgroundThrottling sets throttlingPrefs in prefs, the preferences
@@ -556,7 +603,7 @@ var throttlingPrefs = [...]struct {
 // a hidden page running. The preferences of a configuration window.open()
 // hands over (shared) are the opener's: a window that wants them
 // otherwise gets a copy, which leaves the opener's as they are.
-func setBackgroundThrottling(cfg, prefs id, throttle, shared bool) {
+func setBackgroundThrottling(cfg, prefs id, throttle, shared bool) (id, bool) {
 	var defaults id
 	if throttle {
 		defaults = alloc("WKPreferences")
@@ -588,6 +635,88 @@ func setBackgroundThrottling(cfg, prefs id, throttle, shared bool) {
 		}
 		send(prefs, p.set, v)
 	}
+	return prefs, shared
+}
+
+// highRefreshRateUsed records whether any page in this process asked for
+// PageOptions.HighRefreshRate, so apps that never set it never call WebKit's
+// private _features API even when opening popups with window.open().
+// Main thread only.
+var highRefreshRateUsed bool
+
+// findWebKitFeature looks up a WKPreferences feature by its WebKit key
+// through WebKit's private +[WKPreferences _features] (or
+// _experimentalFeatures on older macOS). Returns the feature object and the
+// matching getter and setter selectors on WKPreferences, or 0 if WebKit
+// doesn't expose it or the build excludes private selectors (mygo_appstore).
+// Caller must run inside an autorelease pool.
+func findWebKitFeature(prefs id, key string) (feature id, getSel, setSel string) {
+	if key == "" {
+		return 0, "", ""
+	}
+	cls := class("WKPreferences")
+	if cls == 0 {
+		return 0, "", ""
+	}
+	candidates := [...]struct {
+		list, get, set string
+	}{
+		{spiFeatures, spiIsEnabledForFeature, spiSetEnabledForFeature},
+		{spiExperimentalFeatures, spiIsEnabledForExperimentalFeature, spiSetEnabledForExperimentalFeature},
+	}
+	for _, c := range candidates {
+		if !respondsTo(cls, c.list) || !respondsTo(prefs, c.get) || !respondsTo(prefs, c.set) {
+			continue
+		}
+		arr := send(cls, c.list)
+		if arr == 0 {
+			continue
+		}
+		n := sendInt(arr, "count")
+		for i := range n {
+			f := send(arr, "objectAtIndex:", uintptr(i))
+			if f == 0 || !respondsTo(f, "key") {
+				continue
+			}
+			if goString(send(f, "key")) == key {
+				return f, c.get, c.set
+			}
+		}
+	}
+	return 0, "", ""
+}
+
+// setHighRefreshRate sets WebKit's PreferPageRenderingUpdatesNear60FPSEnabled
+// feature in prefs, the preferences of cfg (PageOptions.HighRefreshRate):
+// off when high is true so WebKit can follow the display's refresh rate, or
+// back to WebKit's default when a window.open() child doesn't ask for it
+// (leaving the opener's preferences untouched on a copy).
+func setHighRefreshRate(cfg, prefs id, high, shared bool) (id, bool) {
+	f, getSel, setSel := findWebKitFeature(prefs, spiPreferPageRenderingUpdatesNear60FPSEnabled)
+	if f == 0 {
+		return prefs, shared
+	}
+	prefer60 := false
+	if !high {
+		if respondsTo(f, "defaultValue") {
+			prefer60 = sendBool(f, "defaultValue")
+		} else {
+			defaults := alloc("WKPreferences")
+			prefer60 = sendBool(defaults, getSel, uintptr(f))
+			release(defaults)
+		}
+	}
+	if sendBool(prefs, getSel, uintptr(f)) == prefer60 {
+		return prefs, shared
+	}
+	if shared && respondsTo(prefs, "copyWithZone:") {
+		shared = false
+		prefs = send(prefs, "copy")
+		send(cfg, "setPreferences:", uintptr(prefs))
+		release(prefs) // the configuration keeps it
+	}
+	send(prefs, setSel, boolArg(prefer60), uintptr(f))
+	return prefs, shared
 }
 
 // setAutoplay lets the page of cfg play audible media without a user
@@ -611,10 +740,11 @@ func setAutoplay(cfg id, allow, opened bool) {
 
 // stopObserving removes the key-value observers createWebView added.
 func (w *window) stopObserving() {
+	w.forgetDefaultAgent()
 	send(w.web, "removeObserver:forKeyPath:", uintptr(w.delegate), uintptr(nsString("title")))
 	if w.observesAudio {
 		w.observesAudio = false
-		send(w.web, "removeObserver:forKeyPath:", uintptr(w.delegate), uintptr(nsString("_isPlayingAudio")))
+		send(w.web, "removeObserver:forKeyPath:", uintptr(w.delegate), uintptr(nsString(spiIsPlayingAudio)))
 	}
 	for kind, key := range captureKeys {
 		if w.observesCapture[kind] {
@@ -666,10 +796,9 @@ func (k *downloadKeeper) progressed(w *window, download id) {
 	if d, ok := w.downloads[download]; ok && k.watched[download] {
 		progress := send(download, "progress")
 		received := int64(send(progress, "completedUnitCount"))
-		total := int64(send(progress, "totalUnitCount"))
-		if total < 0 {
-			total = 0 // NSProgress counts -1 as unknown
-		}
+		total := max(int64(send(progress, "totalUnitCount")),
+			// NSProgress counts -1 as unknown
+			0)
 		downloadProgress(w.h, d[0], d[1], received, total)
 	}
 }
@@ -784,6 +913,7 @@ func (w *window) cleanup() {
 	w.stopObserving()
 	if w.trafficLights != nil {
 		send(w.win, "removeObserver:forKeyPath:", uintptr(w.delegate), uintptr(nsString("effectiveAppearance")))
+		w.watchTrafficLights([4]id{})
 	}
 	send(w.ucc, "removeScriptMessageHandlerForName:", uintptr(nsString("mygo")))
 	if w.opts.PictureInPicture {
@@ -799,10 +929,12 @@ func (w *window) cleanup() {
 	delete(b.byDelegate, w.delegate)
 	delete(b.byWebView, w.web)
 	delete(b.byNSWindow, w.win)
+	w.endEnteringFullScreen()
 	if inputRegionClosed != nil {
 		inputRegionClosed(w)
 	}
 	w.forgetDrag()
+	w.mouseOrder.close()
 	release(w.ucc)
 	for _, j := range printJobs {
 		if j.w == w && j.cb != nil {
@@ -818,6 +950,7 @@ func (w *window) cleanup() {
 	release(w.backing)
 	release(w.web)
 	release(w.view)
+	autorelease(w.sharePicker)
 	// AppKit is still closing the window; let the pool release it.
 	autorelease(w.delegate)
 	if !popover {
@@ -904,11 +1037,23 @@ func (w *window) ContentBounds() platform.Rect {
 	return rectFromMac(msgRectToRect(w.win, sel("contentRectForFrameRect:"), frame))
 }
 
+// SetMinimumSize limits the window's size, or its content's with
+// UseContentSize, as the limits of Electron's windows that use their
+// content size are. A window already smaller grows (keepLimits).
 func (w *window) SetMinimumSize(s platform.Size) {
-	msgSetSize(w.win, sel("setMinSize:"), NSSize{float64(s.Width), float64(s.Height)})
+	w.minSize = s
+	selector := "setMinSize:"
+	if w.opts.UseContentSize {
+		selector = "setContentMinSize:"
+	}
+	msgSetSize(w.win, sel(selector), NSSize{float64(s.Width), float64(s.Height)})
+	w.keepLimits()
 }
 
+// SetMaximumSize limits the window's size as SetMinimumSize does. A window
+// already larger shrinks.
 func (w *window) SetMaximumSize(s platform.Size) {
+	w.maxSize = s
 	max := NSSize{math.MaxFloat32, math.MaxFloat32}
 	if s.Width > 0 {
 		max.Width = float64(s.Width)
@@ -916,7 +1061,47 @@ func (w *window) SetMaximumSize(s platform.Size) {
 	if s.Height > 0 {
 		max.Height = float64(s.Height)
 	}
-	msgSetSize(w.win, sel("setMaxSize:"), max)
+	selector := "setMaxSize:"
+	if w.opts.UseContentSize {
+		selector = "setContentMaxSize:"
+	}
+	msgSetSize(w.win, sel(selector), max)
+	w.keepLimits()
+}
+
+// keepLimits resizes the window into its limits, keeping its top-left
+// corner, as GTK does and winit on macOS: AppKit holds a window within
+// them only while the user resizes it. A window minimized, zoomed or in
+// full screen keeps its size, and a flyout's is its content's.
+func (w *window) keepLimits() {
+	if w.closed || w.host != nil || w.opts.Flyout != nil || w.popoverBackground != 0 || w.hasStyle(styleFullScreen) ||
+		sendBool(w.win, "isMiniaturized") || sendBool(w.win, "isZoomed") {
+		return
+	}
+	frame := msgRect(w.win, sel("frame"))
+	size := frame.Size
+	if w.opts.UseContentSize {
+		size = msgRectToRect(w.win, sel("contentRectForFrameRect:"), frame).Size
+	}
+	within := func(v float64, min, max int) float64 {
+		if max > 0 && v > float64(max) {
+			v = float64(max)
+		}
+		if min > 0 && v < float64(min) {
+			v = float64(min)
+		}
+		return v
+	}
+	dw := within(size.Width, w.minSize.Width, w.maxSize.Width) - size.Width
+	dh := within(size.Height, w.minSize.Height, w.maxSize.Height) - size.Height
+	if dw == 0 && dh == 0 {
+		return
+	}
+	// AppKit's origin is the bottom-left corner: the top stays where it is.
+	frame.Origin.Y -= dh
+	frame.Size.Width += dw
+	frame.Size.Height += dh
+	msgSetRectBool(w.win, sel("setFrame:display:"), frame, true)
 }
 
 func (w *window) SetAspectRatio(ratio float64) {
@@ -1002,6 +1187,7 @@ func (w *window) Show() {
 	if inputRegionShown != nil {
 		defer inputRegionShown(w)
 	}
+	w.hideAfterFullScreen = false // it stays, out of full screen
 	if w.popover != 0 {
 		w.showPopover()
 		return
@@ -1065,7 +1251,7 @@ func (w *window) showOverFlyout(key bool) {
 		send(w.b.app, "activateIgnoringOtherApps:", 1)
 		send(w.win, "makeKeyAndOrderFront:", 0)
 	} else {
-		send(w.win, "orderFrontRegardless")
+		w.orderFrontRegardless()
 	}
 	if !p.closed && p.win != 0 && sendBool(p.win, "isVisible") && send(w.win, "parentWindow") == 0 {
 		send(p.win, "addChildWindow:ordered:", uintptr(w.win), 1) // NSWindowAbove
@@ -1333,15 +1519,60 @@ func (w *window) Hide() {
 	}
 	if w.modalToFlyout() {
 		w.leaveFlyout()
-		send(w.win, "orderOut:", 0)
+		w.orderOutUnseen()
 		return
 	}
+	// A window only due to go full screen (fullScreenOnShow) orders out
+	// as it is, and goes there when it shows again: toggleFullScreen:
+	// would show it, and take it into full screen instead of out.
+	if w.hasStyle(styleFullScreen) {
+		// Ordered out in full screen, the window would leave its Space
+		// empty and on screen: it leaves full screen first, and orders out
+		// once out (windowDidExitFullScreen:), as hiding the app does.
+		if !w.hideAfterFullScreen && !w.enteringFullScreen {
+			send(w.win, "toggleFullScreen:", 0)
+		}
+		w.hideAfterFullScreen = true
+		return
+	}
+	w.orderOutHidden()
+}
+
+// orderOutHidden orders out a window that Hide hides.
+func (w *window) orderOutHidden() {
 	w.hiddenWithParent = false
 	w.hidMiniaturized = w.IsMinimized()
 	// Attached, AppKit would show it again with its parent.
 	w.detach()
-	send(w.win, "orderOut:", 0)
+	w.orderOutUnseen()
 	w.hideChildren()
+}
+
+// orderOutUnseen orders the window out for Hide, and has its surface
+// tell at once that nothing of it shows. AppKit updates occlusionState
+// some time after, and the frames asked for until then, as by the click
+// or key that hid the window, would draw into a drawable as large as the
+// window, which nobody sees and which stays as the layer's contents while
+// the window is hidden, as a menu bar app's main window is (#3342).
+func (w *window) orderOutUnseen() {
+	w.orderedOut = true
+	send(w.win, "orderOut:", 0)
+	if s := w.surface; s != nil {
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+	}
+}
+
+// hideLeftFullScreen orders out a window that Hide asked to hide while it
+// was in full screen, once its way out ends.
+func (w *window) hideLeftFullScreen() {
+	if !w.hideAfterFullScreen || w.closed {
+		return
+	}
+	w.hideAfterFullScreen = false
+	w.orderOutHidden()
+	if inputRegionShown != nil {
+		inputRegionShown(w)
+	}
 }
 
 // IsVisible reports whether Show (or the options) showed the window and
@@ -1351,6 +1582,9 @@ func (w *window) Hide() {
 func (w *window) IsVisible() bool {
 	if w.popover != 0 {
 		return sendBool(w.popover, "isShown")
+	}
+	if w.hideAfterFullScreen {
+		return false
 	}
 	return sendBool(w.win, "isVisible") || !w.hidMiniaturized && w.IsMinimized()
 }
@@ -1409,16 +1643,34 @@ func (w *window) IsFocused() bool {
 // without one, smaller before. A window in full screen has none.
 func (w *window) CornerRadius() float64 {
 	switch {
-	case w.host != nil || w.IsFullScreen():
+	case w.host != nil || w.hasStyle(styleFullScreen):
 		return 0
 	case w.radius > 0:
 		return float64(w.radius)
 	case w.frameRadius > 0: // a titled window's own (corners.go)
 		return float64(w.frameRadius)
-	case !w.hasStyle(styleTitled) || !respondsTo(w.win, "_cornerRadius"):
+	case !w.hasStyle(styleTitled):
+		return 0
+	case appStore:
+		return w.typicalCornerRadius()
+	case !respondsTo(w.win, spiCornerRadius):
 		return 0
 	}
-	return max(msgFloat(w.win, sel("_cornerRadius")), 0)
+	return max(msgFloat(w.win, sel(spiCornerRadius)), 0)
+}
+
+// typicalCornerRadius is the corner radius of a titled window AppKit
+// draws, for a build for the Mac App Store, which can't ask _cornerRadius:
+// 26 on macOS 26 (whose NSGlassEffectView is new) with a toolbar, 16
+// without one, 10 before.
+func (w *window) typicalCornerRadius() float64 {
+	switch {
+	case !hasClass("NSGlassEffectView"):
+		return 10
+	case send(w.win, "toolbar") != 0:
+		return 26
+	}
+	return 16
 }
 
 func (w *window) Minimize()         { send(w.win, "miniaturize:", 0) }
@@ -1445,12 +1697,58 @@ func (w *window) Restore() {
 }
 
 func (w *window) SetFullScreen(v bool) {
-	if v != w.IsFullScreen() {
-		send(w.win, "toggleFullScreen:", 0)
+	if v == w.IsFullScreen() {
+		return
 	}
+	if w.fullScreenOnShow {
+		w.fullScreenOnShow = false
+		return
+	}
+	send(w.win, "toggleFullScreen:", 0)
 }
 
-func (w *window) IsFullScreen() bool { return w.hasStyle(styleFullScreen) }
+// enterFullScreenLater takes a window created in full screen there on the
+// main loop's next turn, as it shows: toggleFullScreen: shows a hidden
+// window, and where the app's activation policy changes right after it,
+// as an app hides its Dock icon, AppKit leaves the window on a Space that
+// does not show (#2642).
+func (w *window) enterFullScreenLater() {
+	w.b.post(func() {
+		if w.fullScreenOnShow && w.onScreen() {
+			w.fullScreenOnShow = false
+			send(w.win, "toggleFullScreen:", 0)
+		}
+	})
+}
+
+// enteringFullScreen tells that a window is on its way into full screen.
+func (b *Backend) enteringFullScreen() bool {
+	for _, w := range b.byNSWindow {
+		if w.enteringFullScreen {
+			return true
+		}
+	}
+	return false
+}
+
+// endEnteringFullScreen tells that w is in full screen, failed to go there
+// or closed on the way, and has the app take the activation policy set
+// meanwhile, once AppKit is done.
+func (w *window) endEnteringFullScreen() {
+	if !w.enteringFullScreen {
+		return
+	}
+	w.enteringFullScreen = false
+	w.b.post(func() {
+		if p := w.b.policyLater; p != "" {
+			appController{w.b}.SetActivationPolicy(p)
+		}
+	})
+}
+
+// IsFullScreen also reports a window that goes full screen once it shows,
+// whose saved state keeps it there.
+func (w *window) IsFullScreen() bool { return w.fullScreenOnShow || w.hasStyle(styleFullScreen) }
 func (w *window) Center()            { send(w.win, "center") }
 
 func (w *window) SetBackgroundColor(c platform.Color) {
@@ -1608,8 +1906,8 @@ func (w *window) SetVibrancy(material string) {
 // SetVibrancy sets); NSGlassEffectView has none.
 func (w *window) SetActiveAppearance(v bool) {
 	w.keepActive = v
-	if respondsTo(w.win, "_setForceMainAppearance:") {
-		send(w.win, "_setForceMainAppearance:", boolArg(v))
+	if respondsTo(w.win, spiSetForceMainAppearance) {
+		send(w.win, spiSetForceMainAppearance, boolArg(v))
 	}
 	if w.effect != 0 && !w.glass {
 		send(w.effect, "setState:", w.effectState())
@@ -1723,12 +2021,13 @@ func (w *window) hiddenTitleBar() bool {
 }
 
 // TitleBar returns the room the traffic lights take, from the left edge to
-// the right edge of the zoom button and from the top edge to their bottom
-// edge, in the title bar, which is as tall as the window's own or, with
-// TrafficLightPosition, leaves as much room below them as above. They hide
-// in full screen, and with HideWindowButtons.
+// the right edge of the zoom button (from the left edge of the close
+// button: ControlsLeft) and from the top edge to their bottom
+// edge, in the title bar, which leaves as much room below them as above
+// with TrafficLightPosition, else is TitleBarHeight tall or as tall as the
+// window's own. They hide in full screen, and with HideWindowButtons.
 func (w *window) TitleBar() platform.TitleBar {
-	if !w.hiddenTitleBar() || w.closed || w.IsFullScreen() || w.opts.HideWindowButtons {
+	if !w.hiddenTitleBar() || w.closed || w.hasStyle(styleFullScreen) || w.opts.HideWindowButtons {
 		return platform.TitleBar{}
 	}
 	closeBtn := send(w.win, "standardWindowButton:", 0)
@@ -1740,10 +2039,15 @@ func (w *window) TitleBar() platform.TitleBar {
 	if p := w.trafficLights; p != nil {
 		// Where layoutTrafficLights puts them, which may not have run yet.
 		right := float64(p.X) + z.Origin.X - c.Origin.X + z.Size.Width
+		height := int(math.Round(c.Size.Height + 2*float64(p.Y)))
+		if h := w.opts.TitleBarHeight; h > 0 && w.opts.TrafficLightPosition == nil {
+			height = max(h, int(math.Ceil(c.Size.Height)))
+		}
 		return platform.TitleBar{
-			Height: int(math.Round(c.Size.Height + 2*float64(p.Y))),
-			Left:   int(math.Ceil(right)),
-			Bottom: int(math.Ceil(float64(p.Y) + c.Size.Height)),
+			Height:       height,
+			Left:         int(math.Ceil(right)),
+			Bottom:       int(math.Ceil(float64(p.Y) + c.Size.Height)),
+			ControlsLeft: int(math.Floor(float64(p.X))),
 		}
 	}
 	frame := msgRect(w.win, sel("frame"))
@@ -1753,9 +2057,10 @@ func (w *window) TitleBar() platform.TitleBar {
 	// bottom-left corner of its frame.
 	lights := msgConvertRectView(closeBtn, sel("convertRect:toView:"), NSRect{Size: c.Size}, 0)
 	return platform.TitleBar{
-		Height: int(math.Round(height)),
-		Left:   int(math.Ceil(z.Origin.X + z.Size.Width)),
-		Bottom: int(math.Ceil(frame.Size.Height - lights.Origin.Y)),
+		Height:       int(math.Round(height)),
+		Left:         int(math.Ceil(z.Origin.X + z.Size.Width)),
+		Bottom:       int(math.Ceil(frame.Size.Height - lights.Origin.Y)),
+		ControlsLeft: int(math.Floor(lights.Origin.X)),
 	}
 }
 
@@ -1798,35 +2103,108 @@ func (w *window) Close() {
 
 // layoutTrafficLights puts the top-left corner of the close button at the
 // requested position, and the other buttons after it, in a title bar that
-// leaves as much room below them as above. AppKit lays the title bar out
-// again when the window resizes, its title changes or the appearance
-// changes, so this runs after each of them.
+// leaves as much room below them as above, or that is TitleBarHeight tall
+// when they are centered in it. AppKit lays the title bar out again when
+// the window resizes, its title or appearance changes, or a screen capture
+// of it starts or stops, so this runs whenever AppKit moves the buttons or
+// their container (NSViewFrameDidChangeNotification).
 func (w *window) layoutTrafficLights() {
+	if w.layingOutTrafficLights {
+		// AppKit moved one as this moved another: once more after.
+		w.trafficLightsAgain = true
+		return
+	}
+	w.layingOutTrafficLights = true
+	defer func() { w.layingOutTrafficLights = false }()
+	// What it moves can have AppKit move the others again, which a few
+	// rounds settle.
+	for range 4 {
+		w.trafficLightsAgain = false
+		w.placeTrafficLights()
+		if !w.trafficLightsAgain {
+			return
+		}
+	}
+}
+
+// placeTrafficLights is a round of layoutTrafficLights.
+func (w *window) placeTrafficLights() {
 	p := w.trafficLights
-	if p == nil || w.closed || w.IsFullScreen() {
+	if p == nil || w.closed || w.hasStyle(styleFullScreen) {
 		return
 	}
 	closeBtn := send(w.win, "standardWindowButton:", 0)
 	if closeBtn == 0 {
 		return
 	}
-	container := send(send(closeBtn, "superview"), "superview")
+	superview := send(closeBtn, "superview")
+	container := send(superview, "superview")
 	if container == 0 {
 		return
 	}
+	views := [4]id{closeBtn, send(w.win, "standardWindowButton:", 1), send(w.win, "standardWindowButton:", 2), container}
+	if w.trafficLightGap == 0 {
+		// Where AppKit put them, before they moved.
+		w.trafficLightGap = msgRect(views[1], sel("frame")).Origin.X - msgRect(closeBtn, sel("frame")).Origin.X
+	}
+	if views != w.trafficLightViews {
+		w.watchTrafficLights(views)
+	}
 	btnFrame := msgRect(closeBtn, sel("frame"))
 	height := btnFrame.Size.Height + 2*float64(p.Y)
+	if h := w.opts.TitleBarHeight; h > 0 && w.opts.TrafficLightPosition == nil {
+		height = max(float64(h), btnFrame.Size.Height)
+	}
 	winFrame := msgRect(w.win, sel("frame"))
 	cf := msgRect(container, sel("frame"))
-	cf.Size.Height = height
-	cf.Origin.Y = winFrame.Size.Height - height
-	msgSetRect(container, sel("setFrame:"), cf)
+	if cf.Size.Height != height || cf.Origin.Y != winFrame.Size.Height-height {
+		cf.Size.Height = height
+		cf.Origin.Y = winFrame.Size.Height - height
+		msgSetRect(container, sel("setFrame:"), cf)
+	}
+	btnY := float64(p.Y)
+	if !sendBool(superview, "isFlipped") {
+		btnY = height - btnFrame.Size.Height - float64(p.Y)
+	}
+	for i, btn := range views[:3] {
+		pos := NSPoint{float64(p.X) + float64(i)*w.trafficLightGap, btnY}
+		if msgRect(btn, sel("frame")).Origin != pos {
+			msgSetPoint(btn, sel("setFrameOrigin:"), pos)
+		}
+	}
+}
 
-	mini := send(w.win, "standardWindowButton:", 1)
-	gap := msgRect(mini, sel("frame")).Origin.X - btnFrame.Origin.X
-	for i := uintptr(0); i < 3; i++ {
-		btn := send(w.win, "standardWindowButton:", i)
-		msgSetPoint(btn, sel("setFrameOrigin:"), NSPoint{float64(p.X) + float64(i)*gap, float64(p.Y)})
+// layoutTrafficLightsLater lays the buttons out again on the main loop's
+// next turn, once AppKit's layout of the title bar that moved one is
+// over: it can move the others after this put them back, or as it did.
+func (w *window) layoutTrafficLightsLater() {
+	if w.trafficLightsPosted {
+		return
+	}
+	w.trafficLightsPosted = true
+	w.b.post(func() {
+		w.trafficLightsPosted = false
+		w.layoutTrafficLights()
+	})
+}
+
+const frameDidChange = "NSViewFrameDidChangeNotification"
+
+// watchTrafficLights tells the delegate when AppKit moves the buttons or
+// their container, the ones watched before being forgotten (views zero).
+func (w *window) watchTrafficLights(views [4]id) {
+	center := send(class("NSNotificationCenter"), "defaultCenter")
+	for _, v := range w.trafficLightViews {
+		if v != 0 {
+			send(center, "removeObserver:name:object:", uintptr(w.delegate), uintptr(nsString(frameDidChange)), uintptr(v))
+		}
+	}
+	w.trafficLightViews = views
+	for _, v := range views {
+		if v != 0 {
+			send(v, "setPostsFrameChangedNotifications:", 1)
+			send(center, "addObserver:selector:name:object:", uintptr(w.delegate), uintptr(sel("trafficLightsMoved:")), uintptr(nsString(frameDidChange)), uintptr(v))
+		}
 	}
 }
 
@@ -1928,10 +2306,20 @@ func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
 		cb("", errors.New("mygo: Eval requires macOS 11 or later"))
 		return
 	}
+	throwing := webKitConvertsWithJSC()
+	if throwing {
+		body = evalThrowing(body)
+	}
 	withPool(func() {
 		blk := newBlock(func(_ objc.Block, result id, err id) {
 			if err != 0 {
-				cb("", nsError(err))
+				err := nsError(err)
+				if throwing {
+					res, err := evalResult(err)
+					cb(res, err)
+					return
+				}
+				cb("", err)
 				return
 			}
 			cb(goString(result), nil)
@@ -1940,6 +2328,37 @@ func (w *window) CallAsyncFunction(body string, cb func(string, error)) {
 		send(w.web, "callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:",
 			uintptr(nsString(body)), 0, 0, uintptr(send(class("WKContentWorld"), "pageWorld")), uintptr(blk))
 	})
+}
+
+// evalMark brackets the result of a function that CallAsyncFunction runs,
+// which the function throws rather than returns where WebKit turns a
+// returned value into an Objective-C object with JavaScriptCore on the
+// main thread, as it does script messages (webKitConvertsWithJSC): it
+// hands over the message of an exception as a string. It is the
+// process's own, out of reach of the page's scripts, which never see the
+// functions MyGo runs.
+var evalMark = func() string {
+	var b [12]byte
+	rand.Read(b[:])
+	return "mygo-eval-" + hex.EncodeToString(b[:]) + ";"
+}()
+
+// evalThrowing wraps the body of an async function to throw its result,
+// a string, between evalMark's.
+func evalThrowing(body string) string {
+	return "const r=await(async()=>{" + body + "\n})();throw " + strconv.Quote(evalMark) + "+r+" + strconv.Quote(evalMark)
+}
+
+// evalResult returns the result an evalThrowing function threw, which is
+// err, or err when the function failed.
+func evalResult(err error) (string, error) {
+	msg := err.Error()
+	i := strings.Index(msg, evalMark)
+	j := strings.LastIndex(msg, evalMark)
+	if i < 0 || j <= i {
+		return "", err
+	}
+	return msg[i+len(evalMark) : j], nil
 }
 
 func (w *window) SetZoom(f float64) { msgSetFloat(w.web, sel("setPageZoom:"), f) }
@@ -1957,6 +2376,9 @@ func (w *window) SetUserAgent(ua string) {
 		// An empty one restores the default user agent, which the
 		// configuration still appends its suffix to.
 		send(w.web, "setCustomUserAgent:", uintptr(s))
+		if ua == "" {
+			w.readDefaultAgent()
+		}
 	})
 }
 
@@ -1964,8 +2386,8 @@ func (w *window) UserAgent() string {
 	var s string
 	withPool(func() {
 		s = goString(send(w.web, "customUserAgent"))
-		if s == "" && respondsTo(w.web, "_userAgent") {
-			s = goString(send(w.web, "_userAgent"))
+		if s == "" {
+			s = w.defaultAgent()
 		}
 	})
 	return s
@@ -1975,26 +2397,26 @@ func (w *window) UserAgent() string {
 // private -[WKWebView _webProcessIdentifier] (a pid_t), 0 when WebKit
 // doesn't answer it or runs no process for the page yet.
 func (w *window) ProcessID() int {
-	if !respondsTo(w.web, "_webProcessIdentifier") {
+	if !respondsTo(w.web, spiWebProcessIdentifier) {
 		return 0
 	}
-	return int(int32(send(w.web, "_webProcessIdentifier")))
+	return int(int32(send(w.web, spiWebProcessIdentifier)))
 }
 
 // GPUProcessID returns WebKit's GPU process from its private
 // -[WKWebView _gpuProcessIdentifier] (a pid_t), 0 when WebKit doesn't
 // answer it or hasn't started the process yet.
 func (w *window) GPUProcessID() int {
-	if !respondsTo(w.web, "_gpuProcessIdentifier") {
+	if !respondsTo(w.web, spiGPUProcessIdentifier) {
 		return 0
 	}
-	return int(int32(send(w.web, "_gpuProcessIdentifier")))
+	return int(int32(send(w.web, spiGPUProcessIdentifier)))
 }
 
 // IsAudible reports WebKit's private -[WKWebView _isPlayingAudio]
 // (macOS 10.13.4+), false when WebKit doesn't answer it.
 func (w *window) IsAudible() bool {
-	return respondsTo(w.web, "_isPlayingAudio") && sendBool(w.web, "_isPlayingAudio")
+	return respondsTo(w.web, spiIsPlayingAudio) && sendBool(w.web, spiIsPlayingAudio)
 }
 
 // wkMediaAudioMuted is _WKMediaAudioMuted, the bit of _WKMediaMutedState
@@ -2005,7 +2427,7 @@ const wkMediaAudioMuted = 1 << 0
 // canMute reports whether WebKit answers the private selectors that mute
 // a page, as Safari mutes a tab (macOS 10.13+).
 func (w *window) canMute() bool {
-	return respondsTo(w.web, "_mediaMutedState") && respondsTo(w.web, "_setPageMuted:")
+	return respondsTo(w.web, spiMediaMutedState) && respondsTo(w.web, spiSetPageMuted)
 }
 
 // wkMediaCaptureDevicesMuted is _WKMediaCaptureDevicesMuted, the bit of
@@ -2023,13 +2445,13 @@ func (w *window) SetAudioMuted(v bool) {
 	if !w.canMute() {
 		return
 	}
-	state := uintptr(send(w.web, "_mediaMutedState"))
+	state := uintptr(send(w.web, spiMediaMutedState))
 	if v {
 		state |= wkMediaAudioMuted
 	} else {
 		state &^= wkMediaAudioMuted
 	}
-	send(w.web, "_setPageMuted:", state)
+	send(w.web, spiSetPageMuted, state)
 	camera, microphone := w.captureMuted[platform.CaptureCamera], w.captureMuted[platform.CaptureMicrophone]
 	if state&wkMediaCaptureDevicesMuted != 0 && camera != microphone {
 		live := platform.CaptureCamera
@@ -2041,8 +2463,17 @@ func (w *window) SetAudioMuted(v bool) {
 }
 
 func (w *window) IsAudioMuted() bool {
-	return w.canMute() && uintptr(send(w.web, "_mediaMutedState"))&wkMediaAudioMuted != 0
+	return w.canMute() && uintptr(send(w.web, spiMediaMutedState))&wkMediaAudioMuted != 0
 }
+
+// SetMemoryTarget does nothing: WKWebView has no memory target for a
+// page, WebKit trims its memory as the system asks.
+func (w *window) SetMemoryTarget(platform.MemoryTarget) {}
+
+// Suspend can't: WKWebView has no API to suspend a page.
+func (w *window) Suspend(cb func(error)) { cb(platform.ErrUnsupported) }
+func (w *window) Resume()                {}
+func (w *window) IsSuspended() bool      { return false }
 
 // captureKeys are the properties of WKWebView that tell the page's
 // capture, by platform.CaptureKind: the camera's and the microphone's
@@ -2050,14 +2481,14 @@ func (w *window) IsAudioMuted() bool {
 // key-value observable. Their values are WKMediaCaptureState's and
 // WKDisplayCaptureState's, none, active and muted, as
 // platform.CaptureState's.
-var captureKeys = [...]string{"cameraCaptureState", "microphoneCaptureState", "_displayCaptureState"}
+var captureKeys = [...]string{"cameraCaptureState", "microphoneCaptureState", spiDisplayCaptureState}
 
 // captureSetters change the capture of captureKeys: their completion
 // handler may be nil.
 var captureSetters = [...]string{
 	"setCameraCaptureState:completionHandler:",
 	"setMicrophoneCaptureState:completionHandler:",
-	"_setDisplayCaptureState:completionHandler:",
+	spiSetDisplayCaptureState,
 }
 
 // CaptureState reports the captureKeys property of kind, CaptureNone when
@@ -2108,9 +2539,9 @@ func (w *window) TogglePictureInPicture() {
 	if !w.opts.PictureInPicture {
 		return
 	}
-	if respondsTo(w.web, "_canTogglePictureInPicture") && respondsTo(w.web, "_togglePictureInPicture") &&
-		sendBool(w.web, "_canTogglePictureInPicture") {
-		send(w.web, "_togglePictureInPicture")
+	if respondsTo(w.web, spiCanTogglePictureInPicture) && respondsTo(w.web, spiTogglePictureInPicture) &&
+		sendBool(w.web, spiCanTogglePictureInPicture) {
+		send(w.web, spiTogglePictureInPicture)
 		return
 	}
 	w.Eval(platform.TogglePictureInPicture)
@@ -2120,7 +2551,7 @@ func (w *window) TogglePictureInPicture() {
 // -[WKWebView _isPictureInPictureActive], false when WebKit doesn't
 // answer it.
 func (w *window) isPictureInPictureActive() bool {
-	return respondsTo(w.web, "_isPictureInPictureActive") && sendBool(w.web, "_isPictureInPictureActive")
+	return respondsTo(w.web, spiIsPictureInPictureActive) && sendBool(w.web, spiIsPictureInPictureActive)
 }
 
 // PictureInPictureActive tells WebKit's _isPictureInPictureActive, which
@@ -2167,11 +2598,11 @@ func (w *window) leavingPage() {
 		return
 	}
 	prefs := send(send(w.web, "configuration"), "preferences")
-	if !respondsTo(prefs, "_setUsesPageCache:") {
+	if !respondsTo(prefs, spiSetUsesPageCache) {
 		return
 	}
 	w.pageCacheOff = off
-	send(prefs, "_setUsesPageCache:", boolArg(!off))
+	send(prefs, spiSetUsesPageCache, boolArg(!off))
 }
 
 // SessionState returns WKWebView's interactionState (macOS 12+), which
@@ -2204,8 +2635,8 @@ func (w *window) RestoreSessionState(state []byte) bool {
 		send(w.web, "setInteractionState:", uintptr(nsData(state)))
 		item := send(send(w.web, "backForwardList"), "currentItem")
 		ok = item != 0
-		if ok && !occlusionVisible(w.win) && respondsTo(item, "_scrollPosition") {
-			w.restoredScroll = msgPoint(item, sel("_scrollPosition"))
+		if ok && !occlusionVisible(w.win) && respondsTo(item, spiScrollPosition) {
+			w.restoredScroll = msgPoint(item, sel(spiScrollPosition))
 		}
 	})
 	return ok
@@ -2263,10 +2694,10 @@ func occlusionVisible(win id) bool {
 }
 
 func (w *window) inspector() id {
-	if !w.opts.DevTools || !respondsTo(w.web, "_inspector") {
+	if !w.opts.DevTools || !respondsTo(w.web, spiInspector) {
 		return 0
 	}
-	return send(w.web, "_inspector")
+	return send(w.web, spiInspector)
 }
 
 func (w *window) OpenDevTools() {
@@ -2528,9 +2959,11 @@ func registerWindowClasses() {
 	})
 
 	registerClipViewClass()
-	registerWebViewClasses()
-
-	classDef("MyGoWindowDelegate", "NSObject", append([]string{"NSWindowDelegate", "NSPopoverDelegate"}, webViewProtocols...), windowDelegateMethods())
+	// The web view's classes are registered as WebKit is opened (openWebKit,
+	// which also gives the delegate and the scheme handler WebKit's
+	// protocols, webViewProtocols among them): an app of native UI never
+	// loads it.
+	classDef("MyGoWindowDelegate", "NSObject", []string{"NSWindowDelegate", "NSPopoverDelegate"}, windowDelegateMethods())
 }
 
 // windowDelegateMethods are the methods of the window delegate: NSWindowDelegate's,
@@ -2591,6 +3024,15 @@ func windowDelegateMethods() []objc.MethodDef {
 				}
 			}
 		}),
+		method("trafficLightsMoved:", func(self id, _ objc.SEL, n id) {
+			if w := b().windowFor(self); w != nil {
+				moving := w.layingOutTrafficLights
+				w.layoutTrafficLights()
+				if !moving {
+					w.layoutTrafficLightsLater()
+				}
+			}
+		}),
 		method("windowDidResize:", func(self id, _ objc.SEL, n id) {
 			w := b().windowFor(self)
 			if w == nil {
@@ -2625,6 +3067,11 @@ func windowDelegateMethods() []objc.MethodDef {
 				w.h.Moved()
 			}
 		}),
+		method("windowDidChangeScreen:", func(self id, _ objc.SEL, n id) {
+			if w := b().windowFor(self); w != nil && w.surface != nil {
+				w.surface.relink()
+			}
+		}),
 		method("windowDidChangeOcclusionState:", func(self id, _ objc.SEL, n id) {
 			w := b().windowFor(self)
 			if w != nil && inputRegionShown != nil {
@@ -2633,6 +3080,11 @@ func windowDelegateMethods() []objc.MethodDef {
 				inputRegionShown(w)
 			}
 			if w != nil && w.surface != nil {
+				if w.surface.visible() {
+					// Shown again: ordered in, uncovered, back from
+					// another space or from its display's sleep.
+					w.surface.relink()
+				}
 				if w.popover != 0 {
 					// Its popover's window, from the notification
 					// center (adoptPopoverWindow).
@@ -2673,17 +3125,31 @@ func windowDelegateMethods() []objc.MethodDef {
 		// Space, and are left where they are as it comes out of it.
 		method("windowWillEnterFullScreen:", func(self id, _ objc.SEL, n id) {
 			if w := b().windowFor(self); w != nil {
+				w.enteringFullScreen = true
 				w.childrenAttached = true
 				w.attachChildren()
 			}
 		}),
 		method("windowDidFailToEnterFullScreen:", func(self id, _ objc.SEL, win id) {
 			if w := b().windowFor(self); w != nil {
+				w.endEnteringFullScreen()
 				w.leftFullScreen()
+				w.hideLeftFullScreen()
 			}
 		}),
 		method("windowDidEnterFullScreen:", func(self id, _ objc.SEL, n id) {
 			if w := b().windowFor(self); w != nil {
+				w.endEnteringFullScreen()
+				if w.hideAfterFullScreen {
+					// Hidden on its way in: it goes out again, once
+					// AppKit has ended the transition, which ignores
+					// toggleFullScreen: until then.
+					w.b.post(func() {
+						if w.hideAfterFullScreen && !w.closed && w.IsFullScreen() {
+							send(w.win, "toggleFullScreen:", 0)
+						}
+					})
+				}
 				w.h.EnteredFullScreen()
 				if w.hiddenTitleBar() {
 					w.h.TitleBarChanged() // the traffic lights hid
@@ -2698,6 +3164,12 @@ func windowDelegateMethods() []objc.MethodDef {
 				if w.hiddenTitleBar() {
 					w.h.TitleBarChanged()
 				}
+				w.hideLeftFullScreen()
+			}
+		}),
+		method("windowDidFailToExitFullScreen:", func(self id, _ objc.SEL, win id) {
+			if w := b().windowFor(self); w != nil {
+				w.hideLeftFullScreen() // still in it, but hidden all the same
 			}
 		}),
 	}...)
@@ -2709,8 +3181,8 @@ func windowDelegateMethods() []objc.MethodDef {
 // without it, the action's WKNavigationType says, a link or a form,
 // which misses those.
 func userInitiated(action id, navType int) bool {
-	if respondsTo(action, "_isUserInitiated") {
-		return sendBool(action, "_isUserInitiated")
+	if respondsTo(action, spiIsUserInitiated) {
+		return sendBool(action, spiIsUserInitiated)
 	}
 	return navType == 0 || navType == 1 // WKNavigationTypeLinkActivated, FormSubmitted
 }
@@ -2739,3 +3211,7 @@ func (w *window) loadFailed(err id, fallback string) {
 	}
 	w.h.LoadFailed(url, code, desc)
 }
+
+// registerWebViewClass registers the classes of web views as WebKit is
+// opened (openWebKit): the fork's registerWebViewClasses, in webview_start.go.
+func registerWebViewClass() { registerWebViewClasses() }

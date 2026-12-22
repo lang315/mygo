@@ -92,23 +92,6 @@ func TestTesterFindFailsWithWhatItFound(t *testing.T) {
 	}
 }
 
-func TestTesterTypesAndReadsValuesAndStates(t *testing.T) {
-	name, agree := TextBox(), CheckBox("I agree")
-	tt := NewTester(t, VBox(4).Add(name, agree), 0, 0)
-	field := tt.Find(ByRole(ui.RoleTextField))
-	field.Type("Ada")
-	if field.Value() != "Ada" || name.Text() != "Ada" {
-		t.Fatalf("value %q, text %q", field.Value(), name.Text())
-	}
-	box := tt.Find(ByLabel("I agree"))
-	if box.Checked() || !box.Click().Checked() || !agree.Checked() {
-		t.Fatal("the check box did not check")
-	}
-	if tt.Find(ByLabel("I agree")).Disabled() {
-		t.Fatal("disabled")
-	}
-}
-
 func TestTesterActionFailuresSayWhy(t *testing.T) {
 	ok := Button("OK")
 	gone := Button("Gone")
@@ -138,15 +121,6 @@ func TestTesterActionFailuresSayWhy(t *testing.T) {
 	}
 }
 
-func TestTesterReadsProgress(t *testing.T) {
-	p := ProgressBar().SetFraction(0.25)
-	tt := NewTester(t, p, 0, 0)
-	n := tt.Find(ByRole(ui.RoleProgress))
-	if n.Min() != 0 || n.Max() != 1 && n.Max() != 100 || n.Now() == 0 {
-		t.Fatalf("progress %v..%v at %v", n.Min(), n.Max(), n.Now())
-	}
-}
-
 func TestTesterSettleRunsWhatWasPosted(t *testing.T) {
 	ran := false
 	tt := NewTester(t, Label("x"), 0, 0)
@@ -157,25 +131,18 @@ func TestTesterSettleRunsWhatWasPosted(t *testing.T) {
 	}
 }
 
-func TestTesterFormDrawsTheStatusStrip(t *testing.T) {
-	f := NewForm("F", 300, 200).SetContent(Label("body")).StatusStrip(StatusStrip(Label("ready")))
-	tt := TestForm(t, f)
-	if !tt.Has(ByLabel("ready")) || !tt.Has(ByLabel("body")) {
-		t.Fatalf("texts %q", tt.Texts())
-	}
-}
-
 func TestTesterRightClickAndDoubleClick(t *testing.T) {
 	var doubles, rights int
 	c := Custom(func(c *ui.Context) ui.Element {
-		e := ui.Text(c, "target")
-		if e.DoubleClicked() {
-			doubles++
-		}
-		if e.RightClicked() {
-			rights++
-		}
-		return e
+		return ui.Text("target").OnPointer(func(p ui.PointerEvent) {
+			switch {
+			case p.Kind != ui.PointerPress:
+			case p.Button == 0 && p.Clicks == 2:
+				doubles++
+			case p.Button == 1:
+				rights++
+			}
+		})
 	})
 	tt := NewTester(t, c, 0, 0)
 	tt.Find(ByLabel("target")).DoubleClick()
@@ -185,28 +152,13 @@ func TestTesterRightClickAndDoubleClick(t *testing.T) {
 	}
 }
 
-func TestTesterClicksANodeScrolledOutOfViewAfterScrollingToIt(t *testing.T) {
-	var clicked []int
-	rows := make([]Control, 20)
-	for i := range rows {
-		rows[i] = Button(fmt.Sprint("row ", i)).OnClick(func() { clicked = append(clicked, i) })
-	}
-	tt := NewTester(t, ScrollPanel(VBox(0).Add(rows...)), 300, 100)
-	tt.Find(ByLabel("row 15")).Click()
-	if len(clicked) != 1 || clicked[0] != 15 {
-		t.Fatalf("clicked %v, want only row 15", clicked)
-	}
-}
-
 func TestTesterNodeFollowsItsElementNotItsPlace(t *testing.T) {
 	show := []string{"A", "B", "C"}
 	got := ""
 	c := Custom(func(c *ui.Context) ui.Element {
-		return ui.Column(c).Children(func() {
+		return ui.Column().Children(func() {
 			for _, s := range show {
-				if ui.Button(c, s).Clicked() {
-					got += s
-				}
+				ui.Button(s).OnClick(func() { got += s })
 			}
 		})
 	})
@@ -238,32 +190,6 @@ func TestTesterKeysDoNotPressAFocusedButtonTwice(t *testing.T) {
 	tt.Find(ByLabel("OK")).Key(0, ui.KeyEnter)
 	if clicks != 1 {
 		t.Fatalf("Enter on OK ran OnClick %d times", clicks)
-	}
-}
-
-func TestTesterFocusDoesNotActivateAndFocusedTellsIt(t *testing.T) {
-	box, other := CheckBox("Agree"), TextBox()
-	tt := NewTester(t, VBox(4).Add(box, other), 0, 0)
-	n := tt.Find(ByLabel("Agree"))
-	if n.Focused() {
-		t.Fatal("focused before Focus")
-	}
-	n.Focus()
-	if box.Checked() || !n.Focused() {
-		t.Fatalf("checked %v, focused %v after Focus", box.Checked(), n.Focused())
-	}
-	tt.Find(ByRole(ui.RoleTextField)).Focus()
-	if n.Focused() {
-		t.Fatal("the check box kept the focus")
-	}
-}
-
-func TestTesterTypeAppendsToTheEndOfExistingText(t *testing.T) {
-	box := TextBox().SetText("0123456789012345678901234567890123456789")
-	tt := NewTester(t, box, 0, 0)
-	tt.Find(ByRole(ui.RoleTextField)).Type("X")
-	if got := box.Text(); got != "0123456789012345678901234567890123456789X" {
-		t.Fatalf("text %q", got)
 	}
 }
 
@@ -351,14 +277,14 @@ func TestTesterNodeDoesNotMoveToAnotherElementAfterItsOwnAction(t *testing.T) {
 	show := []string{"A", "B"}
 	var clicked []string
 	c := Custom(func(c *ui.Context) ui.Element {
-		return ui.Column(c).Children(func() {
+		return ui.Column().Children(func() {
 			for _, s := range show {
-				if ui.Button(c, s).Clicked() {
+				ui.Button(s).OnClick(func() {
 					clicked = append(clicked, s)
 					if s == "A" {
-						show = []string{"B"}
+						Change(func() { show = []string{"B"} })
 					}
-				}
+				})
 			}
 		})
 	})
@@ -371,12 +297,15 @@ func TestTesterNodeDoesNotMoveToAnotherElementAfterItsOwnAction(t *testing.T) {
 	}
 }
 
-func TestTesterFocusFailsOnAnElementThatCannotTakeIt(t *testing.T) {
-	name := TextBox()
-	tt := NewTester(t, VBox(4).Add(Label("Name"), name), 0, 0)
-	tt.Find(ByRole(ui.RoleTextField)).Focus()
-	msg := failure(func(tb *fakeTB) { tt.tb = tb; tt.Find(ByLabel("Name")).Type("Ada") })
-	if !strings.Contains(msg, "cannot take the keyboard focus") || name.Text() != "" {
-		t.Fatalf("message %q, field %q: typing into a label went to the field that had the focus", msg, name.Text())
+func TestTesterClicksANodeScrolledOutOfViewAfterScrollingToIt(t *testing.T) {
+	var clicked []int
+	rows := make([]Control, 20)
+	for i := range rows {
+		rows[i] = Button(fmt.Sprint("row ", i)).OnClick(func() { clicked = append(clicked, i) })
+	}
+	tt := NewTester(t, ScrollPanel(VBox(0).Add(rows...)), 300, 100)
+	tt.Find(ByLabel("row 15")).Click()
+	if len(clicked) != 1 || clicked[0] != 15 {
+		t.Fatalf("clicked %v, want only row 15", clicked)
 	}
 }

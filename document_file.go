@@ -112,6 +112,9 @@ func (b *docBase) writeLocked(target string, op writeOp) (moved, wrote bool, err
 		return false, false, nil
 	}
 	known, deleted := b.stamp, b.deleted
+	if op != writeSaveAs {
+		target = b.path // where a rename since moved it
+	}
 	b.mu.Unlock()
 	if op == writeSave || op == writeAutosave {
 		now, exists, err := statStamp(target)
@@ -180,16 +183,21 @@ func (b *docBase) write(target string, op writeOp) (bool, error) {
 	return true, nil
 }
 
-// reload reads path again and makes it the content.
-func (b *docBase) reload(path string) error { return b.reloadIf(path, false) }
+// reload reads b's file again and makes it the content.
+func (b *docBase) reload() error { return b.reloadIf("", false) }
 
 // reloadIf is reload, but with unedited it keeps the content of a document
 // that was edited since the caller saw it unedited, and puts it in conflict
 // with the file, which changed under the edit. With DocumentsOptions.Equal,
 // an edit undone to what the file had since is still an edit here: the
-// file changing meanwhile is a conflict, not a silent reload.
+// file changing meanwhile is a conflict, not a silent reload. An empty path
+// is the document's own, read once io is held: a rename or a save as cannot
+// move it from under the read.
 func (b *docBase) reloadIf(path string, unedited bool) error {
 	b.io.Lock()
+	if path == "" {
+		path = b.Path()
+	}
 	v, read, err := b.kind.readFile(path)
 	if err != nil {
 		b.io.Unlock()

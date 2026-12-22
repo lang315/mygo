@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -77,7 +78,7 @@ func (d *docs) state(t *testing.T, names []string, chosen int) {
 // tabBounds returns the box of the tab labeled label.
 func tabBounds(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleTab && n.Label == label {
 			return n.Bounds
 		}
@@ -97,11 +98,11 @@ func xAt(t *testing.T, tt *ui.Tester, label string, scale float32) (float32, flo
 
 // clickAt clicks the primary button at (x, y), as a user does.
 func clickAt(tt *ui.Tester, x, y float32) {
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Frame()
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	tt.Frame()
 }
 
@@ -117,12 +118,12 @@ func middleClick(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	b := tabBounds(t, tt, label)
 	x, y := b.X+space(3)+2, b.Y+b.H/2 // on the label, clear of the x
-	tt.Move(x, y)
-	tt.PressButton(2, x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	tt.PressButton(ui.Point{X: x, Y: y}, 2, 1)
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
-	tt.ReleaseButton(2, x, y)
+	tt.ReleaseButton(ui.Point{X: x, Y: y}, 2)
 	tt.Frame()
 }
 
@@ -142,7 +143,7 @@ func (d *docs) focusBox(t *testing.T, i int) {
 	t.Helper()
 	d.boxes[i].Focus()
 	settle(d.tt)
-	for _, n := range d.tt.Nodes() {
+	for _, n := range nodesOf(d.tt) {
 		if n.Role == ui.RoleTextField && n.Focused {
 			return
 		}
@@ -332,7 +333,7 @@ func TestClosableTabsFocusFollowsItsTab(t *testing.T) {
 	settle(d.tt)
 	d.nb.RemovePage(0).AddPage("Delta", Label("d"))
 	settle(d.tt)
-	for _, n := range d.tt.Nodes() {
+	for _, n := range nodesOf(d.tt) {
 		if n.Role == ui.RoleTab && n.Focused {
 			if n.Label != "Gamma" {
 				t.Fatalf("focus on %q, want Gamma", n.Label)
@@ -442,7 +443,7 @@ func TestClosableTabsCloseTheLastPage(t *testing.T) {
 // bounds, without the ids.
 func accessTree(tt *ui.Tester) []string {
 	var out []string
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		out = append(out, fmt.Sprintf("%v %q %q %v %v %v", n.Role, n.Label, n.Value, n.Bounds, n.Checked, n.Focused))
 	}
 	return out
@@ -486,7 +487,7 @@ func tabInk(tt *ui.Tester, b ui.Rect, bg color.RGBA) color.RGBA {
 	for y := int(b.Y + 2); y < int(b.Y+b.H-2); y++ {
 		for x := int(b.X + space(3)); x < int(b.X+b.W-space(2)-12-2*space(0.5)-space(1)); x++ {
 			c := tt.Image().RGBAAt(x, y)
-			if d := dist(c, ui.Color{R: bg.R, G: bg.G, B: bg.B, A: 255}); d > best {
+			if d := dist(c, style.Color{R: bg.R, G: bg.G, B: bg.B, A: 255}); d > best {
 				far, best = c, d
 			}
 		}
@@ -531,7 +532,7 @@ func TestClosableTabsLook(t *testing.T) {
 			if c := tabInk(d.tt, b, other); dist(c, th.TextMuted) >= dist(c, th.Text) {
 				t.Errorf("another label's ink %v, nearer Text %v than TextMuted %v", c, th.Text, th.TextMuted)
 			}
-			d.tt.Move(b.X+4, b.Y+b.H/2)
+			d.tt.MoveTo(ui.Point{X: b.X + 4, Y: b.Y + b.H/2})
 			settle(d.tt)
 			if c := d.tt.Image().RGBAAt(int(b.X+4), int(b.Y+4)); !near(c, th.SurfaceHover) {
 				t.Errorf("another tab hovered %v, want SurfaceHover %v", c, th.SurfaceHover)
@@ -569,23 +570,22 @@ func TestTabControlNeverClosableHasNoHook(t *testing.T) {
 // SetClosable.
 func TestClosableTabsFrameAllocations(t *testing.T) {
 	labels := []string{"Alpha", "Beta", "Gamma"}
-	keys := []any{new(pageKey), new(pageKey), new(pageKey)}
 	bare := func(withX bool) float64 {
-		sel := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Children(func() {
-				tabs := ui.TabsKeyedBase(c, &sel, keys)
+		sel := ui.NewSignal(0)
+		tt := ui.NewTester(func() {
+			ui.Column().Children(func() {
+				tabs := ui.TabsBase(sel)
 				tabs.List.Children(func() {
-					for i, label := range labels {
-						tabs.Tab(i).Children(func() {
-							ui.Text(c, label).SingleLine()
+					for _, label := range labels {
+						tabs.Tab().Children(func() {
+							ui.Text(label).Style(style.SingleLine(true))
 							if withX {
-								ui.ButtonBase(c).Children(func() { ui.Icon(c, closeIcon).FontSize(12) })
+								ui.ButtonBase().Children(func() { ui.Icon(closeIcon).Style(style.FontSize(12)) })
 							}
 						})
 					}
 				})
-				ui.Text(c, "page")
+				ui.Text("page")
 			})
 		}, 500, 300)
 		for range 10 {
@@ -750,7 +750,7 @@ func TestClosableTabsAccess(t *testing.T) {
 	if _, ok := d.tt.AccessByRole(ui.RoleTab, "Beta"); !ok {
 		t.Fatal("no tab Beta for assistive technology")
 	}
-	for _, n := range d.tt.Nodes() {
+	for _, n := range nodesOf(d.tt) {
 		if n.Label == "Close" {
 			t.Fatalf("the x is in the access tree: %+v", n)
 		}

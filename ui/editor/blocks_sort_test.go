@@ -4,13 +4,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/ui"
 )
 
 // Both sort paths must preserve same-position order without allocating
 // an interface wrapper on each call, including genuinely unsorted input.
 func TestBlocksPointerSortingStableNoAlloc(t *testing.T) {
-	content := func(*ui.Context, ui.Element, Block) {}
+	content := func(ui.Element, Block) {}
 	bs := []Block{
 		{Line: 4, Content: content, Label: "four-first"},
 		{Line: 1, Content: content, Label: "one-below-first"},
@@ -30,7 +31,7 @@ func TestBlocksPointerSortingStableNoAlloc(t *testing.T) {
 		rows := ed.blockRows()
 		want := slices.Clone(rows)
 		stale, moved := false, false
-		allocs := testing.AllocsPerRun(20, func() {
+		allocs := allocrun.Least(20, func() {
 			ed.setBlocks(bs)
 			stale = stale || ed.view.blocksStale
 			next := syncBlockRows(ed)
@@ -61,7 +62,7 @@ func TestBlocksPointerSortingStableNoAlloc(t *testing.T) {
 				}
 			}
 		}
-		allocs := testing.AllocsPerRun(20, func() {
+		allocs := allocrun.Least(20, func() {
 			copy(v.blocks, seed)
 			v.blocksStale = false
 			for i := range v.blocks {

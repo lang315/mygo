@@ -2,8 +2,11 @@ package widget
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -16,27 +19,10 @@ type ribbonQAT struct {
 	known    []*ToolButtonWidget
 	below    bool
 	onChange func()
-	// addMenus and menus are the context menus of the ribbon's commands and
-	// of the toolbar's buttons, made once for each button.
-	addMenus, menus map[*ToolButtonWidget]func(m *ui.Menu)
-	// drawn are the tips of the buttons the toolbar showed in this frame,
-	// the first nine, given their badges while the tabs' tips show.
-	drawn []ribbonTip
-	// seen is set as the ribbon builds with the toolbar in its form's header
-	// bar (Form.qatRibbon), which draws it in the next frame from it, as it
-	// builds before the ribbon; inHeader is set by the header bar that drew
-	// it in this frame.
-	seen, inHeader bool
 }
 
-// headerQAT draws the toolbar of a form's ribbon (Form.qatRibbon) in its
-// header bar's start area, and formQATEnd ends a form's build: both
-// installed by the first ribbon with a toolbar, so that an app with none
-// does not link them. Under mu.
-var (
-	headerQAT  func(c *ui.Context, h *HeaderBarWidget)
-	formQATEnd func(c *ui.Context, w *Form)
-)
+// qatKey is the key of a toolbar button's tip in ribbonView.others.
+type qatKey struct{ b *ToolButtonWidget }
 
 // AddQuickAccess adds buttons to the Quick Access Toolbar, after those it
 // holds: small icons in a row above the tabs, in the title bar's start area
@@ -51,7 +37,7 @@ func (r *RibbonWidget) AddQuickAccess(buttons ...*ToolButtonWidget) *RibbonWidge
 			if b == nil || slices.Contains(q.buttons, b) {
 				continue
 			}
-			q.buttons = append(slices.Clip(q.buttons), b) // a new array: a build may be ranging over the old
+			q.buttons = append(slices.Clip(q.buttons), b)
 			if !slices.Contains(q.known, b) {
 				q.known = append(q.known, b)
 			}
@@ -113,8 +99,7 @@ func (r *RibbonWidget) OnQuickAccessChange(fn func()) *RibbonWidget {
 // qatOn installs the toolbar. Under mu.
 func (r *RibbonWidget) qatOn() *ribbonQAT {
 	if r.qat == nil {
-		r.qat, r.qatHook, r.cmdMenu = &ribbonQAT{}, r.buildQAT, r.commandMenu
-		headerQAT, formQATEnd = headerBarQAT, endQAT
+		r.qat, r.qatHook, r.cmdMenu, r.qatTips = &ribbonQAT{}, r.buildQAT, r.commandMenu, r.qatDigits
 	}
 	return r.qat
 }
@@ -126,6 +111,17 @@ func (r *RibbonWidget) retake() {
 	for i := range min(len(r.qat.buttons), 9) {
 		r.qatTaken |= 1 << (26 + i)
 	}
+}
+
+// qatDigits adds the tips of the toolbar's first nine buttons that show,
+// their digits, to the tabs'. Under mu (qatTips).
+func (r *RibbonWidget) qatDigits(tips []ribbonTip) []ribbonTip {
+	for i, b := range r.qat.buttons[:min(len(r.qat.buttons), 9)] {
+		if !b.isHidden() {
+			tips = append(tips, ribbonTip{slot: int8(26 + i), w: b, key: qatKey{b}})
+		}
+	}
+	return tips
 }
 
 // command returns the tool button named name: a command of the ribbon, else
@@ -155,167 +151,274 @@ func (r *RibbonWidget) qatChanged() {
 	}
 }
 
-// buildQAT builds the toolbar where it goes: before the tabs (below false),
-// above them, or nothing where the form's header bar draws it; after the
-// groups (below true), below them, with the badges of its digits while the
-// tabs' tips show. Under mu, as the ribbon builds (qatHook).
-func (r *RibbonWidget) buildQAT(c *ui.Context, below bool) {
-	q := r.qat
-	if below {
-		if q.below {
-			r.qatBar(c)
-		}
-		if r.tips == tipsTabs {
-			for _, tp := range q.drawn {
-				r.badge(tp.el, int(tp.slot), tp.w, -1)
+// qatHost holds, in the start items of a form's header bar, the toolbar of
+// the ribbon that claims it, hidden while none does: the first of the form's
+// ribbons to show with its toolbar above its tabs, then the next of those
+// still showing once it gives the header bar up.
+type qatHost struct {
+	common[qatHost]
+	v     *ribbonView   // the view whose toolbar shows, wants[0]
+	wants []*ribbonView // the views claiming it, in the order they did
+}
+
+func (h *qatHost) build(c *ui.Context) ui.Element {
+	return ui.Row().Children(func() {
+		ui.DynamicOn(read(&h.core, func() *ribbonView { return h.v }), func(v *ribbonView) {
+			if v != nil {
+				v.qatBar()
 			}
-		}
+		})
+	})
+}
+
+// buildQAT builds the toolbar where it goes: before the tabs (below false),
+// above them, unless the form's header bar of the moment shows it; after the
+// groups (below true), below them (qatHook).
+func (r *RibbonWidget) buildQAT(v *ribbonView, below bool) {
+	if below {
+		ui.Show(read(&r.core, func() bool { return r.qat.below }), v.qatBar)
 		return
 	}
-	// The first ribbon of the form to build with its toolbar above takes the
-	// header bar; another draws its toolbar above its own tabs.
-	f := buildingForm
-	header := !q.below && f != nil && f.header != nil && !f.header.hidden && (f.qatRibbon == nil || f.qatRibbon == r)
-	switch {
-	case header:
-		f.qatRibbon = r
-	case f != nil && f.qatRibbon == r:
-		f.qatRibbon = nil // below now, or the header bar hidden
+	mu.Lock()
+	f := v.win.form
+	mu.Unlock()
+	if f == nil || v.win.measuring {
+		ui.Show(read(&r.core, func() bool { return !r.qat.below }), v.qatBar)
+		return
 	}
-	switch {
-	case header && q.inHeader: // the header bar drew it in this frame
-	case header:
-		// The header bar built before the ribbon: it draws the toolbar in
-		// the next frame.
-		q.drawn = q.drawn[:0]
-		if !c.Measuring() {
-			c.AnimationFrame()
+	ui.DynamicOn(read(&f.core, func() *HeaderBarWidget { return f.header }), func(h *HeaderBarWidget) {
+		var host *qatHost
+		if h != nil {
+			locked(func() { host = hostIn(h) })
+			// Only while it shows: a page not shown keeps the ribbon, hidden.
+			above := read(&r.core, func() bool { return !r.qat.below })
+			shown := read(&h.core, func() bool { return !h.hidden })
+			ui.Watch(func() bool { return above() && shown() && v.win.shows(v.col) }, func(want, _ bool) { claim(host, v, want) })
+			ui.OnCleanup(func() { claim(host, v, false) })
 		}
-	case q.below:
-		q.drawn = q.drawn[:0]
-	default:
-		r.qatBar(c)
-	}
-	q.seen, q.inHeader = header, false
+		ui.Show(read(&r.core, func() bool { return !r.qat.below && (host == nil || host.v != v) }), v.qatBar)
+	})
 }
 
-// headerBarQAT draws, in h's start area, the toolbar of the ribbon that its
-// form built in the last frame with the toolbar there. Under mu, as h
-// builds (headerQAT).
-func headerBarQAT(c *ui.Context, h *HeaderBarWidget) {
-	if r := h.win.qatRibbon; r != nil && r.qat.seen {
-		r.qatBar(c)
-		r.qat.inHeader = true
-	}
-}
-
-// endQAT ends w's build: the toolbar its header bar drew is of a ribbon that
-// did not build in this frame, as its page is no longer shown, and goes in
-// the next, the header bar free for another. Under mu (formQATEnd).
-func endQAT(c *ui.Context, w *Form) {
-	if r := w.qatRibbon; r != nil && r.qat.inHeader {
-		r.qat.seen, r.qat.inHeader = false, false
-		r.qat.drawn = r.qat.drawn[:0]
-		w.qatRibbon = nil
-		if !c.Measuring() {
-			c.AnimationFrame()
+// hostIn returns the host of the toolbar in header bar h, which it makes
+// there as a ribbon with one first shows with h. Under mu.
+func hostIn(h *HeaderBarWidget) *qatHost {
+	for _, w := range h.start {
+		if q, ok := w.(*qatHost); ok {
+			return q
 		}
 	}
+	q := &qatHost{}
+	q.init(q)
+	q.hiddenBy = func() bool { return q.v == nil }
+	h.start = h.add(h.start, []Control{q})
+	h.changed()
+	return q
 }
 
-// qatBar builds the toolbar's buttons in a row, small icons, each named by
-// its text. Under mu.
-func (r *RibbonWidget) qatBar(c *ui.Context) {
-	q := r.qat
-	q.drawn = q.drawn[:0]
-	outer, outerAxis := toolLarge, axis
-	toolLarge, axis = qatFace, horizontal
-	ui.Row(c).Gap(c.Theme().Space(0.5)).AlignItems(ui.Center).Children(func() { r.fillQAT(c) })
-	toolLarge, axis = outer, outerAxis
-}
-
-// fillQAT builds the toolbar's buttons, each with its context menu. Under
-// mu, in qatBar's row.
-func (r *RibbonWidget) fillQAT(c *ui.Context) {
-	q := r.qat
-	for i, b := range q.buttons {
-		e := render(c, b)
-		if e == (ui.Element{}) {
-			continue
+// claim has host h show the toolbar of view v while want is set and no
+// ribbon claimed it before, and gives it up otherwise: to the next view
+// claiming it.
+func claim(h *qatHost, v *ribbonView, want bool) {
+	locked(func() {
+		i := slices.Index(h.wants, v)
+		switch {
+		case want && i < 0:
+			h.wants = append(h.wants, v)
+		case !want && i >= 0:
+			h.wants = slices.Delete(h.wants, i, i+1)
+		default:
+			return
 		}
-		flatTool(b, e)
-		b.el.ContextMenu(r.menuOf(&q.menus, b, false))
-		if i < 9 {
-			q.drawn = append(q.drawn, ribbonTip{b.el, int8(26 + i), b, -1})
+		was := h.v
+		h.v = nil
+		if len(h.wants) > 0 {
+			h.v = h.wants[0]
+		}
+		if h.v == was {
+			return
+		}
+		h.changed()
+		for _, o := range []*ribbonView{was, h.v} {
+			if o != nil {
+				o.r.changed()
+			}
+		}
+	})
+}
+
+// qatBar builds the toolbar's buttons in a row, small icons.
+func (v *ribbonView) qatBar() {
+	r, c := v.r, v.c
+	ui.Row().Style(style.Align(style.Center), style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(0.5)) })).Children(func() {
+		ui.For(read(&r.core, func() []*ToolButtonWidget { return slices.Clone(r.qat.buttons) }), func(b *ToolButtonWidget) *ToolButtonWidget { return b }, v.qatButton)
+	})
+}
+
+// qatButton builds b in the toolbar: its icon alone, at the size of a tool
+// strip's, named by its text, or its tooltip with none, with the toolbar
+// button's context menu. It is b's face, made anew as b becomes a toggle or
+// a button again: a click does what a click on b does, and it has b's
+// tooltip, SuperTip and style, and a toggle's checked state (qatMirror).
+func (v *ribbonView) qatButton(b *ToolButtonWidget) {
+	ui.DynamicOn(read(&b.core, func() bool { return b.toggle }), func(toggle bool) { v.qatFace(b, toggle) })
+}
+
+func (v *ribbonView) qatFace(b *ToolButtonWidget, toggle bool) {
+	r, c := v.r, v.c
+	type look struct {
+		svg  *ui.SVG
+		png  *ui.Bitmap
+		name string
+		on   bool
+	}
+	st := read(&b.core, func() look { return look{b.icon, b.png, tipName(b), b.on.value} })
+	var e ui.Element
+	if toggle {
+		on := ui.NewSignal(st().on)
+		ui.Watch(func() bool { return st().on }, func(now, _ bool) { on.Set(now) })
+		e = ui.ToggleFace(on, "").OnChange(func() { pressTool(b) })
+	} else {
+		e = ui.Button("").OnClick(func() { pressTool(b) })
+	}
+	e.Label(func() string { return st().name })
+	e.Hidden(read(&b.core, b.isHidden))
+	e.Disabled(read(&b.core, func() bool { return b.disabled }))
+	e.Style(ribbonFlat, toolFlat)
+	e.Style(style.Dynamic(func() style.Attr { return pressedLook(c, toggle && st().on) }))
+	qatMirror(c, &b.core, e)
+	side := func() float32 {
+		if tk, scale := skinOf(c); tk != nil && tk.ToolbarIcon > 0 {
+			return tk.ToolbarIcon * scale
+		}
+		return c.Theme().FontSize
+	}
+	e.Children(func() {
+		ui.DynamicOn(func() face { s := st(); return face{at: -1, svg: s.svg, png: s.png} }, func(f face) {
+			if f.svg == nil && f.png == nil {
+				ui.Text(st().name)
+				return
+			}
+			b.drawFace(c, f, true, side)
+		})
+	})
+	e.ContextMenu(func(m *ui.Menu) { r.qatMenu(m, b) })
+	key := qatKey{b}
+	v.others[key] = e
+	for _, tp := range v.shown {
+		if tp.key == key {
+			v.badge(tp)
 		}
 	}
-}
-
-// qatFace draws b's icon alone, at the size of a tool strip's, and names
-// the button by its text, or its tooltip with none. Under mu, while b builds
-// in the toolbar (toolLarge).
-func qatFace(c *ui.Context, e ui.Element, b *ToolButtonWidget) {
-	side := float32(0)
-	if tk, scale := skinOf(c); tk != nil {
-		side = tk.ToolbarIcon * scale
-	}
-	iconFace(c, e, b.icon, b.png, "", tipName(b), true, side)
-}
-
-// commandMenu gives w, a command of the ribbon that showed, the menu that
-// adds it to the toolbar: a tool button's, not another control's. A
-// command with a context menu of its own keeps that one. Under mu (cmdMenu).
-func (r *RibbonWidget) commandMenu(w Control) {
-	if b, ok := w.(*ToolButtonWidget); ok {
-		b.el.ContextMenu(r.menuOf(&r.qat.addMenus, b, true))
-	}
-}
-
-// menuOf returns b's menu in *menus, made once: the command's (addMenu)
-// when add is set, else the toolbar button's (qatMenu). Under mu.
-func (r *RibbonWidget) menuOf(menus *map[*ToolButtonWidget]func(m *ui.Menu), b *ToolButtonWidget, add bool) func(m *ui.Menu) {
-	fn := (*menus)[b]
-	if fn == nil {
-		if *menus == nil {
-			*menus = map[*ToolButtonWidget]func(m *ui.Menu){}
+	ui.OnCleanup(func() {
+		if v.others[key] == e {
+			delete(v.others, key)
 		}
-		if add {
-			fn = func(m *ui.Menu) { r.addMenu(m, b) }
+	})
+}
+
+// qatMirror gives e, b's face in the toolbar, what bind gives b's own
+// element of its look: its tooltip, its SuperTip once it has one, and its
+// style over the toolbar's.
+func qatMirror(c *ui.Context, b *core, e ui.Element) {
+	p := b.follow(c)
+	tip, tipped := read(b, b.tip), false
+	ui.Watch(tip, func(s, _ string) {
+		if tipped = tipped || s != ""; tipped {
+			e.Tooltip(s)
+		}
+	})
+	scope, superTip := reactive.CurrentOwner(), false
+	ui.Watch(read(b, func() bool { return b.buildTip != nil }), func(on, _ bool) {
+		mu.Lock()
+		build := b.buildTip
+		mu.Unlock()
+		if on && !superTip && build != nil {
+			superTip = true
+			scope.Run(func() { build(ui.Current(), b, e) })
+		}
+	})
+	e.Style(style.Dynamic(func() style.Attr {
+		p.ver.Get()
+		p.win.skin.Get()
+		t, hc := c.Theme(), c.Preferences().HighContrast
+		own := ownEdges{e.BorderWidths(), e.Radii()}
+		mu.Lock()
+		defer mu.Unlock()
+		return b.styleAttrs(t, hc, own, false)
+	}))
+}
+
+// pressTool does what a click on b does: a toggle checks or unchecks and runs
+// OnChange, another button runs OnClick.
+func pressTool(b *ToolButtonWidget) {
+	var fn func()
+	locked(func() {
+		if b.toggle {
+			b.on.set(!b.on.value)
+			b.changed()
+			fn = b.onChange
 		} else {
-			fn = func(m *ui.Menu) { r.qatMenu(m, b) }
+			fn = b.onClick
 		}
-		(*menus)[b] = fn
+	})
+	if fn != nil {
+		Post(fn)
 	}
-	return fn
+}
+
+// commandMenu gives w, a command of the ribbon, the menu that adds it to the
+// toolbar on its element e: a tool button's, not another control's. A
+// command with a context menu of its own keeps that one (cmdMenu).
+func (r *RibbonWidget) commandMenu(w Control, e ui.Element) {
+	b, ok := w.(*ToolButtonWidget)
+	if !ok {
+		return
+	}
+	mu.Lock()
+	own := len(b.menu) > 0
+	mu.Unlock()
+	if !own {
+		e.ContextMenu(func(m *ui.Menu) { r.addMenu(m, b) })
+	}
 }
 
 // addMenu is a command's menu: "Add to Quick Access Toolbar", disabled
-// while the toolbar holds it. Under mu, as the command builds.
+// while the toolbar holds it.
 func (r *RibbonWidget) addMenu(m *ui.Menu, b *ToolButtonWidget) {
-	q := r.qat
-	in := slices.Contains(q.buttons, b)
-	if m.Item(l10n.AddToQuickAccess()).Disabled(in).Chosen() {
-		q.buttons = append(slices.Clip(q.buttons), b)
-		r.retake()
-		r.qatChanged()
-	}
+	mu.Lock()
+	in := slices.Contains(r.qat.buttons, b)
+	mu.Unlock()
+	m.Item(l10n.AddToQuickAccess()).Disabled(in).OnClick(func() {
+		r.change(func() {
+			if q := r.qat; !slices.Contains(q.buttons, b) {
+				q.buttons = append(slices.Clip(q.buttons), b)
+				r.retake()
+				r.qatChanged()
+			}
+		})
+	})
 }
 
 // qatMenu is a toolbar button's menu: "Remove from Quick Access Toolbar",
-// and "Show below the ribbon", checked while it is. Under mu, as the button
-// builds in the toolbar.
+// and "Show below the ribbon", checked while it is.
 func (r *RibbonWidget) qatMenu(m *ui.Menu, b *ToolButtonWidget) {
-	q := r.qat
-	if m.Item(l10n.RemoveFromQuickAccess()).Chosen() {
-		if i := slices.Index(q.buttons, b); i >= 0 {
-			q.buttons = slices.Delete(slices.Clone(q.buttons), i, i+1) // a new array: fillQAT ranges over the old
-			r.retake()
-			r.qatChanged()
-		}
-	}
-	if m.Item(l10n.ShowBelowRibbon()).Checked(q.below).Chosen() {
-		q.below = !q.below
-	}
+	mu.Lock()
+	below := r.qat.below
+	mu.Unlock()
+	m.Item(l10n.RemoveFromQuickAccess()).OnClick(func() {
+		r.change(func() {
+			q := r.qat
+			if i := slices.Index(q.buttons, b); i >= 0 {
+				q.buttons = slices.Delete(slices.Clone(q.buttons), i, i+1)
+				r.retake()
+				r.qatChanged()
+			}
+		})
+	})
+	m.Item(l10n.ShowBelowRibbon()).Checked(below).OnClick(func() {
+		r.change(func() { r.qat.below = !r.qat.below })
+	})
 }
 
 // ribbonCats are a ribbon's categories of contextual tabs, in the order
@@ -339,8 +442,7 @@ func (k *ribbonCats) hides(tabs []*ribbonTab, i int) bool {
 func (r *RibbonWidget) AddContextualTab(category, title string) *RibbonWidget {
 	r.change(func() {
 		k := r.catsOn()
-		r.addTab(title)
-		r.tabs[len(r.tabs)-1].category = category
+		r.addTab(title).category = category
 		if category != "" && !slices.Contains(k.names, category) {
 			k.names = append(k.names, category)
 		}
@@ -370,48 +472,117 @@ func (r *RibbonWidget) catsOn() *ribbonCats {
 	return r.cats
 }
 
-// bandTabs builds the strip's tabs: a category's in a column under its
-// band, or hidden, out of the layout and the arrows' way, while the
-// category is; the others as the strip does. Under mu, in the strip (bands).
-func (r *RibbonWidget) bandTabs(c *ui.Context) {
-	k, s, t := r.cats, &r.sb, c.Theme()
-	colors := plainChartColors
-	if tk := skinhook.Get(t.Dark); tk != nil {
-		colors = tk.Chart[:]
-	}
-	for i := 0; i < len(r.tabs); {
-		cat := r.tabs[i].category
-		if cat == "" {
-			r.stripTab(c, i)
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(r.tabs) && r.tabs[j].category == cat {
-			j++
-		}
-		if k.hides(r.tabs, i) {
-			for ; i < j; i++ {
-				s.tabs.Tab(i).Hidden(true).Disabled(true)
+// bandShape is what the strip's tabs are made from with categories: the
+// tabs, and the categories shown.
+type bandShape struct {
+	gen   int
+	shown string
+}
+
+// bandTabs builds the strip's tabs: a category's in a column under its band,
+// or hidden, out of the layout and the arrows' way, while the category is;
+// the others as the strip does (bands).
+func (r *RibbonWidget) bandTabs(v *ribbonView, tabs *ui.TabsParts, disabled func() bool) {
+	c := v.c
+	// The other tabs on the line of the band's, while one shows.
+	banded := read(&r.core, func() bool {
+		for i, tb := range r.tabs {
+			if tb.category != "" && !r.cats.hides(r.tabs, i) {
+				return true
 			}
-			continue
 		}
-		s.tabs.List.AlignItems(ui.End) // the other tabs on the line of the band's
-		fill := chartColor(colors, slices.Index(k.names, cat))
-		ink := t.Text
-		if contrastOf(t.Background, fill) > contrastOf(ink, fill) {
-			ink = t.Background
+		return false
+	})
+	tabs.List.Style(style.Dynamic(func() style.Attr {
+		if banded() {
+			return style.Align(style.End)
 		}
-		from := i
-		ui.Column(c).Shrink(0).Children(func() {
-			ui.Text(c, cat).SingleLine().FontSize(t.Rem(0.8)).TextColor(ink).Background(fill).
-				Padding(t.Space(0.5), t.Space(2))
-			ui.Row(c).Gap(t.Space(1)).Children(func() {
-				for i := from; i < j; i++ {
-					r.stripTab(c, i)
+		return style.Attr{}
+	}))
+	ui.DynamicOn(read(&r.core, func() bandShape {
+		var shown []string
+		for _, n := range r.cats.names {
+			if r.cats.shown[n] {
+				shown = append(shown, n)
+			}
+		}
+		return bandShape{r.gen, strings.Join(shown, "\x00")}
+	}), func(bandShape) {
+		mu.Lock()
+		all := slices.Clone(r.tabs)
+		names := slices.Clone(r.cats.names)
+		hidden := make([]bool, len(all))
+		for i := range all {
+			hidden[i] = r.cats.hides(r.tabs, i)
+		}
+		mu.Unlock()
+		for i := 0; i < len(all); {
+			cat := all[i].category
+			if cat == "" {
+				v.lookTab(tabs, all[i], disabled)
+				i++
+				continue
+			}
+			j := i + 1
+			for j < len(all) && all[j].category == cat {
+				j++
+			}
+			if hidden[i] {
+				for ; i < j; i++ {
+					tabs.Tab().Hidden(true).Disabled(true) // its index
 				}
+				continue
+			}
+			run, at := all[i:j], slices.Index(names, cat)
+			ui.Column().Style(style.NoShrink(true)).Children(func() {
+				ui.Text(cat).Style(style.SingleLine(true), style.Dynamic(func() style.Attr {
+					v.win.skin.Get()
+					t := c.Theme()
+					colors := plainBandColors()
+					if tk := skinhook.Get(t.Dark); tk != nil {
+						colors = tk.Chart[:]
+					}
+					fill := colors[at%len(colors)]
+					ink := t.Text
+					if contrastOf(t.Background, fill) > contrastOf(ink, fill) {
+						ink = t.Background
+					}
+					return style.Of(style.FontSize(t.Rem(0.8)), style.TextColor(ink), style.Background(fill), style.Padding(t.Space(0.5), t.Space(2)))
+				}))
+				ui.Row().Style(style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(1)) })).Children(func() {
+					for _, tb := range run {
+						v.lookTab(tabs, tb, disabled)
+					}
+				})
 			})
-		})
-		i = j
+			i = j
+		}
+	})
+}
+
+// plainBandColors are the bands' colors without a skin: a chart's series', as
+// Chart draws them.
+func plainBandColors() []style.Color {
+	return []style.Color{
+		style.Hex("#2563eb"), style.Hex("#16a34a"), style.Hex("#ea580c"), style.Hex("#9333ea"),
+		style.Hex("#0891b2"), style.Hex("#db2777"), style.Hex("#ca8a04"), style.Hex("#4b5563"),
 	}
+}
+
+// pageMoved tells what follows shows that a kept page hid or showed. On the
+// window's thread.
+func (w *window) pageMoved() {
+	if w.pages != nil {
+		w.pages.Set(w.pages.Peek() + 1)
+	}
+}
+
+// shows reports whether e shows, following the kept pages around it as they
+// hide and show, disabled or not. On the window's thread.
+func (w *window) shows(e ui.Element) bool {
+	if w.pages == nil {
+		w.pages = ui.NewSignal(0)
+	}
+	w.pages.Get()
+	return e.Showing()
 }

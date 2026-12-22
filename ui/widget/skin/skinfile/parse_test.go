@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/skin"
 )
 
@@ -46,15 +46,15 @@ func TestParseOrder(t *testing.T) {
 	}
 	teal := skin.Calm.WithPalette(skin.Teal)
 	l, d := s.Tokens(false), s.Tokens(true)
-	if l.Accent.Base != ui.Hex("#123456") {
+	if l.Accent.Base != style.Hex("#123456") {
 		t.Errorf("light Accent.Base = %v, want #123456", l.Accent.Base)
 	}
 	want := teal.Tokens(false)
-	want.Accent.Base = ui.Hex("#123456")
+	want.Accent.Base = style.Hex("#123456")
 	if l != want {
 		t.Error("light tokens: want Teal's but Accent.Base")
 	}
-	if l.Accent.Hover != ui.Hex("#0c665f") {
+	if l.Accent.Hover != style.Hex("#0c665f") {
 		t.Errorf("light Accent.Hover = %v, want Teal's #0c665f", l.Accent.Hover)
 	}
 	if d != teal.Tokens(true) {
@@ -74,7 +74,7 @@ func TestParseAccent(t *testing.T) {
 	if s.Palette().Name() != "#7c3aed" {
 		t.Errorf("Palette = %q, want #7c3aed", s.Palette().Name())
 	}
-	want := skin.Calm.WithAccent(ui.Hex("#7c3aed"))
+	want := skin.Calm.WithAccent(style.Hex("#7c3aed"))
 	if s.Tokens(false) != want.Tokens(false) || s.Tokens(true) != want.Tokens(true) {
 		t.Error("tokens differ from Calm.WithAccent(#7c3aed)'s")
 	}
@@ -108,7 +108,7 @@ func TestParseAlpha(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Tokens(false).Background; got != (ui.Color{R: 0x11, G: 0x22, B: 0x33, A: 0x44}) {
+	if got := s.Tokens(false).Background; got.R != 0x11 || got.G != 0x22 || got.B != 0x33 || got.A != 0x44 {
 		t.Errorf("Background = %+v, want #11223344", got)
 	}
 }
@@ -125,10 +125,10 @@ func TestParseValues(t *testing.T) {
 	}
 	want := skin.Calm.Tokens(true)
 	want.RowHeight, want.Font, want.Title.Weight = 31.5, "Inter", 700
-	want.Danger.Base, want.CardShadow.Blur = ui.Hex("#c62828"), 12
-	want.ScrollbarStyle.Square, want.ScrollbarStyle.Thumb = true, ui.Hex("#ff000080")
+	want.Danger.Base, want.CardShadow.Blur = style.Hex("#c62828"), 12
+	want.ScrollbarStyle.Square, want.ScrollbarStyle.Thumb = true, style.Hex("#ff000080")
 	for i := range want.Chart {
-		want.Chart[i] = ui.RGB(0, 0, uint8(i+1))
+		want.Chart[i] = style.RGB(0, 0, uint8(i+1))
 	}
 	if got := s.Tokens(true); got != want {
 		t.Errorf("dark tokens = %+v,\nwant %+v", got, want)
@@ -246,7 +246,7 @@ func TestDecoderKinds(t *testing.T) {
 			for i := range ty.NumField() {
 				f := ty.Field(i)
 				if !f.IsExported() {
-					t.Errorf("%s.%s: unexported field outside ui.Color", path, f.Name)
+					t.Errorf("%s.%s: unexported field outside style.Color", path, f.Name)
 					continue
 				}
 				walk(f.Type, path+"."+f.Name)

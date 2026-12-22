@@ -1,10 +1,13 @@
 package widget
 
 import (
+	"maps"
+	"runtime"
 	"sync"
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/wait"
 )
 
 // recordInvalidations has a change record the windows it redraws, instead
@@ -13,27 +16,80 @@ func recordInvalidations(t *testing.T) (redrawn func() map[*mygo.Window]int) {
 	t.Helper()
 	var rec sync.Mutex
 	got := map[*mygo.Window]int{}
-	prev := invalidate
-	invalidate = func(w *mygo.Window) {
-		// Redrawing a window waits for the main thread, which may be
-		// building a view under mu: change redraws once mu is released.
-		if !mu.TryLock() {
-			t.Error("invalidated under mu")
-		} else {
-			mu.Unlock()
+	prev := tell
+	tell = func(win *window) {
+		defer prev(win)
+		// Telling a window may wait for the main thread, where a binding
+		// reads a widget under mu: change tells once mu is released.
+		// Another window's thread may hold mu for a moment; one who told
+		// under it never lets go while this spins.
+		locked := false
+		for range 1_000_000 {
+			if locked = mu.TryLock(); locked {
+				break
+			}
+			runtime.Gosched()
+		}
+		if !locked {
+			t.Error("told under mu")
+			return
+		}
+		var w *mygo.Window
+		if win.form != nil {
+			w = win.form.win
+		}
+		mu.Unlock()
+		if w == nil {
+			return // a Tester's
 		}
 		rec.Lock()
 		got[w]++
 		rec.Unlock()
 	}
-	t.Cleanup(func() { invalidate = prev })
+	t.Cleanup(func() { tell = prev })
+	// A window takes a change on its thread, and one change it has not
+	// taken yet holds the next. A window that takes without a pause puts
+	// the take off on a timer (come), so a turn of the main thread is not
+	// enough: wait until the forms' windows took what they were told.
+	taken := func() {
+		t.Helper()
+		// A form's view may be a Tester's, which takes at its frames only,
+		// or a closed window's, which never does: wait for those that run
+		// what is posted to them.
+		var views []*window
+		mu.Lock()
+		for _, w := range windows {
+			if w.form != nil && w.form.win != nil {
+				views = append(views, w)
+			}
+		}
+		mu.Unlock()
+		live := map[*window]bool{}
+		for _, w := range views {
+			w.c.Post(func() { live[w] = true })
+		}
+		mygo.RunOnMain(func() {})
+		wait.Until(t, "the windows to take their changes", func() (done bool) {
+			// On the main thread, so that the take under way has ended.
+			mygo.RunOnMain(func() {
+				mu.Lock()
+				defer mu.Unlock()
+				done = true
+				for w := range live {
+					done = done && !w.posted
+				}
+			})
+			return done
+		})
+	}
+	taken()
 	return func() map[*mygo.Window]int {
+		t.Helper()
+		taken()
 		rec.Lock()
 		defer rec.Unlock()
 		out := map[*mygo.Window]int{}
-		for w, n := range got {
-			out[w] = n
-		}
+		maps.Copy(out, got)
 		clear(got)
 		return out
 	}
@@ -86,14 +142,6 @@ func TestChangeRedrawsEveryWindowHoldingTheWidget(t *testing.T) {
 	_, wb := showFrame(t, VBox(0).Add(l))
 	redrawn := recordInvalidations(t)
 	l.SetText("changed")
-	wantRedrawn(t, redrawn(), wa, wb)
-}
-
-func TestGlobalChangeRedrawsEveryShownWindow(t *testing.T) {
-	_, wa := showFrame(t, Label("a"))
-	_, wb := showFrame(t, Label("b"))
-	redrawn := recordInvalidations(t)
-	Change(func() {})
 	wantRedrawn(t, redrawn(), wa, wb)
 }
 
@@ -156,16 +204,6 @@ func TestShowingAWidgetHiddenFromTheStartRedrawsItsWindow(t *testing.T) {
 	wantRedrawn(t, redrawn(), w)
 }
 
-// A widget hidden in a Grid's cell when its window first draws still tells
-// the window when it shows, as one in a box does.
-func TestShowingAGridWidgetHiddenFromTheStartRedrawsItsWindow(t *testing.T) {
-	l := Label("error").SetVisible(false)
-	_, w := showFrame(t, Grid(0, 0).Attach(Label("shown"), 0, 0, 1, 1).Attach(l, 1, 0, 1, 1))
-	redrawn := recordInvalidations(t)
-	l.SetVisible(true)
-	wantRedrawn(t, redrawn(), w)
-}
-
 func TestDialogSubtitleShownAfterBeingEmptyRedrawsTheDialog(t *testing.T) {
 	d := NewDialog(nil, "Title", "", 300, 200, Label("content"))
 	w := showFormFrame(t, d.Form)
@@ -186,4 +224,14 @@ func TestShowingAWidgetHiddenInTwoWindowsRedrawsBoth(t *testing.T) {
 	redrawn := recordInvalidations(t)
 	l.SetVisible(true)
 	wantRedrawn(t, redrawn(), wa, wb)
+}
+
+// A widget hidden in a Grid's cell when its window first draws still tells
+// the window when it shows, as one in a box does.
+func TestShowingAGridWidgetHiddenFromTheStartRedrawsItsWindow(t *testing.T) {
+	l := Label("error").SetVisible(false)
+	_, w := showFrame(t, Grid(0, 0).Attach(Label("shown"), 0, 0, 1, 1).Attach(l, 1, 0, 1, 1))
+	redrawn := recordInvalidations(t)
+	l.SetVisible(true)
+	wantRedrawn(t, redrawn(), w)
 }

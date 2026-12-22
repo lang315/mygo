@@ -6,14 +6,14 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 func inspectedButton(t *testing.T) (*Tester, *ButtonWidget) {
 	t.Helper()
 	b := Button("Save").
 		Apply(NewStyle().Padding(2).Radius(1).Background(RoleAccent).
-			Hover(NewStyle().Background(Fixed(ui.RGB(255, 0, 0)))).
+			Hover(NewStyle().Background(Fixed(style.RGB(255, 0, 0)))).
 			Dark(NewStyle().TextColor(RoleText)).
 			Pressed(NewStyle().Opacity(0.5))).
 		Bold()

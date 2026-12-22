@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -17,15 +18,15 @@ import (
 // and hover are 1 apart, and its card shadow 4 % black.
 func skinTestTokens() *skinhook.Tokens {
 	return &skinhook.Tokens{
-		Chrome:         ui.Hex("#ffd54f"),
-		Background:     ui.Hex("#ffffff"),
-		Surface:        ui.Hex("#ffffff"),
-		Border:         ui.Hex("#e91e63"),
-		BorderStrong:   ui.Hex("#3f51b5"),
-		Text:           ui.Hex("#202020"),
-		SurfaceHover:   ui.Hex("#4dd0e1"),
-		SurfacePressed: ui.Hex("#ff8a65"),
-		CardShadow:     skinhook.Shadow{Y: 6, Blur: 2, Color: ui.RGBA(0, 0, 0, 0.6)},
+		Chrome:         style.Hex("#ffd54f"),
+		Background:     style.Hex("#ffffff"),
+		Surface:        style.Hex("#ffffff"),
+		Border:         style.Hex("#e91e63"),
+		BorderStrong:   style.Hex("#3f51b5"),
+		Text:           style.Hex("#202020"),
+		SurfaceHover:   style.Hex("#4dd0e1"),
+		SurfacePressed: style.Hex("#ff8a65"),
+		CardShadow:     skinhook.Shadow{Y: 6, Blur: 2, Color: style.RGBA(0, 0, 0, 0.6)},
 
 		ControlHeight: 36, RowHeight: 30, HeaderHeight: 30, TabHeight: 40,
 		MenuBarStripHeight: 34, MenuBarItemHeight: 28, RadiusControl: 6, RadiusCard: 10,
@@ -38,26 +39,28 @@ func skinTestTokens() *skinhook.Tokens {
 
 // inspected is the font size and weight the text label draws with, as the
 // inspector shows them (to one decimal): its own, else the nearest
-// ancestor's; 0 where none is set.
+// ancestor's; 0 where none is set. ui 1.0's inspector has no computed
+// values: it shows what a text draws with under "Drawn with", FontWeight
+// only where something sets it.
 func inspected(t *testing.T, tt *Tester, label string) (size float32, weight int) {
 	t.Helper()
 	if err := tt.Inspect(label); err != nil {
 		t.Fatal(err)
 	}
 	texts := tt.Texts()
-	i := slices.Index(texts, "Styles")
+	i := slices.Index(texts, "Drawn with")
 	if i < 0 {
-		t.Fatalf("the inspector shows no styles: %q", texts)
+		t.Fatalf("the inspector shows no text style: %q", texts)
 	}
 	for _, s := range texts[i:] {
-		if v, ok := strings.CutPrefix(s, "Value of font-size: "); ok && size == 0 {
-			f, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 32)
+		if v, ok := strings.CutPrefix(s, "FontSize: "); ok && size == 0 {
+			f, err := strconv.ParseFloat(v, 32)
 			if err != nil {
 				t.Fatalf("font-size %q: %v", v, err)
 			}
 			size = float32(f)
 		}
-		if v, ok := strings.CutPrefix(s, "Value of font-weight: "); ok && weight == 0 {
+		if v, ok := strings.CutPrefix(s, "FontWeight: "); ok && weight == 0 {
 			weight, _ = strconv.Atoi(v)
 		}
 	}
@@ -86,10 +89,9 @@ func useSkin(t *testing.T) *skinhook.Tokens {
 	tk := skinTestTokens()
 	th := ui.LightTheme()
 	th.Background, th.Surface, th.Border, th.Text = tk.Background, tk.Surface, tk.Border, tk.Text
-	th.Metrics = ui.Metrics{ControlHeight: tk.ControlHeight, RowHeight: tk.RowHeight, HeaderHeight: tk.HeaderHeight,
-		TabHeight: tk.TabHeight, CheckSize: tk.CheckSize, SwitchWidth: tk.SwitchWidth, SwitchHeight: tk.SwitchHeight}
 	skinhook.Set(tk, tk)
-	ui.SetDefaultThemes(th, th)
+	skinhook.SetThemes(th, th)
+	skinhook.Changed()
 	t.Cleanup(offSkin)
 	return tk
 }
@@ -97,7 +99,8 @@ func useSkin(t *testing.T) *skinhook.Tokens {
 // offSkin turns the test tokens off.
 func offSkin() {
 	skinhook.Set(nil, nil)
-	ui.SetDefaultThemes(nil, nil)
+	skinhook.SetThemes(nil, nil)
+	skinhook.Changed()
 }
 
 // space is the plain theme's Space(n).
@@ -121,9 +124,10 @@ func lineOf(t *testing.T, scale float32) float32 {
 // pixel: the ink of its text.
 func darkRows(tt *ui.Tester, box ui.Rect) (first, last int) {
 	first, last = -1, -1
+	img := tt.Image() // ui 1.0's Image draws the frame again on each call
 	for y := int(box.Y); y < int(box.Y+box.H); y++ {
 		for x := int(box.X); x < int(box.X+box.W); x++ {
-			if c := tt.Image().RGBAAt(x, y); int(c.R)+int(c.G)+int(c.B) < 300 {
+			if c := img.RGBAAt(x, y); int(c.R)+int(c.G)+int(c.B) < 300 {
 				if first < 0 {
 					first = y
 				}
@@ -136,20 +140,124 @@ func darkRows(tt *ui.Tester, box ui.Rect) (first, last int) {
 }
 
 // labeled returns the node labeled label, whatever its role.
-func labeled(t *testing.T, tt *ui.Tester, label string) ui.TestNode {
+func labeled(t *testing.T, tt *ui.Tester, label string) TestNode {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label == label {
 			return n
 		}
 	}
 	t.Fatalf("no node labeled %q", label)
-	return ui.TestNode{}
+	return TestNode{}
 }
+
+// skinIcon is a square icon whose ink fills its box.
+var skinIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="currentColor"/></svg>`))
+
+// iconHeights returns how high the SVG and the PNG icons of skinToolForm
+// are, by their ink: the text's color, and red.
+func iconHeights(t *testing.T, tt *ui.Tester, text style.Color) (svg, png int) {
+	t.Helper()
+	return inkHeight(tt, nodeOf(t, tt, ui.RoleButton, "Icon").Bounds, text), inkHeight(tt, nodeOf(t, tt, ui.RoleButton, "Picture").Bounds, style.RGB(255, 0, 0))
+}
+
+// iconButtonWidths returns the widths of skinToolForm's icon-only buttons:
+// their padding, which Spacing sets and no skin or text size changes, and
+// their square icon's laid-out box, as wide as it is high.
+func iconButtonWidths(t *testing.T, tt *ui.Tester) (svg, png float32) {
+	t.Helper()
+	return nodeOf(t, tt, ui.RoleButton, "Icon").Bounds.W, nodeOf(t, tt, ui.RoleButton, "Picture").Bounds.W
+}
+
+// inkFits reports whether n rows of ink are what a box side high draws: a
+// row counts only when the box covers it all (near is within 8), so at a
+// sub-pixel offset the box fully covers floor(side)-1 to ceil(side) rows.
+func inkFits(n int, side float32) bool {
+	return float64(n) >= math.Floor(float64(side))-1 && float64(n) <= math.Ceil(float64(side))
+}
+
+// inkHeight is how many pixel rows of box hold ink of color c.
+func inkHeight(tt *ui.Tester, box ui.Rect, c style.Color) int {
+	n := 0
+	img := tt.Image()
+	for y := int(box.Y); y < int(box.Y+box.H); y++ {
+		for x := int(box.X); x < int(box.X+box.W); x++ {
+			if near(img.RGBAAt(x, y), c) {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
+// statusLine returns the color of the status strip's top line, the last row
+// above its text that is not the strip's fill, scanning up from the text.
+func statusLine(t *testing.T, tt *ui.Tester, fill style.Color) (color.RGBA, bool) {
+	t.Helper()
+	r := find(t, tt, "Ready")
+	for y := int(r.Y) - 1; y > int(r.Y)-16; y-- {
+		if c := tt.Image().RGBAAt(700, y); !near(c, fill) {
+			return c, true
+		}
+	}
+	return color.RGBA{}, false
+}
+
+// hasColor reports whether a pixel of color c is in the column x between y0
+// and y1.
+func hasColor(tt *ui.Tester, x float32, y0, y1 float32, c style.Color) bool {
+	for y := int(y0); y <= int(y1); y++ {
+		if near(tt.Image().RGBAAt(int(x), y), c) {
+			return true
+		}
+	}
+	return false
+}
+
+type skinRow struct{ ID, Name string }
+
+var skinRows = []skinRow{{"1", "Ada"}, {"2", "Grace"}, {"3", "Edsger"}}
+
+func skinRowKey(r *skinRow) string  { return r.ID }
+func skinRowName(r *skinRow) string { return r.Name }
 
 // skinMenuBar is a menu bar of two menus.
 func skinMenuBar() *MenuBarWidget {
 	return MenuBar(MenuItem{Text: "File", Children: []MenuItem{{Text: "Open"}}}, MenuItem{Text: "Edit", Children: []MenuItem{{Text: "Undo"}}})
+}
+
+// The header bar: with a skin, on Chrome, its height unchanged; without, as
+// before skins.
+func TestSkinHeaderBar(t *testing.T) {
+	f := NewForm("Shell", 800, 600).SetContent(Label("content"))
+	f.UseHeaderBar("")
+	tt := formTester(t, f)
+	plain := find(t, tt, "content").Y
+	check := func(on bool, tk *skinhook.Tokens) {
+		t.Helper()
+		title := find(t, tt, "Shell")
+		fill := ui.LightTheme().Background
+		if on {
+			fill = tk.Chrome
+		}
+		if c := skinPx(tt, 8, title.Y+title.H/2); !near(c, fill) {
+			t.Errorf("skin %v: the header bar is %v, want %v", on, c, fill)
+		}
+		if y := find(t, tt, "content").Y; !sameSize(y, plain) {
+			t.Errorf("skin %v: the content starts at %v, want %v: the bar's height changed", on, y, plain)
+		}
+	}
+	check(false, nil)
+	if plain < 32 {
+		t.Fatalf("the content starts at %v, inside the header bar's least height of 32", plain)
+	}
+	tk := useSkin(t)
+	tt.Frame()
+	check(true, tk)
+	offSkin()
+	tt.Frame()
+	check(false, nil)
 }
 
 // The menu bar: with a skin, the strip at least 34 on Chrome, its items at
@@ -190,12 +298,12 @@ func TestSkinMenuBar(t *testing.T) {
 		if on {
 			hover = tk.SurfacePressed
 		}
-		tt.Move(item.X+item.W/2, item.Y+item.H/2)
+		tt.MoveTo(ui.Point{X: item.X + item.W/2, Y: item.Y + item.H/2})
 		tt.Frame()
 		if c := skinPx(tt, item.X+3, item.Y+item.H/2); !near(c, hover) {
 			t.Errorf("skin %v: the hovered item is %v, want %v", on, c, hover)
 		}
-		tt.Move(strip.X+strip.W-2, strip.Y+strip.H+100)
+		tt.MoveTo(ui.Point{X: strip.X + strip.W - 2, Y: strip.Y + strip.H + 100})
 		tt.Frame()
 	}
 	check(false, nil)
@@ -222,286 +330,13 @@ func TestSkinMenuBarFollowsTextScale(t *testing.T) {
 	}
 }
 
-// skinIcon is a square icon whose ink fills its box.
-var skinIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="currentColor"/></svg>`))
-
-// skinToolForm is a form with a tool strip of three buttons, a separator
-// between the second and the third, an SVG icon button and a PNG one, red
-// and blue.
-func skinToolForm(t *testing.T) *Form {
-	return NewForm("Shell", 800, 600).SetContent(Label("content")).ToolStrip(ToolStrip(
-		ToolButton("Cut"), ToolButton("Copy"), Separator(), ToolButton("Paste"),
-		ToolButton("").SetIcon(skinIcon).SetTooltip("Icon"),
-		ToolButton("").SetIconPNG(twoColorPNG(t, 34)).SetTooltip("Picture")))
-}
-
-// iconHeights returns how high the SVG and the PNG icons of skinToolForm
-// are, by their ink: the text's color, and red.
-func iconHeights(t *testing.T, tt *ui.Tester, text ui.Color) (svg, png int) {
-	t.Helper()
-	return inkHeight(tt, nodeOf(t, tt, ui.RoleButton, "Icon").Bounds, text), inkHeight(tt, nodeOf(t, tt, ui.RoleButton, "Picture").Bounds, ui.RGB(255, 0, 0))
-}
-
-// iconButtonWidths returns the widths of skinToolForm's icon-only buttons:
-// their padding, which Spacing sets and no skin or text size changes, and
-// their square icon's laid-out box, as wide as it is high.
-func iconButtonWidths(t *testing.T, tt *ui.Tester) (svg, png float32) {
-	t.Helper()
-	return nodeOf(t, tt, ui.RoleButton, "Icon").Bounds.W, nodeOf(t, tt, ui.RoleButton, "Picture").Bounds.W
-}
-
-// inkFits reports whether n rows of ink are what a box side high draws: a
-// row counts only when the box covers it all (near is within 8), so at a
-// sub-pixel offset the box fully covers floor(side)-1 to ceil(side) rows.
-func inkFits(n int, side float32) bool {
-	return float64(n) >= math.Floor(float64(side))-1 && float64(n) <= math.Ceil(float64(side))
-}
-
-// inkHeight is how many pixel rows of box hold ink of color c.
-func inkHeight(tt *ui.Tester, box ui.Rect, c ui.Color) int {
-	n := 0
-	for y := int(box.Y); y < int(box.Y+box.H); y++ {
-		for x := int(box.X); x < int(box.X+box.W); x++ {
-			if near(tt.Image().RGBAAt(x, y), c) {
-				n++
-				break
-			}
-		}
-	}
-	return n
-}
-
-// The tool strip: with a skin, Chrome, padded 10 above and 12 below, 10
-// between controls and 22 across a separator with its line in the middle,
-// icons of 17 and a line of BorderStrong under it; without, as before skins.
-func TestSkinToolStrip(t *testing.T) {
-	tt := formTester(t, skinToolForm(t))
-	var plainSVGW, plainPNGW float32
-	check := func(on bool, tk *skinhook.Tokens) {
-		t.Helper()
-		bar := nodeOf(t, tt, ui.RoleToolbar, "").Bounds
-		cut, cp, paste := nodeOf(t, tt, ui.RoleButton, "Cut").Bounds, nodeOf(t, tt, ui.RoleButton, "Copy").Bounds, nodeOf(t, tt, ui.RoleButton, "Paste").Bounds
-		top, bottom, gap, across := space(1), space(1), space(1), 2*space(1)+1
-		fill := ui.LightTheme().Background
-		if on {
-			top, bottom, gap, across, fill = 10, 12+1, 10, 22, tk.Chrome
-		}
-		if got := cut.Y - bar.Y; !sameSize(got, top) {
-			t.Errorf("skin %v: %v above the controls, want %v", on, got, top)
-		}
-		if got := bar.Y + bar.H - (cut.Y + cut.H); !sameSize(got, bottom) {
-			t.Errorf("skin %v: %v below the controls, want %v", on, got, bottom)
-		}
-		if got := cp.X - (cut.X + cut.W); !sameSize(got, gap) {
-			t.Errorf("skin %v: %v between two controls, want %v", on, got, gap)
-		}
-		if got := paste.X - (cp.X + cp.W); !sameSize(got, across) {
-			t.Errorf("skin %v: %v across the separator, want %v", on, got, across)
-		}
-		// The separator's line, in the theme's Border, in the middle.
-		line, y := ui.LightTheme().Border, cut.Y+cut.H/2
-		if on {
-			line = tk.Border
-		}
-		lx := float32(-1)
-		for x := int(cp.X + cp.W); x < int(paste.X); x++ {
-			if near(tt.Image().RGBAAt(x, int(y)), line) {
-				lx = float32(x) + 0.5
-			}
-		}
-		if mid := (cp.X + cp.W + paste.X) / 2; lx < 0 || lx-mid > 1 || mid-lx > 1 {
-			t.Errorf("skin %v: the separator's line is at %v, want it at %v", on, lx, mid)
-		}
-		if c := skinPx(tt, bar.X+bar.W-4, bar.Y+2); !near(c, fill) {
-			t.Errorf("skin %v: the strip is %v, want %v", on, c, fill)
-		}
-		under := skinPx(tt, bar.X+bar.W-4, bar.Y+bar.H-0.5)
-		if on && !near(under, tk.BorderStrong) {
-			t.Errorf("the strip's bottom line is %v, want BorderStrong %v", under, tk.BorderStrong)
-		}
-		if !on && near(under, ui.LightTheme().Border) {
-			t.Errorf("without a skin, the strip has a bottom line %v", under)
-		}
-		if on {
-			// The icons' boxes: a plain icon is FontSize, the rest of its
-			// button padding.
-			svgW, pngW := iconButtonWidths(t, tt)
-			if svg, png := svgW-(plainSVGW-ui.LightTheme().FontSize), pngW-(plainPNGW-ui.LightTheme().FontSize); !sameSize(svg, 17) || !sameSize(png, 17) {
-				t.Errorf("the SVG and PNG icons' boxes are %v and %v, want 17", svg, png)
-			}
-			if svg, png := iconHeights(t, tt, tk.Text); !inkFits(svg, 17) || !inkFits(png, 17) {
-				t.Errorf("the SVG and PNG icons' ink is %v and %v rows, want what a box of 17 draws", svg, png)
-			}
-		}
-	}
-	plainSVGW, plainPNGW = iconButtonWidths(t, tt)
-	check(false, nil)
-	plainSVG, plainPNG := iconHeights(t, tt, ui.LightTheme().Text)
-	tk := useSkin(t)
-	tt.Frame()
-	check(true, tk)
-	offSkin()
-	tt.Frame()
-	check(false, nil)
-	if svg, png := iconHeights(t, tt, ui.LightTheme().Text); svg != plainSVG || png != plainPNG || plainSVG == 17 {
-		t.Errorf("after the skin, the icons are %v and %v high, want their plain %v and %v (not 17)", svg, png, plainSVG, plainPNG)
-	}
-}
-
-// The tool strip's sizes grow with the text size.
-func TestSkinToolStripFollowsTextScale(t *testing.T) {
-	tk := useSkin(t)
-	tt := formTester(t, skinToolForm(t))
-	svg1, png1 := iconButtonWidths(t, tt) // icons of 17 (TestSkinToolStrip)
-	tt.SetPreferences(ui.Preferences{TextScale: 1.5})
-	tt.Frame()
-	bar := nodeOf(t, tt, ui.RoleToolbar, "").Bounds
-	cut, cp, paste := nodeOf(t, tt, ui.RoleButton, "Cut").Bounds, nodeOf(t, tt, ui.RoleButton, "Copy").Bounds, nodeOf(t, tt, ui.RoleButton, "Paste").Bounds
-	if got := cut.Y - bar.Y; !sameSize(got, 15) {
-		t.Errorf("at 150 %%, %v above the controls, want 15", got)
-	}
-	if got := bar.Y + bar.H - (cut.Y + cut.H); !sameSize(got, 18+1) {
-		t.Errorf("at 150 %%, %v below the controls, want 18 and the line", got)
-	}
-	// The padding stays, so each button grows by what its icon grows: 17 to
-	// 25.5.
-	svgW, pngW := iconButtonWidths(t, tt)
-	if svg, png := svgW-svg1+17, pngW-png1+17; !sameSize(svg, 25.5) || !sameSize(png, 25.5) {
-		t.Errorf("at 150 %%, the SVG and PNG icons' boxes are %v and %v, want 25.5", svg, png)
-	}
-	if svg, png := iconHeights(t, tt, tk.Text); !inkFits(svg, 25.5) || !inkFits(png, 25.5) {
-		t.Errorf("at 150 %%, the SVG and PNG icons' ink is %v and %v rows, want what a box of 25.5 draws", svg, png)
-	}
-	if got := cp.X - (cut.X + cut.W); !sameSize(got, 15) {
-		t.Errorf("at 150 %%, %v between two controls, want 15", got)
-	}
-	if got := paste.X - (cp.X + cp.W); !sameSize(got, 33) {
-		t.Errorf("at 150 %%, %v across the separator, want 33", got)
-	}
-}
-
-// skinStatusForm is a form with a status strip, and a view that keeps the
-// theme in *th.
-func skinStatusForm(th *ui.Theme) *Form {
-	return NewForm("Shell", 800, 600).SetContent(Custom(func(c *ui.Context) ui.Element {
-		*th = *c.Theme()
-		return ui.Text(c, "content")
-	})).StatusStrip(StatusStrip(StatusLabel("Ready")))
-}
-
-// statusLine returns the color of the status strip's top line, the last row
-// above its text that is not the strip's fill, scanning up from the text.
-func statusLine(t *testing.T, tt *ui.Tester, fill ui.Color) (color.RGBA, bool) {
-	t.Helper()
-	r := find(t, tt, "Ready")
-	for y := int(r.Y) - 1; y > int(r.Y)-16; y-- {
-		if c := tt.Image().RGBAAt(700, y); !near(c, fill) {
-			return c, true
-		}
-	}
-	return color.RGBA{}, false
-}
-
-// The status strip: with a skin, Chrome under its line of the theme's
-// Border; without, as before skins.
-func TestSkinStatusStrip(t *testing.T) {
-	var th ui.Theme
-	tt := formTester(t, skinStatusForm(&th))
-	check := func(on bool, tk *skinhook.Tokens) {
-		t.Helper()
-		r := find(t, tt, "Ready")
-		fill := ui.LightTheme().Background
-		if on {
-			fill = tk.Chrome
-		}
-		if c := skinPx(tt, 700, r.Y+r.H/2); !near(c, fill) {
-			t.Errorf("skin %v: the strip is %v, want %v", on, c, fill)
-		}
-		if c, ok := statusLine(t, tt, fill); !ok || !near(c, th.Border) {
-			t.Errorf("skin %v: the line above the strip is %v (found %v), want the theme's Border %v", on, c, ok, th.Border)
-		}
-	}
-	check(false, nil)
-	tk := useSkin(t)
-	tt.Frame()
-	check(true, tk)
-	offSkin()
-	tt.Frame()
-	check(false, nil)
-}
-
-// Under High Contrast, the status strip's line is the theme's strengthened
-// Border, and the tool strip's bottom BorderStrong mixed with Text.
-func TestSkinLinesUnderHighContrast(t *testing.T) {
-	tk := useSkin(t)
-	var th ui.Theme
-	f := skinStatusForm(&th).ToolStrip(ToolStrip(ToolButton("Cut")))
-	tt := formTester(t, f)
-	tt.SetPreferences(ui.Preferences{HighContrast: true, TextScale: 1})
-	tt.Frame()
-	if want := tk.Border.Mix(tk.Text, 0.45); th.Border != want {
-		t.Fatalf("under High Contrast the theme's Border is %v, want %v", th.Border, want)
-	}
-	if c, ok := statusLine(t, tt, tk.Chrome); !ok || !near(c, th.Border) {
-		t.Errorf("the status strip's line is %v (found %v), want the strengthened Border %v", c, ok, th.Border)
-	}
-	bar := nodeOf(t, tt, ui.RoleToolbar, "").Bounds
-	if c, want := skinPx(tt, bar.X+bar.W-4, bar.Y+bar.H-0.5), tk.BorderStrong.Mix(tk.Text, 0.45); !near(c, want) {
-		t.Errorf("the tool strip's bottom line is %v, want %v", c, want)
-	}
-}
-
-// The header bar: with a skin, on Chrome, its height unchanged; without, as
-// before skins.
-func TestSkinHeaderBar(t *testing.T) {
-	f := NewForm("Shell", 800, 600).SetContent(Label("content"))
-	f.UseHeaderBar("")
-	tt := formTester(t, f)
-	plain := find(t, tt, "content").Y
-	check := func(on bool, tk *skinhook.Tokens) {
-		t.Helper()
-		title := find(t, tt, "Shell")
-		fill := ui.LightTheme().Background
-		if on {
-			fill = tk.Chrome
-		}
-		if c := skinPx(tt, 8, title.Y+title.H/2); !near(c, fill) {
-			t.Errorf("skin %v: the header bar is %v, want %v", on, c, fill)
-		}
-		if y := find(t, tt, "content").Y; !sameSize(y, plain) {
-			t.Errorf("skin %v: the content starts at %v, want %v: the bar's height changed", on, y, plain)
-		}
-	}
-	check(false, nil)
-	if plain < 32 {
-		t.Fatalf("the content starts at %v, inside the header bar's least height of 32", plain)
-	}
-	tk := useSkin(t)
-	tt.Frame()
-	check(true, tk)
-	offSkin()
-	tt.Frame()
-	check(false, nil)
-}
-
-// hasColor reports whether a pixel of color c is in the column x between y0
-// and y1.
-func hasColor(tt *ui.Tester, x float32, y0, y1 float32, c ui.Color) bool {
-	for y := int(y0); y <= int(y1); y++ {
-		if near(tt.Image().RGBAAt(int(x), y), c) {
-			return true
-		}
-	}
-	return false
-}
-
 // The tab strip: with a skin and no StripStyle, Chrome across the control
 // and a line under it; an app's StripStyle replaces both; without a skin,
 // as before skins.
 func TestSkinTabStrip(t *testing.T) {
 	nb := TabControl().AddPage("A", Label("page A")).AddPage("B", Label("page B"))
 	tt := tester(t, nb)
-	check := func(on bool, tk *skinhook.Tokens, fill ui.Color, line bool) {
+	check := func(on bool, tk *skinhook.Tokens, fill style.Color, line bool) {
 		t.Helper()
 		b, p := find(t, tt, "B"), find(t, tt, "page A")
 		x := b.X + b.W + 40
@@ -521,7 +356,7 @@ func TestSkinTabStrip(t *testing.T) {
 	tk := useSkin(t)
 	tt.Frame()
 	check(true, tk, tk.Chrome, true)
-	red := ui.RGB(200, 0, 0)
+	red := style.RGB(200, 0, 0)
 	nb.StripStyle(NewStyle().Background(Fixed(red)))
 	tt.Frame()
 	check(true, tk, red, false)
@@ -570,13 +405,6 @@ func TestSkinCard(t *testing.T) {
 	check(false, nil)
 }
 
-type skinRow struct{ ID, Name string }
-
-var skinRows = []skinRow{{"1", "Ada"}, {"2", "Grace"}, {"3", "Edsger"}}
-
-func skinRowKey(r *skinRow) string  { return r.ID }
-func skinRowName(r *skinRow) string { return r.Name }
-
 // The rows of list boxes and checked list boxes: with a skin, exactly
 // Metrics.RowHeight, 45 at 150 %; without, as before skins.
 func TestSkinListBoxRows(t *testing.T) {
@@ -584,9 +412,9 @@ func TestSkinListBoxRows(t *testing.T) {
 	checked := CheckedListBox(skinRowKey, skinRowName).SetItems(skinRows).SetSize(200, 150)
 	tt := tester(t, HBox(8).Add(box, checked))
 	line := lineOf(t, 1)
-	rows := func() (a, b ui.TestNode) {
+	rows := func() (a, b TestNode) {
 		t.Helper()
-		for _, n := range tt.Nodes() {
+		for _, n := range nodesOf(tt) {
 			if n.Role == ui.RoleListItem && n.Label == "Grace" {
 				if a.ID == 0 {
 					a = n
@@ -652,8 +480,8 @@ func TestSkinListViewRows(t *testing.T) {
 	heights := func() map[ViewMode]float32 {
 		t.Helper()
 		out := map[ViewMode]float32{}
-		var xs []ui.TestNode
-		for _, n := range tt.Nodes() {
+		var xs []TestNode
+		for _, n := range nodesOf(tt) {
 			if (n.Role == ui.RoleRow || n.Role == ui.RoleListItem) && n.Label == "Grace" {
 				xs = append(xs, n)
 			}

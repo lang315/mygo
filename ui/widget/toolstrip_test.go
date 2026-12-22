@@ -199,7 +199,7 @@ func TestToolStripOverflowsTheLastItemsIntoAMenu(t *testing.T) {
 	if menu := tt.Menu(); len(menu) != 0 {
 		t.Fatalf("a wide window overflows: %q", menu)
 	}
-	tt.SetSize(200, 300)
+	tt.Resize(200, 300)
 	tt.Frame()
 	if err := tt.Click("More"); err != nil {
 		t.Fatalf("no overflow button in a narrow window (texts %q): %v", tt.Texts(), err)

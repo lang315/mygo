@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 )
 
-func init() { prepareGPU = d3d11.Prepare }
+func init() {
+	prepareGPU = func(_ platform.Surface, ready func()) bool { return d3d11.Prepare(ready) }
+}
 
 func newGPURenderer(n platform.SurfaceNative) (gpuRenderer, error) {
 	if n.HWND == 0 {
@@ -21,5 +23,5 @@ func newGPURenderer(n platform.SurfaceNative) (gpuRenderer, error) {
 }
 
 // linkVideoRenderers links the renderer's code for frames of video, which an
-// app that plays none does not carry.
+// app links once it makes one (linkVideo).
 func linkVideoRenderers() { d3d11.LinkVideo() }

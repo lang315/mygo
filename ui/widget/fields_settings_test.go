@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,7 +13,7 @@ import (
 // left: a fixed size, whatever the font.
 func wbar(text string, w, h float32) *CustomWidget {
 	return Custom(func(c *ui.Context) ui.Element {
-		return ui.Column(c).Width(w).Height(h).Background(ui.RGB(255, 0, 0)).Children(func() { ui.Text(c, text) })
+		return ui.Column().Style(style.Width(w), style.Height(h), style.Background(style.RGB(255, 0, 0))).Children(func() { ui.Text(text) })
 	})
 }
 

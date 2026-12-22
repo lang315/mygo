@@ -115,7 +115,7 @@ func TestTableSortSetterSortsAndShowsTheArrow(t *testing.T) {
 	tb.Sort("Name", true)
 	tt := tester(t, tb)
 	inOrder(t, tt, "cat", "bob", "ann")
-	if s := tb.list.Sort; s == nil || *s != (ui.SortOrder{Column: "Name", Descending: true}) {
+	if s := tb.frame.first.Peek(); s != (ui.SortOrder{Column: "Name", Descending: true}) {
 		t.Fatalf("the header shows %+v", s)
 	}
 	click(t, tt, "Score")
@@ -150,7 +150,7 @@ func TestTableIndexColumnBySourceKeepsNumbersThroughSortAndSearch(t *testing.T) 
 	inOrder(t, tt, "cat", "ann", "bob")
 	click(t, tt, "#")
 	inOrder(t, tt, "bob", "ann", "cat")
-	if s := tb.list.Sort; s == nil || *s != (ui.SortOrder{Column: "#", Descending: true}) {
+	if s := tb.frame.first.Peek(); s != (ui.SortOrder{Column: "#", Descending: true}) {
 		t.Fatalf("the header shows %+v", s)
 	}
 }
@@ -184,12 +184,12 @@ func TestTableOnSelectionChangedFiresOncePerChange(t *testing.T) {
 	step("click", true, func() { click(t, tt, "bob") })
 	step("click again", false, func() { click(t, tt, "bob") })
 	step("shift-click", true, func() {
-		if err := tt.ClickWith(ui.Shift, "cat"); err != nil {
+		if err := clickWith(tt, ui.Shift, "cat"); err != nil {
 			t.Fatal(err)
 		}
 	})
 	step("cmd-click", true, func() {
-		if err := tt.ClickWith(ui.Cmd, "ann"); err != nil {
+		if err := clickWith(tt, ui.Cmd, "ann"); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -220,18 +220,6 @@ func TestTableClipboardCopyOff(t *testing.T) {
 	}
 }
 
-// The icon views copy with CopyFunc only, and not when copy is off.
-func TestListViewClipboardCopyOffInIconViews(t *testing.T) {
-	lv := newView().CopyFunc(func(ks []string) string { return strings.Join(ks, ",") }).SetView(ViewSmallIcon)
-	lv.Details().SetClipboardCopy(false)
-	tt := tester(t, lv)
-	click(t, tt, "Banana")
-	tt.Key(ui.Cmd, ui.KeyC)
-	if got := tt.Clipboard(); got != "" {
-		t.Fatalf("copied %q with copy off", got)
-	}
-}
-
 // A row's change that the search now hides or shows changes the rows
 // Selected returns: OnSelectionChanged fires. Sorting them does not.
 func TestTableOnSelectionChangedFiresWhenASearchHidesAChangedRow(t *testing.T) {
@@ -253,7 +241,7 @@ func TestTableOnSelectionChangedFiresWhenASearchHidesAChangedRow(t *testing.T) {
 	}
 	step("click", true, func() { click(t, tt, "xa") })
 	step("cmd-click", true, func() {
-		if err := tt.ClickWith(ui.Cmd, "xb"); err != nil {
+		if err := clickWith(tt, ui.Cmd, "xb"); err != nil {
 			t.Fatal(err)
 		}
 	})

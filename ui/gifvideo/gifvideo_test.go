@@ -23,7 +23,7 @@ var (
 )
 
 // Importing this package is enough for ui to read a GIF: its test binary
-// imports no other GIF decoder, and DecodeBitmap and DecodeBitmapConfig read
+// imports no other GIF decoder, and DecodeBitmap and image.DecodeConfig read
 // a small GIF.
 func TestImportingGifvideoLetsUIReadGIFs(t *testing.T) {
 	g := &gif.GIF{
@@ -35,8 +35,8 @@ func TestImportingGifvideoLetsUIReadGIFs(t *testing.T) {
 	if err := gif.EncodeAll(&b, g); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := ui.DecodeBitmapConfig(b.Bytes()); err != nil || cfg.Width != 3 || cfg.Height != 2 {
-		t.Errorf("DecodeBitmapConfig: %v, %v", cfg, err)
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(b.Bytes())); err != nil || cfg.Width != 3 || cfg.Height != 2 {
+		t.Errorf("image.DecodeConfig: %v, %v", cfg, err)
 	}
 	bm, err := ui.DecodeBitmap(b.Bytes())
 	if err != nil || bm == nil {

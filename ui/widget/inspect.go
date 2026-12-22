@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,24 +19,26 @@ const noEffect = " (no effect in a variant)"
 // The note a control leaves for the inspector (ui.Context.Inspecting): its
 // type, whether it is disabled, and the Styles that style it, layer by layer
 // (Apply's, then its own methods'), each property set, by variant. The fields
-// are made when the note is shown, for the one control chosen, not in each
-// frame.
+// are made when the note is shown, for the one control chosen, in the state
+// it is in then, the states the inspector forces included.
 
-// notesLeft counts the notes left, for the tests that they are left only
-// while the inspector is open.
+// notesLeft counts the notes made, for the tests that they are made only
+// while the inspector shows them.
 var notesLeft atomic.Int64
 
 // leaveNote leaves w's note on its element e. Call it only if c.Inspecting().
 func (b *core) leaveNote(c *ui.Context, w Control, e ui.Element) {
-	notesLeft.Add(1)
-	th := c.Theme()
-	var st frameState
-	if b.styled {
-		// The state the frame styled the control in, forced states included.
-		st = frameState{th.Dark, e.Hovered(), b.selected, e.Focused(), e.Pressed(), b.disabled}
-	}
-	e.InspectNote(fmt.Sprintf("%T", w), func() []ui.InspectorField {
-		fs := b.inspect(w, th, e.IsDisabled())
+	e.InspectNote(fmt.Sprintf("%T", w), func(s ui.InspectorState) []ui.InspectorField {
+		notesLeft.Add(1)
+		th := c.Theme()
+		var st frameState
+		mu.Lock()
+		if b.styled {
+			// The state the control shows in.
+			st = frameState{th.Dark, s.Hovered, b.selected != nil && b.selected(), s.Focused, s.Pressed, b.disabled}
+		}
+		mu.Unlock()
+		fs := b.inspect(w, th, s.Disabled)
 		// After the control's heading, type and disabled: what is in effect.
 		return slices.Insert(fs, 3, effectOf(b, th, st)...)
 	})
@@ -157,7 +160,7 @@ func (p *props) describeSides(th *ui.Theme, prefix string, collapse bool) (out [
 		}
 		switch bit {
 		case pBorderStyle:
-			add("border-style", map[ui.BorderStyle]string{ui.BorderSolid: "solid", ui.BorderDashed: "dashed"}[p.borderStyle])
+			add("border-style", map[style.LineStyle]string{style.Solid: "solid", style.Dashed: "dashed"}[p.borderStyle])
 		case pWidth:
 			add("width", dips(p.width))
 		case pHeight:
@@ -228,17 +231,17 @@ func (p *props) describeSides(th *ui.Theme, prefix string, collapse bool) (out [
 	return out
 }
 
-var cursorNames = map[ui.Cursor]string{
-	ui.CursorDefault: "default", ui.CursorPointer: "pointer", ui.CursorText: "text", ui.CursorMove: "move",
-	ui.CursorResizeEW: "ew-resize", ui.CursorResizeNS: "ns-resize", ui.CursorResizeNWSE: "nwse-resize",
-	ui.CursorResizeNESW: "nesw-resize", ui.CursorNotAllowed: "not-allowed", ui.CursorCrosshair: "crosshair",
-	ui.CursorGrab: "grab", ui.CursorGrabbing: "grabbing", ui.CursorResizeN: "n-resize", ui.CursorResizeE: "e-resize",
-	ui.CursorResizeS: "s-resize", ui.CursorResizeW: "w-resize", ui.CursorResizeColumn: "col-resize",
-	ui.CursorResizeRow: "row-resize", ui.CursorVerticalText: "vertical-text", ui.CursorCopy: "copy",
-	ui.CursorAlias: "alias", ui.CursorContextMenu: "context-menu", ui.CursorNone: "none",
+var cursorNames = map[style.CursorShape]string{
+	style.CursorDefault: "default", style.CursorPointer: "pointer", style.CursorText: "text", style.CursorMove: "move",
+	style.CursorResizeEW: "ew-resize", style.CursorResizeNS: "ns-resize", style.CursorResizeNWSE: "nwse-resize",
+	style.CursorResizeNESW: "nesw-resize", style.CursorNotAllowed: "not-allowed", style.CursorCrosshair: "crosshair",
+	style.CursorGrab: "grab", style.CursorGrabbing: "grabbing", style.CursorResizeN: "n-resize", style.CursorResizeE: "e-resize",
+	style.CursorResizeS: "s-resize", style.CursorResizeW: "w-resize", style.CursorResizeColumn: "col-resize",
+	style.CursorResizeRow: "row-resize", style.CursorVerticalText: "vertical-text", style.CursorCopy: "copy",
+	style.CursorAlias: "alias", style.CursorContextMenu: "context-menu", style.CursorNone: "none",
 }
 
-func cursorName(c ui.Cursor) string {
+func cursorName(c style.CursorShape) string {
 	if n, ok := cursorNames[c]; ok {
 		return n
 	}

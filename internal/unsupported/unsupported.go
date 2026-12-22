@@ -45,11 +45,11 @@ func (*Backend) Secrets() platform.Secrets                                  { re
 func (*Backend) NewTray(string, platform.TrayHandler) (platform.Tray, error) {
 	return nil, errUnsupported
 }
-func (*Backend) RegisterHotkey(int, string, string) error { return errUnsupported }
-func (*Backend) UnregisterHotkey(int)                     {}
-func (*Backend) NotificationsSupported() bool             { return false }
-func (*Backend) WebViewAvailable() bool                   { return false }
-func (*Backend) RemoveNotification(string)                {}
+func (*Backend) RegisterHotkey(int, string, platform.HotkeyOptions) error { return errUnsupported }
+func (*Backend) UnregisterHotkey(int)                                     {}
+func (*Backend) NotificationsSupported() bool                             { return false }
+func (*Backend) WebViewAvailable() bool                                   { return false }
+func (*Backend) RemoveNotification(string)                                {}
 
 func (*Backend) ShowNotification(_ *platform.Notification, done func(error)) {
 	done(errUnsupported)
@@ -154,6 +154,7 @@ type Shell struct{}
 func (Shell) OpenExternal(string) error              { return errUnsupported }
 func (Shell) OpenPath(string) error                  { return errUnsupported }
 func (Shell) ShowItemInFolder(string)                {}
+func (Shell) RevealItem(_ string, done func(error))  { done(platform.ErrUnsupported) }
 func (Shell) TrashItem(string) error                 { return errUnsupported }
 func (Shell) TrashItemResult(string) (string, error) { return "", platform.ErrUnsupported }
 func (Shell) PreviewItem(string) error               { return errUnsupported }
@@ -207,6 +208,8 @@ func (Network) Status() platform.NetworkStatus { return platform.NetworkStatus{}
 // Secrets does nothing, or reports that it cannot.
 type Secrets struct{}
 
-func (Secrets) SetSecret(string, string, []byte) error { return platform.ErrUnsupported }
-func (Secrets) Secret(string, string) ([]byte, error)  { return nil, platform.ErrUnsupported }
-func (Secrets) DeleteSecret(string, string) error      { return platform.ErrUnsupported }
+func (Secrets) SetSecret(string, string, []byte, platform.SecretOptions) error {
+	return platform.ErrUnsupported
+}
+func (Secrets) Secret(string, string, string) ([]byte, error) { return nil, platform.ErrUnsupported }
+func (Secrets) DeleteSecret(string, string) error             { return platform.ErrUnsupported }

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -16,12 +16,12 @@ func TestFlatStatus(t *testing.T) {
 	hc := HighContrast
 	for name, s := range map[string]*Skin{
 		"HighContrast":              hc,
-		"WithAccent":                hc.WithAccent(ui.Hex("#7c3aed")),
+		"WithAccent":                hc.WithAccent(style.Hex("#7c3aed")),
 		"WithPalette":               hc.WithPalette(Cham),
 		"WithDensity":               hc.WithDensity(Compact),
 		"WithLooks":                 hc.WithLooks(Looks{Button: "border-2"}),
 		"Derive":                    hc.Derive("Brand", hc.Tokens(false), hc.Tokens(true)),
-		"WithDensity of WithAccent": hc.WithAccent(ui.Hex("#0f766e")).WithDensity(Compact),
+		"WithDensity of WithAccent": hc.WithAccent(style.Hex("#0f766e")).WithDensity(Compact),
 	} {
 		Use(s)
 		if !skinhook.FlatStatus() {

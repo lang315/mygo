@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/protocol"
+	"github.com/egoist/mygo/ui"
 )
 
 // untrustedWebView returns a web view whose page is untrusted, though it
@@ -33,8 +34,8 @@ func untrustedWebView(t *testing.T) (*Window, *WebView, *fake.WebView) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { protocol.Unhandle("plugin") })
-	show := true
-	w, v, _, fv := webViewWindowOpts(t, &show, WebViewOptions{Page: PageOptions{Untrusted: true, TrustedOrigins: []string{"*"}}})
+	show := ui.NewSignal(true)
+	w, v, _, fv := webViewWindowOpts(t, show, WebViewOptions{Page: PageOptions{Untrusted: true, TrustedOrigins: []string{"*"}}})
 	onMain(func() { fv.H.NavigationCommitted("plugin://localhost/index.html") })
 	page(fv.Window, `{"t":"dom-ready"}`)
 	return w, v, fv

@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 )
@@ -53,7 +54,7 @@ func showIn(t *testing.T, w widget.Control, width, height int, l look) (*widget.
 	th := new(ui.Theme)
 	probe := widget.Custom(func(c *ui.Context) ui.Element {
 		*th = *c.Theme()
-		return ui.Text(c, "probe")
+		return ui.Text("probe")
 	})
 	tt := widget.NewTester(t, widget.VBox(8).Add(w, probe), width, height)
 	Use(l.skin)
@@ -74,9 +75,9 @@ func showIn(t *testing.T, w widget.Control, width, height int, l look) (*widget.
 }
 
 // px is the pixel at x, y, opaque.
-func px(tt *widget.Tester, x, y float32) ui.Color {
+func px(tt *widget.Tester, x, y float32) style.Color {
 	c := tt.Image().RGBAAt(int(x), int(y))
-	return ui.Color{R: c.R, G: c.G, B: c.B, A: 255}
+	return style.RGB(c.R, c.G, c.B)
 }
 
 // mid is the middle of r.
@@ -84,14 +85,14 @@ func mid(r ui.Rect) (x, y float32) { return r.X + r.W/2, r.Y + r.H/2 }
 
 // strongest is the pixel of r farthest in contrast from ground: the ink of
 // its text.
-func strongest(tt *widget.Tester, r ui.Rect, ground ui.Color) (ui.Color, float64) {
+func strongest(tt *widget.Tester, r ui.Rect, ground style.Color) (style.Color, float64) {
 	img := tt.Image()
-	var best ui.Color
+	var best style.Color
 	most := 0.0
 	for y := int(r.Y) + 1; y < int(r.Y+r.H)-1; y++ {
 		for x := int(r.X) + 1; x < int(r.X+r.W)-1; x++ {
 			c := img.RGBAAt(x, y)
-			p := ui.Color{R: c.R, G: c.G, B: c.B, A: 255}
+			p := style.RGB(c.R, c.G, c.B)
 			if k := contrastOf(p, ground); k > most {
 				best, most = p, k
 			}
@@ -101,6 +102,8 @@ func strongest(tt *widget.Tester, r ui.Rect, ground ui.Color) (ui.Color, float64
 }
 
 type contrastRow struct{ ID, Name string }
+
+func rgba(c style.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, 255} }
 
 // A ListBox row selected and focused stands 1.25:1 from a row that is not,
 // and its text 7:1 from it, light and dark. With no skin it keeps the
@@ -140,57 +143,6 @@ func TestCalmSelectedRowShows(t *testing.T) {
 	}
 }
 
-func rgba(c ui.Color) color.RGBA { return color.RGBA{c.R, c.G, c.B, 255} }
-
-// Selected text in an editor whose ground is the selected row's, as a cell
-// edited in place, stands 1.2:1 from that ground, light and dark. The case
-// is the skins': with no skin the row is the accent, which no editor takes.
-func TestCalmTextSelectionInSelectedRow(t *testing.T) {
-	for _, l := range looks() {
-		if l.skin == nil {
-			continue
-		}
-		t.Run(l.String(), func(t *testing.T) {
-			row := l.skin.Tokens(l.dark).RowSelected
-			box := widget.TextBox().SetText("selected").Background(row)
-			tt, _ := showIn(t, box, 400, 200, l)
-			field := tt.Find(widget.ByRole(ui.RoleTextField))
-			r := field.Bounds()
-			ground := px(tt, r.X+r.W-6, r.Y+r.H/2)
-			field.DoubleClick()
-			tt.Frame()
-			// The highlight: the commonest color inside the field but its
-			// ground.
-			counts := map[ui.Color]int{}
-			for y := int(r.Y) + 4; y < int(r.Y+r.H)-4; y++ {
-				for x := int(r.X) + 4; x < int(r.X+r.W)-4; x++ {
-					if c := px(tt, float32(x), float32(y)); contrastOf(c, ground) > 1.01 {
-						counts[c]++
-					}
-				}
-			}
-			var hl ui.Color
-			for c, n := range counts {
-				if n > counts[hl] {
-					hl = c
-				}
-			}
-			if counts[hl] < 10 {
-				t.Fatalf("%v: no highlight in the field (ground %v, colors %v)", l, ground, counts)
-			}
-			k := contrastOf(hl, ground)
-			t.Logf("%v: highlight %v on %v: %.2f:1", l, hl, ground, k)
-			// The commonest color is the highlight itself, not the text's ink.
-			if want := l.skin.Tokens(l.dark).Selection.Over(ground); dist(hl, want) > 3 {
-				t.Errorf("%v: the commonest color %v in the field is not Selection over the row, %v", l, hl, want)
-			}
-			if k < 1.2 {
-				t.Errorf("%v: the selected text's highlight %v stands %.2f:1 from the row %v, want 1.2", l, hl, k, ground)
-			}
-		})
-	}
-}
-
 // The menu bar's File, hovered, stands 1.15:1 from the bar under Calm,
 // light and dark; with no skin it stays as on main: 1.21 and 1.39.
 func TestCalmMenuBarHoverShows(t *testing.T) {
@@ -203,7 +155,8 @@ func TestCalmMenuBarHoverShows(t *testing.T) {
 			// In the item's side padding, at mid-height.
 			x, y := item.X+3, item.Y+item.H/2
 			rest := px(tt, x, y)
-			tt.Move(mid(item))
+			mx, my := mid(item)
+			tt.MoveTo(ui.Point{X: mx, Y: my})
 			tt.Frame()
 			hover := px(tt, x, y)
 			k := contrastOf(hover, rest)
@@ -241,7 +194,7 @@ func TestCalmSidebarStandsOut(t *testing.T) {
 					t.Errorf("%v: the sidebar is %v, want the plain Surface %v", l, side, th.Surface)
 				}
 			case l.dark:
-				if l.skin == Calm && !isColor(rgba(side), ui.Hex("#262a30")) {
+				if l.skin == Calm && !isColor(rgba(side), style.Hex("#262a30")) {
 					t.Errorf("%v: the sidebar is %v, want #262a30", l, side)
 				}
 				if s := l.skin.Tokens(true).Surface; !isColor(rgba(side), s) {
@@ -299,7 +252,7 @@ func TestCalmCheckedToggleShows(t *testing.T) {
 
 // An own Background on a checked Toggle wins over each skin's checked look.
 func TestCalmCheckedToggleKeepsOwnStyle(t *testing.T) {
-	red := ui.RGB(255, 0, 0)
+	red := style.RGB(255, 0, 0)
 	forEachBuiltin(t, func(t *testing.T, s *Skin) {
 		for _, dark := range []bool{false, true} {
 			tt, _ := showIn(t, widget.Toggle("Mine").SetActive(true).Background(red), 400, 200, look{skin: s, dark: dark, scale: 1})
@@ -309,4 +262,54 @@ func TestCalmCheckedToggleKeepsOwnStyle(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Selected text in an editor whose ground is the selected row's, as a cell
+// edited in place, stands 1.2:1 from that ground, light and dark. The case
+// is the skins': with no skin the row is the accent, which no editor takes.
+func TestCalmTextSelectionInSelectedRow(t *testing.T) {
+	for _, l := range looks() {
+		if l.skin == nil {
+			continue
+		}
+		t.Run(l.String(), func(t *testing.T) {
+			row := l.skin.Tokens(l.dark).RowSelected
+			box := widget.TextBox().SetText("selected").Background(row)
+			tt, _ := showIn(t, box, 400, 200, l)
+			field := tt.Find(widget.ByRole(ui.RoleTextField))
+			r := field.Bounds()
+			ground := px(tt, r.X+r.W-6, r.Y+r.H/2)
+			field.DoubleClick()
+			tt.Frame()
+			// The highlight: the commonest color inside the field but its
+			// ground.
+			counts := map[style.Color]int{}
+			img := tt.Image()
+			for y := int(r.Y) + 4; y < int(r.Y+r.H)-4; y++ {
+				for x := int(r.X) + 4; x < int(r.X+r.W)-4; x++ {
+					if c := colorAt(img, x, y); contrastOf(c, ground) > 1.01 {
+						counts[c]++
+					}
+				}
+			}
+			var hl style.Color
+			for c, n := range counts {
+				if n > counts[hl] {
+					hl = c
+				}
+			}
+			if counts[hl] < 10 {
+				t.Fatalf("%v: no highlight in the field (ground %v, colors %v)", l, ground, counts)
+			}
+			k := contrastOf(hl, ground)
+			t.Logf("%v: highlight %v on %v: %.2f:1", l, hl, ground, k)
+			// The commonest color is the highlight itself, not the text's ink.
+			if want := l.skin.Tokens(l.dark).Selection.Over(ground); dist(hl, want) > 3 {
+				t.Errorf("%v: the commonest color %v in the field is not Selection over the row, %v", l, hl, want)
+			}
+			if k < 1.2 {
+				t.Errorf("%v: the selected text's highlight %v stands %.2f:1 from the row %v, want 1.2", l, hl, k, ground)
+			}
+		})
+	}
 }

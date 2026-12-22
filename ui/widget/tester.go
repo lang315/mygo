@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/uihook"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,74 +33,23 @@ type Tester struct {
 	tb   TB
 	w, h int
 	form *Form // TestForm's
+	c    *ui.Context
 }
 
 // NewTester returns a Tester of c in a window of w by h DIPs (0 for 600
-// by 800).
-func NewTester(t TB, c Control, w, h int) *Tester { return newTester(t, content(c), w, h) }
+// by 800), closed as the test ends (t.Cleanup).
+func NewTester(t TB, c Control, w, h int) *Tester { return newTester(t, View(c), w, h) }
 
-// TestForm returns a Tester of f's view: its header, tool strip, content
-// and status strip, in a window of the form's size (600 by 800 where it
-// has none, as a form of natural size).
-func TestForm(t TB, f *Form) *Tester {
-	mu.Lock()
-	w, h := f.width, f.height
-	mu.Unlock()
-	tt := newTester(t, f.view, w, h)
-	tt.form = f
-	mu.Lock()
-	f.tester = tt
-	mu.Unlock()
-	return tt
-}
-
-// Frame draws a frame. A SetSize(width, 0) of the form since the last frame
-// first fits the viewport to the content, as it does the window of a shown
-// form.
-func (t *Tester) Frame() {
-	if f := t.form; f != nil {
-		mu.Lock()
-		width := f.refit
-		f.refit = 0
-		mu.Unlock()
-		if width > 0 {
-			h, scroll := f.measureFit(width, nil)
-			f.change(func() { f.fitScroll = scroll })
-			t.SetSize(width, h)
-		}
-	}
-	t.Tester.Frame()
-}
-
-// RequestClose asks to close the form, as its window's close button does:
-// OnClose answers, and the form closes unless it says no or a dialog's
-// SetDeletable(false) forbids the user to. It settles, so OnClose has
-// answered, and reports whether the form closed: an OnClose that runs a
-// dialog (Confirm) is still asking when it returns, and the form open. Only a Tester of
-// TestForm or TestDialog has a form to close.
-func (t *Tester) RequestClose() (closed bool) {
-	t.tb.Helper()
-	if t.form == nil {
-		t.fatalf("RequestClose: not a Tester of a form")
-		return false
-	}
-	if !t.form.closeRequest() {
-		t.form.Close()
-	}
-	t.Settle()
-	mu.Lock()
-	defer mu.Unlock()
-	return t.form.closing
-}
-
-func newTester(t TB, view func(c *ui.Context), w, h int) *Tester {
+func newTester(t TB, view func(), w, h int) *Tester {
 	if w <= 0 {
 		w = 600
 	}
 	if h <= 0 {
 		h = 800
 	}
-	tt := &Tester{Tester: ui.NewTester(view, w, h), tb: t, w: w, h: h}
+	tt := &Tester{tb: t, w: w, h: h}
+	tt.Tester = ui.NewTester(func() { tt.c = ui.Current(); view() }, float32(w), float32(h))
+	t.Cleanup(tt.Close)
 	tt.Frame()
 	return tt
 }
@@ -108,9 +59,9 @@ func (t *Tester) fatalf(format string, args ...any) {
 	t.tb.Fatalf(format, args...)
 }
 
-// SetSize resizes the window, in DIPs, as ui.Tester.SetSize does.
+// SetSize resizes the window, in DIPs, as ui.Tester.Resize does.
 func (t *Tester) SetSize(w, h int) {
-	t.Tester.SetSize(w, h)
+	t.Tester.Resize(float32(w), float32(h))
 	t.w, t.h = w, h
 }
 
@@ -124,11 +75,14 @@ func (t *Tester) SetSize(w, h int) {
 // that goroutine.
 func (t *Tester) Settle() {
 	t.tb.Helper()
-	for round := 0; round < 100; round++ {
+	for range 100 {
 		before := postCount()
 		done := make(chan struct{})
 		Post(func() { close(done) })
 		<-done
+		if w := windowOf(t.c); w != nil {
+			w.catchUp() // what it put off for its frames to come (window.come)
+		}
 		t.Frame()
 		if postCount() == before+1 { // the marker alone
 			return
@@ -140,7 +94,7 @@ func (t *Tester) Settle() {
 // Query says which element to find: ByLabel and ByRole make one, and
 // Label, Role and Nth narrow it.
 type Query struct {
-	role     ui.Role
+	role     ui.AccessRole
 	hasRole  bool
 	label    string
 	hasLabel bool
@@ -153,18 +107,18 @@ type Query struct {
 func ByLabel(s string) Query { return Query{label: s, hasLabel: true} }
 
 // ByRole matches the elements of a role (ui.RoleButton, ui.RoleTextField).
-func ByRole(r ui.Role) Query { return Query{role: r, hasRole: true} }
+func ByRole(r ui.AccessRole) Query { return Query{role: r, hasRole: true} }
 
 // Label narrows q to the elements named s.
 func (q Query) Label(s string) Query { q.label, q.hasLabel = s, true; return q }
 
 // Role narrows q to the elements of a role.
-func (q Query) Role(r ui.Role) Query { q.role, q.hasRole = r, true; return q }
+func (q Query) Role(r ui.AccessRole) Query { q.role, q.hasRole = r, true; return q }
 
 // Nth picks the i-th element (from 0) of those q matches, in tree order.
 func (q Query) Nth(i int) Query { q.nth, q.hasNth = i, true; return q }
 
-func (q Query) matches(n ui.TestNode) bool {
+func (q Query) matches(n TestNode) bool {
 	return (!q.hasRole || n.Role == q.role) && (!q.hasLabel || n.Label == q.label)
 }
 
@@ -179,10 +133,78 @@ func (q Query) String() string {
 	return s
 }
 
+// TestNode is an element of the last frame as assistive technology sees it
+// (Tester.Nodes).
+type TestNode struct {
+	// ID identifies the element from frame to frame.
+	ID   uint64
+	Role ui.AccessRole
+	// Label names the element, Value is the text of a field or the value
+	// of a control that has one.
+	Label, Value string
+	// Bounds is the visible box, in DIPs.
+	Bounds ui.Rect
+	// Min, Max and Now are the range and value of a slider or progress.
+	Min, Max, Now float64
+	// The states of the element. The tab chosen is Checked, and Selected.
+	Disabled, Checked, Mixed, Selected, Expanded, ReadOnly, Focused bool
+	// Scrolls is set on an element inside a scroll area, which
+	// Tester.ScrollIntoView brings into view; Bounds is empty while it is out.
+	Scrolls bool
+	// focusable says that it takes the keyboard focus: ui gives assistive
+	// technology's focus to any element.
+	focusable bool
+}
+
+// Nodes returns the elements of the last frame as assistive technology
+// sees them, in tree order: a copy, which a test may change.
+func (t *Tester) Nodes() []TestNode {
+	tree, shown := uihook.AccessTree(t.Tester), t.AccessAll()
+	out := make([]TestNode, len(tree.Nodes))
+	for i, n := range tree.Nodes {
+		a := shown[i]
+		out[i] = TestNode{
+			ID: n.ID, Role: n.Role, Label: n.Label, Value: n.Value, Bounds: a.Bounds,
+			Min: n.Min, Max: n.Max, Now: n.Now,
+			Disabled: a.Disabled, Checked: a.Checked || n.Role == ui.RoleTab && a.Selected, Mixed: a.Mixed, Selected: a.Selected,
+			Expanded: a.Expanded, ReadOnly: a.ReadOnly, Focused: a.Focused,
+			Scrolls: n.Actions&platform.ActionScrollIntoView != 0, focusable: n.States&platform.AccessFocusable != 0,
+		}
+		// The window's edges clip nothing: what only they cut keeps its box. A
+		// scroll area cuts what it holds, though its edge is the window's.
+		box := ui.Rect{X: float32(n.Bounds.X), Y: float32(n.Bounds.Y), W: float32(n.Bounds.W), H: float32(n.Bounds.H)}
+		in := t.inWindow(box)
+		gone := in == ui.Rect{} && (a.Bounds.W <= 0 || a.Bounds.H <= 0) && !out[i].Scrolls
+		if gone || !out[i].Scrolls && in != (ui.Rect{}) && a.Bounds == in {
+			out[i].Bounds = box
+		}
+	}
+	return out
+}
+
+// inWindow returns the part of r in the window, the zero Rect for none.
+func (t *Tester) inWindow(r ui.Rect) ui.Rect {
+	x, y := max(r.X, 0), max(r.Y, 0)
+	w, h := min(r.X+r.W, float32(t.w))-x, min(r.Y+r.H, float32(t.h))-y
+	if w <= 0 || h <= 0 {
+		return ui.Rect{}
+	}
+	return ui.Rect{X: x, Y: y, W: w, H: h}
+}
+
+// ScrollIntoView scrolls the areas around the element with this ID (of
+// Nodes) to show it, as assistive technology does, and draws a frame.
+func (t *Tester) ScrollIntoView(id uint64) { t.AccessAction(id, platform.AccessScrollIntoView) }
+
+// FocusNode gives the keyboard focus to the element with this ID (of
+// Nodes) as assistive technology does, without pressing it, and draws a
+// frame. A row of a list that chooses rows is chosen by it.
+func (t *Tester) FocusNode(id uint64) { t.AccessAction(id, platform.AccessFocus) }
+
 // matching returns the nodes q matches before Nth picks one.
-func (t *Tester) matching(q Query) []ui.TestNode {
+func (t *Tester) matching(q Query) []TestNode {
 	t.Frame()
-	var out []ui.TestNode
+	var out []TestNode
 	for _, n := range t.Nodes() {
 		if q.matches(n) {
 			out = append(out, n)
@@ -253,28 +275,28 @@ func (t *Tester) found(q Query) string {
 type Node struct {
 	t     *Tester
 	id    uint64
-	role  ui.Role
+	role  ui.AccessRole
 	label string
 }
 
 func (n *Node) String() string { return fmt.Sprintf("%s %q", roleName(n.role), n.label) }
 
 // find returns the element with this node's identity in the last frame.
-func (n *Node) find() (ui.TestNode, bool) {
+func (n *Node) find() (TestNode, bool) {
 	n.t.Frame()
 	for _, x := range n.t.Nodes() {
 		if x.ID == n.id {
 			return x, true
 		}
 	}
-	return ui.TestNode{}, false
+	return TestNode{}, false
 }
 
 // live returns the node as the last frame shows it. Identities of the
 // parts of a widget are those of their places, so an element that is gone
 // can leave its identity to another: the node must still be what it was
 // found as, a role and a label, or the test fails.
-func (n *Node) live() ui.TestNode {
+func (n *Node) live() TestNode {
 	n.t.tb.Helper()
 	x, ok := n.find()
 	switch {
@@ -288,7 +310,7 @@ func (n *Node) live() ui.TestNode {
 
 // Role returns the element's role; Label its name; Value the text of a
 // field or the value of a control that has one.
-func (n *Node) Role() ui.Role { return n.role }
+func (n *Node) Role() ui.AccessRole { return n.role }
 func (n *Node) Label() string {
 	n.t.tb.Helper()
 	x, ok := n.find()
@@ -335,7 +357,7 @@ func (n *Node) target(what string) (x, y float32) {
 func (n *Node) Click() *Node {
 	n.t.tb.Helper()
 	x, y := n.target("click")
-	n.t.ClickAt(x, y)
+	n.t.ClickAt(ui.Point{X: x, Y: y})
 	n.t.Settle()
 	return n
 }
@@ -344,8 +366,8 @@ func (n *Node) Click() *Node {
 func (n *Node) DoubleClick() *Node {
 	n.t.tb.Helper()
 	x, y := n.target("double-click")
-	n.t.ClickAt(x, y)
-	n.t.ClickAt(x, y)
+	n.t.ClickAt(ui.Point{X: x, Y: y})
+	n.t.ClickCount(ui.Point{X: x, Y: y}, 2)
 	n.t.Settle()
 	return n
 }
@@ -354,7 +376,7 @@ func (n *Node) DoubleClick() *Node {
 func (n *Node) RightClick() *Node {
 	n.t.tb.Helper()
 	x, y := n.target("right-click")
-	n.t.RightClickAt(x, y)
+	n.t.RightClickAt(ui.Point{X: x, Y: y})
 	n.t.Settle()
 	return n
 }
@@ -366,6 +388,9 @@ func (n *Node) Focus() *Node {
 	l := n.live()
 	if l.Disabled {
 		n.t.fatalf("cannot focus %s: it is disabled", n)
+	}
+	if !l.Focused && !l.focusable {
+		n.t.fatalf("%s cannot take the keyboard focus", n)
 	}
 	if !l.Focused {
 		n.t.FocusNode(n.id)
@@ -396,7 +421,7 @@ func (n *Node) Key(mods ui.Modifiers, key ui.Key) *Node {
 	return n
 }
 
-var roleNames = map[ui.Role]string{
+var roleNames = map[ui.AccessRole]string{
 	ui.RoleGroup: "group", ui.RoleText: "text", ui.RoleButton: "button", ui.RoleLink: "link", ui.RoleCheckBox: "check box",
 	ui.RoleRadio: "radio button", ui.RoleSwitch: "switch", ui.RoleSlider: "slider", ui.RoleProgress: "progress bar",
 	ui.RoleTextField: "text field", ui.RoleImage: "image", ui.RoleList: "list", ui.RoleScroll: "scroll area", ui.RoleDialog: "dialog",
@@ -409,7 +434,7 @@ var roleNames = map[ui.Role]string{
 	ui.RoleMenuItem: "menu item", ui.RoleMenuItemCheckBox: "menu item", ui.RoleMenuItemRadio: "menu item", ui.RoleHeading: "heading",
 }
 
-func roleName(r ui.Role) string {
+func roleName(r ui.AccessRole) string {
 	if s, ok := roleNames[r]; ok {
 		return s
 	}

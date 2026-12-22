@@ -3,6 +3,7 @@
 import { contextTarget } from "./context-menu";
 import { find, stopFind } from "./find";
 import { type FitLimits, fitContent } from "./fit-content";
+import { fetchTransport, ipcURL } from "./ipc";
 import { createRuntime } from "./runtime";
 import { watchThemeColor } from "./theme-color";
 import { connect } from "./transport";
@@ -29,7 +30,7 @@ let rootStyle: HTMLStyleElement | null = null;
 
   // First of all, before any script of the page: the hello that tells Go this
   // document's secret, and the functions every later message goes through.
-  const channel = connect(w);
+  const channel = connect(w, __MYGO_CONFIG__.ipc);
   if (!channel) return;
   const { post, stringify } = channel;
 
@@ -60,6 +61,8 @@ let rootStyle: HTMLStyleElement | null = null;
       "--mygo-titlebar-inset-left": `${tb.left}px`,
       "--mygo-titlebar-inset-right": `${tb.right}px`,
       "--mygo-titlebar-controls-bottom": `${tb.bottom}px`,
+      "--mygo-titlebar-controls-left": `${tb.controlsLeft}px`,
+      "--mygo-titlebar-controls-right": `${tb.controlsRight}px`,
     }),
   );
 
@@ -78,9 +81,11 @@ let rootStyle: HTMLStyleElement | null = null;
   // `:root[data-mygo-window-inactive] .sidebar { … }`.
   runtime.on<boolean>("mygo:window-active", (active) => markWindowActive(document.documentElement, active));
 
+  // What the user does, which Go acts on before the web view goes on, is
+  // told at once; dom-ready keeps its order with the page's calls.
   const notify = (t: "dom-ready" | "drag" | "dblclick" | "escape") => {
     try {
-      post(stringify({ t }));
+      post(stringify({ t }), t !== "dom-ready");
     } catch {
       // The page is being torn down.
     }
@@ -126,6 +131,7 @@ let rootStyle: HTMLStyleElement | null = null;
   // listener above failed the calls it left unanswered.)
   w.addEventListener("pageshow", (e: PageTransitionEvent) => {
     if (!e.persisted || !e.isTrusted) return;
+    channel.show?.();
     themeColorReady(true);
     if (fit) fit.again();
     notify("dom-ready");
@@ -135,8 +141,11 @@ let rootStyle: HTMLStyleElement | null = null;
   // navigation away commits can leave its continuation queued: with no
   // listener of pagehide, nothing runs it before WebKit freezes the page
   // in its back/forward cache, and the eval answers only if Back shows the
-  // page again. Listening has it run as the page is left.
-  w.addEventListener("pagehide", () => {});
+  // page again. Listening has it run as the page is left. The listener
+  // also has the transport post at once what the page posts from then on.
+  w.addEventListener("pagehide", (e: PageTransitionEvent) => {
+    if (e.isTrusted) channel.hide?.();
+  });
 
   const nativeRegion = typeof CSS !== "undefined" && CSS.supports("-webkit-app-region", "drag");
   const appRegion = (el: Element): string => {
@@ -158,19 +167,24 @@ let rootStyle: HTMLStyleElement | null = null;
   let inPage = false; // a drag started in this page: none of our business
   w.addEventListener("dragstart", () => (inPage = true), true);
   w.addEventListener("dragend", () => (inPage = false), true);
-  const external = (e: DragEvent) =>
-    !inPage && !!e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files");
+  const types = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []);
+  // WebKitGTK since 2.50.3 hides the files dragged from pages, "Files" and
+  // all (https://bugs.webkit.org/show_bug.cgi?id=323277): a URI list is
+  // left, without the plain text that links come with.
+  const hidden = (e: DragEvent) =>
+    __MYGO_CONFIG__.platform === "linux" && types(e).includes("text/uri-list") && !types(e).includes("text/plain");
+  const external = (e: DragEvent) => !inPage && (types(e).includes("Files") || hidden(e));
   w.addEventListener(
     "drop",
     (e: DragEvent) => {
       const files = e.dataTransfer?.files;
-      if (inPage || !files?.length) return;
+      if (inPage || !files || !(files.length || hidden(e))) return;
       const m = stringify({ t: "drop", x: Math.round(e.clientX), y: Math.round(e.clientY) });
       try {
-        channel.postWithFiles ? channel.postWithFiles(m, files) : post(m);
+        channel.postWithFiles ? channel.postWithFiles(m, files) : post(m, true);
       } catch {
         try {
-          post(m); // e.g. File objects not backed by a file
+          post(m, true); // e.g. File objects not backed by a file
         } catch {
           // The page is being torn down.
         }
@@ -205,7 +219,7 @@ let rootStyle: HTMLStyleElement | null = null;
       const el = e.composedPath()[0];
       const target = contextTarget(el instanceof Element ? el : null, getSelection()?.toString() ?? "");
       try {
-        post(stringify({ t: "context-menu", x: e.clientX, y: e.clientY, ...target }));
+        post(stringify({ t: "context-menu", x: e.clientX, y: e.clientY, ...target }), true);
       } catch {
         // The page is being torn down.
       }
@@ -233,6 +247,8 @@ interface TitleBar {
   left: number;
   right: number;
   bottom: number;
+  controlsLeft: number;
+  controlsRight: number;
 }
 
 /** Sets MyGo's CSS variables of :root, keeping the ones already set. A null

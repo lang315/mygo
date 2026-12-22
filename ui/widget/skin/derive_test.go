@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // TestDeriveKeeps: Derive takes the name and the tokens it is given, and
@@ -13,7 +13,7 @@ func TestDeriveKeeps(t *testing.T) {
 	l := Looks{Button: "rounded-none border border-button", GridHeader: "bg-chrome"}
 	base := Calm.WithPalette(Teal).WithDensity(Compact).WithLooks(l)
 	lt, dt := Calm.Tokens(false), Calm.Tokens(true)
-	lt.Background, dt.Background = ui.Hex("#fffaf0"), ui.Hex("#121212")
+	lt.Background, dt.Background = style.Hex("#fffaf0"), style.Hex("#121212")
 	lt.RowHeight, dt.Font = 31, "Inter"
 	// Text between the 4.5:1 of Calm's floor and 7:1: a skin whose floor is
 	// 4.5 passes it, one of 7 would not.
@@ -62,7 +62,7 @@ func TestDeriveKeeps(t *testing.T) {
 // makes, under the new name and tokens.
 func TestDeriveLazy(t *testing.T) {
 	lt, dt := Classic.Tokens(false), Classic.Tokens(true)
-	lt.Background, dt.Background = ui.Hex("#fffaf0"), ui.Hex("#121212")
+	lt.Background, dt.Background = style.Hex("#fffaf0"), style.Hex("#121212")
 	s := Classic.Derive("X", lt, dt)
 	if s.Name() != "X" {
 		t.Errorf("Name = %q, want X", s.Name())
@@ -88,7 +88,7 @@ func TestDeriveLazy(t *testing.T) {
 // floor: text at 5:1, which Calm's floor passes, is reported.
 func TestDeriveKeepsFloor(t *testing.T) {
 	lt, dt := HighContrast.Tokens(false), HighContrast.Tokens(true)
-	lt.Text = ui.Hex("#6b6b6b")
+	lt.Text = style.Hex("#6b6b6b")
 	if r := contrastOf(lt.Text, lt.Background); r < 4.5 || r >= 7 {
 		t.Fatalf("the test's text is %.2f:1 on its background, want between 4.5 and 7", r)
 	}
@@ -102,7 +102,7 @@ func TestDeriveKeepsFloor(t *testing.T) {
 func TestDeriveReceiverUnchanged(t *testing.T) {
 	l0, d0, name := Calm.Tokens(false), Calm.Tokens(true), Calm.Name()
 	lt, dt := l0, d0
-	lt.Background, dt.Background = ui.Hex("#fffaf0"), ui.Hex("#121212")
+	lt.Background, dt.Background = style.Hex("#fffaf0"), style.Hex("#121212")
 	Calm.Derive("X", lt, dt)
 	if Calm.Tokens(false) != l0 || Calm.Tokens(true) != d0 {
 		t.Error("Derive changed Calm's tokens")

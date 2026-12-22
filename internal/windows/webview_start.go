@@ -106,6 +106,13 @@ func (w *window) createWebView() {
 			}
 			return
 		}
+		if storeOf(w.opts.DataStore).closedProxy() {
+			if controller != 0 {
+				closeController()
+			}
+			w.webViewFailed(errSessionClosed)
+			return
+		}
 		if failed(hr) || controller == 0 {
 			w.creationFailed(hr)
 			return

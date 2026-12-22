@@ -2,6 +2,7 @@ package widget
 
 import (
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -29,12 +30,10 @@ func InfoBar(s Status, title, message string) *InfoBarWidget {
 	i.init(i)
 	i.status = s
 	i.lookAs(skinhook.KindInfoBar)
+	i.still = true
 	i.close = Button("").SetIcon(closeIcon).OnClick(i.closed)
 	return i
 }
-
-// closeIcon is an info bar's close button's: Lucide's x.
-var closeIcon = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 
 // SetStatus sets the status, which colors the bar and picks its icon.
 func (i *InfoBarWidget) SetStatus(s Status) *InfoBarWidget {
@@ -98,7 +97,7 @@ func (i *InfoBarWidget) closed() {
 
 // statusIcon returns the icon of status s in base, its glyph in glyph,
 // parsed once for each (kindSVG): an info bar's and a toast's.
-func statusIcon(s Status, base, glyph ui.Color) *ui.SVG {
+func statusIcon(s Status, base, glyph style.Color) *ui.SVG {
 	k := Info
 	switch s {
 	case StatusSuccess:
@@ -113,7 +112,7 @@ func statusIcon(s Status, base, glyph ui.Color) *ui.SVG {
 
 // glyphOn is the color of an icon's glyph on base: the family's On under a
 // skin, else white, or black where white is under 3:1 (an amber).
-func glyphOn(c *ui.Context, s Status, base ui.Color) ui.Color {
+func glyphOn(c *ui.Context, s Status, base style.Color) style.Color {
 	if tk, _ := skinOf(c); tk != nil {
 		switch s {
 		case StatusInfo, StatusRunning:
@@ -131,47 +130,81 @@ func glyphOn(c *ui.Context, s Status, base ui.Color) ui.Color {
 
 // plainGlyphOn is the glyph's color on base without a skin: white, or black
 // where white is under 3:1.
-func plainGlyphOn(base ui.Color) ui.Color {
-	if contrastOf(ui.RGB(255, 255, 255), base) < 3 {
-		return ui.RGB(0, 0, 0)
+func plainGlyphOn(base style.Color) style.Color {
+	if contrastOf(style.RGB(255, 255, 255), base) < 3 {
+		return style.RGB(0, 0, 0)
 	}
-	return ui.RGB(255, 255, 255)
+	return style.RGB(255, 255, 255)
+}
+
+// alert reports whether s is announced as an alert.
+func (s Status) alert() bool { return s == StatusWarning || s == StatusDanger }
+
+// remake makes the bar anew as it becomes an alert, or a status again: ui tells
+// assistive technology of an element once what it is.
+func (i *InfoBarWidget) remake(_ *ui.Context, place func()) {
+	ui.DynamicOn(read(&i.core, func() bool { return i.status.alert() }), func(bool) { place() })
 }
 
 func (i *InfoBarWidget) build(c *ui.Context) ui.Element {
-	t := c.Theme()
-	scale := c.Preferences().TextScale
-	fill, text, border, base := statusColors(c, i.status)
+	status := read(&i.core, func() Status { return i.status })
 	role := ui.RoleStatus
-	if i.status == StatusWarning || i.status == StatusDanger {
+	if ui.Untrack(status).alert() {
 		role = ui.RoleAlert
 	}
-	bar := ui.Row(c).AlignItems(ui.Start).Gap(t.Space(3)).Padding(t.Space(3)).Background(fill).
-		TextColor(text).Radius(t.Radius).Role(role) // a skin's theme has its RadiusControl
-	if border.A != 0 {
-		bar.Border(1, border)
-	}
-	icon := statusIcon(i.status, base, glyphOn(c, i.status, base))
+	bar := ui.Row().Role(role).Style(style.Dynamic(func() style.Attr {
+		fill, _, _, _ := statusColors(c, status())
+		return style.Background(fill)
+	}))
 	return bar.Children(func() {
-		side := 20 * scale
-		ui.Image(c, icon).Size(side, side).Shrink(0)
-		ui.Column(c).Grow(1).Gap(t.Space(0.5)).Children(func() {
-			if i.title != "" {
-				ui.Text(c, i.title).FontWeight(600)
+		statusFace(c, bar, status, read(&i.core, func() string { return i.title }), read(&i.core, func() string { return i.message }))
+		slot(&i.core, horizontal, false, func() Control {
+			if i.action == nil {
+				return nil
 			}
-			if i.message != "" {
-				ui.Text(c, i.message)
-			}
+			return i.action
 		})
-		outer := axis
-		axis = horizontal
-		if i.action != nil {
-			render(c, i.action)
+		ui.Show(read(&i.core, func() bool { return i.closable }), func() {
+			name := l10n.Close() // the icon-only button's, in the language of the moment
+			locked(func() { i.close.tooltip = name })
+			render(i.close, horizontal, nil)
+		})
+	})
+}
+
+func (i *InfoBarWidget) children() []Control {
+	if i.action == nil {
+		return nil
+	}
+	return []Control{i.action}
+}
+
+// statusFace gives box, a row, what an info bar and a toast have in common but
+// for their fill: the shape and the colors of the status, its icon, and the
+// title over the message, each while it is not empty.
+func statusFace(c *ui.Context, box ui.Element, status func() Status, title, message func() string) {
+	follow := windowOf(c).skin
+	box.Style(style.Align(style.Start), style.Dynamic(func() style.Attr {
+		follow.Get()
+		t := c.Theme() // a skin's has its RadiusControl
+		_, text, border, _ := statusColors(c, status())
+		a := []style.Attr{style.Gap(t.Space(3)), style.Padding(t.Space(3)), style.Radius(t.Radius), style.TextColor(text)}
+		if border.A != 0 {
+			a = append(a, style.BorderWidth(1), style.BorderColor(border))
 		}
-		if i.closable {
-			i.close.tooltip = l10n.Close() // names the icon-only button, in the language of the moment
-			render(c, i.close)
-		}
-		axis = outer
+		return style.Of(a...)
+	}))
+	ui.Image(func() ui.ImageSource {
+		follow.Get()
+		s := status()
+		_, _, _, base := statusColors(c, s)
+		return statusIcon(s, base, glyphOn(c, s, base))
+	}).Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+		side := 20 * c.Preferences().TextScale
+		return style.Of(style.Width(side), style.Height(side))
+	}))
+	ui.Column().Style(style.Grow(1), style.Gap(func() float32 { return c.Theme().Space(0.5) })).Children(func() {
+		ui.Show(func() bool { return title() != "" }, func() { ui.Text(title).Style(style.FontWeight(style.Semibold)) })
+		ui.Show(func() bool { return message() != "" }, func() { ui.Text(message) })
 	})
 }

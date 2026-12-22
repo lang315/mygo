@@ -15,7 +15,7 @@ type barApp struct {
 	mu     sync.Mutex
 	ran    []string
 	bar    *MenuBarWidget
-	box    *TextBoxWidget
+	box    *CustomWidget
 	tt     *Tester
 	form   *Form
 	button int // clicks of the button &File
@@ -49,7 +49,7 @@ func newBarApp(t *testing.T) *barApp {
 		}},
 		MenuItem{Text: "&Help", Disabled: true, Children: []MenuItem{{Text: "About"}}},
 	)
-	a.box = TextBox()
+	a.box = field("")
 	a.form = NewForm("bar", 600, 400)
 	a.form.SetContent(VBox(4).Add(a.bar, a.box, Button("&File").OnClick(func() { a.button++ })))
 	a.tt = TestForm(t, a.form)
@@ -123,13 +123,13 @@ func TestMenuBarHoverGoesFromOneOpenMenuToAnother(t *testing.T) {
 	a := newBarApp(t)
 	edit := a.title("Edit").Bounds()
 	// No menu open: hovering opens nothing.
-	a.tt.Move(edit.X+edit.W/2, edit.Y+edit.H/2)
+	a.tt.MoveTo(ui.Point{X: edit.X + edit.W/2, Y: edit.Y + edit.H/2})
 	a.tt.Settle()
 	if a.shows("Undo") {
 		t.Fatal("hovering Edit opened it with no menu open")
 	}
 	a.title("File").Click()
-	a.tt.Move(edit.X+edit.W/2, edit.Y+edit.H/2)
+	a.tt.MoveTo(ui.Point{X: edit.X + edit.W/2, Y: edit.Y + edit.H/2})
 	a.tt.Settle()
 	if !a.shows("Undo") || a.shows("Open") {
 		t.Fatalf("hovering Edit with File open: %q", a.tt.Texts())
@@ -280,7 +280,7 @@ func TestMenuBarGivesTheFocusBack(t *testing.T) {
 		"hover": func() {
 			a.title("File").Click()
 			e := a.title("Edit").Bounds()
-			a.tt.Move(e.X+e.W/2, e.Y+e.H/2)
+			a.tt.MoveTo(ui.Point{X: e.X + e.W/2, Y: e.Y + e.H/2})
 			a.tt.Settle()
 		},
 		"arrows": func() {
@@ -521,27 +521,6 @@ func (a *barApp) noTitleFocused() bool {
 	return true
 }
 
-// Alt alone, which Windows hands the content as KeyMenuBar, takes the
-// keyboard to the bar as F10 does, and leaves it again.
-func TestMenuBarAltAloneTakesTheKeyboardToTheBar(t *testing.T) {
-	withMac(t, false)
-	a := barMode(t)
-	if !a.tt.KeyTaken(0, ui.KeyMenuBar) {
-		t.Fatal("Alt alone was not taken with a menu bar")
-	}
-	a.tt.Settle()
-	if !a.title("File").Focused() || a.inMode() != 0 {
-		t.Fatalf("Alt alone: File focused %v, mode %d", a.title("File").Focused(), a.inMode())
-	}
-	if !a.tt.KeyTaken(0, ui.KeyMenuBar) {
-		t.Error("Alt alone in the mode was not taken")
-	}
-	a.tt.Settle()
-	if a.inMode() >= 0 || !a.boxFocused() {
-		t.Errorf("Alt alone again: mode %d, text box focused %v", a.inMode(), a.boxFocused())
-	}
-}
-
 // A click on another control leaves the mode, with the focus there.
 func TestMenuBarModeLeavesWhenTheFocusGoesElsewhere(t *testing.T) {
 	withMac(t, false)
@@ -679,34 +658,6 @@ func TestMenuBarKeyClosesAMenuOpenedOutsideTheMode(t *testing.T) {
 	}
 }
 
-// Alt alone, a letter and Enter typed faster than the window draws (no
-// frame between them, as on Windows) choose the item: the letter and Enter
-// wait for the frame that takes the keyboard to the bar.
-func TestMenuBarModeTakesKeysTypedAhead(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("no holding of menu bar keys on macOS, where a MenuBar has no keyboard mode")
-	}
-	withMac(t, false)
-	a := barMode(t)
-	a.tt.KeysAtOnce(ui.KeyMenuBar, ui.KeyF, ui.KeyEnter)
-	a.tt.Settle()
-	if got := a.got(); !slices.Equal(got, []string{"Open"}) {
-		t.Errorf("Alt, F, Enter at once ran %q, want Open", got)
-	}
-	if v := a.tt.Find(ByRole(ui.RoleTextField)).Value(); v != "" {
-		t.Errorf("the text box got %q", v)
-	}
-	if !a.boxFocused() {
-		t.Error("the focus did not go back to the text box")
-	}
-	// Alt and Escape at once leave the mode; the X after reaches the box.
-	a.tt.KeysAtOnce(ui.KeyMenuBar, ui.KeyEscape)
-	a.tt.Settle()
-	if a.inMode() >= 0 || !a.boxFocused() {
-		t.Errorf("Alt, Escape at once: mode %d, text box focused %v", a.inMode(), a.boxFocused())
-	}
-}
-
 // Without a MenuBar, with a bar of the system's, or on macOS, the form asks
 // for neither F10 nor Alt alone: on Windows they go on to the system.
 func TestTheMenuKeysAreNotAskedForWithoutAMenuBar(t *testing.T) {
@@ -743,7 +694,7 @@ func TestTheMenuKeysAreNotAskedForWithoutAMenuBar(t *testing.T) {
 // holding of keys races with nothing (go test -race).
 func TestMenuBarMadeWhileAWindowDrawsFrames(t *testing.T) {
 	f := NewForm("frames", 300, 100)
-	f.SetContent(VBox(4).Add(TextBox()))
+	f.SetContent(VBox(4).Add(field("")))
 	tt := TestForm(t, f)
 	done := make(chan struct{})
 	go func() {

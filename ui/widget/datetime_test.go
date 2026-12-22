@@ -135,8 +135,8 @@ func TestDateTimePickerUserEditBeatsASetterOfTheSameFrame(t *testing.T) {
 	tt.Find(ByRole(ui.RolePopUpButton)).Click()
 	day := tt.Find(ByLabel("January 12, 2026")).Bounds()
 	other := time.Date(2026, 6, 1, 8, 0, 0, 0, time.UTC)
-	tt.Tester.Update(func() { p.SetValue(other) })
-	tt.ClickAt(day.X+day.W/2, day.Y+day.H/2)
+	p.SetValue(other) // after the frame that showed January
+	tt.ClickAt(ui.Point{X: day.X + day.W/2, Y: day.Y + day.H/2})
 	tt.Settle()
 	if got := p.Value(); got.Month() != time.January || got.Day() != 12 {
 		t.Fatalf("Value %v: the click on January 12 must beat a setter of the same frame", got)

@@ -1,13 +1,15 @@
 package widget
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // CheckButtonWidget is a button that stays pressed while it is checked, as
 // Bold in an editor's toolbar: a click presses it or lets it go, as does
 // Space while it has the keyboard focus. It is ui.Toggle underneath, as
 // DevExpress's CheckButton.
 type CheckButtonWidget struct {
-	edit func() // editedOnce's
 	common[CheckButtonWidget]
 	text     string
 	icon     *ui.SVG
@@ -19,6 +21,8 @@ type CheckButtonWidget struct {
 func CheckButton(text string) *CheckButtonWidget {
 	b := &CheckButtonWidget{text: text}
 	b.init(b)
+	b.control = true // as high as a Button
+	b.selected = func() bool { return b.on.value }
 	return b
 }
 
@@ -47,21 +51,18 @@ func (b *CheckButtonWidget) OnChange(fn func()) *CheckButtonWidget {
 }
 
 func (b *CheckButtonWidget) build(c *ui.Context) ui.Element {
-	p, changed := b.on.bind()
-	if changed && b.onChange != nil {
-		Post(b.onChange)
-	}
-	text := b.text
-	if b.icon != nil {
-		text = ""
-	}
-	e := ui.Toggle(c, p, text).OnChange(editedOnce(&b.edit, &b.on, &b.bound, &b.onChange))
-	if b.icon != nil {
-		iconFace(c, e, b.icon, nil, b.text, b.tooltip, false, 0)
-	}
-	skinChecked(c, e, *p)
-	b.selected = *p
-	return e
+	s := b.on.signal(&b.core, "on")
+	e := ui.ToggleFace(s, "").OnChange(toggled(&b.core, &b.on, s, &b.onChange))
+	e.Label(read(&b.core, func() string { return b.nameOf(b.text) }))
+	e.Children(func() {
+		ui.DynamicOn(read(&b.core, func() face {
+			if b.icon != nil {
+				return face{at: -1, svg: b.icon} // named by its text, or its tooltip
+			}
+			return face{label: b.text, at: -1}
+		}), func(f face) { b.drawFace(c, f, false, nil) })
+	})
+	return e.Style(style.Dynamic(func() style.Attr { return checkedLook(c, s.Get()) }))
 }
 
 func (b *CheckButtonWidget) bindValue() bool  { return b.Checked() }

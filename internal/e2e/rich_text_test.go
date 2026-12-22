@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
@@ -26,11 +27,10 @@ func TestRichTextEditor(t *testing.T) {
 	}))
 	doc := richtext.NewDocument(richtext.NewText("Hello "))
 	var frames atomic.Int32
-	// No AutoFocus: the editor gets the caret from the click, which on Linux
-	// may arrive late, and would end the composition if it came during it.
-	view := func(c *ui.Context) {
-		richtext.Editor(c, doc, richtext.EditorOptions{Label: "Note"}).Fill()
-		frames.Add(1)
+	view := func() {
+		ui.Box().Style(fill).Draw(countFrames(&frames)).Children(func() {
+			richtext.Editor(doc, richtext.EditorOptions{Label: "Note"}).Style(fill).Focus()
+		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Rich text", Width: 420, Height: 220, UseContentSize: true, Content: ui.View(view)})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })
@@ -115,9 +115,10 @@ func TestRichTextEditor(t *testing.T) {
 func TestRichTextClickEndsComposition(t *testing.T) {
 	doc := richtext.NewDocument(richtext.NewText("Hello "))
 	var frames atomic.Int32
-	view := func(c *ui.Context) {
-		richtext.Editor(c, doc, richtext.EditorOptions{Label: "Note"}).Fill()
-		frames.Add(1)
+	view := func() {
+		ui.Box().Style(style.Size(style.Fill)).Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
+			richtext.Editor(doc, richtext.EditorOptions{Label: "Note"}).Style(style.Size(style.Fill))
+		})
 	}
 	w := newWindow(t, mygo.WindowOptions{Title: "Composition", Width: 420, Height: 220, Content: ui.View(view)})
 	eventually(t, "a frame", func() bool { return frames.Load() > 0 })

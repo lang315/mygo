@@ -79,7 +79,7 @@ func TestSegmentedDisabled(t *testing.T) {
 	changed := make(chan struct{}, 4)
 	s := Segmented("List", "Grid").OnChange(func() { changed <- struct{}{} })
 	tt := NewTester(t, s.SetDisabled(true), 400, 300)
-	tt.ClickAt(middle(tt.Find(ByLabel("Grid")).Bounds()))
+	tt.ClickAt(tt.Find(ByLabel("Grid")).Bounds().Center())
 	tt.Settle()
 	if s.Selected() != 0 {
 		t.Fatalf("a disabled Segmented took a click: Selected %d", s.Selected())

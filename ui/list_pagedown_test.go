@@ -1,42 +1,39 @@
 package ui
 
-import (
-	"runtime"
-	"testing"
-)
+import "testing"
 
-// pageTable is a table of 2000 rows in a 400×300 window whose height leaves
+// pageTable is a table of 2000 rows in a 400×230 window whose height leaves
 // its last row in view cut by the bottom (and, with wide, by the track of
 // the horizontal bar too).
-func pageTable(wide bool) (*Tester, *ListState) {
-	s := &ListState{Selection: &Selection[int]{}}
+func pageTable(wide bool) (*Tester, *ListElement[int, int], *Signal[int]) {
 	w := float32(300)
 	if wide {
 		w = 900
 	}
-	cols := []TableColumn{{Title: "A", Width: w, Fixed: true}}
-	tt := coreNewTester(func(c *context) {
-		coreTable(c, s, cols, 2000, func(row, col int) { coreTextf(c, "r%d", row) }).Grow(1)
+	var l *ListElement[int, int]
+	sel := NewSignal(-1)
+	tt := NewTester(func() {
+		l = Table(ints(2000), self, []TableColumn{{Title: "A", Width: w, Fixed: true}}, func(row, col int) { Textf("r%d", row) }).Select(sel).Rows
 	}, 400, 230)
 	tt.Frame()
 	tt.Frame()
-	return tt, s
+	return tt, l, sel
 }
 
 // fullRows returns the first and the last row that show whole: not cut by
 // the top of the list, its bottom, or the track of its horizontal bar.
-func fullRows(t *testing.T, tt *Tester, s *ListState) (first, last int) {
+func fullRows(t *testing.T, tt *Tester, l *ListElement[int, int]) (first, last int) {
 	t.Helper()
-	st := listStateOf(s)
-	top, bottom := st.y, st.y+st.h
-	if bt, ok := hBarTop(tt, s); ok {
+	box := l.c.e.absRect(l.id)
+	top, bottom := box.Y, box.Y+box.H
+	if bt, ok := hBarTop(tt, l); ok {
 		bottom = bt
 	}
 	first, last = -1, -1
-	v0, v1 := s.Visible()
-	for i := v0; i <= v1; i++ {
-		r, ok := rowBox(tt, s, i)
-		if !ok || r.Y < top || r.Y+r.H > bottom+0.01 {
+	v0, v1 := l.Visible()
+	for i := v0; i < v1; i++ {
+		r, ok := rowBox(l, i)
+		if !ok || r.Y < top-0.01 || r.Y+r.H > bottom+0.01 {
 			continue
 		}
 		if first < 0 {
@@ -57,51 +54,46 @@ func TestPageKeysFromTheEdgeRowsInViewGoAPageFurther(t *testing.T) {
 			name = "horizontal bar"
 		}
 		t.Run(name, func(t *testing.T) {
-			tt, s := pageTable(wide)
-			first, last := fullRows(t, tt, s)
-			if v1 := 5; wide != (last == v1-1) {
-				t.Fatalf("setup: the last whole row is %d: the bar's track should hide row 5 only when wide", last)
+			tt, l, _ := pageTable(wide)
+			first, last := fullRows(t, tt, l)
+			if _, end := l.Visible(); end-1 == last {
+				t.Fatalf("setup: the last row in view, %d, is not cut", end-1)
 			}
-			if _, v1 := s.Visible(); v1 == last {
-				t.Fatalf("setup: the last row in view, %d, is not cut", v1)
-			}
-			s.lead = last
-			if to := s.frame.page(1); to-last < last-first {
+			if to := l.v.page(last, 1); to-last < last-first {
 				t.Errorf("PageDown from the last whole row %d went to %d, less than the %d rows that show", last, to, last-first)
 			}
-			tt.Scroll(200, 100, 0, 500+7) // so that a row is cut at the top
+			tt.Scroll(Point{200, 100}, 0, 500+7) // so that a row is cut at the top
 			tt.Frame()
 			tt.Frame()
-			first, last = fullRows(t, tt, s)
-			if v0, _ := s.Visible(); v0 == first {
+			first, last = fullRows(t, tt, l)
+			if v0, _ := l.Visible(); v0 == first {
 				t.Fatalf("setup: the first row in view, %d, is not cut", v0)
 			}
-			s.lead = first
-			if to := s.frame.page(-1); first-to < last-first {
+			if to := l.v.page(first, -1); first-to < last-first {
 				t.Errorf("PageUp from the first whole row %d went to %d, less than the %d rows that show", first, to, last-first)
 			}
 		})
 	}
 }
 
-// On macOS lists leave PageDown and PageUp to scrolling (navigate), so the
-// Tester's keys move nothing there: the test above calls page, and this one
-// presses the keys where they move the choice.
+// On macOS lists leave PageDown and PageUp to scrolling, so the Tester's keys
+// move nothing there: the test above calls page, and this one presses the keys
+// where they move the choice.
 func TestPageDownTwiceMovesAPageEachTime(t *testing.T) {
-	if runtime.GOOS == "darwin" {
+	if macKeys {
 		t.Skip("lists scroll on PageDown and PageUp on macOS; TestPageKeysFromTheEdgeRowsInViewGoAPageFurther covers page")
 	}
-	tt, s := pageTable(true)
+	tt, _, sel := pageTable(true)
 	tt.Click("r0")
 	tt.Key(0, KeyPageDown)
-	first := s.lead
+	first := sel.Peek()
 	tt.Key(0, KeyPageDown)
-	if s.lead-first <= 1 {
-		t.Errorf("the second PageDown went from row %d to %d", first, s.lead)
+	if sel.Peek()-first <= 1 {
+		t.Errorf("the second PageDown went from row %d to %d", first, sel.Peek())
 	}
-	second := s.lead
+	second := sel.Peek()
 	tt.Key(0, KeyPageUp)
-	if second-s.lead <= 1 {
-		t.Errorf("PageUp went from row %d to %d", second, s.lead)
+	if second-sel.Peek() <= 1 {
+		t.Errorf("PageUp went from row %d to %d", second, sel.Peek())
 	}
 }

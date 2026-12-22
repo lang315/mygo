@@ -1,41 +1,38 @@
 package ui
 
-import "time"
+import (
+	"time"
 
-// fitRows is how many rows of a List count in the height of a view measured
-// to fit a window (MeasureHeight): it scrolls, and shows more when its window
-// is taller.
-const fitRows = 8
+	"github.com/egoist/mygo/internal/reactive"
+)
 
-// MeasureHeight returns the height the content takes laid out width DIPs
-// wide on a display of the scale (1 for none), which a window sized to its
-// content has: the view is built and laid out once, headless, and its natural
-// height taken. Elements that grow (Grow) take their content's height, and a
-// List counts at most 8 rows. The view runs as it does in a window, on the
-// calling goroutine: it must not need the main thread, and it should start
-// nothing and post nothing, nor consume a one-shot request, while
-// Context.Measuring reports true. Call it before the window shows; later
-// changes of the content do not change a window's size. A width narrower
-// than the content's least width gives the height at that least width.
+// MeasureHeight returns the height the content takes laid out width DIPs wide
+// on a display of the scale (0 for 1), for a window to open at the size of its
+// content (mygo.WindowOptions.UseContentSize): the view is made once, without a
+// window, and laid out. An element that grows or fills takes the height of its
+// content, and one that scrolls that of all it holds. What the view posts or
+// asks for later, as a timer, never runs. Call it on the main thread once a
+// window shows, as windows make their views there. It takes turns at the
+// signals' graph with Recorders and Testers, which may use it on other
+// goroutines.
 func (v *Content) MeasureHeight(width, scale float32) float32 {
 	if scale <= 0 {
 		scale = 1
 	}
-	h := &headless{w: width, h: 600, scale: scale}
-	rt := newRuntime(v.view, h)
-	rt.fitting = true
-	t := &Tester{rt: rt, h: h, now: time.Now()}
-	rt.clock = t.Now
-	h.clock = t.Now
-	t.settle()
-	root := rt.c.root
-	height := contentHeight(root, width-root.padX()) + root.padY()
-	rt.close()
-	return height
+	if turn := graphTurns.Load(); turn != nil {
+		defer (*turn)()()
+	}
+	// Recorders on other goroutines use the graph under this lock.
+	recording.Lock()
+	defer recording.Unlock()
+	now := time.Now()
+	e := newEngine(&recordHost{clock: now})
+	defer e.close()
+	e.setSize(width, 600, scale)
+	reactive.Batch(func() { e.mount(v.view) })
+	e.frame(now)
+	root := e.style(e.root)
+	l, t, r, b := root.edges()
+	_, h := e.content(e.root, root, max(width-l-r, 0), inf, false)
+	return h + t + b
 }
-
-// Measuring reports whether the view is being laid out only to measure its
-// height (Content.MeasureHeight): a headless build before the window exists.
-// A control whose build starts something, posts, or consumes a request that
-// is meant for the real window (a focus, a scroll) must leave it alone then.
-func (c *Context) Measuring() bool { return c.rt.fitting }

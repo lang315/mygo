@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -153,6 +154,7 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	// cur is the font being edited; sample reads it, and OK applies it.
 	cur := start
 	curStyle := startStyle
+	var sample *CustomWidget
 
 	family := ListBox(func(f *ui.FontFamily) string { return f.Name }, func(f *ui.FontFamily) string { return f.Name }).SetItems(names)
 	if start.Family != "" {
@@ -167,7 +169,7 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	}
 	family.OnSelect(func(ks []string) {
 		if len(ks) == 1 {
-			Change(func() { cur.Family = ks[0] })
+			sample.Change(func() { cur.Family = ks[0] })
 			famBox.SetText(ks[0])
 		}
 	})
@@ -176,18 +178,18 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 		for _, f := range names {
 			if typed != "" && hasFoldedPrefix(f.Name, typed) {
 				family.SetSelected(f.Name).EnsureVisible(f.Name)
-				Change(func() { cur.Family = f.Name })
+				sample.Change(func() { cur.Family = f.Name })
 				return
 			}
 		}
 	})
-	style := ListBox(func(s *fontStyle) string { return s.name }, func(s *fontStyle) string { return s.name }).SetItems(styles)
-	style.SetSelected(startStyle.name)
-	style.OnSelect(func(ks []string) {
+	styleList := ListBox(func(s *fontStyle) string { return s.name }, func(s *fontStyle) string { return s.name }).SetItems(styles)
+	styleList.SetSelected(startStyle.name)
+	styleList.OnSelect(func(ks []string) {
 		if len(ks) == 1 {
 			for _, s := range styles {
 				if s.name == ks[0] {
-					Change(func() { curStyle = s })
+					sample.Change(func() { curStyle = s })
 				}
 			}
 		}
@@ -195,22 +197,19 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	var size *NumericUpDownWidget
 	size = NumericUpDown(float64(lo), float64(hi), 1).SetValue(float64(start.Size)).OnChange(func() {
 		v := float32(size.Value())
-		Change(func() { cur.Size = v })
+		sample.Change(func() { cur.Size = v })
 	})
-	sample := Custom(func(c *ui.Context) ui.Element {
+	sample = Custom(func(c *ui.Context) ui.Element {
 		f := fontChosen(cur, start.Weight, startStyle.bold, curStyle) // what OK returns
 		if f.Weight == 0 {
 			f.Weight = 400 // a font's 0 is the regular weight
 		}
-		e := ui.Text(c, sampleText).Font(f.Family).FontSize(f.Size).FontWeight(f.Weight)
+		e := ui.Text(sampleText).Style(style.Font(f.Family), style.FontSize(f.Size), style.FontWeight(style.Weight(f.Weight)), style.Italic(f.Italic))
 		if f.Features != "" {
-			e = e.FontFeatures(f.Features)
+			e.Style(style.FontFeatures(f.Features))
 		}
 		if f.Lang != "" {
-			e = e.Lang(f.Lang)
-		}
-		if f.Italic {
-			e = e.Italic()
+			e.Lang(f.Lang)
 		}
 		return e
 	}).SetSize(0, 80)
@@ -230,7 +229,7 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 	column := func(label string, w Control) *BoxWidget {
 		return VBox(4).Add(Label(label)).Pack(w, true, true)
 	}
-	lists := HBox(12).Pack(VBox(4).Add(Label(l10n.FontFamily()), famBox).Pack(family, true, true), true, true).Pack(column(l10n.FontStyle(), style), true, true)
+	lists := HBox(12).Pack(VBox(4).Add(Label(l10n.FontFamily()), famBox).Pack(family, true, true), true, true).Pack(column(l10n.FontStyle(), styleList), true, true)
 	dlg = NewDialog(parent, title, "", 460, 460, VBox(12).Pack(lists, true, true).Add(Label(l10n.FontSize()), size, sample, bar))
 	return dlg, func() bool {
 		dlg.Run()
@@ -242,16 +241,6 @@ func (d *FontDialogWidget) build(parent *Form) (*Dialog, func() bool) {
 		d.font = *picked
 		return true
 	}
-}
-
-// hasFoldedPrefix reports whether s starts with prefix, without regard to
-// case, by runes: "đ" and "Đ" match.
-func hasFoldedPrefix(s, prefix string) bool {
-	r, p := []rune(s), []rune(prefix)
-	if len(r) < len(p) {
-		return false
-	}
-	return strings.EqualFold(string(r[:len(p)]), prefix)
 }
 
 // indexFamily returns the place of the family called name in fs, without

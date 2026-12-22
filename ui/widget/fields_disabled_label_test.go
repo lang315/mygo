@@ -179,3 +179,20 @@ func TestFieldsKeyDoesNotFocusADisabledControl(t *testing.T) {
 		})
 	}
 }
+
+// A label disabled by hand answers no key, as WinForms'; enabled again it does.
+func TestFieldsLabelDisabledByHandAnswersNoKey(t *testing.T) {
+	withMac(t, false)
+	f := Fields().Row("Other", TextBox()).Row("&Kind", TextBox())
+	f.Label(1).SetDisabled(true)
+	tt := formOf(t, f)
+	altKey(tt, ui.KeyK)
+	if tt.Find(ByRole(ui.RoleTextField).Nth(1)).Focused() {
+		t.Error("Alt+K of a disabled label focused its control")
+	}
+	f.Label(1).SetDisabled(false)
+	altKey(tt, ui.KeyK)
+	if !tt.Find(ByRole(ui.RoleTextField).Nth(1)).Focused() {
+		t.Error("Alt+K did not focus the control once the label was enabled")
+	}
+}

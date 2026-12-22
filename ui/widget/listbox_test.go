@@ -75,14 +75,14 @@ func TestListBoxChoosesOneItemUnlessMulti(t *testing.T) {
 	lb := fruitBox()
 	tt := tester(t, lb)
 	click(t, tt, "Apple")
-	if err := tt.ClickWith(ui.Cmd, "Cherry"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "Cherry"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if got := lb.Selected(); !slices.Equal(got, []string{"c"}) {
 		t.Fatalf("Cmd-click added to the choice of a single list: %v", got)
 	}
-	if err := tt.ClickWith(ui.Shift, "Apple"); err != nil {
+	if err := clickWith(tt, ui.Shift, "Apple"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -100,7 +100,7 @@ func TestListBoxSingleCmdClickOnTheChosenItemKeepsIt(t *testing.T) {
 	tt := tester(t, lb)
 	click(t, tt, "Banana")
 	soon(t, selected)
-	if err := tt.ClickWith(ui.Cmd, "Banana"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "Banana"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -177,14 +177,14 @@ func TestListBoxMultiChoosesSeveralAndReportsThemInListOrder(t *testing.T) {
 	tt := tester(t, lb)
 	click(t, tt, "Cherry")
 	soon(t, selected)
-	if err := tt.ClickWith(ui.Cmd, "Apple"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "Apple"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if got := soon(t, selected); !slices.Equal(got, []string{"a", "c"}) {
 		t.Fatalf("OnSelect got %v, want the items in the order of the list", got)
 	}
-	if err := tt.ClickWith(ui.Shift, "Date"); err != nil {
+	if err := clickWith(tt, ui.Shift, "Date"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -225,7 +225,7 @@ func TestListBoxSelectedAndCheckedAreInTheOrderOfTheList(t *testing.T) {
 
 // A click ui took and a setter that removed its item, on another goroutine,
 // before the list built again: the item is not chosen, and no event runs for
-// it. The test hands ui what the click would have: its set of a list of
+// it. The test changes in ui what the click would have: its set of a list of
 // several, or its cursor in a single list.
 func TestListBoxItemRemovedBeforeTheUsersChoiceIsTakenIsNotChosen(t *testing.T) {
 	for _, multi := range []bool{false, true} {
@@ -236,14 +236,12 @@ func TestListBoxItemRemovedBeforeTheUsersChoiceIsTakenIsNotChosen(t *testing.T) 
 				lb.Multi()
 			}
 			tester(t, lb)
-			mu.Lock()
+			lb.RemoveItems("b") // the window has not taken it yet
 			if multi {
 				lb.chosen.shown.Add("b")
 			} else {
-				lb.cursor = 1 // Banana
+				lb.cursor.Set(lineKey[string]{k: "b"})
 			}
-			mu.Unlock()
-			lb.RemoveItems("b")
 			mu.Lock()
 			lb.takeUser()
 			mu.Unlock()
@@ -390,7 +388,7 @@ func TestListBoxPlainHasNoCheckBoxes(t *testing.T) {
 	lb := fruitBox()
 	tt := tester(t, lb)
 	x, y := checkBoxAt(t, tt, "Apple")
-	tt.ClickAt(x, y) // where a box would be: it chooses the row
+	tt.ClickAt(ui.Point{X: x, Y: y}) // where a box would be: it chooses the row
 	tt.Frame()
 	if len(lb.Checked()) != 0 || !slices.Equal(lb.Selected(), []string{"a"}) {
 		t.Fatalf("Checked %v, Selected %v", lb.Checked(), lb.Selected())
@@ -402,13 +400,13 @@ func TestCheckedListBoxChecksReportTheUsersAndSettersAreSilent(t *testing.T) {
 	lb := newChecked().SetItems(fruit).OnCheck(func(k string, on bool) { checked <- fmt.Sprint(k, on) })
 	tt := tester(t, lb)
 	x, y := checkBoxAt(t, tt, "Cherry")
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if got := soon(t, checked); got != "ctrue" {
 		t.Fatalf("OnCheck got %q", got)
 	}
 	x, y = checkBoxAt(t, tt, "Apple")
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	soon(t, checked)
 	if got := lb.Checked(); !slices.Equal(got, []string{"a", "c"}) {
@@ -420,7 +418,7 @@ func TestCheckedListBoxChecksReportTheUsersAndSettersAreSilent(t *testing.T) {
 	if len(lb.Selected()) != 0 {
 		t.Errorf("checking chose %v", lb.Selected())
 	}
-	tt.ClickAt(x, y) // uncheck Apple
+	tt.ClickAt(ui.Point{X: x, Y: y}) // uncheck Apple
 	tt.Frame()
 	if got := soon(t, checked); got != "afalse" {
 		t.Fatalf("OnCheck got %q", got)
@@ -473,7 +471,7 @@ func TestCheckedListBoxShowsTheChecksASetterSet(t *testing.T) {
 	lb.SetChecked([]string{"b"}, true)
 	tt := tester(t, lb)
 	x, y := checkBoxAt(t, tt, "Banana")
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if got := soon(t, checked); got != "bfalse" {
 		t.Fatalf("clicking the box of an item a setter checked: OnCheck got %q, want bfalse", got)
@@ -670,5 +668,26 @@ func TestListBoxEnsureVisibleMovesAnItemInViewByNothing(t *testing.T) {
 	tt.Frame()
 	if now := find(t, tt, "Item 100"); now.Y != at.Y {
 		t.Errorf("Item 100 moved from %v to %v", at.Y, now.Y)
+	}
+}
+
+// Assistive technology's focus is on the row the ListBox is on, as the
+// fork's, also with a tooltip, which describes the list.
+func TestListBoxFocusIsOnTheRow(t *testing.T) {
+	items := []litem{{"a", "Apple"}, {"b", "Banana"}, {"c", "Cherry"}}
+	for _, tip := range []string{"", "Fruit"} {
+		lb := newListBox().SetItems(items)
+		if tip != "" {
+			lb.SetTooltip(tip)
+		}
+		tt := NewTester(t, lb, 300, 200)
+		row := tt.Find(ByRole(ui.RoleListItem).Label("Banana")).Click()
+		if !row.Focused() {
+			t.Errorf("tooltip %q: a click on Banana leaves assistive technology off its row", tip)
+		}
+		tt.Key(0, ui.KeyDown)
+		if !tt.Find(ByRole(ui.RoleListItem).Label("Cherry")).Focused() {
+			t.Errorf("tooltip %q: Down leaves assistive technology off Cherry", tip)
+		}
 	}
 }

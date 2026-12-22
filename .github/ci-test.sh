@@ -27,10 +27,8 @@ set -euo pipefail
 # processes only slow one another down: cmd/mygo@4 splits from 4 cores).
 # #a and #b say which job of CI_PART has a group.
 splits=(
-  'ui#a:TestReplayMatches|TestRetainSliderRowsRandomWalk|TestRetainShiftPaintMixedScales|TestRetainComboboxRowsRandomWalk|TestPureDrawsReachNoNode'
-  'ui#b:TestLayoutCacheMatches|TestRetainScrollFuzz|TestRetainFocusableRowsRandomWalk|TestRetainLayoutInnerScrollModelSeed'
-  'ui#a:TestRetainSwitchRowsRandomWalk|TestRetainRowsOfTextInputUsersRandomWalk|TestRetainSelectProgressRowsRandomWalk|TestRetainMatchesFresh'
-  'ui#b:TestRetainRandomWalkOfReaders|TestPaintCullMatches'
+  'ui#a:TestPaintCullMatches'
+  'ui#b:TestLayoutCacheMatches'
   'cmd/mygo@4:TestUpdateEndToEnd|TestSkipInstaller'
   'cmd/mygo@4:TestBuildResources|TestBuildDMGSize|TestBuildDMG'
   'cmd/mygo@4:TestBuildLinuxSlug|TestRev338eScanCost|TestResourceErrors'

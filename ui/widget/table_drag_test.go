@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/ui"
 )
 
 // dragGrid is a table of ann, bob, cat and dan, ids 1 to 4, in that order.
@@ -44,13 +45,13 @@ func dragRowRaw(t *testing.T, tt *Tester, from, to string, after bool) {
 	if after {
 		by = b.Y + b.H - 1
 	}
-	tt.Press(ax, ay)
+	tt.Press(point(ax, ay), 0)
 	for i := 1; i <= 4; i++ {
 		f := float32(i) / 4
-		tt.Move(ax+(bx-ax)*f, ay+(by-ay)*f)
+		tt.MoveTo(point(ax+(bx-ax)*f, ay+(by-ay)*f))
 		tt.Frame()
 	}
-	tt.Release(bx, by)
+	tt.Release(point(bx, by))
 	tt.Frame()
 }
 
@@ -184,7 +185,7 @@ func TestRowReorderDroppedInPlaceDoesNotFire(t *testing.T) {
 // was given no Reorder, the rows stay, nothing fires.
 func noReorder(t *testing.T, tb *DataGridViewWidget[acct, int], tt *Tester, fired *fires, want string) {
 	t.Helper()
-	if tb.list.Reorder != nil {
+	if tb.frame.drag == dragsReorder {
 		t.Fatal("ui was given a Reorder")
 	}
 	dragRow(t, tt, "ann", "cat", true)
@@ -207,7 +208,7 @@ func TestRowReorderOffWhenSorted(t *testing.T) {
 	// Unsorted again, they do.
 	tb.ClearSort()
 	tt.Settle()
-	if tb.list.Reorder == nil {
+	if tb.frame.drag != dragsReorder {
 		t.Fatal("unsorted, ui has no Reorder")
 	}
 }
@@ -240,7 +241,7 @@ func TestRowReorderOffWhenColumnFiltered(t *testing.T) {
 	noReorder(t, tb, tt, &fired, "[ann bob cat dan]")
 	tb.ClearFilters()
 	tt.Settle()
-	if tb.list.Reorder == nil {
+	if tb.frame.drag != dragsReorder {
 		t.Fatal("filters cleared, ui was given no Reorder")
 	}
 }
@@ -288,7 +289,9 @@ func TestRowReorderRowSourceNoOp(t *testing.T) {
 // dropZone is a label that takes the rows dropped on it.
 func dropZone(got chan<- []*acct) *LabelWidget {
 	dst := Label("dst").Padding(16)
-	OnDrop(dst, func(rows []*acct) { got <- rows })
+	dst.after = func(_ *ui.Context, e ui.Element) {
+		e.OnDrop(func(rows []*acct, _ ui.Point) { Post(func() { got <- rows }) })
+	}
 	return dst
 }
 
@@ -315,7 +318,7 @@ func TestDragRowsOutSorted(t *testing.T) {
 	got := make(chan []*acct, 4)
 	tb := dragGrid().DragRows(func(rows []*acct) any { return rows }).Sort("Score", false)
 	tt := NewTester(t, VBox(8).Add(tb, dropZone(got)), 800, 600)
-	if tb.list.DragRows == nil {
+	if tb.frame.drag != dragsOut {
 		t.Fatal("sorted, ui has no DragRows")
 	}
 	dragRow(t, tt, "cat", "dst", false)
@@ -341,7 +344,7 @@ func TestDragRowsNilValueNoDrag(t *testing.T) {
 	}
 	tb.DragRows(nil)
 	tt.Settle()
-	if tb.list.DragRows != nil {
+	if tb.frame.drag == dragsOut {
 		t.Fatal("DragRows(nil) left ui a DragRows")
 	}
 }
@@ -353,13 +356,13 @@ func TestDragRowsTurnedOffBeforeTheFrame(t *testing.T) {
 	tb := dragGrid().DragRows(func(rows []*acct) any { return rows })
 	tt := NewTester(t, VBox(8).Add(tb, dropZone(got)), 800, 600)
 	a, b := find(t, tt.Tester, "ann"), find(t, tt.Tester, "dst")
-	tt.Press(a.X+4, a.Y+a.H/2)
-	tt.Move(a.X+5, a.Y+a.H/2) // under the threshold: the drag has not started
+	tt.Press(point(a.X+4, a.Y+a.H/2), 0)
+	tt.MoveTo(point(a.X+5, a.Y+a.H/2)) // under the threshold: the drag has not started
 	tt.Frame()
 	tb.DragRows(nil) // no frame: ui keeps the DragRows of the last
-	tt.Move(b.X+b.W/2, b.Y+b.H/2)
+	tt.MoveTo(point(b.X+b.W/2, b.Y+b.H/2))
 	tt.Frame()
-	tt.Release(b.X+b.W/2, b.Y+b.H/2)
+	tt.Release(point(b.X+b.W/2, b.Y+b.H/2))
 	tt.Settle()
 	select {
 	case rows := <-got:
@@ -373,12 +376,12 @@ func TestDragRowsAndReorderLaterWins(t *testing.T) {
 	out := func(rows []*acct) any { return rows }
 	tb := dragGrid().SetRowReorder(true).DragRows(out)
 	tt := NewTester(t, tb, 800, 600)
-	if tb.list.Reorder != nil || tb.list.DragRows == nil {
+	if tb.frame.drag != dragsOut {
 		t.Fatal("DragRows after SetRowReorder: want DragRows alone")
 	}
 	tb.SetRowReorder(true)
 	tt.Settle()
-	if tb.list.Reorder == nil || tb.list.DragRows != nil {
+	if tb.frame.drag != dragsReorder {
 		t.Fatal("SetRowReorder after DragRows: want Reorder alone")
 	}
 	dragRow(t, tt, "ann", "cat", true)
@@ -388,7 +391,7 @@ func TestDragRowsAndReorderLaterWins(t *testing.T) {
 	// Turning one off leaves the other off too.
 	tb.SetRowReorder(false)
 	tt.Settle()
-	if tb.list.Reorder != nil || tb.list.DragRows != nil {
+	if tb.frame.drag != dragsNone {
 		t.Fatal("SetRowReorder(false): want neither")
 	}
 }
@@ -447,12 +450,12 @@ func TestDragFromGoroutine(t *testing.T) {
 	wg.Wait()
 	tb.SetRowReorder(true)
 	tt.Frame()
-	if tb.list.Reorder == nil || tb.list.DragRows != nil {
+	if tb.frame.drag != dragsReorder {
 		t.Fatal("SetRowReorder(true) last: want Reorder alone at the next frame")
 	}
 	tb.DragRows(out)
 	tt.Frame()
-	if tb.list.Reorder != nil || tb.list.DragRows == nil {
+	if tb.frame.drag != dragsOut {
 		t.Fatal("DragRows last: want DragRows alone at the next frame")
 	}
 }
@@ -463,7 +466,7 @@ func TestDragOffIsUnchanged(t *testing.T) {
 	tb := dragGrid().SetRowReorder(true).DragRows(func(rows []*acct) any { return rows })
 	tb.DragRows(nil).SetRowReorder(false)
 	tt := NewTester(t, tb, 800, 600)
-	if tb.list.Reorder != nil || tb.list.DragRows != nil {
+	if tb.frame.drag != dragsNone {
 		t.Fatal("off, ui was given row dragging")
 	}
 	plain := NewTester(t, dragGrid(), 800, 600)

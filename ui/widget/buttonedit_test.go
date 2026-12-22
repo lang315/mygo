@@ -264,11 +264,11 @@ func TestButtonEditDisabled(t *testing.T) {
 	tt, in := editTester(t, b)
 	for _, name := range []string{"Browse", "Clear it"} {
 		r := editButton(tt, name).Bounds()
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Settle()
 	}
 	r := in.Bounds()
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Type("x")
 	tt.Key(ui.Ctrl, ui.KeyEnter)
 	tt.Settle()
@@ -307,7 +307,7 @@ func TestButtonEditBorderLookAsHighAsATextBox(t *testing.T) {
 func TestButtonEditLooksAsATextBox(t *testing.T) {
 	calmOff()
 	th := new(ui.Theme)
-	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box(c) })
+	keep := Custom(func(c *ui.Context) ui.Element { *th = *c.Theme(); return ui.Box() })
 	box := TextBox().SetText("hello").SetSize(300, 0)
 	b := ButtonEdit(EditButton{Kind: EditEllipsis, Tooltip: "Browse"}).SetText("hello").SetSize(300, 0)
 	tt := NewTester(t, VBox(0).Add(keep, box, b), 400, 200)
@@ -320,8 +320,8 @@ func TestButtonEditLooksAsATextBox(t *testing.T) {
 		t.Fatalf("the ButtonEdit's frame is %v high (text %v and its edge), a TextBox %v", r.H+2, r.H, boxH)
 	}
 	edge := func() color.RGBA { return tt.Image().RGBAAt(0, int(r.Y+r.H/2)) }
-	if c := edge(); !near(c, th.Outline().Over(th.FieldFill())) && !near(c, th.Outline().Over(th.Background)) {
-		t.Fatalf("the frame's edge is %v, want the outline %v", c, th.Outline())
+	if c := edge(); !near(c, plainOutline.Over(plainField)) && !near(c, plainOutline.Over(th.Background)) {
+		t.Fatalf("the frame's edge is %v, want the outline %v", c, plainOutline)
 	}
 	in.Focus()
 	if c := edge(); !near(c, th.Accent) {
@@ -480,6 +480,9 @@ func TestButtonEditFromGoroutine(t *testing.T) {
 		}
 	}
 	tt.Settle()
+	// Found again: ui 1.0 names an empty field after its placeholder, which
+	// changed meanwhile.
+	in = tt.Find(ByRole(ui.RoleTextField))
 	if v := in.Value(); v != "done" {
 		t.Fatalf("the field shows %q, want done", v)
 	}

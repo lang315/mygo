@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -103,7 +104,7 @@ func TestDensityOrder(t *testing.T) {
 	if !reflect.DeepEqual(a, b) {
 		t.Error("Calm.WithDensity(Compact).WithPalette(Teal) and Calm.WithPalette(Teal).WithDensity(Compact) give other tokens at Use")
 	}
-	if a[0].ControlHeight != 30 || a[1].ControlHeight != 30 || a[0].Accent.Base != ui.Hex("#0f766e") || a[1].Accent.Base != ui.Hex("#2bb5a3") {
+	if a[0].ControlHeight != 30 || a[1].ControlHeight != 30 || a[0].Accent.Base != style.Hex("#0f766e") || a[1].Accent.Base != style.Hex("#2bb5a3") {
 		t.Errorf("ControlHeight %v and %v, Accent %v and %v; want 30 and Teal's #0f766e and #2bb5a3",
 			a[0].ControlHeight, a[1].ControlHeight, a[0].Accent.Base, a[1].Accent.Base)
 	}

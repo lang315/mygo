@@ -55,11 +55,12 @@ func click(w *mygo.Window, x, y float64) (ok bool) {
 	return ok
 }
 
-// clickPage posts no click to a web view's page: WebView2 takes the mouse in
-// windows of its own process, which posted messages do not reach. A page is
-// clicked with the system's input through appClick (TestInputClick), which
-// returns once the click is sent, without waiting for the page.
-func clickPage(*mygo.Window, float64, float64) bool { return false }
+// clickPage left-clicks (x, y) in a window's page, with the DevTools
+// protocol's mouse events.
+func clickPage(w *mygo.Window, x, y float64) (ok bool) {
+	mygo.RunOnMain(func() { ok = win.TestClickPage(w.NativeHandle(), x, y) })
+	return ok
+}
 
 // appClick clicks with the system's input, which activates windows, and
 // returns once the app handled the click. A click that does not reach the app
@@ -575,6 +576,9 @@ func throttlingOff(w *mygo.Window, webView bool) (off bool, settings int) {
 	return off, settings
 }
 
+// WebView2 already follows the display's refresh rate without a feature flag.
+func highRefreshRate(*mygo.Window, int) (bool, bool) { return false, false }
+
 // WebView2 tells no capture.
 func mockCapture(*mygo.Window) bool { return false }
 
@@ -701,3 +705,17 @@ func requireForeground(t *testing.T, w *mygo.Window) {
 // Only X servers keep a keyboard's state for the tests after a test: see
 // left_behind_linux_test.go.
 func keyboardState() (state string, restore func()) { return "", func() {} }
+
+// pointerOnContent moves the system's pointer to (x, y) DIPs of w's
+// content, as a mouse would: what was under the pointer before, as a panel
+// that opened under it, is hovered no more.
+func pointerOnContent(w *mygo.Window, x, y float64) {
+	mygo.RunOnMain(func() { win.TestInputMove(w.NativeHandle(), x, y) })
+}
+
+// accessCan reports whether assistive technology can do an action: on
+// Windows, all the tests do.
+func accessCan(string) bool { return true }
+
+// gtkMinor is GTK's minor version on Linux, 0 elsewhere.
+func gtkMinor() int { return 0 }

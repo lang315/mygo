@@ -303,12 +303,12 @@ func TestDomainUpDownStillSteps(t *testing.T) {
 		d := DomainUpDown("North", "South")
 		tt := NewTester(t, d, 400, 200)
 		s := tt.Find(ByRole(ui.RoleStepper)).Bounds()
-		tt.ClickAt(s.X+s.W/2, s.Y+22)
+		tt.ClickAt(ui.Point{X: s.X + s.W/2, Y: s.Y + 22})
 		tt.Settle()
 		if d.SelectedItem() != "South" {
 			t.Fatalf("the down arrow: %q, want South", d.SelectedItem())
 		}
-		tt.ClickAt(s.X+s.W/2, s.Y+8)
+		tt.ClickAt(ui.Point{X: s.X + s.W/2, Y: s.Y + 8})
 		tt.Settle()
 		if d.SelectedItem() != "North" {
 			t.Fatalf("the up arrow: %q, want North", d.SelectedItem())
@@ -326,7 +326,7 @@ func TestDomainUpDownArrowsFillTheirColumn(t *testing.T) {
 		s := tt.Find(ByRole(ui.RoleStepper)).Bounds()
 		x := s.X + s.W/2 - 6 // clear of the glyph
 		// Count the rows inside the border that light under the pointer.
-		tt.Move(x, 150)
+		tt.MoveTo(ui.Point{X: x, Y: 150})
 		tt.Settle()
 		rest := map[int]color.RGBA{}
 		for y := int(s.Y) + 1; y < int(s.Y+s.H)-1; y++ {
@@ -334,7 +334,7 @@ func TestDomainUpDownArrowsFillTheirColumn(t *testing.T) {
 		}
 		lit := 0
 		for y := range rest {
-			tt.Move(x, float32(y)+0.5)
+			tt.MoveTo(ui.Point{X: x, Y: float32(y) + 0.5})
 			tt.Settle()
 			if tt.Image().RGBAAt(int(x), y) != rest[y] {
 				lit++

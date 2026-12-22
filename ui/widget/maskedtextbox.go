@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -18,9 +19,6 @@ type MaskedTextBoxWidget struct {
 	cells      []rune // what each slot holds, which the text shown cannot tell from a prompt
 	onChange   func()
 	onRejected func(r rune)
-	edit       func() // editedOnce's
-	onEditFn   func(e ui.TextEdit) (string, int, bool)
-	limitFn    func(text string) int
 }
 
 // MaskedTextBox makes a masked input empty, with the prompt '_'.
@@ -31,6 +29,7 @@ func MaskedTextBox(spec string) *MaskedTextBoxWidget {
 	m.text.set(m.mk.display())
 	m.init(m)
 	m.lookAs(skinhook.KindField)
+	m.control = true // as high as a TextBox
 	return m
 }
 
@@ -135,8 +134,7 @@ func (m *MaskedTextBoxWidget) OnMaskInputRejected(fn func(r rune)) *MaskedTextBo
 }
 
 // editText is ui's OnEdit callback: the edit the mask makes of the user's.
-// Off the lock when building: the mask is the one of the last frame, copied
-// so that the rejected runes are this edit's.
+// The mask is copied, so that the rejected runes are this edit's.
 func (m *MaskedTextBoxWidget) editText(e ui.TextEdit) (string, int, bool) {
 	mu.Lock()
 	cp := *m.mk
@@ -152,7 +150,6 @@ func (m *MaskedTextBoxWidget) editText(e ui.TextEdit) (string, int, bool) {
 	mu.Unlock()
 	if rejected != nil {
 		for _, r := range cp.rejected {
-			r := r
 			Post(func() { rejected(r) })
 		}
 	}
@@ -168,18 +165,13 @@ func (m *MaskedTextBoxWidget) caretLimit(text string) int {
 }
 
 func (m *MaskedTextBoxWidget) build(c *ui.Context) ui.Element {
-	p, changed := m.text.bind()
-	if changed && m.onChange != nil {
-		Post(m.onChange)
-	}
-	if m.onEditFn == nil {
-		// Made once: closures made in each build are an allocation each.
-		m.onEditFn, m.limitFn = m.editText, m.caretLimit
-	}
-	el := ui.TextInput(c, p).OnEdit(m.onEditFn).
-		// The caret never goes after the first empty slot that follows what
-		// was typed, where what is typed next would find no room (WinForms
-		// lets it).
-		CaretLimit(m.limitFn)
-	return el.OnChange(editedOnce(&m.edit, &m.text, &m.bound, &m.onChange))
+	s := m.text.signal(&m.core, "text")
+	// The caret never goes after the first empty slot that follows what was
+	// typed, where what is typed next would find no room (WinForms lets it).
+	el := ui.TextInput(s).OnEdit(m.editText).CaretLimit(m.caretLimit)
+	el.ContentWidth(inputWidth).Style(style.MinWidth(0))
+	fieldLook(c, el.Element, true)
+	keepCaret(m, el.TextSelection, el.SetTextSelection)
+	el.OnChange(edited(&m.core, &m.text, s, &m.onChange))
+	return el.Element
 }

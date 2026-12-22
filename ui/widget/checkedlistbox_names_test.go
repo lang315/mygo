@@ -7,9 +7,9 @@ import (
 )
 
 // items are the nodes of the list's items and the nodes named like them.
-func itemNodes(tt *ui.Tester, role ui.Role) (items []ui.TestNode, named map[string]int) {
+func itemNodes(tt *ui.Tester, role ui.AccessRole) (items []TestNode, named map[string]int) {
 	named = map[string]int{}
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == role {
 			items = append(items, n)
 		}
@@ -33,9 +33,9 @@ func TestCheckedListBoxItemIsAnItemAndItsBox(t *testing.T) {
 	if len(items) != len(fruit) {
 		t.Fatalf("%d list items for %d fruit", len(items), len(fruit))
 	}
-	roles := map[string][]ui.Role{}
-	var boxes []ui.TestNode
-	for _, n := range tt.Nodes() {
+	roles := map[string][]ui.AccessRole{}
+	var boxes []TestNode
+	for _, n := range nodesOf(tt) {
 		if n.Label != "" {
 			roles[n.Label] = append(roles[n.Label], n.Role)
 		}
@@ -82,7 +82,7 @@ func TestCheckedListBoxBoxClickStillChecks(t *testing.T) {
 	lb := newChecked().SetItems(fruit)
 	tt := tester(t, lb)
 	x, y := checkBoxAt(t, tt, "Cherry")
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	tt.Frame()
 	if !lb.IsChecked("c") {
@@ -100,7 +100,7 @@ func TestListBoxAndTreeViewKeepTheirNodes(t *testing.T) {
 	if items, _ := itemNodes(tt, ui.RoleListItem); len(items) != len(fruit) {
 		t.Errorf("ListBox: %d items", len(items))
 	}
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Checked {
 			t.Errorf("a plain ListBox item is checked: %v", n)
 		}

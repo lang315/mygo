@@ -91,15 +91,6 @@ const (
 	// macOS swipes between pages. A Router takes them.
 	KeyBack    = Key(platform.KeyBack)
 	KeyForward = Key(platform.KeyForward)
-	// KeyMenuBar is no key of a keyboard: it is Alt pressed and let go
-	// alone, which on Windows takes the keyboard to the menu bar.
-	// Windows hands it to the view when the window has no menu bar of the
-	// system's; only a Shortcut gets it, never a handler of keys, and the
-	// system has it when no shortcut answers it. A view asking for it has a
-	// menu bar of its own (widget.MenuBar): F10, the bar's other key, then
-	// answers its shortcut once while held, and the keys typed after either
-	// wait for the frame that answers it, so that they reach the bar.
-	KeyMenuBar = Key(platform.KeyMenuBar)
 )
 
 // KeyCode is a key by its position on the keyboard, whatever the layout
@@ -281,58 +272,4 @@ const (
 	PointerPen = PointerType(platform.PointerPen)
 	// PointerTouch is a finger on a touchscreen.
 	PointerTouch = PointerType(platform.PointerTouch)
-)
-
-// Cursor is a pointer shape.
-type Cursor uint8
-
-// Pointer shapes.
-const (
-	CursorDefault    = Cursor(platform.CursorDefault)
-	CursorPointer    = Cursor(platform.CursorPointer)
-	CursorText       = Cursor(platform.CursorText)
-	CursorMove       = Cursor(platform.CursorMove)
-	CursorResizeEW   = Cursor(platform.CursorResizeEW)
-	CursorResizeNS   = Cursor(platform.CursorResizeNS)
-	CursorResizeNWSE = Cursor(platform.CursorResizeNWSE)
-	CursorResizeNESW = Cursor(platform.CursorResizeNESW)
-	CursorNotAllowed = Cursor(platform.CursorNotAllowed)
-	CursorCrosshair  = Cursor(platform.CursorCrosshair)
-	CursorGrab       = Cursor(platform.CursorGrab)
-	CursorGrabbing   = Cursor(platform.CursorGrabbing)
-	// CursorResizeN, E, S and W resize toward one side only, as at the
-	// limit of a resize.
-	CursorResizeN = Cursor(platform.CursorResizeN)
-	CursorResizeE = Cursor(platform.CursorResizeE)
-	CursorResizeS = Cursor(platform.CursorResizeS)
-	CursorResizeW = Cursor(platform.CursorResizeW)
-	// CursorResizeColumn and CursorResizeRow move the line between columns
-	// or rows, as of a table or a split.
-	CursorResizeColumn = Cursor(platform.CursorResizeColumn)
-	CursorResizeRow    = Cursor(platform.CursorResizeRow)
-	CursorVerticalText = Cursor(platform.CursorVerticalText)
-	// CursorCopy and CursorAlias show that a drop copies or links what is
-	// dragged.
-	CursorCopy        = Cursor(platform.CursorCopy)
-	CursorAlias       = Cursor(platform.CursorAlias)
-	CursorContextMenu = Cursor(platform.CursorContextMenu)
-	// CursorNone hides the pointer over the element, as over a video.
-	CursorNone = Cursor(platform.CursorNone)
-	// CursorProgress shows that the app is busy while it can still be
-	// used, as over an element marked busy (aria-busy), and CursorWait
-	// that it cannot be.
-	CursorProgress = Cursor(platform.CursorProgress)
-	CursorWait     = Cursor(platform.CursorWait)
-	CursorHelp     = Cursor(platform.CursorHelp)
-	// CursorCell selects cells, as of a spreadsheet.
-	CursorCell = Cursor(platform.CursorCell)
-	// CursorZoomIn and CursorZoomOut show that a click zooms, as over an
-	// image.
-	CursorZoomIn  = Cursor(platform.CursorZoomIn)
-	CursorZoomOut = Cursor(platform.CursorZoomOut)
-	// CursorAllScroll scrolls in every direction, as a middle-button
-	// autoscroll does.
-	CursorAllScroll = Cursor(platform.CursorAllScroll)
-	// CursorNoDrop shows that what is dragged cannot be dropped here.
-	CursorNoDrop = Cursor(platform.CursorNoDrop)
 )

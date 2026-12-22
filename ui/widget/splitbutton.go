@@ -1,6 +1,9 @@
 package widget
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // SplitButtonWidget is a button joined to an arrow, as Save beside Save
 // As…: a click on the button runs OnClick, and the arrow opens a menu of
@@ -13,8 +16,6 @@ type SplitButtonWidget struct {
 	items     []MenuItem
 	suggested bool
 	onClick   func()
-	clicked   func()           // onClicked, made once
-	menu      func(m *ui.Menu) // buildItems, made once
 }
 
 // SplitButton makes a split button showing text, whose arrow opens items,
@@ -22,6 +23,8 @@ type SplitButtonWidget struct {
 func SplitButton(text string, items ...MenuItem) *SplitButtonWidget {
 	b := &SplitButtonWidget{text: text, items: items}
 	b.init(b)
+	b.control = true // as high as a Button
+	b.isGroup = true // of the button and the arrow, as the fork named it
 	return b
 }
 
@@ -46,31 +49,49 @@ func (b *SplitButtonWidget) SetIcon(s *ui.SVG) *SplitButtonWidget {
 	return b
 }
 
+// remake makes the split button anew as its text, its icon or Suggested
+// change it, which ui's takes once.
+func (b *SplitButtonWidget) remake(_ *ui.Context, place func()) {
+	type look struct {
+		text      string
+		icon      *ui.SVG
+		suggested bool
+	}
+	ui.DynamicOn(read(&b.core, func() look { return look{b.text, b.icon, b.suggested} }), func(look) { place() })
+}
+
 func (b *SplitButtonWidget) build(c *ui.Context) ui.Element {
-	text := b.text
-	if b.icon != nil {
+	mu.Lock()
+	text, icon, suggested := b.text, b.icon, b.suggested
+	mu.Unlock()
+	if icon != nil {
 		text = ""
 	}
 	var p ui.SplitButtonParts
-	if b.suggested {
-		p = ui.PrimarySplitButton(c, text)
+	if suggested {
+		p = ui.PrimarySplitButton(text)
 	} else {
-		p = ui.SplitButton(c, text)
+		p = ui.SplitButton(text)
 	}
-	if b.icon != nil {
-		iconFace(c, p.Button, b.icon, nil, b.text, b.tooltip, false, 0)
+	if icon != nil {
+		// The icon alone, named by the text or the tooltip; no gap after ui's
+		// empty text.
+		p.Button.Style(style.Gap(0)).Label(read(&b.core, func() string { return b.nameOf(b.text) }))
+		p.Button.Children(func() { b.drawFace(c, face{at: -1, svg: icon}, false, nil) })
 	}
-	if b.menu == nil {
-		b.menu, b.clicked = b.buildItems, b.onClicked // once: a closure made in each build is an allocation each
-	}
-	p.Arrow.Menu(b.menu)
-	p.Button.OnClick(b.clicked)
+	b.takesFocus(p.Button)
+	p.Arrow.Menu(b.buildItems)
+	p.Button.OnClick(b.onClicked)
 	return p.Group
 }
 
-// buildItems is the arrow's menu. ui calls it while the view builds, under
-// mu.
-func (b *SplitButtonWidget) buildItems(m *ui.Menu) { buildMenu(m, b.items) }
+// buildItems is the arrow's menu, which ui builds as it opens.
+func (b *SplitButtonWidget) buildItems(m *ui.Menu) {
+	mu.Lock()
+	items := b.items
+	mu.Unlock()
+	buildMenu(m, items)
+}
 
 // onClicked is ui's OnClick callback: it runs the OnClick of the moment.
 func (b *SplitButtonWidget) onClicked() {

@@ -14,9 +14,6 @@ type Automated interface {
 	// not come yet, as it does after input and while something animates;
 	// in a window none of which shows, a frame that waits to be built.
 	FramePending() bool
-	// DrawMenus has the window draw its popup menus in the window
-	// (ui.PopoverMenus), so that the tree shows their items.
-	DrawMenus()
 	// Settle builds at once the frame the content waits to build, if one
 	// waits, in a window none of which shows, whose surface may draw no
 	// frame until it shows (on macOS a hidden window's, or any while the
@@ -25,14 +22,10 @@ type Automated interface {
 	Settle()
 }
 
-// DevLaunched tells that mygo dev launched the app, which restarts it as the code
-// changes: package ui then keeps what its windows show across restarts.
-var DevLaunched bool
-
-// Automate is set by plugins/automation, in an app that links it and
-// whose MYGO_AUTOMATION asks for it, before any window opens. Package ui
-// then calls it on the main thread with the connection and the content of
-// each window of native UI as the content attaches. Apps that don't link
+// Automate is set by plugins/automation before any window opens in an
+// app that enables automation. As each native UI window attaches its
+// content, package ui calls it on the main thread with the connection
+// and the content. Apps that don't link
 // the plugin leave it nil and link none of Automated's methods, which
 // only the plugin calls.
 var Automate func(conn *Conn, content Automated)

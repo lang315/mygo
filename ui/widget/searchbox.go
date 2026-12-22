@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"github.com/egoist/mygo/internal/l10n"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -10,19 +11,18 @@ import (
 // any, as Escape does then. It is ui.SearchField underneath, and takes the
 // skin's look of a TextBox.
 type SearchBoxWidget struct {
-	edit func() // editedOnce's
 	common[SearchBoxWidget]
 	text        mirror[string]
 	placeholder string
 	onChange    func()
 	onSubmit    func()
-	submit      func() // submitted, made once
 }
 
 // SearchBox makes an empty search box, which shows Search while empty.
 func SearchBox() *SearchBoxWidget {
 	s := &SearchBoxWidget{}
 	s.init(s)
+	s.control = true // as high as a TextBox
 	s.lookAs(skinhook.KindField)
 	return s
 }
@@ -67,22 +67,19 @@ func (s *SearchBoxWidget) submitted() {
 }
 
 func (s *SearchBoxWidget) build(c *ui.Context) ui.Element {
-	p, changed := s.text.bind()
-	if changed && s.onChange != nil {
-		Post(s.onChange)
-	}
-	el := ui.SearchField(c, p)
-	if s.placeholder != "" {
-		el.Placeholder(s.placeholder)
-	}
-	if tk, _ := skinOf(c); tk != nil {
-		el.PlaceholderColor(tk.TextPlaceholder)
-	}
-	if s.submit == nil {
-		s.submit = s.submitted
-	}
-	el.OnSubmit(s.submit)
-	return el.OnChange(editedOnce(&s.edit, &s.text, &s.bound, &s.onChange))
+	v := s.text.signal(&s.core, "text")
+	el := ui.SearchField(v)
+	el.Placeholder(read(&s.core, func() string {
+		if s.placeholder == "" {
+			return l10n.Search()
+		}
+		return s.placeholder
+	}))
+	placeholderColor(c, el.Element)
+	keepCaret(s, el.TextSelection, el.SetTextSelection)
+	el.OnSubmit(s.submitted)
+	el.OnChange(edited(&s.core, &s.text, v, &s.onChange))
+	return el.Element
 }
 
 func (s *SearchBoxWidget) bindValue() string  { return s.Text() }

@@ -1,34 +1,37 @@
 package ui
 
 import (
+	"image"
+	"runtime"
 	"sync"
 	"testing"
+
+	"github.com/egoist/mygo/internal/texture"
 )
 
-// An engine with no video reads no hook of the video path: the window that
-// builds the first video of the process sets them (linkVideo) while the
-// others, on goroutines of their own, go on ending frames. Under -race, the
-// read of sweepVideosFn in endFrame by an engine that made no video, and the
-// write of it by linkVideo, are two accesses nothing orders.
-func TestLinkVideoWhileAnotherEngineEndsFrames(t *testing.T) {
-	// As at the start of a process, so that linkVideo writes.
-	videoOnce, sweepVideosFn, releaseVideosFn = sync.Once{}, nil, nil
-	t.Cleanup(linkVideo) // the state other tests leave is linked, as a video makes it
-
-	tt := coreNewTester(func(c *context) {
-		coreText(c, "no video")
-	}, 100, 40)
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		for range 3 {
-			tt.Frame()
+// TestFramesOfVideoLinkTheirDrawing checks that whatever makes a frame of
+// video links its drawing first (linkVideo): the GPU renderers draw nothing
+// for one otherwise, where a Tester, which draws on the CPU, shows it.
+func TestFramesOfVideoLinkTheirDrawing(t *testing.T) {
+	t.Cleanup(linkVideo)
+	for name, do := range map[string]func(){
+		"NewEngineVideoPlayer": func() { NewEngineVideoPlayer(&fakeEngine{}) },
+		"UpdateYUV": func() {
+			nv12, _ := yuvFrames(8, 6, BT709)
+			NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1))).UpdateYUV(nv12)
+		},
+		"native.Texture": func() {
+			texture.New() // enables the hook once, which is this if no test did
+			textureHook{}.EnableFrames()
+		},
+	} {
+		videoOnce = sync.Once{} // as at the start of a process
+		do()
+		linked := true
+		videoOnce.Do(func() { linked = false })
+		// Only Direct3D's textures are surfaces: Metal's come from a GPUSource.
+		if want := name != "native.Texture" || runtime.GOOS == "windows"; linked != want {
+			t.Errorf("%s: the drawing of frames of video linked: %v, want %v", name, linked, want)
 		}
-	}()
-	go func() {
-		defer wg.Done()
-		linkVideo()
-	}()
-	wg.Wait()
+	}
 }

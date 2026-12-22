@@ -7,28 +7,18 @@ import (
 	"net/http"
 	"path"
 	"strings"
-	"sync"
-)
 
-// The app's frontend, for SetFrontend.
-var frontend struct {
-	sync.Mutex
-	fsys fs.FS
-}
+	"github.com/egoist/mygo/internal/schemehook"
+)
 
 // SetFrontend serves fsys as the app's frontend at mygo://localhost/. Paths
 // without a file extension that match no file serve index.html, for
 // client-side routing.
 //
-// `mygo build` calls it with the frontendDist files it embeds into the app,
-// from a file it adds that imports this package, so apps rarely need to; and
-// `mygo dev` without a dev server calls it with the files on disk. Call it to
-// ship a frontend without the mygo CLI, e.g. from an embed.FS.
-func SetFrontend(fsys fs.FS) {
-	frontend.Lock()
-	frontend.fsys = fsys
-	frontend.Unlock()
-}
+// It is mygo.SetFrontend, which serves the frontend without net/http, and
+// which `mygo build` and `mygo dev` call: an app that imports this package
+// serves its frontend with FileServer, which answers the same.
+func SetFrontend(fsys fs.FS) { schemehook.SetFrontend(fsys) }
 
 // FileServer serves files from fsys and falls back to index.html for
 // unknown paths without an extension, so client side routers work. Files
@@ -58,9 +48,7 @@ func FileServer(fsys fs.FS) http.Handler {
 
 // frontendHandler serves mygo:// when the app has no handler of its own.
 func frontendHandler() http.Handler {
-	frontend.Lock()
-	fsys := frontend.fsys
-	frontend.Unlock()
+	fsys := schemehook.Frontend()
 	if fsys == nil {
 		return http.HandlerFunc(noFrontend)
 	}

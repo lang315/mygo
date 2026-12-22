@@ -4,8 +4,6 @@ import (
 	"testing"
 )
 
-const longLine = "The quick brown fox jumps over the lazy dog while the careful reader checks that every word of this sentence stays in view."
-
 // Under fit scrolling the width stays the dialog's: a long Label wraps at it.
 // (Bounds are clipped to the viewport, so its width says nothing: its lines do.)
 func TestFitScrollKeepsTheDialogsWidthAndWrapsLabels(t *testing.T) {

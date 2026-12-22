@@ -101,9 +101,28 @@ func TestHttpliteDoesNotImportNetHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pkg := range strings.Fields(string(out)) {
+	for pkg := range strings.FieldsSeq(string(out)) {
 		if pkg == "net/http" || strings.HasPrefix(pkg, "net/http/") {
 			t.Errorf("package httplite depends on %s", pkg)
+		}
+	}
+}
+
+// TestParseTimeIsNetHTTPs: ParseTime reads what http.ParseTime reads, and
+// refuses what it refuses.
+func TestParseTimeIsNetHTTPs(t *testing.T) {
+	for _, text := range []string{
+		"Sun, 06 Nov 1994 08:49:37 GMT",
+		"Sunday, 06-Nov-94 08:49:37 GMT",
+		"Sun Nov  6 08:49:37 1994",
+		"Sun, 06 Nov 1994 08:49:37 +0100",
+		"yesterday",
+		"",
+	} {
+		want, wantErr := http.ParseTime(text)
+		got, err := ParseTime(text)
+		if !got.Equal(want) || (err != nil) != (wantErr != nil) {
+			t.Errorf("ParseTime(%q) = %v, %v; net/http: %v, %v", text, got, err, want, wantErr)
 		}
 	}
 }

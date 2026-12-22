@@ -46,7 +46,7 @@ func TestTrayPopoverToggle(t *testing.T) {
 			return
 		}
 		win := mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Gap: 4, Width: 200, Height: 120,
-			Focusable: true, Shadow: true, Popover: true, Content: ui.View(func(c *ui.Context) {})})
+			Focusable: true, Shadow: true, Popover: true, Content: ui.View(func() {})})
 		panel = win
 		shown.Store(win)
 		opened.Add(1)
@@ -419,4 +419,84 @@ func TestTrayMenuOnDesktop(t *testing.T) {
 	eventually(t, "the next click on the icon opened the menu", func() bool { s, _ := shown(); return s })
 	mygo.RunOnMain(darwin.TestDismissTrayMenu)
 	eventually(t, "the menu closed", func() bool { s, _ := shown(); return !s })
+}
+
+// TestTrayRemovable checks that TrayOptions.Removable sets
+// NSStatusItemBehaviorRemovalAllowed (without TerminationOnRemoval), that
+// SetVisible updates Visible and fires OnVisibleChange via KVO, and that
+// Destroy detaches the observer cleanly while keeping saved visibility.
+func TestTrayRemovable(t *testing.T) {
+	const name = "e2e.removable"
+	mygo.RunOnMain(func() { darwin.TestClearStatusItemVisible(name) })
+	defer mygo.RunOnMain(func() { darwin.TestClearStatusItemVisible(name) })
+
+	tray, err := mygo.NewTray(mygo.TrayOptions{ID: name, Icon: squarePNG(), Removable: true})
+	if err != nil {
+		t.Skip("no tray: ", err)
+	}
+	waitTrayLaidOut(t, tray)
+
+	var behavior uintptr
+	var ok bool
+	mygo.RunOnMain(func() { behavior, ok = darwin.TestStatusItemBehavior(name) })
+	if !ok {
+		tray.Destroy()
+		t.Fatal("tray item not found in backend")
+	}
+	const removalAllowed uintptr = 1 << 1
+	const terminationOnRemoval uintptr = 1 << 2
+	if behavior&removalAllowed == 0 {
+		tray.Destroy()
+		t.Fatalf("status item behavior = %#x, missing NSStatusItemBehaviorRemovalAllowed (%#x)", behavior, removalAllowed)
+	}
+	if behavior&terminationOnRemoval != 0 {
+		tray.Destroy()
+		t.Fatalf("status item behavior = %#x, must not set NSStatusItemBehaviorTerminationOnRemoval", behavior)
+	}
+	if !tray.Visible() {
+		tray.Destroy()
+		t.Fatal("Visible() = false on a fresh removable tray")
+	}
+
+	changes := make(chan bool, 4)
+	off := tray.OnVisibleChange(func(visible bool) { changes <- visible })
+	defer off()
+
+	tray.SetVisible(false)
+	if got := wait.For(t, "OnVisibleChange for hiding", changes); got {
+		tray.Destroy()
+		t.Fatalf("OnVisibleChange = %v after SetVisible(false), want false", got)
+	}
+	if tray.Visible() {
+		tray.Destroy()
+		t.Fatal("Visible() = true after SetVisible(false)")
+	}
+
+	tray.SetVisible(true)
+	if got := wait.For(t, "OnVisibleChange for showing", changes); !got {
+		tray.Destroy()
+		t.Fatalf("OnVisibleChange = %v after SetVisible(true), want true", got)
+	}
+	if !tray.Visible() {
+		tray.Destroy()
+		t.Fatal("Visible() = false after SetVisible(true)")
+	}
+
+	// Hide, destroy, and verify recreating with the same ID remembers it.
+	tray.SetVisible(false)
+	wait.For(t, "OnVisibleChange for hiding again", changes)
+	tray.Destroy()
+
+	again, err := mygo.NewTray(mygo.TrayOptions{ID: name, Icon: squarePNG(), Removable: true})
+	if err != nil {
+		t.Fatalf("recreate tray: %v", err)
+	}
+	defer again.Destroy()
+	if again.Visible() {
+		t.Fatal("recreated tray with same ID should preserve hidden visibility across Destroy")
+	}
+	again.SetVisible(true)
+	if !again.Visible() {
+		t.Fatal("SetVisible(true) did not restore hidden tray")
+	}
 }

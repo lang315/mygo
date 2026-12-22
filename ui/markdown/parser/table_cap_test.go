@@ -80,6 +80,11 @@ func TestTablePaddingCapIncremental(t *testing.T) {
 	d.Edit(0, 0, "a\n\n")
 	check("paragraph inserted", d)
 
+	// Set again, the count starts over.
+	d.Set(src)
+	d.Set(src)
+	check("set again", d)
+
 	// Far under the cap, an edit keeps the tables after it.
 	small := Parse("a\n\n" + wideTable(10, 10) + "\nb\n\n" + wideTable(10, 10))
 	small.Edit(0, 1, "c")

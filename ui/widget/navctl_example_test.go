@@ -1,7 +1,7 @@
 package widget_test
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget"
 )
 
@@ -40,12 +40,5 @@ func ExampleAccordion() {
 // The snippets of docs/ui/widget/coloredit.md, which must compile.
 func ExampleColorEdit() {
 	var tint *widget.ColorEditWidget
-	tint = widget.ColorEdit().SetColor(ui.Hex("#3b82f6")).OnChange(func() { _ = tint.Color() })
-}
-
-// The snippets of docs/ui/widget/textbox-suggestions.md, which must compile.
-func ExampleTextBoxWidget_SetSuggestions() {
-	city := widget.TextBox().SetSuggestions("Hanoi", "Hue", "Da Nang")
-	recent := widget.TextBox().SetMRU(10) // remembers the last 10 entries
-	_, _ = city, recent
+	tint = widget.ColorEdit().SetColor(style.Hex("#3b82f6")).OnChange(func() { _ = tint.Color() })
 }

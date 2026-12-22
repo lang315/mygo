@@ -1,7 +1,6 @@
 package widget
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -188,14 +187,6 @@ func TestFontDialogShowsTheSampleTextItIsGiven(t *testing.T) {
 	}
 	dt.Find(ByLabel("Cancel")).Click()
 	<-done
-}
-
-func manyFamilies() []ui.FontFamily {
-	var many []ui.FontFamily
-	for i := range 300 {
-		many = append(many, ui.FontFamily{Name: fmt.Sprintf("Fam%03d", i)})
-	}
-	return many
 }
 
 func TestFontDialogScrollsToTheCurrentFamilyWhenItOpens(t *testing.T) {

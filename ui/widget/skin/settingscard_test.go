@@ -3,21 +3,14 @@ package skin
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 )
 
-// cardForm is SettingsRows of two sections of one row each: no divider, so
-// the column x 200 crosses only the cards' edges.
-func cardForm() *widget.FieldsWidget {
-	return widget.Fields().SettingsRows().
-		Section("Alpha").Row("One", widget.Switch()).
-		Section("Beta").Row("Two", widget.Switch())
-}
-
 // edges returns the y and thickness of each line of color c in the column
 // x 200: the top and bottom of each card.
-func edges(tt *widget.Tester, c ui.Color) (ys, ws []int) {
+func edges(tt *widget.Tester, c style.Color) (ys, ws []int) {
 	img := tt.Image()
 	for y := img.Bounds().Min.Y; y < img.Bounds().Max.Y; y++ {
 		if dist(colorAt(img, 200, y), c) > 8 {
@@ -33,9 +26,17 @@ func edges(tt *widget.Tester, c ui.Color) (ys, ws []int) {
 }
 
 // pageOf is the color at the window's bottom left, below the form.
-func pageOf(tt *widget.Tester) ui.Color {
+func pageOf(tt *widget.Tester) style.Color {
 	img := tt.Image()
 	return colorAt(img, 2, img.Bounds().Max.Y-3)
+}
+
+// cardForm is SettingsRows of two sections of one row each: no divider, so
+// the column x 200 crosses only the cards' edges.
+func cardForm() *widget.FieldsWidget {
+	return widget.Fields().SettingsRows().
+		Section("Alpha").Row("One", widget.Switch()).
+		Section("Beta").Row("Two", widget.Switch())
 }
 
 // P2b case 12: HighContrast and Classic, light and dark, pass Check, and

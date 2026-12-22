@@ -15,7 +15,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
-	"github.com/egoist/mygo/ui/widget"
 )
 
 // a 4 by 4 JPEG
@@ -40,13 +39,6 @@ func TestDecodeBitmapNamesTheImport(t *testing.T) {
 	}
 	if _, err := ui.DecodeBitmapConfig(jpeg(t)); !namesTheImport(err) {
 		t.Errorf("DecodeBitmapConfig of a JPEG: %v", err)
-	}
-}
-
-// ImageList.Add reads the size of an image first: its error names the import too.
-func TestImageListAddNamesTheImport(t *testing.T) {
-	if err := widget.ImageList(16).Add("photo", jpeg(t)); !namesTheImport(err) {
-		t.Errorf("ImageList.Add of a JPEG: %v", err)
 	}
 }
 

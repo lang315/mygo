@@ -4,6 +4,7 @@ package windows
 
 import (
 	"cmp"
+	"encoding/binary"
 	"math"
 	"slices"
 	"unsafe"
@@ -32,6 +33,7 @@ var (
 	iidICoreWebView2CompositionController2 = guid("0b6a3d24-49cb-4806-ba20-b5e0734a7b26")
 	iidICoreWebView2CompositionController3 = guid("9570570e-4d76-4361-9ee1-f04d0dbdfb1e")
 	iidICoreWebView2Environment4           = guid("20944379-6dcf-41d6-a0a0-abc0fc50de0d")
+	iidIDXGISwapChain1                     = guid("790a45f7-0d42-4876-983a-0a55cfe6f4aa")
 )
 
 // Vtable indices, from WebView2.h and dcomp.h.
@@ -145,6 +147,37 @@ func (l *webLayer) free() {
 	}
 }
 
+// roundCornersXY cuts w.webVis in its local space with separate x and y corner
+// radii (used when webVis has a non-unit scale, such as an embedded swap chain).
+func (w *window) roundCornersXY(l *webLayer, width, height float32, rx, ry [4]float32) {
+	if rx == [4]float32{} && ry == [4]float32{} {
+		if w.corners != 0 {
+			comCall(w.webVis, dcompVisualSetClipObject, 0)
+			release(w.corners)
+			w.corners = 0
+		}
+		return
+	}
+	if w.corners == 0 {
+		if failed(comCall(l.dcomp, dcompDevCreateRectangleClip, uintptr(unsafe.Pointer(&w.corners)))) {
+			w.corners = 0
+			return
+		}
+		comCall(w.webVis, dcompVisualSetClipObject, w.corners)
+	}
+	c := w.corners
+	comCallFloat32(c, rectClipSetLeft, 0)
+	comCallFloat32(c, rectClipSetTop, 0)
+	comCallFloat32(c, rectClipSetRight, width)
+	comCallFloat32(c, rectClipSetBottom, height)
+	// The setters' order goes around by the bottom-left first.
+	order := [4]int{0, 1, 3, 2}
+	for i, idx := range order {
+		comCallFloat32(c, rectClipSetTopLeftRadius+4*i, rx[idx])   // x
+		comCallFloat32(c, rectClipSetTopLeftRadius+4*i+2, ry[idx]) // y
+	}
+}
+
 // toPage converts a point of the surface, in pixels, to the web view's,
 // as its composition controller takes them.
 func (w *window) toPage(x, y int32) (int32, int32) {
@@ -152,25 +185,34 @@ func (w *window) toPage(x, y int32) (int32, int32) {
 	return int32(math.Round(float64((float32(x) - w.pageAt[0]) / sx))), int32(math.Round(float64((float32(y) - w.pageAt[1]) / sy)))
 }
 
+// ensureWebLayer makes the DirectComposition layer of the surface, the first
+// view shown through it needing one.
+func (s *surface) ensureWebLayer() error {
+	if s.layer != nil {
+		return nil
+	}
+	l, err := newWebLayer(s.hwnd)
+	if err != nil {
+		return err
+	}
+	s.layer = l
+	if !s.w.noRedirect {
+		// The frames show through DirectComposition from now on, over
+		// the web views, with their alpha: the content makes its
+		// renderer again (Native), and frames drawn in memory go
+		// through the compositor.
+		s.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
+		procInvalidateRectW.Call(s.hwnd, 0, 0)
+	}
+	return nil
+}
 func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler) (platform.WebView, error) {
 	b := s.w.b
 	if err := b.startEnvironment(o); !webViewBuilt || err != nil {
 		return nil, err
 	}
-	if s.layer == nil {
-		l, err := newWebLayer(s.hwnd)
-		if err != nil {
-			return nil, err
-		}
-		s.layer = l
-		if !s.w.noRedirect {
-			// The frames show through DirectComposition from now on, over
-			// the web views, with their alpha: the content makes its
-			// renderer again (Native), and frames drawn in memory go
-			// through the compositor.
-			s.send(platform.SurfaceEvent{Kind: platform.SurfaceRenew})
-			procInvalidateRectW.Call(s.hwnd, 0, 0)
-		}
+	if err := s.ensureWebLayer(); err != nil {
+		return nil, err
 	}
 	v := &window{
 		b: b, h: h, opts: o, host: s.w, zoom: 1,
@@ -182,6 +224,9 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 	}
 	// Only apps with web views in native UI link the script of their keys.
 	forwardKeys = (*window).forwardUnhandledKeys
+	if o.ScrollToContainer {
+		placeBand = (*window).placeBand
+	}
 	v.clipVis, v.webVis = s.layer.visual(), s.layer.visual()
 	comCall(v.clipVis, dcompVisualAddVisual, v.webVis, 1, 0)
 	s.w.webViews = append(s.w.webViews, v)
@@ -281,6 +326,51 @@ func (w *window) pagePoint(pt uintptr) uintptr {
 
 const dcompVisualRemoveAllVisuals = 18
 
+// dxgiSwapChain1GetDesc1 is the vtable slot for IDXGISwapChain1::GetDesc1
+// (IUnknown 0..2, IDXGIObject 3..6, IDXGIDeviceSubObject 7, IDXGISwapChain 8..17, GetDesc1 18).
+const dxgiSwapChain1GetDesc1 = 18
+
+// syncEmbeddedShown hides the web views of a host minimized, and shows
+// them again once it is restored, the keyboard back in the one that had
+// it.
+func (w *window) syncEmbeddedShown() {
+	for _, v := range w.webViews {
+		if v.controller == 0 || v.closed {
+			continue
+		}
+		if !w.seen() {
+			v.refocus = v.focused
+		}
+		v.putIsVisible()
+		if w.seen() && v.refocus {
+			v.refocus = false
+			if w.IsFocused() {
+				v.focusWebView()
+			}
+		}
+	}
+}
+
+// contentSize returns the pixel size of the content (an IDXGISwapChain1) shown
+// in webVis, or 0 when the content is not a swap chain or cannot be queried.
+func (w *window) contentSize() (int32, int32) {
+	if w.content == 0 {
+		return 0, 0
+	}
+	sc1 := queryInterface(w.content, &iidIDXGISwapChain1)
+	if sc1 == 0 {
+		return 0, 0
+	}
+	defer release(sc1)
+	// DXGI_SWAP_CHAIN_DESC1 is 48 bytes on both 32-bit and 64-bit Windows;
+	// its first two UINT fields are Width and Height.
+	var desc [48]byte
+	if failed(comCall(sc1, dxgiSwapChain1GetDesc1, uintptr(unsafe.Pointer(&desc[0])))) {
+		return 0, 0
+	}
+	return int32(binary.LittleEndian.Uint32(desc[0:4])), int32(binary.LittleEndian.Uint32(desc[4:8]))
+}
+
 // webViewAt returns the web view that takes the pointer at x, y in the
 // surface, in DIPs.
 func (s *surface) webViewAt(x, y float64) *window {
@@ -344,7 +434,7 @@ func (s *surface) forwardMouse(m uint32, wp, lp uintptr) bool {
 			procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
 			s.tracking = true
 		}
-		s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: x, Y: y, Mods: mods()})
+		s.mouseMoved(lp)
 	case wmLButtonDown, wmLButtonDblClk, wmRButtonDown, wmRButtonDblClk, wmMButtonDown, wmMButtonDblClk, wmXButtonDown, wmXButtonDblClk:
 		if s.webCapture == nil {
 			s.webCapture = v
@@ -458,6 +548,13 @@ func (w *window) closeWebView() {
 	release(w.comp3)
 	release(w.uia)
 	w.comp, w.comp3, w.uia = 0, 0, 0
+	if w.content != 0 {
+		if w.webVis != 0 {
+			comCall(w.webVis, dcompVisualSetContent, 0)
+		}
+		release(w.content)
+		w.content = 0
+	}
 	if s != nil {
 		if s.webHover == w {
 			s.webHover = nil

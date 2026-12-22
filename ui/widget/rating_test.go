@@ -12,7 +12,7 @@ import (
 func clickStar(tt *Tester, i int) {
 	b := tt.Find(ByRole(ui.RoleSlider)).Bounds()
 	gap := ui.LightTheme().Space(0.5)
-	tt.ClickAt(b.X+float32(i-1)*(b.H+gap)+b.H/2, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: b.X + float32(i-1)*(b.H+gap) + b.H/2, Y: b.Y + b.H/2})
 	tt.Settle()
 }
 

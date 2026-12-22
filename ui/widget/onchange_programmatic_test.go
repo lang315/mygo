@@ -1,7 +1,6 @@
 package widget
 
 import (
-	"github.com/egoist/mygo/ui"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -83,17 +82,5 @@ func TestSettersDoNotRunOnChange(t *testing.T) {
 				t.Fatalf("OnChange ran %d times for a setter", got)
 			}
 		})
-	}
-}
-
-// The text of a field is not among a tester's Texts; its node holds it.
-func TestTesterTextsLeaveOutFieldValues(t *testing.T) {
-	tt := tester(t, VBox(2).Add(TextBox().SetText("in a field"), Label("a label"), MultilineTextBox().SetText("in an area")))
-	if !tt.HasText("a label") || tt.HasText("in a field") || tt.HasText("in an area") {
-		t.Fatalf("texts %q", tt.Texts())
-	}
-	tw := NewTester(t, TextBox().SetText("in a field"), 300, 100)
-	if got := tw.Find(ByRole(ui.RoleTextField)).Value(); got != "in a field" {
-		t.Fatalf("value %q", got)
 	}
 }

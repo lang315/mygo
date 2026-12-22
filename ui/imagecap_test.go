@@ -83,23 +83,6 @@ func TestAPNGRefusesHugeHeader(t *testing.T) {
 	}
 }
 
-// A template menu icon is tinted from its own decode, which has the cap of
-// DecodeBitmap too: one pixel past MaxImagePixels is refused from the header.
-func TestMenuIconRefusesHugeTemplate(t *testing.T) {
-	data := grayPNG(t, 8193, 8192)
-	var b *Bitmap
-	n := allocated(func() { b = menuIconBitmap(&platform.MenuIcon{PNG: data, Template: true}, Color{A: 255}) })
-	if b != nil {
-		t.Error("a template icon of MaxImagePixels+1 decoded")
-	}
-	if n > 64<<20 {
-		t.Errorf("refusing a template icon of MaxImagePixels+1 allocated %d MB", n>>20)
-	}
-	if menuIconBitmap(&platform.MenuIcon{PNG: grayPNG(t, 64, 64), Template: true}, Color{A: 255}) == nil {
-		t.Error("a 64×64 template icon did not decode")
-	}
-}
-
 func TestDecodeBitmapRefusesHugeImage(t *testing.T) {
 	data := grayPNG(t, 20000, 20000)
 	var err error
@@ -130,5 +113,24 @@ func TestDecodeBitmapRefusesHugeImage(t *testing.T) {
 	}
 	if w, h := bm.Size(); w != 4096 || h != 4096 {
 		t.Errorf("a 4096×4096 PNG decoded to %d×%d", w, h)
+	}
+}
+
+// A menu's icon is decoded apart from DecodeBitmap, and has its cap too: one
+// past MaxImagePixels is refused from the header.
+func TestMenuIconRefusesHugeImage(t *testing.T) {
+	data := grayPNG(t, 8193, 8192)
+	for _, template := range []bool{false, true} {
+		var b *Bitmap
+		n := allocated(func() { b = decodeMenuIcon(&platform.MenuIcon{PNG: data, Template: template}) })
+		if b != nil {
+			t.Errorf("an icon past MaxImagePixels decoded (template %v)", template)
+		}
+		if n > 64<<20 {
+			t.Errorf("refusing an icon past MaxImagePixels allocated %d MB (template %v)", n>>20, template)
+		}
+		if decodeMenuIcon(&platform.MenuIcon{PNG: grayPNG(t, 64, 64), Template: template}) == nil {
+			t.Errorf("a 64×64 icon did not decode (template %v)", template)
+		}
 	}
 }

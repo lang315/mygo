@@ -384,13 +384,13 @@ free width. The other axis of each does nothing.
 | `bg-gradient-to-r`, `from-*`, `to-*` | | `Style.Gradient` in Go |
 | `blur-*` | | `Style.Blur(sigma)` in Go: it blurs the control and its children |
 | `backdrop-blur-*` | `Style.Blur` blurs the control itself; nothing blurs what is behind it | none |
-| `p-[13px]`, `w-[200px]`, `text-[#123456]` | no arbitrary values | the `Style` method in Go: `Padding(3.25)` (theme units), `Width(200)` (DIPs), `TextColor(widget.Fixed(ui.RGB(18, 52, 86)))` |
+| `p-[13px]`, `w-[200px]`, `text-[#123456]` | no arbitrary values | the `Style` method in Go: `Padding(3.25)` (theme units), `Width(200)` (DIPs), `TextColor(widget.Fixed(style.RGB(18, 52, 86)))` |
 | `ring`, `ring-N`, `outline-*` | the focus ring is the control's | drawn by the control in the theme's `focus` color |
 | `sm:`, `md:`, `lg:`, `group-hover:`, `first:` | no breakpoints or relations between elements | `hover:`, `active:`, `focus:`, `disabled:`, `selected:`, `dark:` only |
 | `transition-all`, `ease-*`, `delay-*` | one transition, of the background, border and text colors | `transition` with `duration-N` |
-| `underline`, `line-through` | text decoration is not in `Style` | `Label.Rich(ui.Span{Text: s, Underline: true})`, `Strikethrough: true` |
-| `tracking-*` | | `ui.Span{LetterSpacing: …}`, or `Element.LetterSpacing` in `widget.Custom` |
-| `leading-*` | | `Element.LineHeight(multiple)` in `widget.Custom` |
+| `underline`, `line-through` | text decoration is not in `Style` | `Label.Rich(ui.Span{Text: s, Style: style.Underline(true)})`, `style.Strikethrough(true)` |
+| `tracking-*` | | `ui.Span{Style: style.LetterSpacing(…)}`, or the `style.LetterSpacing` attribute in `widget.Custom` |
+| `leading-*` | | the `style.LineHeight(multiple)` attribute in `widget.Custom` |
 | `uppercase`, `lowercase`, `capitalize` | no text transform | `strings.ToUpper(s)` and the like |
 
 ```tw-bad

@@ -8,7 +8,7 @@ import (
 )
 
 func TestCustomBuildsItsElements(t *testing.T) {
-	tt := tester(t, Custom(func(c *ui.Context) ui.Element { return ui.Text(c, "drawn") }))
+	tt := tester(t, Custom(func(c *ui.Context) ui.Element { return ui.Text("drawn") }))
 	if !tt.HasText("drawn") {
 		t.Fatalf("no drawn in %q", tt.Texts())
 	}
@@ -27,7 +27,7 @@ func TestCustomNilOrZeroShowsNothing(t *testing.T) {
 }
 
 func TestCustomHasCommonMethods(t *testing.T) {
-	cw := Custom(func(c *ui.Context) ui.Element { return ui.Text(c, "x") })
+	cw := Custom(func(c *ui.Context) ui.Element { return ui.Text("x") })
 	tt := tester(t, cw)
 	cw.SetVisible(false)
 	tt.Frame()
@@ -46,7 +46,7 @@ type gauge struct {
 func newGauge() *gauge {
 	g := &gauge{}
 	g.CustomWidget = Custom(func(c *ui.Context) ui.Element {
-		return ui.Text(c, "value "+strconv.Itoa(g.value))
+		return ui.Text("value " + strconv.Itoa(g.value))
 	})
 	return g
 }

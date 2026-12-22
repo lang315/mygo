@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -23,7 +23,7 @@ func withFloor(s *Skin, f float64) *Skin {
 // the dark Text, far over 7:1, is not reported.
 func TestCheckUsesSkinFloor(t *testing.T) {
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
-	l.Text = ui.Hex("#6b7280") // 4.83:1 on white
+	l.Text = style.Hex("#6b7280") // 4.83:1 on white
 	if err := New("X", l, d).Check(); err != nil && strings.Contains(err.Error(), "Text on Background:") {
 		t.Errorf("at the floor 4.5, Check reports Text on Background: %v", err)
 	}
@@ -57,14 +57,14 @@ func TestCalmFloorUnchanged(t *testing.T) {
 func TestWithAccentMeetsFloor(t *testing.T) {
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
 	l.TextMuted, d.TextMuted = l.Text, d.Text
-	base := withFloor(New("X", l, d), 7).WithAccent(ui.Hex("#1c71d8")).Tokens(false).Accent.Base
+	base := withFloor(New("X", l, d), 7).WithAccent(style.Hex("#1c71d8")).Tokens(false).Accent.Base
 	if k := contrastOf(white, base); k < 7 {
 		t.Errorf("WithAccent(#1c71d8) at the floor 7 gives the base %v, white on it %.2f:1, want 7", hexOf(base), k)
 	}
 	if lum, _ := lightChroma(base); lum < 0.2 {
 		t.Errorf("WithAccent(#1c71d8) at the floor 7 gives the base %v, Oklab lightness %.2f: the search ran to black", hexOf(base), lum)
 	}
-	if base := Calm.WithAccent(ui.Hex("#1c71d8")).Tokens(false).Accent.Base; base != ui.Hex("#1c71d8") {
+	if base := Calm.WithAccent(style.Hex("#1c71d8")).Tokens(false).Accent.Base; base != style.Hex("#1c71d8") {
 		t.Errorf("WithAccent(#1c71d8) at Calm's floor gives %v, want #1c71d8 kept", hexOf(base))
 	}
 }
@@ -75,7 +75,7 @@ func TestFloorSurvivesWith(t *testing.T) {
 	for name, c := range map[string]*Skin{
 		"WithPalette": s.WithPalette(Teal),
 		"WithDensity": s.WithDensity(Compact),
-		"WithAccent":  s.WithAccent(ui.Hex("#7c3aed")),
+		"WithAccent":  s.WithAccent(style.Hex("#7c3aed")),
 		"WithLooks":   s.WithLooks(Looks{Button: "border"}),
 	} {
 		if f := c.textFloor(); f != 7 {

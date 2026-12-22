@@ -25,15 +25,6 @@ func fileTree() *TreeViewWidget[tnode, string] {
 	return t
 }
 
-// lockHeld reports whether the package lock is held, by the caller.
-func lockHeld() bool {
-	if mu.TryLock() {
-		mu.Unlock()
-		return false
-	}
-	return true
-}
-
 // arrow returns where the arrow of the top-level row showing text is. Find
 // gives the whole row, not its text: the row has 8 DIPs of padding, then the
 // arrow, 16 wide.
@@ -43,11 +34,6 @@ func arrow(t *testing.T, tt *ui.Tester, text string) (x, y float32) {
 	return r.X + 16, r.Y + r.H/2
 }
 
-func shows(tt *ui.Tester, text string) bool {
-	_, ok := tt.Find(text)
-	return ok
-}
-
 func TestTreeViewShowsTheRootsAndOpensTheChildrenWithTheArrow(t *testing.T) {
 	tv := fileTree()
 	tt := tester(t, tv)
@@ -55,7 +41,7 @@ func TestTreeViewShowsTheRootsAndOpensTheChildrenWithTheArrow(t *testing.T) {
 		t.Fatalf("closed tree shows %q: want Alpha and Beta only", tt.Texts())
 	}
 	x, y := arrow(t, tt, "Alpha")
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if !shows(tt, "Alpha one") || !shows(tt, "Alpha two") || !tv.IsExpanded("A") {
 		t.Fatalf("after the arrow click: %q, expanded %v", tt.Texts(), tv.Expanded())
@@ -93,7 +79,7 @@ func TestTreeViewLazyNodeFiresOnExpandOnceAndShowsLoadingUntilSetChildren(t *tes
 		OnExpand(func(k string) { expanded <- k })
 	tt := tester(t, tv)
 	x, y := arrow(t, tt, "Alpha")
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if got := soon(t, expanded); got != "A" {
 		t.Fatalf("OnExpand got %q", got)
@@ -115,7 +101,7 @@ func TestTreeViewOnExpandFiresOnceWhileTheLoadIsPending(t *testing.T) {
 	tt := tester(t, tv)
 	toggle := func() {
 		x, y := arrow(t, tt, "Alpha")
-		tt.ClickAt(x, y)
+		tt.ClickAt(ui.Point{X: x, Y: y})
 		tt.Frame()
 	}
 	toggle() // open: the load starts
@@ -296,7 +282,7 @@ func TestTreeViewSetHasChildrenOnAnOpenNodeAsksToLoadOnce(t *testing.T) {
 	quiet(t, events, "a refresh of the roots and SetHasChildren while the load was pending")
 	for range 2 { // closes and opens
 		x, y := arrow(t, tt, "Alpha")
-		tt.ClickAt(x, y)
+		tt.ClickAt(ui.Point{X: x, Y: y})
 		tt.Frame()
 	}
 	quiet(t, events, "closing and opening a node with a load pending")
@@ -320,7 +306,7 @@ func TestTreeViewLoadFailedLetsTheUserRetryByReopening(t *testing.T) {
 	tt := tester(t, tv)
 	toggle := func() {
 		x, y := arrow(t, tt, "Alpha")
-		tt.ClickAt(x, y)
+		tt.ClickAt(ui.Point{X: x, Y: y})
 		tt.Frame()
 	}
 	toggle() // open: asks
@@ -459,14 +445,14 @@ func TestTreeViewChoosesOneNodeWhateverTheModifiers(t *testing.T) {
 	tv := fileTree().OnSelect(func(k string, ok bool) { selected <- fmt.Sprint(k, ok) })
 	tt := tester(t, tv)
 	click(t, tt, "Alpha")
-	if err := tt.ClickWith(ui.Cmd, "Beta"); err != nil {
+	if err := clickWith(tt, ui.Cmd, "Beta"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if k, _ := tv.Selected(); k != "B" {
 		t.Fatalf("Cmd-click added Beta to Alpha: Selected %q", k)
 	}
-	if err := tt.ClickWith(ui.Shift, "Alpha"); err != nil {
+	if err := clickWith(tt, ui.Shift, "Alpha"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -506,7 +492,7 @@ func TestTreeViewCheckBoxesReportTheUsersChecks(t *testing.T) {
 	tv := fileTree().CheckBoxes().OnCheck(func(k string, on bool) { checked <- fmt.Sprint(k, on) })
 	tt := tester(t, tv)
 	r := find(t, tt, "Beta")
-	tt.ClickAt(r.X+38, r.Y+r.H/2) // the box, after the arrow and its gap
+	tt.ClickAt(ui.Point{X: r.X + 38, Y: r.Y + r.H/2}) // the box, after the arrow and its gap
 	tt.Frame()
 	if got := soon(t, checked); got != "Btrue" {
 		t.Fatalf("OnCheck got %q (Checked %v)", got, tv.Checked())
@@ -764,7 +750,7 @@ func TestTreeViewAltClickOpensAllInsideAndAsksForEachLoad(t *testing.T) {
 	tv.OnExpand(func(k string) { expanded <- k })
 	tt := tester(t, tv)
 	x, y := arrow(t, tt, "Alpha")
-	tt.ClickAtWith(ui.Alt, x, y)
+	clickAtWith(tt, ui.Alt, x, y)
 	tt.Frame()
 	got := []string{soon(t, expanded), soon(t, expanded)}
 	slices.Sort(got)
@@ -788,7 +774,7 @@ func TestTreeViewAppCascadesChecksInOnCheck(t *testing.T) {
 	tv.Expand("A")
 	tt := tester(t, tv)
 	r := find(t, tt, "Alpha")
-	tt.ClickAt(r.X+38, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 38, Y: r.Y + r.H/2})
 	tt.Frame()
 	soon(t, done)
 	if got := tv.Checked(); !slices.Equal(got, []string{"A", "A1", "A2"}) {

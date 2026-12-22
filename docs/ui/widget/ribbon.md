@@ -220,8 +220,8 @@ styles.OnSelect(func(i int) { apply(i) })
 - In RTL the items run from the right, the buttons at the left end, and
   Right and Left mirror in the grid.
 - The look: the gallery is lined with the theme's `Border`; the item
-  selected is filled as a selected row (the theme's `RowSelected`, or its
-  `Accent`), and an item under the pointer with `SurfaceHover`. The
+  selected is filled as a selected row (the skin's `RowSelected`, or the
+  theme's `Accent`), and an item under the pointer with `SurfaceHover`. The
   drop-down is a combo box's.
 - The gallery is a control of the ribbon as any: `SetDisabled` disables it
   and closes its drop-down, which closes too when its tab is no longer

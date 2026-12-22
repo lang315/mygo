@@ -8,12 +8,12 @@ import (
 )
 
 func spinNames(tt *ui.Tester) (fields, buttons []string) {
-	for _, n := range tt.Nodes() {
+	for _, n := range tt.AccessAll() {
 		switch n.Role {
 		case ui.RoleTextField:
-			fields = append(fields, n.Label)
+			fields = append(fields, n.Name)
 		case ui.RoleButton:
-			buttons = append(buttons, n.Label)
+			buttons = append(buttons, n.Name)
 		}
 	}
 	return
@@ -23,8 +23,8 @@ func spinNames(tt *ui.Tester) (fields, buttons []string) {
 // is exactly label: Find matches only drawn text, never such labels.
 func node(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
-		if n.Label == label {
+	for _, n := range tt.AccessAll() {
+		if n.Name == label {
 			return n.Bounds
 		}
 	}
@@ -36,7 +36,7 @@ func node(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 func clickNode(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	b := node(t, tt, label)
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tt.Frame()
 }
 
@@ -51,9 +51,9 @@ func TestRangeSpinFieldsAreToldApartByAssistiveTechnology(t *testing.T) {
 		t.Errorf("buttons %q, want %q", buttons, want)
 	}
 	// Told apart, a button steps its own number.
-	for _, n := range tt.Nodes() {
-		if n.Label == "maximum Increase" {
-			tt.ClickAt(n.Bounds.X+n.Bounds.W/2, n.Bounds.Y+n.Bounds.H/2)
+	for _, n := range tt.AccessAll() {
+		if n.Name == "maximum Increase" {
+			tt.ClickAt(ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2})
 		}
 	}
 	tt.Frame()

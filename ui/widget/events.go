@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/mainwait"
 )
 
 // The event goroutine runs the handlers of every widget, one at a time.
@@ -92,7 +93,9 @@ func Invoke(fn func()) {
 		}()
 		fn()
 	})
+	end := mainwait.Begin()
 	<-done
+	end()
 	if panicked {
 		panic(value)
 	}
@@ -150,6 +153,13 @@ func run(fn func()) {
 // the dialog's own buttons work. It panics on the main thread.
 func block(name string, done <-chan struct{}) {
 	notMain(name)
+	// What closes done may need the main thread, which a Tester's turn at
+	// the signals' graph is lent to meanwhile (mainwait).
+	defer mainwait.Begin()()
+	blockOn(done)
+}
+
+func blockOn(done <-chan struct{}) {
 	if !onEvents() {
 		<-done
 		return

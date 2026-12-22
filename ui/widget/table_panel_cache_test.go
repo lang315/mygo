@@ -21,7 +21,7 @@ func TestPanelCountsAreNotFormattedAgainWhenNothingChanged(t *testing.T) {
 			tt.Frame()
 			allocs := allocrun.Least(50, func() {
 				mu.Lock()
-				tb.counts()
+				tb.counts("en")
 				mu.Unlock()
 			})
 			if allocs != 0 {
@@ -45,7 +45,8 @@ func TestPanelCountsFollowTheirChanges(t *testing.T) {
 	if !tt.HasText("Rows: 3") || !tt.HasText("Checked: 2") {
 		t.Fatalf("after rows and checks changed: %q", tt.Texts())
 	}
-	inLocale(t, "vi")
+	tt.SetLocale("vi")
+	defer tt.SetLocale("")
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("Số dòng: 3") || !tt.HasText("Đã đánh dấu: 2") {
@@ -78,6 +79,8 @@ func TestPanelWordsFollowACatalogRegisteredLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	i18n.Register(c)
+	tt.SetLocale("sw") // as the app tells its windows
+	defer tt.SetLocale("")
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("Lines: 2") {

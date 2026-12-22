@@ -22,12 +22,12 @@ import (
 //
 // Every other character is a literal.
 type mask struct {
-	slots    []slot
+	slots    []maskSlot
 	prompt   rune
 	rejected []rune // the runes the last edit refused
 }
 
-type slot struct {
+type maskSlot struct {
 	lit      rune // a literal's character, 0 for an editable slot
 	required bool
 	accept   func(r rune) bool
@@ -40,7 +40,7 @@ func newMask(spec string, prompt rune) *mask {
 	runes := []rune(spec)
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
-		var s slot
+		var s maskSlot
 		switch r {
 		case '>':
 			conv = unicode.ToUpper
@@ -54,29 +54,29 @@ func newMask(spec string, prompt rune) *mask {
 		case '\\':
 			if i+1 < len(runes) {
 				i++
-				m.slots = append(m.slots, slot{lit: runes[i]})
+				m.slots = append(m.slots, maskSlot{lit: runes[i]})
 			}
 			continue
 		case '0':
-			s = slot{required: true, accept: unicode.IsDigit}
+			s = maskSlot{required: true, accept: unicode.IsDigit}
 		case '9':
-			s = slot{accept: unicode.IsDigit}
+			s = maskSlot{accept: unicode.IsDigit}
 		case '#':
-			s = slot{accept: func(r rune) bool { return unicode.IsDigit(r) || r == ' ' || r == '+' || r == '-' }}
+			s = maskSlot{accept: func(r rune) bool { return unicode.IsDigit(r) || r == ' ' || r == '+' || r == '-' }}
 		case 'L':
-			s = slot{required: true, accept: unicode.IsLetter}
+			s = maskSlot{required: true, accept: unicode.IsLetter}
 		case '?':
-			s = slot{accept: unicode.IsLetter}
+			s = maskSlot{accept: unicode.IsLetter}
 		case 'A':
-			s = slot{required: true, accept: isLetterOrDigit}
+			s = maskSlot{required: true, accept: isLetterOrDigit}
 		case 'a':
-			s = slot{accept: isLetterOrDigit}
+			s = maskSlot{accept: isLetterOrDigit}
 		case '&':
-			s = slot{required: true, accept: func(r rune) bool { return !unicode.IsControl(r) }}
+			s = maskSlot{required: true, accept: func(r rune) bool { return !unicode.IsControl(r) }}
 		case 'C':
-			s = slot{accept: func(r rune) bool { return !unicode.IsControl(r) }}
+			s = maskSlot{accept: func(r rune) bool { return !unicode.IsControl(r) }}
 		default:
-			m.slots = append(m.slots, slot{lit: r})
+			m.slots = append(m.slots, maskSlot{lit: r})
 			continue
 		}
 		s.conv = conv
@@ -87,7 +87,7 @@ func newMask(spec string, prompt rune) *mask {
 
 func isLetterOrDigit(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-func (s slot) editable() bool { return s.lit == 0 }
+func (s maskSlot) editable() bool { return s.lit == 0 }
 
 // cells reads the shown text into the value of each slot: 0 for an empty
 // slot (and the literals, which hold none).

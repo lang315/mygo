@@ -11,7 +11,7 @@ import (
 // one chosen (-1 for none).
 func tabNames(tt *ui.Tester) (names []string, chosen int) {
 	chosen = -1
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleTab {
 			if n.Checked {
 				chosen = len(names)
@@ -183,7 +183,7 @@ func TestTabControlPageKeepsItsStateWhenItsIndexMoves(t *testing.T) {
 // The focus stays on the tab of the page it was on.
 func TestTabControlFocusFollowsItsTab(t *testing.T) {
 	focused := func(tt *ui.Tester) string {
-		for _, n := range tt.Nodes() {
+		for _, n := range nodesOf(tt) {
 			if n.Role == ui.RoleTab && n.Focused {
 				return n.Label
 			}

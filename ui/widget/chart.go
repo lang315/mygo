@@ -3,7 +3,9 @@ package widget
 import (
 	"fmt"
 	"math"
+	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -46,13 +48,10 @@ type ChartWidget struct {
 	series   []ChartSeries
 	selected int
 	onSelect func()
-	hover    int  // the point under the pointer or the keys, -1 for none
-	pointing bool // the pointer was over the pie in the last frame
+	// made counts the changes of the data, the title and the kind: the
+	// chart is made anew at each.
+	made int
 
-	// xs are the fractions of the labels along the plot, kept while the
-	// labels stay (replaced, never changed, so a paint may hold one).
-	xs       []float32
-	xsLabels int
 	// The drawing's scratch, touched only by paints, outside mu: it relies on
 	// every paint of a chart being on the main thread (lock.go), as real
 	// windows paint.
@@ -63,14 +62,14 @@ type ChartWidget struct {
 
 // Chart makes an empty chart of a kind.
 func Chart(kind ChartKind) *ChartWidget {
-	c := &ChartWidget{kind: kind, selected: -1, hover: -1}
+	c := &ChartWidget{kind: kind, selected: -1}
 	c.init(c)
 	return c
 }
 
 // SetTitle names the chart for assistive technology.
 func (c *ChartWidget) SetTitle(s string) *ChartWidget {
-	c.change(func() { c.title = s })
+	c.change(func() { c.title = s; c.made++ })
 	return c
 }
 
@@ -79,7 +78,7 @@ func (c *ChartWidget) SetTitle(s string) *ChartWidget {
 func (c *ChartWidget) SetLabels(labels ...string) *ChartWidget {
 	c.change(func() {
 		c.labels = append([]string(nil), labels...)
-		c.xs = nil
+		c.made++
 		c.clampSelection()
 	})
 	return c
@@ -96,6 +95,7 @@ func (c *ChartWidget) SetSeries(series ...ChartSeries) *ChartWidget {
 		for i, s := range series {
 			c.series[i] = ChartSeries{s.Name, append([]float64(nil), s.Values...)}
 		}
+		c.made++
 		c.clampSelection()
 	})
 	return c
@@ -124,12 +124,21 @@ func (c *ChartWidget) OnSelect(fn func()) *ChartWidget {
 
 // plainChartColors are the series' and slices' colors, in order, without a
 // skin; a skin gives its Chart.
-var plainChartColors = []ui.Color{
-	ui.Hex("#2563eb"), ui.Hex("#16a34a"), ui.Hex("#ea580c"), ui.Hex("#9333ea"),
-	ui.Hex("#0891b2"), ui.Hex("#db2777"), ui.Hex("#ca8a04"), ui.Hex("#4b5563"),
+var plainChartColors = []style.Color{
+	style.Hex("#2563eb"), style.Hex("#16a34a"), style.Hex("#ea580c"), style.Hex("#9333ea"),
+	style.Hex("#0891b2"), style.Hex("#db2777"), style.Hex("#ca8a04"), style.Hex("#4b5563"),
 }
 
-func chartColor(colors []ui.Color, i int) ui.Color { return colors[i%len(colors)] }
+func chartColor(colors []style.Color, i int) style.Color { return colors[i%len(colors)] }
+
+// chartColors are the series' colors under the theme t: the skin's, else
+// plainChartColors.
+func chartColors(t *ui.Theme) []style.Color {
+	if tk := skinhook.Get(t.Dark); tk != nil {
+		return tk.Chart[:]
+	}
+	return plainChartColors
+}
 
 func fmtValue(v float64) string { return fmt.Sprintf("%.4g", v) }
 
@@ -139,65 +148,75 @@ func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 // legendMax is how many entries a legend shows.
 const legendMax = 12
 
-func (c *ChartWidget) build(ctx *ui.Context) ui.Element {
-	t := ctx.Theme()
-	// The drawing and the selection read these copies: the setters replace
-	// the slices, never change them.
-	labels, series, selected := c.labels, c.series, c.selected
-	colors := plainChartColors
-	if tk := skinhook.Get(t.Dark); tk != nil {
-		colors = tk.Chart[:]
-	}
-	pick := -1
-	// The chart draws in its box alone, whatever height it is given.
-	root := ui.Column(ctx).Gap(t.Space(2)).Clip()
-	if c.style.set&pWidth == 0 {
-		// The plot has no width of its own: 160 DIPs keep it readable in a
-		// row, unless the app gives the chart a width.
-		root.MinWidth(160)
-	}
-	root.Children(func() {
-		if c.kind == PieChart {
-			pick = c.buildPie(ctx, labels, series, selected, colors)
-		} else {
-			pick = c.buildPlot(ctx, labels, series, selected, colors)
-		}
-		c.buildLegend(ctx, labels, series, colors)
-	})
-	if pick >= 0 {
-		c.selected = pick
-		if h := c.onSelect; h != nil {
-			Post(h)
-		}
-	}
-	return root
+// remake makes the chart anew as its data, its title or its kind change.
+func (c *ChartWidget) remake(_ *ui.Context, place func()) {
+	ui.DynamicOn(read(&c.core, func() int { return c.made }), func(int) { place() })
 }
 
-func (c *ChartWidget) buildLegend(ctx *ui.Context, labels []string, series []ChartSeries, colors []ui.Color) {
-	t := ctx.Theme()
+func (c *ChartWidget) build(ctx *ui.Context) ui.Element {
+	// The drawing and the selection read these copies: the setters replace
+	// the slices, never change them, and make the chart anew.
+	mu.Lock()
+	kind, title, labels, series := c.kind, c.title, c.labels, c.series
+	mu.Unlock()
+	if title == "" {
+		title = "Chart"
+	}
+	colors := func() []style.Color { skinOf(ctx); return chartColors(ctx.Theme()) }
+	selected := read(&c.core, func() int { return c.selected })
+	pick := func(i int) {
+		mu.Lock()
+		c.selected = i
+		c.changed()
+		mu.Unlock()
+		c.postHandler(&c.onSelect)
+	}
+	// The chart draws in its box alone, whatever height it is given.
+	root := ui.Column().Style(style.Gap(func() float32 { return ctx.Theme().Space(2) }), style.Overflow(style.Clip),
+		style.Dynamic(read(&c.core, func() style.Attr {
+			if c.style.set&pWidth == 0 {
+				// The plot has no width of its own: 160 DIPs keep it readable
+				// in a row, unless the app gives the chart a width.
+				return style.MinWidth(160)
+			}
+			return style.Attr{}
+		})))
+	return root.Children(func() {
+		if kind == PieChart {
+			c.buildPie(ctx, title, labels, series, selected, pick)
+		} else {
+			c.buildPlot(ctx, kind, title, labels, series, selected, pick)
+		}
+		buildLegend(ctx, kind, labels, series, colors)
+	})
+}
+
+func buildLegend(ctx *ui.Context, kind ChartKind, labels []string, series []ChartSeries, colors func() []style.Color) {
 	items := len(series)
-	if c.kind == PieChart {
+	if kind == PieChart {
 		items = len(labels)
 	} else if items < 2 {
 		return
 	}
 	more := max(items-legendMax, 0)
 	items = min(items, legendMax)
-	ui.Row(ctx).Gap(t.Space(3)).Wrap().Children(func() {
+	small := style.FontSize(func() float32 { return ctx.Theme().FontSize - 1 })
+	ui.Row().Style(style.Gap(func() float32 { return ctx.Theme().Space(3) }), style.Wrap(true)).Children(func() {
 		for i := 0; i < items; i++ {
 			name := ""
-			if c.kind == PieChart {
+			if kind == PieChart {
 				name = labels[i]
 			} else {
 				name = series[i].Name
 			}
-			ui.Row(ctx.Key(i)).Gap(t.Space(1)).AlignItems(ui.Center).Children(func() {
-				ui.Box(ctx).Size(10, 10).Radius(2).Background(chartColor(colors, i))
-				ui.Text(ctx, name).NoWrap().FontSize(t.FontSize - 1)
+			ui.Row().Style(style.Gap(func() float32 { return ctx.Theme().Space(1) }), style.Align(style.Center)).Children(func() {
+				ui.Box().Style(style.Width(10), style.Height(10), style.Radius(2), style.NoShrink(true),
+					style.Background(func() style.Color { return chartColor(colors(), i) }))
+				ui.Text(name).Style(style.NoWrap(true), small)
 			})
 		}
 		if more > 0 {
-			ui.Text(ctx, fmt.Sprintf("+%d more", more)).NoWrap().FontSize(t.FontSize - 1).TextColor(t.TextMuted)
+			ui.Text(fmt.Sprintf("+%d more", more)).Style(style.NoWrap(true), small, style.TextColor(style.Palette.TextMuted))
 		}
 	})
 }
@@ -232,87 +251,112 @@ func axisTicks(x chart.Band, labels []string) []chart.Tick {
 	return out
 }
 
-func (c *ChartWidget) buildPlot(ctx *ui.Context, labels []string, series []ChartSeries, selected int, colors []ui.Color) (picked int) {
-	t := ctx.Theme()
-	picked = -1
+func (c *ChartWidget) buildPlot(ctx *ui.Context, kind ChartKind, name string, labels []string, series []ChartSeries, selected func() int, pick func(int)) {
 	lo, hi := extent(labels, series)
 	y := chart.NewLinear(lo, hi).Nice(4)
 	x := chart.NewBand(labels...).Padding(0.25, 0.1)
-	if c.kind == LineChart {
+	if kind == LineChart {
 		x = chart.NewBand(labels...)
 	}
-	if len(c.xs) != len(labels) || c.xsLabels != len(labels) {
-		c.xs = make([]float32, len(labels))
-		for i := range c.xs {
-			c.xs[i] = x.At(i)
-		}
-		c.xsLabels = len(labels)
+	xs := make([]float32, len(labels))
+	for i := range xs {
+		xs[i] = x.At(i)
 	}
-	xs, kind := c.xs, c.kind
 	ticks := y.Ticks(4)
+	top := -1 // the tick highest on the plot, whose label's line sizes the inset above it
+	for i, tk := range ticks {
+		if top < 0 || tk.At > ticks[top].At {
+			top = i
+		}
+	}
+	var topLabel ui.Element
 	label := func(side chart.Side, tk chart.Tick) {
-		ui.Text(ctx, tk.Label).NoWrap().FontSize(t.FontSize - 2).TextColor(t.TextMuted)
+		e := ui.Text(tk.Label).Style(style.NoWrap(true), style.FontSize(func() float32 { return ctx.Theme().FontSize - 2 }),
+			style.TextColor(style.Palette.TextMuted))
+		if side == chart.Left && top >= 0 && tk == ticks[top] {
+			topLabel = e
+		}
 	}
-	_, labelH := ctx.MeasureText(0, ui.Span{Text: "0", Size: t.FontSize - 2})
-	name := c.title
-	if name == "" {
-		name = "Chart"
+	describe := func(i int) string {
+		var parts []string
+		for _, s := range series {
+			if i < len(s.Values) && finite(s.Values[i]) {
+				n := fmt.Sprintf("%s: %s", labels[i], fmtValue(s.Values[i]))
+				if s.Name != "" {
+					n = s.Name + ", " + n
+				}
+				parts = append(parts, n)
+			}
+		}
+		if len(parts) == 0 {
+			return labels[i]
+		}
+		var out strings.Builder
+		out.WriteString(parts[0])
+		for _, s := range parts[1:] {
+			out.WriteString("; " + s)
+		}
+		return out.String()
 	}
+	hover := ui.NewSignal(-1) // the point under the pointer or the keys
+	t := ctx.Theme()
 	// The plot fills the height the legend leaves, 220 in a chart of no size,
 	// 60 at least; the top inset holds the half of the top tick's label that
 	// is above the plot.
-	chart.Plot(ctx, chart.Axes{Left: ticks, Bottom: axisTicks(x, labels), Label: label}, func(area ui.Element) {
-		area.Label(name).FocusRingOffset(ringInside(t))
+	plot := chart.Plot(chart.Axes{Left: ticks, Bottom: axisTicks(x, labels), Label: label, Gap: 6}, func(area ui.Element) {
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
+			t := p.Theme()
+			colors := chartColors(t)
 			for _, tk := range ticks {
-				p.Line(r.X, chart.Y(r, tk.At), r.X+r.W, chart.Y(r, tk.At), 1, t.Border)
+				p.Line(r.X, chart.Y(r, tk.At), r.X+r.W, chart.Y(r, tk.At), 1, t.Resolve(t.Border))
 			}
 			if kind == LineChart {
 				c.drawLines(p, r, y, xs, labels, series, colors)
 			} else {
-				c.drawBars(p, r, x, y, labels, series, colors)
+				drawBars(p, r, x, y, labels, series, colors)
 			}
-			if selected >= 0 && selected < len(xs) {
-				fx := chart.X(r, xs[selected])
-				p.Line(fx, r.Y, fx, r.Y+r.H, 1, t.TextMuted)
+			mu.Lock()
+			s := c.selected
+			mu.Unlock()
+			if s >= 0 && s < len(xs) {
+				fx := chart.X(r, xs[s])
+				p.Line(fx, r.Y, fx, r.Y+r.H, 1, t.Resolve(t.TextMuted))
 			}
 		})
-		describe := func(i int) string {
-			var parts []string
-			for _, s := range series {
-				if i < len(s.Values) && finite(s.Values[i]) {
-					n := fmt.Sprintf("%s: %s", labels[i], fmtValue(s.Values[i]))
-					if s.Name != "" {
-						n = s.Name + ", " + n
-					}
-					parts = append(parts, n)
-				}
+		chart.Select(area, chart.Selection{Index: hover, Xs: func() []float32 { return xs }, Describe: describe})
+		// Named by the title, the point chosen its value, as the fork's
+		// chart.Select did.
+		area.Label(name).FocusRingOffset(ringInside(t)).Value(func() string {
+			if i := hover.Get(); i >= 0 && i < len(xs) {
+				return describe(i)
 			}
-			if len(parts) == 0 {
-				return labels[i]
+			return ""
+		})
+		area.OnClick(func() {
+			if i := hover.Peek(); i >= 0 {
+				pick(i)
 			}
-			out := parts[0]
-			for _, s := range parts[1:] {
-				out += "; " + s
-			}
-			return out
+		})
+		ui.Watch(selected, func(int, int) { area.Repaint() })
+	})
+	plot.Style(style.Basis(220), style.Grow(1), style.MinHeight(60), style.PaddingTop(func() float32 {
+		ctx.Theme()
+		if topLabel == (ui.Element{}) {
+			return 0
 		}
-		chart.Select(ctx, area, &c.hover, xs, describe)
-		if area.Clicked() && c.hover >= 0 {
-			picked = c.hover
-		}
-	}).Basis(220).Grow(1).MinHeight(60).Padding(labelH/2, 0, 0, 0).Gap(6)
-	return picked
+		_, h := topLabel.MeasureWithin(1e30, 1e30)
+		return h / 2
+	}))
 }
 
 // drawLines paints the lines. It runs outside mu, on the drawing thread, and
 // touches only its arguments and the scratch below.
-func (c *ChartWidget) drawLines(p *ui.Painter, r ui.Rect, y chart.Linear, xsAll []float32, labels []string, series []ChartSeries, colors []ui.Color) {
+func (c *ChartWidget) drawLines(p *ui.Painter, r ui.Rect, y chart.Linear, xsAll []float32, labels []string, series []ChartSeries, colors []style.Color) {
 	px := int(math.Ceil(float64(r.W * p.Scale())))
 	for si, s := range series {
 		n := min(len(s.Values), len(labels))
 		xs, ys := c.ensureScratch(n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			xs[i] = xsAll[i]
 			if finite(s.Values[i]) {
 				ys[i] = y.At(s.Values[i])
@@ -337,7 +381,7 @@ func (c *ChartWidget) ensureScratch(n int) (xs, ys []float32) {
 	return c.ysScratch[:n], c.ysScratch[n : 2*n]
 }
 
-func (c *ChartWidget) drawBars(p *ui.Painter, r ui.Rect, x chart.Band, y chart.Linear, labels []string, series []ChartSeries, colors []ui.Color) {
+func drawBars(p *ui.Painter, r ui.Rect, x chart.Band, y chart.Linear, labels []string, series []ChartSeries, colors []style.Color) {
 	n := max(len(series), 1)
 	for si, s := range series {
 		for i, v := range s.Values {
@@ -370,8 +414,7 @@ func abs32(v float32) float32 {
 	return v
 }
 
-func (c *ChartWidget) buildPie(ctx *ui.Context, labels []string, series []ChartSeries, selected int, colors []ui.Color) (picked int) {
-	picked = -1
+func (c *ChartWidget) buildPie(ctx *ui.Context, name string, labels []string, series []ChartSeries, selected func() int, pick func(int)) {
 	var values []float64
 	if len(series) > 0 {
 		for i, v := range series[0].Values {
@@ -398,80 +441,100 @@ func (c *ChartWidget) buildPie(ctx *ui.Context, labels []string, series []ChartS
 		}
 		return fmt.Sprintf("%s: %s (%.0f%%)", labels[i], fmtValue(values[i]), share)
 	}
-	name := c.title
-	if name == "" {
-		name = "Chart"
-	}
+	n := len(slices)
+	hover := ui.NewSignal(-1) // the slice the keys or the pointer are on
 	t := ctx.Theme()
-	chart.Plot(ctx, chart.Axes{}, func(area ui.Element) {
-		area.Label(name).FocusRingOffset(ringInside(t))
-		area.Focusable()
-		n := len(slices)
-		// The slice the keys or the pointer are on, as chart.Select does for
-		// lines and bars: the arrows, Home and End move it, Escape clears
-		// it, Enter and Space select it.
+	chart.Plot(chart.Axes{}, func(area ui.Element) {
+		area.Label(name).FocusRingOffset(ringInside(t)).Focusable()
+		// As chart.Select does for lines and bars: the arrows, Home and End
+		// move it, Escape clears it, Enter and Space select it.
 		move := func(i int) {
-			c.hover = max(0, min(n-1, i))
-			ctx.Announce(describe(c.hover))
+			i = max(0, min(n-1, i))
+			hover.Set(i)
+			ctx.Announce(describe(i))
 		}
-		switch {
-		case n == 0:
-		case area.Shortcut(0, ui.KeyRight), area.Shortcut(0, ui.KeyDown):
-			move(c.hover + 1)
-		case area.Shortcut(0, ui.KeyLeft), area.Shortcut(0, ui.KeyUp):
-			if c.hover < 0 {
-				move(n - 1)
-			} else {
-				move(c.hover - 1)
+		area.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 || n == 0 {
+				return false
 			}
-		case area.Shortcut(0, ui.KeyHome):
-			move(0)
-		case area.Shortcut(0, ui.KeyEnd):
-			move(n - 1)
-		case c.hover >= 0 && area.Shortcut(0, ui.KeyEscape):
-			c.hover = -1
-		case c.hover >= 0 && (area.Shortcut(0, ui.KeyEnter) || area.Shortcut(0, ui.KeySpace)):
-			picked = c.hover
-		}
-		if c.hover >= n {
-			c.hover = -1
-		}
-		on := c.hover
+			i := hover.Peek()
+			switch k.Key {
+			case ui.KeyRight, ui.KeyDown:
+				move(i + 1)
+			case ui.KeyLeft, ui.KeyUp:
+				if i < 0 {
+					move(n - 1)
+				} else {
+					move(i - 1)
+				}
+			case ui.KeyHome:
+				move(0)
+			case ui.KeyEnd:
+				move(n - 1)
+			case ui.KeyEscape:
+				if i < 0 {
+					return false
+				}
+				hover.Set(-1)
+			case ui.KeyEnter, ui.KeySpace:
+				if i < 0 {
+					return false
+				}
+				pick(i)
+			default:
+				return false
+			}
+			return true
+		})
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
+			colors := chartColors(p.Theme())
+			mu.Lock()
+			sel := c.selected
+			mu.Unlock()
+			on := hover.Peek()
 			size := min(r.W, r.H)
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			for i, s := range slices {
 				outer := size / 2
-				if i == selected || i == on {
+				if i == sel || i == on {
 					outer -= 4
 				}
 				p.FillPath(chart.Sector(cx, cy, size/2*0.55, outer, s), chartColor(colors, i))
 			}
 		})
-		// The slice under the pointer, named as the value of the plot.
-		// The pointer chooses while it is over a slice and lets go of the
-		// choice when it leaves, as chart.Select does for lines and bars.
-		if px, py, over := area.PointerPosition(); over && n > 0 {
+		// The slice under the pointer, named as the value of the plot. The
+		// pointer chooses while it is over a slice and lets go of the choice
+		// off the slices and as it leaves, as chart.Select does for lines
+		// and bars.
+		area.OnPointerMove(func(px, py float32) {
+			if n == 0 {
+				return
+			}
 			b := area.Bounds()
 			size := min(b.W, b.H)
-			i, ok := chart.SliceAt(slices, px-b.W/2, py-b.H/2, size/2*0.55, size/2)
-			if ok && total > 0 {
-				c.hover = i
-				if area.Clicked() {
-					picked = i
-				}
-			} else if c.pointing {
-				c.hover = -1
+			if i, ok := chart.SliceAt(slices, px-b.W/2, py-b.H/2, size/2*0.55, size/2); ok && total > 0 {
+				hover.Set(i)
+			} else {
+				hover.Set(-1)
 			}
-			c.pointing = true
-		} else if c.pointing {
-			c.pointing = false
-			c.hover = -1
+		})
+		area.OnHover(func(in bool) {
+			if !in {
+				hover.Set(-1)
+			}
+		})
+		area.OnClick(func() {
+			if i := hover.Peek(); i >= 0 {
+				pick(i)
+			}
+		})
+		describeOn := func() string {
+			if i := hover.Get(); i >= 0 && i < n {
+				return describe(i)
+			}
+			return ""
 		}
-		if c.hover >= 0 {
-			d := describe(c.hover)
-			area.Value(d).Tooltip(d)
-		}
-	}).Height(200).MinHeight(60).Width(200).MaxWidthPercent(100)
-	return picked
+		area.Value(describeOn).Tooltip(describeOn)
+		ui.Watch(func() [2]int { return [2]int{hover.Get(), selected()} }, func(_, _ [2]int) { area.Repaint() })
+	}).Style(style.Height(200), style.MinHeight(60), style.Width(200), style.MaxWidth(style.Percent(100)))
 }

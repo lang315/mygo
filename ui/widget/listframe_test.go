@@ -3,10 +3,12 @@ package widget
 import (
 	"fmt"
 	"image"
+	"maps"
 	"math"
 	"strconv"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -28,7 +30,7 @@ func useLook(t *testing.T, calm bool) {
 
 // lookColors are the frame of a list in the look on, Calm's BorderStrong or the
 // plain theme's Border, and the content background.
-func lookColors(dark bool) (frame, bg ui.Color) {
+func lookColors(dark bool) (frame, bg style.Color) {
 	if tk := skinhook.Get(dark); tk != nil {
 		return tk.BorderStrong, tk.Background
 	}
@@ -39,49 +41,43 @@ func lookColors(dark bool) (frame, bg ui.Color) {
 	return th.Border, th.Background
 }
 
+// moreListControls are those of listControls that are not ported, nil without
+// them.
+var moreListControls func(n int, st Style) map[string]func() Control
+
 // listControls are the five list controls at 300 by 120, each with n rows
 // and the style st, in a box that keeps 8 DIPs of page around them (10 device
 // pixels at 1.25).
 func listControls(n int, st Style) map[string]func() Control {
-	strs := make([]string, n)
 	accts := make([]acct, n)
-	items := make([]vitem, n)
-	nodes := make([]tnode, n)
 	for i := range n {
-		s := "Row " + strconv.Itoa(i)
-		strs[i], accts[i], items[i], nodes[i] = s, acct{id: i, name: s}, vitem{id: s, name: s}, tnode{s, s}
+		accts[i] = acct{id: i, name: "Row " + strconv.Itoa(i)}
+	}
+	strs := make([]string, n)
+	for i := range n {
+		strs[i] = "Row " + strconv.Itoa(i)
 	}
 	id := func(s *string) string { return *s }
-	view := func() *ListViewWidget[vitem, string] {
-		return ListView(func(v *vitem) string { return v.id },
-			Column[vitem]{Title: "Name", Text: func(v *vitem) string { return v.name }, Width: 200}).SetRows(items)
-	}
 	boxed := func(w Control) Control { return VBox(0).Add(w).Padding(2) }
-	return map[string]func() Control{
-		"ListBox":            func() Control { return boxed(ListBox(id, id).SetItems(strs).SetSize(300, 120).Apply(st)) },
-		"CheckedListBox":     func() Control { return boxed(CheckedListBox(id, id).SetItems(strs).SetSize(300, 120).Apply(st)) },
-		"ListView":           func() Control { return boxed(view().SetSize(300, 120).Apply(st)) },
-		"ListView LargeIcon": func() Control { return boxed(view().SetView(ViewLargeIcon).SetSize(300, 120).Apply(st)) },
-		"ListView List":      func() Control { return boxed(view().SetView(ViewList).SetSize(300, 120).Apply(st)) },
-		// The style given to the table a ListView shows its details in.
-		"ListView Details()": func() Control {
-			lv := view().SetSize(300, 120)
-			lv.Details().Apply(st)
-			return boxed(lv)
-		},
-		"TreeView": func() Control { return boxed(newTree().SetRoots(nodes).SetSize(300, 120).Apply(st)) },
+	all := map[string]func() Control{
+		"ListBox":        func() Control { return boxed(ListBox(id, id).SetItems(strs).SetSize(300, 120).Apply(st)) },
+		"CheckedListBox": func() Control { return boxed(CheckedListBox(id, id).SetItems(strs).SetSize(300, 120).Apply(st)) },
 		"DataGridView": func() Control {
 			return boxed(DataGridView(func(a *acct) int { return a.id },
 				Column[acct]{Title: "Name", Text: func(a *acct) string { return a.name }, Width: 200}).SetRows(accts).SetSize(300, 120).Apply(st))
 		},
 	}
+	if moreListControls != nil {
+		maps.Copy(all, moreListControls(n, st))
+	}
+	return all
 }
 
 // listBox returns the box of the scrolling element of a list control: the
 // node of its role.
 func listBox(t *testing.T, tt *ui.Tester) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		switch n.Role {
 		case ui.RoleList, ui.RoleTree, ui.RoleTable, ui.RoleGrid:
 			return n.Bounds
@@ -92,12 +88,12 @@ func listBox(t *testing.T, tt *ui.Tester) ui.Rect {
 }
 
 // devicePx is the pixel at DIP x and device row y.
-func devicePx(img *image.RGBA, x float32, y int, scale float32) ui.Color {
+func devicePx(img *image.RGBA, x float32, y int, scale float32) style.Color {
 	c := img.RGBAAt(int(x*scale), y)
-	return ui.RGB(c.R, c.G, c.B)
+	return style.RGB(c.R, c.G, c.B)
 }
 
-func sameColor(a, b ui.Color) bool {
+func sameColor(a, b style.Color) bool {
 	d := func(x, y uint8) bool { return int(x)-int(y) <= 2 && int(y)-int(x) <= 2 }
 	return d(a.R, b.R) && d(a.G, b.G) && d(a.B, b.B)
 }
@@ -138,30 +134,10 @@ func TestListControlsHaveAFrame(t *testing.T) {
 	}
 }
 
-// A style that sets a border of 0 takes the frame off: the top edge is the
-// content background.
-func TestListFrameYieldsToOwnStyle(t *testing.T) {
-	for _, look := range frameLooks {
-		t.Run(look.name, func(t *testing.T) {
-			useLook(t, look.skin)
-			id := func(s *string) string { return *s }
-			tt := tester(t, ListBox(id, id).SetItems([]string{"A", "B", "C"}).SetSize(300, 120).
-				Apply(NewStyle().BorderWidth(0)))
-			tt.SetDark(look.dark)
-			tt.Frame()
-			img, box := tt.Image(), listBox(t, tt)
-			_, want := lookColors(look.dark)
-			if got := devicePx(img, box.X+box.W/2, int(math.Round(float64(box.Y))), 1); !sameColor(got, want) {
-				t.Fatalf("top edge is %v, want the content background %v", got, want)
-			}
-		})
-	}
-}
-
 // A style that sets only a border color recolors every list control's frame,
 // keeping its width, though a table's style lands on the column around it.
 func TestListFrameTakesOwnBorderColor(t *testing.T) {
-	green := ui.RGB(0, 160, 0)
+	green := style.RGB(0, 160, 0)
 	for _, look := range frameLooks {
 		for name, mk := range listControls(3, NewStyle().BorderColor(Fixed(green))) {
 			t.Run(look.name+"/"+name, func(t *testing.T) {
@@ -182,7 +158,7 @@ func TestListFrameTakesOwnBorderColor(t *testing.T) {
 // no line at the top edge, and a background of its own shows under the rows,
 // though a table's style lands on the column around the framed table.
 func TestListFrameYieldsToOwnStyleEveryControl(t *testing.T) {
-	red := ui.RGB(255, 0, 0)
+	red := style.RGB(255, 0, 0)
 	for _, look := range frameLooks {
 		for name, mk := range listControls(3, NewStyle().BorderWidth(0)) {
 			t.Run(look.name+"/border/"+name, func(t *testing.T) {
@@ -215,7 +191,7 @@ func TestListFrameYieldsToOwnStyleEveryControl(t *testing.T) {
 // Every list control draws the content background under its rows, not its
 // parent's: here a blue box around it.
 func TestListControlsHaveTheContentBackground(t *testing.T) {
-	blue := ui.RGB(0, 0, 255)
+	blue := style.RGB(0, 0, 255)
 	for _, look := range frameLooks {
 		for name, mk := range listControls(1, Style{}) {
 			t.Run(look.name+"/"+name, func(t *testing.T) {
@@ -267,30 +243,66 @@ func TestListChosenRowKeepsTheFrame(t *testing.T) {
 	}
 }
 
-// scrollColumn counts the DIPs of height of the column in DIPs inside the
-// right edge of w's list (the pixel that ends there) that differ from the
-// content background, with the pointer away from it. A ListBox's thumb ends
-// 3 DIPs inside; a table's, whose rows scroll inside its frame, 4.
-func scrollColumn(t *testing.T, w Control, dark bool, in float32) int {
-	t.Helper()
-	tt := tester(t, w)
-	tt.SetDark(dark)
-	tt.Move(790, 590)
-	tt.Frame()
-	img, box := tt.Image(), listBox(t, tt)
-	_, bg := lookColors(dark)
-	x, n := box.X+box.W-in-1, 0
-	for y := int(box.Y) + 2; y < int(box.Y+box.H)-2; y++ {
-		if !sameColor(devicePx(img, x, y, 1), bg) {
-			n++
+// Every list control shows its scroll bar with the pointer away while its rows
+// overflow: the column 5 DIPs inside its right edge, in the thumb of a list's
+// and a table's alike, differs from the column 12 DIPs left of it (rows,
+// stripes and a header are the same across) over at least 20 DIPs with 20
+// rows, and nowhere with 1 (3 rows overflow a table's 120 under its header).
+// The large icons reach those columns, and the List view stands for the grid
+// of the icon views there. The thumb is shorter than 20 DIPs within 8 DIPs
+// of the ends, so the count starts and stops 2 DIPs inside.
+func TestListScrollBarShowsEveryControl(t *testing.T) {
+	// thumb counts the DIPs of height where the two columns differ.
+	thumb := func(t *testing.T, w Control, dark bool) int {
+		t.Helper()
+		tt := tester(t, w)
+		tt.SetDark(dark)
+		tt.MoveTo(point(790, 590))
+		tt.Frame()
+		img, box := tt.Image(), listBox(t, tt)
+		x, n := box.X+box.W-6, 0
+		for y := int(box.Y) + 2; y < int(box.Y+box.H)-2; y++ {
+			if !sameColor(devicePx(img, x, y, 1), devicePx(img, x-12, y, 1)) {
+				n++
+			}
+		}
+		return n
+	}
+	for _, look := range frameLooks {
+		few, many := listControls(1, Style{}), listControls(20, Style{})
+		for name := range few {
+			if name == "ListView LargeIcon" {
+				continue
+			}
+			t.Run(look.name+"/"+name, func(t *testing.T) {
+				useLook(t, look.skin)
+				if fit, over := thumb(t, few[name](), look.dark), thumb(t, many[name](), look.dark); fit != 0 || over < 20 {
+					t.Fatalf("the thumb's column differs over %d DIPs with 20 rows and %d with 1, want at least 20 and 0", over, fit)
+				}
+			})
 		}
 	}
-	return n
 }
 
-// listBoxOf is a ListBox of n rows at 300 by 120, in a box: alone in the
-// window it would grow to the window's height.
-func listBoxOf(n int) Control { return listControls(n, Style{})["ListBox"]() }
+// A style that sets a border of 0 takes the frame off: the top edge is the
+// content background.
+func TestListFrameYieldsToOwnStyle(t *testing.T) {
+	for _, look := range frameLooks {
+		t.Run(look.name, func(t *testing.T) {
+			useLook(t, look.skin)
+			id := func(s *string) string { return *s }
+			tt := tester(t, ListBox(id, id).SetItems([]string{"A", "B", "C"}).SetSize(300, 120).
+				Apply(NewStyle().BorderWidth(0)))
+			tt.SetDark(look.dark)
+			tt.Frame()
+			img, box := tt.Image(), listBox(t, tt)
+			_, want := lookColors(look.dark)
+			if got := devicePx(img, box.X+box.W/2, int(math.Round(float64(box.Y))), 1); !sameColor(got, want) {
+				t.Fatalf("top edge is %v, want the content background %v", got, want)
+			}
+		})
+	}
+}
 
 // A ListBox whose rows overflow shows its scroll bar with the pointer away.
 func TestListScrollBarShowsWhenRowsOverflow(t *testing.T) {
@@ -316,43 +328,27 @@ func TestListScrollBarHiddenWhenRowsFit(t *testing.T) {
 	}
 }
 
-// Every list control shows its scroll bar with the pointer away while its rows
-// overflow: the column 5 DIPs inside its right edge, in the thumb of a list's
-// and a table's alike, differs from the column 12 DIPs left of it (rows,
-// stripes and a header are the same across) over at least 20 DIPs with 20
-// rows, and nowhere with 1 (3 rows overflow a table's 120 under its header).
-// The large icons reach those columns, and the List view stands for the grid
-// of the icon views there. The thumb is shorter than 20 DIPs within 8 DIPs
-// of the ends, so the count starts and stops 2 DIPs inside.
-func TestListScrollBarShowsEveryControl(t *testing.T) {
-	// thumb counts the DIPs of height where the two columns differ.
-	thumb := func(t *testing.T, w Control, dark bool) int {
-		t.Helper()
-		tt := tester(t, w)
-		tt.SetDark(dark)
-		tt.Move(790, 590)
-		tt.Frame()
-		img, box := tt.Image(), listBox(t, tt)
-		x, n := box.X+box.W-6, 0
-		for y := int(box.Y) + 2; y < int(box.Y+box.H)-2; y++ {
-			if !sameColor(devicePx(img, x, y, 1), devicePx(img, x-12, y, 1)) {
-				n++
-			}
-		}
-		return n
-	}
-	for _, look := range frameLooks {
-		few, many := listControls(1, Style{}), listControls(20, Style{})
-		for name := range few {
-			if name == "ListView LargeIcon" {
-				continue
-			}
-			t.Run(look.name+"/"+name, func(t *testing.T) {
-				useLook(t, look.skin)
-				if fit, over := thumb(t, few[name](), look.dark), thumb(t, many[name](), look.dark); fit != 0 || over < 20 {
-					t.Fatalf("the thumb's column differs over %d DIPs with 20 rows and %d with 1, want at least 20 and 0", over, fit)
-				}
-			})
+// listBoxOf is a ListBox of n rows at 300 by 120, in a box: alone in the
+// window it would grow to the window's height.
+func listBoxOf(n int) Control { return listControls(n, Style{})["ListBox"]() }
+
+// scrollColumn counts the DIPs of height of the column in DIPs inside the
+// right edge of w's list (the pixel that ends there) that differ from the
+// content background, with the pointer away from it. A ListBox's thumb ends
+// 3 DIPs inside; a table's, whose rows scroll inside its frame, 4.
+func scrollColumn(t *testing.T, w Control, dark bool, in float32) int {
+	t.Helper()
+	tt := tester(t, w)
+	tt.SetDark(dark)
+	tt.MoveTo(ui.Point{X: 790, Y: 590})
+	tt.Frame()
+	img, box := tt.Image(), listBox(t, tt)
+	_, bg := lookColors(dark)
+	x, n := box.X+box.W-in-1, 0
+	for y := int(box.Y) + 2; y < int(box.Y+box.H)-2; y++ {
+		if !sameColor(devicePx(img, x, y, 1), bg) {
+			n++
 		}
 	}
+	return n
 }

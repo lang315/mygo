@@ -8,7 +8,7 @@ import _ "embed"
 
 // shaderSum is the SHA-256 of the shader.hlsl and the classes.hlsl
 // the shaders were compiled from.
-const shaderSum = "88269c865e798ec30253d07ba25eb0a8947592a97d842bed01ec23329a53cbfd"
+const shaderSum = "af270f0fa416cb0d5fec9d032590f3644e527b0cdaeba7a5a823cbe2aef423db"
 
 // packedShaders holds the bytecode of the vertex shader, the pixel shader,
 // the pass vertex shader, the down and the blur shaders (shaderCode), then the

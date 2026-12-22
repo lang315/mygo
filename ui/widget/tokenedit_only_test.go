@@ -3,6 +3,7 @@ package widget
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -67,7 +68,7 @@ func TestTokenEditOnlyDropsOtherText(t *testing.T) {
 	wantTokens(t, te)
 	wantRuns(t, n, 0)
 	tt.Frame()
-	if tt.Has(ByLabel("Remove kiwi")) || slices.Contains(te.shown, "kiwi") {
+	if tt.Has(ByLabel("Remove kiwi")) || slices.Contains(tt.Texts(), "kiwi") {
 		t.Fatalf("kiwi shows as a chip: %q", tt.Texts())
 	}
 }
@@ -183,7 +184,13 @@ func TestTokenEditOnlyRepeatInAnotherCase(t *testing.T) {
 	wantTokens(t, te, "Apple")
 	wantRuns(t, n, 1)
 	tt.Frame()
-	if got := te.shown; !slices.Equal(got, []string{"Apple"}) {
+	var got []string // the chips, by their remove buttons
+	for _, n := range tt.Tester.AccessAll() {
+		if s, ok := strings.CutPrefix(n.Name, "Remove "); ok {
+			got = append(got, s)
+		}
+	}
+	if !slices.Equal(got, []string{"Apple"}) {
 		t.Fatalf("ui shows %q, want [Apple]", got)
 	}
 }
@@ -206,17 +213,17 @@ func TestTokenEditOnlyFiltersPastes(t *testing.T) {
 	wantRuns(t, n, 1)
 }
 
-// A token of the app that is not a suggestion survives the user's edit
-// committed after a setter of the same frame, as
+// A token of the app that is not a suggestion survives the user's edit after
+// its setter, with no frame between, as
 // TestTokenEditEditBeatsASetterOfTheSameFrame.
 func TestTokenEditOnlyEditBeatsASetterOfTheSameFrame(t *testing.T) {
 	te := TokenEdit("Apple").SetSuggestionsOnly(true).SetTokens("kiwi")
 	tt := NewTester(t, te, 400, 300)
-	te.SetTokens("bar")                  // after the build that showed [kiwi]
-	te.shown = append(te.shown, "apple") // the user adds apple to what ui shows
-	te.commit()
+	tokenInput(t, tt).Type("apple")
+	te.SetTokens("bar")           // after the frame that showed [kiwi]
+	tt.Tester.Key(0, ui.KeyEnter) // the user adds apple
 	tt.Settle()
-	wantTokens(t, te, "kiwi", "Apple")
+	wantTokens(t, te, "bar", "Apple")
 }
 
 // Case 13: run under -race.
@@ -225,10 +232,8 @@ func TestTokenEditOnlyRace(t *testing.T) {
 	tt := NewTester(t, te, 400, 300)
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; ; i++ {
+	wg.Go(func() {
+		for i := range 300 { // ends by itself: a Tester's frame runs what is posted until nothing is
 			select {
 			case <-stop:
 				return
@@ -240,7 +245,7 @@ func TestTokenEditOnlyRace(t *testing.T) {
 			}
 			_ = te.Tokens()
 		}
-	}()
+	})
 	// The input keeps the focus; the keys go to it.
 	tokenInput(t, tt).Focus()
 	for i := range 5 {

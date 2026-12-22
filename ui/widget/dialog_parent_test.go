@@ -17,6 +17,26 @@ func TestDialogParent(t *testing.T) {
 	}
 }
 
+// Case 7: Parent from another goroutine while the dialog runs does not
+// race (run with -race).
+func TestDialogParentWhileRunning(t *testing.T) {
+	f := NewForm("P", 600, 400)
+	started := make(chan bool, 1)
+	d := NewDialog(f, "Ask", "", 300, 200, Label("x")).OnBeforeRun(func() { started <- true })
+	dt := TestDialog(t, d)
+	ran := runAsync(func() bool { d.Run(); return true })
+	received(t, started)
+	got := runAsync(func() *Form { return d.Parent() })
+	if p := received(t, got); p != f {
+		t.Errorf("Parent() while running is %p, want %p", p, f)
+	}
+	if dt.Closed() {
+		t.Error("the dialog closed before Close")
+	}
+	d.Close()
+	received(t, ran)
+}
+
 // Case 6: after the dialog closes, Parent is still the form, and a handler
 // that ran the dialog shows a toast on it once Run returns.
 func TestDialogParentAfterCloseShowsAToast(t *testing.T) {
@@ -51,24 +71,4 @@ func TestDialogParentAfterCloseShowsAToast(t *testing.T) {
 	if r := tt.Find(ByLabel("Saved")).Bounds(); !inside(r, c.Bounds) {
 		t.Errorf("%q at %v is not inside the toast %v", "Saved", r, c.Bounds)
 	}
-}
-
-// Case 7: Parent from another goroutine while the dialog runs does not
-// race (run with -race).
-func TestDialogParentWhileRunning(t *testing.T) {
-	f := NewForm("P", 600, 400)
-	started := make(chan bool, 1)
-	d := NewDialog(f, "Ask", "", 300, 200, Label("x")).OnBeforeRun(func() { started <- true })
-	dt := TestDialog(t, d)
-	ran := runAsync(func() bool { d.Run(); return true })
-	received(t, started)
-	got := runAsync(func() *Form { return d.Parent() })
-	if p := received(t, got); p != f {
-		t.Errorf("Parent() while running is %p, want %p", p, f)
-	}
-	if dt.Closed() {
-		t.Error("the dialog closed before Close")
-	}
-	d.Close()
-	received(t, ran)
 }

@@ -297,7 +297,7 @@ func goCounter(t *testing.T) func(words ...string) int {
 	return func(words ...string) int {
 		data, _ := os.ReadFile(log)
 		n := 0
-		for _, line := range strings.Split(string(data), "\n") {
+		for line := range strings.SplitSeq(string(data), "\n") {
 			for _, w := range words {
 				if strings.HasPrefix(line, w) {
 					n++

@@ -35,3 +35,8 @@ func (b *Backend) explainMissingRuntime(error) {}
 func (s *surface) PlaceWebViews([]platform.WebViewPlacement) {}
 
 func (w *window) placeEmbedded() {}
+
+// A build without a web view has no session to proxy (proxy.go).
+func NewProxyDataStore(platform.AppController, platform.DataStoreOptions) (platform.DataStore, error) {
+	return nil, platform.ErrUnsupported
+}

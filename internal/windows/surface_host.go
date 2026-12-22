@@ -21,12 +21,16 @@ type surfaceHost interface {
 	fillUnder()
 	checkShown()
 	message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool)
+	penOrMessage(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool)
 	pointer(kind platform.SurfaceEventKind, lp uintptr, extra int)
 	send(platform.SurfaceEvent) bool
 	menuKey() bool
 	liftKeys()
 	eatActivationRelease(down uint16)
 	uncloak(byTimer bool)
+	readyToShow() (shown func(), ok bool)
+	paintHidden()
+	tellOcclusion()
 }
 
 // makeSurfaceFunc makes the surface of a window. It is nil until UseSurface.

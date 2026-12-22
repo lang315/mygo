@@ -12,7 +12,6 @@ import (
 // the knob that has the keyboard focus. It is ui.RangeSlider underneath, as
 // DevExpress's RangeTrackBarControl.
 type RangeTrackBarWidget struct {
-	edit func() // editedOnce's
 	common[RangeTrackBarWidget]
 	min, max float64
 	step     float64
@@ -65,11 +64,22 @@ func (t *RangeTrackBarWidget) OnChange(fn func()) *RangeTrackBarWidget {
 	return t
 }
 
+// remake makes the slider anew as SetStep changes it, which ui's takes once.
+func (t *RangeTrackBarWidget) remake(_ *ui.Context, place func()) {
+	ui.DynamicOn(read(&t.core, func() float64 { return t.step }), func(float64) { place() })
+}
+
 func (t *RangeTrackBarWidget) build(c *ui.Context) ui.Element {
-	p, changed := t.value.bind()
-	if changed && t.onChange != nil {
-		Post(t.onChange)
-	}
-	return ui.RangeSlider(c, &p[0], &p[1], t.min, t.max, t.step).
-		OnChange(editedOnce(&t.edit, &t.value, &t.bound, &t.onChange))
+	v := t.value.signal(&t.core, "value")
+	mu.Lock()
+	lo, hi, step := t.min, t.max, t.step
+	mu.Unlock()
+	// ui's slider edits a signal per knob; v, which the window keeps, holds both.
+	low, high := ui.NewSignal(v.Peek()[0]), ui.NewSignal(v.Peek()[1])
+	ui.Watch(v.Get, func(p, _ [2]float64) { low.Set(p[0]); high.Set(p[1]) })
+	commit := edited(&t.core, &t.value, v, &t.onChange)
+	return ui.RangeSlider(low, high, lo, hi, step).OnChange(func() {
+		v.Set([2]float64{low.Peek(), high.Peek()})
+		commit()
+	}).OnPress(pressed(c))
 }

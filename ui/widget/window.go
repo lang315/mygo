@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -13,8 +14,7 @@ import (
 // Form is a top-level window showing a widget. Make it with NewForm,
 // set it up, then Show it.
 type Form struct {
-	id            int // its views' id, for focus tracking
-	keep          keeper
+	core          // its window follows it, as it does a control's
 	title         string
 	width, height int
 	resizable     bool
@@ -24,12 +24,11 @@ type Form struct {
 	icon          []byte
 	root          Control
 	header        *HeaderBarWidget
-	qatRibbon     *RibbonWidget // the ribbon whose Quick Access Toolbar the header bar draws (ribbon_qat.go)
 	onClose       func() bool
 	menu          []MenuItem
 	strip         *MenuStrip
-	status        *StatusStripWidget
-	tools         *ToolStripWidget
+	status        Control       // StatusStrip's
+	tools         Control       // ToolStrip's
 	parent        *Form         // a dialog's; nil for a top-level window
 	dialog        bool          // made by NewDialog: Escape asks to close it
 	fixedFrame    bool          // a message dialog's: close button only, as a WinForms MessageBox
@@ -40,27 +39,23 @@ type Form struct {
 	asking        bool          // OnClose is asking the user
 	done          chan struct{} // closed when the shown window closes
 	headless      chan struct{} // a DialogTester's: closed by Close, instead of a window
+	shows         int           // a DialogTester's Runs after a Run: each is a new show, its view made anew
 	focusOut      chan struct{} // closed once the last OnFocusOut its view posted ran
+	bars          []*barView    // the MenuBars shown, where the form answers their keys
+	focused       *core         // the control with an OnFocusOut that has the keyboard focus
 	shortcuts     []formShortcut
-	accept        *ButtonWidget  // Enter clicks it
-	cancel        *ButtonWidget  // Escape clicks it
-	fit           bool           // a dialog of height 0: Show measures its content
-	fitScroll     bool           // the content is higher than the screen: it scrolls
-	refit         int            // SetSize(width, 0) on a shown form: the width to fit the height at, on the next frame
-	sizes         uint64         // SetSize calls so far: a refit measured before a later one does not resize
-	tester        *Tester        // TestForm's: a refit resizes its viewport
-	mnemonics     []mnemonic     // the Alt keys the last build asked for
-	barKeys       []barKey       // the Alt keys of the menu bars the last build drew, before the controls'
-	menuBar       *MenuBarWidget // the first menu bar the last build drew, which F10 takes the keyboard to
-	modeBar       *MenuBarWidget // the menu bar in its keyboard mode, nil for none
-	built         []builtEl      // the controls the build made, in order (a Label's mnemonic finds the next)
-	announce      string         // a validation message for the next build to announce
-	toasts        []toastOp      // ShowToast and CloseToast since the last frame, for it to hand to ui
-	wait          *waitText      // ShowWait's, nil when not waiting
-	onShown       func()         // SplashScreen.CloseWhenShown's: run once, when the window next shows
-
-	// titleTabs is SetTitleTabs's: the header bar draws its tabs (tabform.go).
-	titleTabs *TabControlWidget
+	accept        *ButtonWidget     // Enter clicks it
+	cancel        *ButtonWidget     // Escape clicks it
+	fit           bool              // a dialog of height 0: Show measures its content
+	fitScroll     bool              // the content is higher than the screen: it scrolls
+	refit         int               // SetSize(width, 0) on a shown form: the width to fit the height at, on the next frame
+	sizes         uint64            // SetSize calls so far: a refit measured before a later one does not resize
+	tester        *Tester           // TestForm's: a refit resizes its viewport
+	announce      string            // a validation message for the view to announce
+	toasts        []toastOp         // ShowToast and CloseToast since the window last took its changes, to hand to ui
+	wait          *waitText         // ShowWait's, nil when not waiting
+	titleTabs     *TabControlWidget // SetTitleTabs's: the header bar shows its tabs (tabform.go)
+	onShown       func()            // SplashScreen.CloseWhenShown's: run once, when the window next shows
 }
 
 // quit quits the app; tests replace it.
@@ -282,7 +277,6 @@ func (w *Form) show(cancel bool) bool {
 		return false
 	}
 	w.showing, w.closing = true, false
-	w.keep.shown()
 	done := make(chan struct{})
 	w.done = done
 	opts := mygo.WindowOptions{
@@ -440,21 +434,14 @@ func (w *Form) closeAnyway() {
 	}
 }
 
-// leaveFocus posts the OnFocusOut of the control that had the keyboard
-// focus when the form closed, as GTK and WinForms tell it, and forgets the
-// focus of every control so a show again reports no stale focus-out. A
-// control that left the tree while focused (its box hidden, its page
-// switched) is not the one that had it last. Called under mu.
+// leaveFocus posts the OnFocusOut of the control that has the keyboard
+// focus as the form closes, as GTK and WinForms tell it: ui tells nothing of a
+// window that goes. Called under mu.
 func (w *Form) leaveFocus() {
-	for _, p := range w.keep.widgets {
-		c := p.Value()
-		if c == nil || c.focusIn != w.id {
-			continue
-		}
-		c.focusIn = noView
-		if c.onFocusOut != nil && w.keep.built[c.id] {
-			w.postFocusOut(c.onFocusOut)
-		}
+	c := w.focused
+	w.focused = nil
+	if c != nil && c.onFocusOut != nil {
+		w.postFocusOut(c.onFocusOut)
 	}
 }
 
@@ -471,56 +458,108 @@ func (w *Form) postFocusOut(fn func()) {
 	Post(func() { defer close(ran); fn() })
 }
 
-func (w *Form) view(c *ui.Context) {
+// formPart is a part of a form's view, from its top.
+type formPart uint8
+
+const (
+	headerPart formPart = iota
+	toolsPart
+	contentPart
+	scrolledPart // the content, in a scroll view
+	roomPart     // of a form with no content, which keeps the status strip at the bottom
+	statusPart
+)
+
+// formRow is a row of a form's view.
+type formRow struct {
+	part formPart
+	w    *Control // nil for the room
+}
+
+// rows returns the rows the form shows. Under mu.
+func (w *Form) rows() []formRow {
+	var rows []formRow
+	add := func(p formPart, c Control) {
+		rows = append(rows, formRow{p, c.base().boxed(c)})
+	}
+	if w.header != nil {
+		add(headerPart, w.header)
+	}
+	if w.tools != nil {
+		add(toolsPart, w.tools)
+	}
+	switch {
+	case w.root != nil && w.fitScroll:
+		add(scrolledPart, w.root)
+	case w.root != nil:
+		add(contentPart, w.root)
+	case w.status != nil:
+		rows = append(rows, formRow{part: roomPart})
+	}
+	if w.status != nil {
+		add(statusPart, w.status)
+	}
+	return rows
+}
+
+// view is the form's view, in its window or in a Tester.
+func (w *Form) view() {
+	c := ui.Current()
+	win := enterWindow(c)
 	mu.Lock()
-	defer mu.Unlock()
-	viewing.Store(true)
-	defer viewing.Store(false)
-	axis, building, buildingForm = vertical, w.id, w
-	defer func() { buildingForm = nil }()
-	w.keep.begin()
-	w.barKeys, w.menuBar = w.barKeys[:0], nil
-	formAccept = w.acceptClick()
-	defer func() { formAccept = nil }()
-	ui.Column(c).Fill().Children(func() {
-		if w.header != nil {
-			render(c, w.header)
-		}
-		if w.tools != nil {
-			render(c, w.tools)
-		}
-		if w.root != nil && w.fitScroll {
-			// Vertical only: the content keeps the window's width, so its labels
-			// wrap there, as when it fits. (Content wider than the window is cut
-			// at its edge, as it is when it fits.)
-			ui.Scroll(c).Grow(1).Children(func() {
-				axis = vertical
-				render(c, w.root)
+	win.form = w
+	mu.Unlock()
+	p := w.follow(c)
+	// A DialogTester's Run after a Run is a new show: the view is made anew,
+	// its drop-downs closed, as in a window shown again.
+	ui.DynamicOn(read(&w.core, func() int { return w.shows }), func(int) {
+		ui.Column().Style(style.Size(style.Fill)).Children(func() {
+			ui.For(read(&w.core, w.rows), func(r formRow) formRow { return r }, func(r formRow) {
+				switch r.part {
+				case roomPart:
+					ui.Spacer()
+				case contentPart:
+					render(*r.w, vertical, func() grow { return always })
+				case scrolledPart:
+					// Vertical only: the content keeps the window's width, so its labels
+					// wrap there, as when it fits. (Content wider than the window is cut
+					// at its edge, as it is when it fits.)
+					ui.ScrollView().Style(style.Grow(1)).Children(func() { render(*r.w, vertical, nil) })
+				default:
+					render(*r.w, vertical, nil)
+				}
 			})
-		} else if w.root != nil {
-			render(c, w.root).Grow(1)
-		} else if w.status != nil {
-			ui.Spacer(c) // keeps the status strip at the bottom of a form with no content
-		}
-		if w.status != nil {
-			render(c, w.status)
+		})
+	})
+	w.formKeys(win)
+	if win.measuring {
+		return // a measure leaves it to the window
+	}
+	for _, hook := range []*func(*ui.Context, *Form){&toastHook, &waitHook} {
+		ui.Show(func() bool {
+			win.state.Get()
+			p.ver.Get()
+			mu.Lock()
+			defer mu.Unlock()
+			return *hook != nil
+		}, func() { (*hook)(c, w) })
+	}
+	ui.Watch(p.ver.Get, func(int, int) {
+		mu.Lock()
+		s := w.announce
+		w.announce = ""
+		mu.Unlock()
+		if s != "" {
+			c.Announce(s)
 		}
 	})
-	if formQATEnd != nil { // the header bar's Quick Access Toolbar, of a ribbon gone (ribbon_qat.go)
-		formQATEnd(c, w)
-	}
-	if toastHook != nil { // before formKeys: Escape in a toast closes it
-		toastHook(c, w)
-	}
-	if waitHook != nil { // after the toasts: the wait is above them
-		waitHook(c, w)
-	}
-	w.formKeys(c)
-	if w.announce != "" && !c.Measuring() { // a measure leaves it to the real frame
-		c.Announce(w.announce)
-		w.announce = ""
-	}
-	w.keep.end(c)
+}
+
+// measured is view for a measure, made in no window: it takes nothing that
+// waits for the window, as what a control keeps or its focus.
+func (w *Form) measured() {
+	enterWindow(ui.Current()).measuring = true
+	w.view()
 }
 
 // HeaderBarWidget is a title bar drawn with ui, holding widgets at its
@@ -558,53 +597,76 @@ func (h *HeaderBarWidget) ClientDecorations(on bool) *HeaderBarWidget {
 }
 
 func (h *HeaderBarWidget) build(c *ui.Context) ui.Element {
-	bar, t := c.TitleBar(), c.Theme()
+	bar := c.TitleBar()
+	space := func(n float32) func() float32 { return func() float32 { return c.Theme().Space(n) } }
 	// The start and end items each take an equal share of what the title
 	// leaves, the side with the smaller inset starting from the difference:
 	// so the title is centred on the window, not on what the buttons and
 	// items leave. Items wider than their share push the title aside instead.
-	lead, trail := max(bar.Right-bar.Left, 0), max(bar.Left-bar.Right, 0)
-	if c.Direction() == ui.RightToLeft { // the start items are on the right
-		lead, trail = trail, lead
+	side := func(start bool, justify style.Alignment, items func() []*Control) {
+		ui.Row().Style(style.Grow(1), style.Align(style.Center), style.Justify(justify), style.Gap(space(2)),
+			style.Basis(func() style.Length {
+				b := bar.Get()
+				left := start != (c.Direction() == ui.RightToLeft) // right to left, the start items are on the right
+				if left {
+					return style.Px(max(b.Right-b.Left, 0))
+				}
+				return style.Px(max(b.Left-b.Right, 0))
+			})).Children(func() {
+			h.items(items)
+		})
 	}
 	// A minimum, not a fixed height: a subtitle or a child taller than the bar
-	// makes it grow. The row centers its items (Row's default).
-	row := ui.Row(c).MinHeight(max(bar.Height, 32)).Padding(0, bar.Right+t.Space(2), 0, bar.Left+t.Space(2)).
-		Gap(t.Space(2)).DragWindow()
-	if tk, _ := skinOf(c); tk != nil {
-		row.Background(tk.Chrome)
-	}
-	return row.Children(func() {
-		outer := axis
-		axis = horizontal
-		defer func() { axis = outer }()
-		if headerTabs != nil && h.win.titleTabs != nil { // tabs in place of the title (tabform.go)
-			headerTabs(c, h, row)
-			return
+	// makes it grow. The row centers its items.
+	row := ui.Row().DragWindow().Style(style.Align(style.Center), style.Gap(space(2)), style.Dynamic(func() style.Attr {
+		b, room := bar.Get(), c.Theme().Space(2)
+		look := style.Of(style.MinHeight(max(b.Height, 32)), style.PaddingLeft(b.Left+room), style.PaddingRight(b.Right+room))
+		if tk, _ := skinOf(c); tk != nil {
+			look = style.Of(look, style.Background(tk.Chrome))
 		}
-		ui.Row(c).Grow(1).Basis(lead).Gap(t.Space(2)).Children(func() {
-			for _, w := range h.start {
-				render(c, w)
+		return look
+	}))
+	return row.Children(func() {
+		ui.DynamicOn(read(&h.win.core, func() *TabControlWidget { return h.win.titleTabs }), func(n *TabControlWidget) {
+			if n != nil {
+				mu.Lock()
+				tabs := headerTabs
+				mu.Unlock()
+				tabs(c, h, n)
+				return
 			}
-			if headerQAT != nil { // a ribbon's Quick Access Toolbar (ribbon_qat.go)
-				headerQAT(c, h)
-			}
-		})
-		// Padding here, not on the row: only the title and subtitle grow the
-		// bar by it. One line each, so a long title or subtitle cannot grow the bar
-		// (a measure has no title bar, so a wrapped bar would cut a fitted window).
-		ui.Column(c).AlignItems(ui.Center).PaddingY(t.Space(1)).Children(func() {
-			ui.Text(c, h.win.title).Bold().MaxLines(1)
-			if h.subtitle != "" {
-				ui.Text(c, h.subtitle).TextColor(t.TextMuted).MaxLines(1)
-			}
-		})
-		ui.Row(c).Grow(1).Basis(trail).Gap(t.Space(2)).Justify(ui.End).Children(func() {
-			for i := len(h.end) - 1; i >= 0; i-- {
-				render(c, h.end[i])
-			}
+			side(true, style.Start, func() []*Control { return boxedAll(h.start) })
+			// Padding here, not on the row: only the title and subtitle grow the
+			// bar by it. One line each, so a long title or subtitle cannot grow the bar
+			// (a measure has no title bar, so a wrapped bar would cut a fitted window).
+			ui.Column().Style(style.Align(style.Center), style.PaddingY(space(1))).Children(func() {
+				ui.Text(read(&h.win.core, func() string { return h.win.title })).Style(style.FontWeight(style.Bold), style.MaxLines(1))
+				ui.Show(read(&h.core, func() bool { return h.subtitle != "" }), func() {
+					ui.Text(read(&h.core, func() string { return h.subtitle })).
+						Style(style.TextColor(style.Palette.TextMuted), style.MaxLines(1))
+				})
+			})
+			side(false, style.End, func() []*Control {
+				end := boxedAll(h.end)
+				slices.Reverse(end)
+				return end
+			})
 		})
 	})
+}
+
+// items makes the widgets get returns in the bar's row.
+func (h *HeaderBarWidget) items(get func() []*Control) {
+	ui.For(read(&h.core, get), func(w *Control) int { return (*w).base().id }, func(w *Control) { render(*w, horizontal, nil) })
+}
+
+// boxedAll returns ws for the rows of a container (boxed). Under mu.
+func boxedAll(ws []Control) []*Control {
+	rows := make([]*Control, len(ws))
+	for i, w := range ws {
+		rows[i] = w.base().boxed(w)
+	}
+	return rows
 }
 
 // add appends the widgets not yet in the bar to side. Under mu.
@@ -620,56 +682,6 @@ func (h *HeaderBarWidget) add(side, ws []Control) []Control {
 // fitMargin is what a fitted window leaves of the work area for its title bar
 // and the room around it, in DIPs.
 const fitMargin = 80
-
-// sidebars returns the sidebars of the form's controls, hidden ones too.
-// Under mu.
-func (w *Form) sidebars() []*SidebarWidget {
-	var out []*SidebarWidget
-	seen := map[*core]bool{}
-	var walk func(Control)
-	walk = func(c Control) {
-		if c == nil || seen[c.base()] {
-			return
-		}
-		seen[c.base()] = true
-		if sb, ok := c.(*SidebarWidget); ok {
-			out = append(out, sb)
-		}
-		if h, ok := c.(interface{ children() []Control }); ok {
-			for _, k := range h.children() {
-				walk(k)
-			}
-		}
-	}
-	walk(w.root) // the header, tool strip and status strip hold no sidebars
-	return out
-}
-
-// soleSidebar returns the sidebar that is the content of root: root itself, or
-// the one thing but labels in a box (a dialog's title, subtitle and content).
-// Under mu.
-func soleSidebar(root Control) *SidebarWidget {
-	switch r := root.(type) {
-	case *SidebarWidget:
-		return r
-	case *BoxWidget:
-		var found *SidebarWidget
-		for _, it := range r.items {
-			switch w := it.w.(type) {
-			case *LabelWidget:
-			case *SidebarWidget:
-				if found != nil {
-					return nil
-				}
-				found = w
-			default:
-				return nil
-			}
-		}
-		return found
-	}
-	return nil
-}
 
 // fitWindow sizes the window to its content, as WinForms' AutoSize does at
 // show: the height of the content laid out at the window's width (800 when it
@@ -712,7 +724,7 @@ func (w *Form) measureFit(width int, over *mygo.Window) (h int, scroll bool) {
 		disp = mygo.Screen.DisplayMatching(over.Bounds())
 	}
 	measure := func() int {
-		return int(math.Ceil(float64(ui.View(w.view).MeasureHeight(float32(width), float32(disp.ScaleFactor)))))
+		return int(math.Ceil(float64(ui.View(w.measured).MeasureHeight(float32(width), float32(disp.ScaleFactor)))))
 	}
 	h = measure()
 	// A sidebar's dialog fits its tallest page, not the one shown first: the
@@ -724,15 +736,14 @@ func (w *Form) measureFit(width int, over *mygo.Window) (h int, scroll bool) {
 		mu.Lock()
 		pages := sb.pagesToMeasure()
 		mu.Unlock()
-		for _, name := range pages {
+		for _, name := range append(pages, "") {
 			mu.Lock()
-			sb.measureAs = name
+			sb.measurePage(name)
 			mu.Unlock()
-			h = max(h, measure())
+			if name != "" {
+				h = max(h, measure())
+			}
 		}
-		mu.Lock()
-		sb.measureAs = ""
-		mu.Unlock()
 	}
 	if limit := disp.WorkArea.Height - fitMargin; limit > 0 && h > limit {
 		h, scroll = limit, true
@@ -745,11 +756,70 @@ func (w *Form) measureFit(width int, over *mygo.Window) (h int, scroll bool) {
 	// sidebar's list stays in view: the dialog does not scroll as a whole,
 	// unless a page is a viewport and so does not scroll itself.
 	if sb := soleSidebar(w.root); sb != nil && scroll {
-		scroll = false
-		for _, p := range sb.pages {
-			scroll = scroll || isViewport(p)
-		}
+		scroll = !sb.scrollsPages()
 	}
 	return h, scroll
 }
+
+// sidebar is what a form asks of a Sidebar, which an app without one does not
+// link. Its methods run under mu.
+type sidebar interface {
+	Control
+	// pagesToMeasure returns the names of the pages but the one shown, and
+	// measurePage has a measure show one, "" the one shown.
+	pagesToMeasure() []string
+	measurePage(name string)
+	// scrollsPages reports whether each of its pages scrolls inside it.
+	scrollsPages() bool
+}
+
+// sidebars returns the sidebars of the form's controls, hidden ones too.
+// Under mu.
+func (w *Form) sidebars() []sidebar {
+	var out []sidebar
+	seen := map[*core]bool{}
+	var walk func(Control)
+	walk = func(c Control) {
+		if c == nil || seen[c.base()] {
+			return
+		}
+		seen[c.base()] = true
+		if sb, ok := c.(sidebar); ok {
+			out = append(out, sb)
+		}
+		if h, ok := c.(interface{ children() []Control }); ok {
+			for _, k := range h.children() {
+				walk(k)
+			}
+		}
+	}
+	walk(w.root) // the header, tool strip and status strip hold no sidebars
+	return out
+}
+
+// soleSidebar returns the sidebar that is the content of root: root itself, or
+// the one thing but labels in a box (a dialog's title, subtitle and content).
+// Under mu.
+func soleSidebar(root Control) sidebar {
+	if sb, ok := root.(sidebar); ok {
+		return sb
+	}
+	b, ok := root.(*BoxWidget)
+	if !ok {
+		return nil
+	}
+	var found sidebar
+	for _, it := range b.items {
+		if _, ok := it.w.(*LabelWidget); ok {
+			continue
+		}
+		sb, ok := it.w.(sidebar)
+		if !ok || found != nil {
+			return nil
+		}
+		found = sb
+	}
+	return found
+}
+
 func (h *HeaderBarWidget) children() []Control { return append(slices.Clone(h.start), h.end...) }

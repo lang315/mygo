@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/tw"
@@ -29,7 +30,7 @@ func TestHighContrastValues(t *testing.T) {
 		{false, "#ffffff", "#000000", "#00009f"},
 	} {
 		tk := HighContrast.Tokens(c.dark)
-		if tk.Background != ui.Hex(c.background) || tk.Text != ui.Hex(c.text) || tk.Accent.Base != ui.Hex(c.base) {
+		if tk.Background != style.Hex(c.background) || tk.Text != style.Hex(c.text) || tk.Accent.Base != style.Hex(c.base) {
 			t.Errorf("dark=%v: Background %v, Text %v, Accent.Base %v; want %s, %s, %s",
 				c.dark, hexOf(tk.Background), hexOf(tk.Text), hexOf(tk.Accent.Base), c.background, c.text, c.base)
 		}
@@ -65,11 +66,10 @@ func TestHighContrastSelectedRowInverted(t *testing.T) {
 		{false, "#37006e", "#ffffff"},
 	} {
 		tk := HighContrast.Tokens(c.dark)
-		th := themeOf(&tk, c.dark)
-		if th.RowSelected != ui.Hex(c.row) || th.RowSelectedText != ui.Hex(c.text) {
-			t.Errorf("dark=%v: the selected row is %v on %v, want %s on %s", c.dark, hexOf(th.RowSelectedText), hexOf(th.RowSelected), c.text, c.row)
+		if tk.RowSelected != style.Hex(c.row) || rowText(&tk) != style.Hex(c.text) {
+			t.Errorf("dark=%v: the selected row is %v on %v, want %s on %s", c.dark, hexOf(rowText(&tk)), hexOf(tk.RowSelected), c.text, c.row)
 		}
-		if k := contrastOf(th.RowSelectedText, th.RowSelected); k < 7 {
+		if k := contrastOf(rowText(&tk), tk.RowSelected); k < 7 {
 			t.Errorf("dark=%v: the selected row's text is %.2f:1, want 7", c.dark, k)
 		}
 		// Text selection is a tint the skin's own text reads on at 7:1.
@@ -83,51 +83,15 @@ func TestHighContrastSelectedRowInverted(t *testing.T) {
 // and Background where Background does; check measures the same pick.
 func TestSelectedRowTextPick(t *testing.T) {
 	tk := Calm.light
-	if th := themeOf(&tk, false); th.RowSelectedText != tk.Text {
-		t.Errorf("Calm: RowSelectedText %v, want Text %v", th.RowSelectedText, tk.Text)
+	if rowText(&tk) != tk.Text {
+		t.Errorf("Calm: RowSelectedText %v, want Text %v", rowText(&tk), tk.Text)
 	}
-	tk.RowSelected = ui.Hex("#202020") // white reads on it, Text does not
-	if th := themeOf(&tk, false); th.RowSelectedText != tk.Background {
-		t.Errorf("a dark row: RowSelectedText %v, want Background %v", th.RowSelectedText, tk.Background)
+	tk.RowSelected = style.Hex("#202020") // white reads on it, Text does not
+	if rowText(&tk) != tk.Background {
+		t.Errorf("a dark row: RowSelectedText %v, want Background %v", rowText(&tk), tk.Background)
 	}
 	if err := check(&tk, false); err != nil {
 		t.Errorf("a dark row with white text on it: %v", err)
-	}
-}
-
-// A Button, a TextBox and a GroupBox each draw a 2 px border in the border
-// color, light and dark: the bottom edge's two rows are it, the row above
-// is not.
-func TestHighContrastBorders(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(appearance(dark), func(t *testing.T) {
-			tk := HighContrast.Tokens(dark)
-			w := widget.VBox(12).Add(widget.Button("OK"), widget.TextBox().SetAccessibleName("box"),
-				widget.GroupBox("Group").Add(widget.Label("inside")).SetSize(0, 80))
-			tt := showSkin(t, w, 300, 300, HighContrast, dark, 1)
-			img := tt.Image()
-			// The group box's frame is no node: it is the 80 DIPs under the
-			// TextBox and the gap of 12.
-			box := tt.Find(widget.ByLabel("box")).Bounds()
-			group := ui.Rect{X: box.X, Y: box.Y + box.H + 12, W: box.W, H: 80}
-			for _, c := range []struct {
-				name   string
-				r      ui.Rect
-				border ui.Color
-			}{
-				{"Button", tt.Find(widget.ByLabel("OK")).Bounds(), tk.ButtonBorder},
-				{"TextBox", tt.Find(widget.ByLabel("box")).Bounds(), tk.ControlBorder},
-				{"GroupBox", group, tk.BorderStrong},
-			} {
-				x, bottom := int(c.r.X+c.r.W/2), int(c.r.Y+c.r.H)-1
-				for i, want := range []bool{true, true, false} {
-					got := colorAt(img, x, bottom-i)
-					if (dist(got, c.border) <= 3) != want {
-						t.Errorf("%s: row %d above its bottom edge is %v; the border %v there: %v", c.name, i, got, c.border, want)
-					}
-				}
-			}
-		})
 	}
 }
 
@@ -135,7 +99,7 @@ func TestHighContrastBorders(t *testing.T) {
 // make a skin that passes Check at 7:1.
 func TestHighContrastWithAccent(t *testing.T) {
 	for _, h := range []string{"#ffd400", "#e0f2ff", "#0a0a0a", "#d32f2f", "#2e7d32", "#f59e0b", "#7c3aed", "#1c71d8"} {
-		s := HighContrast.WithAccent(ui.Hex(h))
+		s := HighContrast.WithAccent(style.Hex(h))
 		if err := s.Check(); err != nil {
 			t.Errorf("HighContrast.WithAccent(%s): %v", h, err)
 		}
@@ -170,5 +134,41 @@ func TestHighContrastLooksParse(t *testing.T) {
 		if _, err := tw.Parse(cl); err != nil {
 			t.Errorf("%s %q: %v", name, cl, err)
 		}
+	}
+}
+
+// A Button, a TextBox and a GroupBox each draw a 2 px border in the border
+// color, light and dark: the bottom edge's two rows are it, the row above
+// is not.
+func TestHighContrastBorders(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(appearance(dark), func(t *testing.T) {
+			tk := HighContrast.Tokens(dark)
+			w := widget.VBox(12).Add(widget.Button("OK"), widget.TextBox().SetAccessibleName("box"),
+				widget.GroupBox("Group").Add(widget.Label("inside")).SetSize(0, 80))
+			tt := showSkin(t, w, 300, 300, HighContrast, dark, 1)
+			img := tt.Image()
+			// The group box's frame is no node: it is the 80 DIPs under the
+			// TextBox and the gap of 12.
+			box := tt.Find(widget.ByLabel("box")).Bounds()
+			group := ui.Rect{X: box.X, Y: box.Y + box.H + 12, W: box.W, H: 80}
+			for _, c := range []struct {
+				name   string
+				r      ui.Rect
+				border style.Color
+			}{
+				{"Button", tt.Find(widget.ByLabel("OK")).Bounds(), tk.ButtonBorder},
+				{"TextBox", tt.Find(widget.ByLabel("box")).Bounds(), tk.ControlBorder},
+				{"GroupBox", group, tk.BorderStrong},
+			} {
+				x, bottom := int(c.r.X+c.r.W/2), int(c.r.Y+c.r.H)-1
+				for i, want := range []bool{true, true, false} {
+					got := colorAt(img, x, bottom-i)
+					if (dist(got, c.border) <= 3) != want {
+						t.Errorf("%s: row %d above its bottom edge is %v; the border %v there: %v", c.name, i, got, c.border, want)
+					}
+				}
+			}
+		})
 	}
 }

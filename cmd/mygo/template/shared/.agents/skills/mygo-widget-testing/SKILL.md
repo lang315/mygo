@@ -34,14 +34,15 @@ func TestSignIn(t *testing.T) {
 }
 ```
 
-- `widget.NewTester(t, control, w, h)` draws one control. `widget.TestForm(t, form)` draws a form's view with its header, tool strip and status strip. `t` is a `*testing.T` or `*testing.B`.
+- `widget.NewTester(t, control, w, h)` draws one control. `widget.TestForm(t, form)` draws a form's view with its header, tool strip and status strip. `t` is a `*testing.T` or `*testing.B`; the Tester closes as the test ends.
 - Make the controls, then the tester. Assert on the controls' getters (`widget.TextBoxWidget.Text`) as well as on what the tester reads.
 
 ## Finding
 
-- `widget.ByLabel(s)` matches the elements named exactly `s`, case-sensitive: a button's text, a field's label, a text shown. `widget.ByRole(r)` matches a `ui.Role` (`ui.RoleButton`, `ui.RoleTextField`, `ui.RoleCheckBox`, …). `widget.Query.Label`, `widget.Query.Role` and `widget.Query.Nth(i)` narrow a query.
+- `widget.ByLabel(s)` matches the elements named exactly `s`, case-sensitive: a button's text, a field's label, a text shown. `widget.ByRole(r)` matches a `ui.AccessRole` (`ui.RoleButton`, `ui.RoleTextField`, `ui.RoleCheckBox`, …). `widget.Query.Label`, `widget.Query.Role` and `widget.Query.Nth(i)` narrow a query.
 - `widget.Tester.Find(q)` returns the one match and fails the test when none or several match, listing what it found (`no button labeled "OK" (found: button "Ok", button "Cancel")`). Add `Nth(i)` for the i-th of several, in tree order. `widget.Tester.FindAll(q)` and `widget.Tester.Has(q)` do not fail.
 - A control with no text needs a label for the test and for screen readers: give it one in the app rather than selecting it by position.
+- `tt.Inspect(label)` (`ui.Tester.Inspect`, which `widget.Tester` embeds) opens the inspector on the element with that label, so a test can read the Widget tab's note of a control: its type, its state and its styles. It returns an error when no element has the label. A build with `-tags mygo_noinspector` has no inspector, so test it without that tag. Read `docs/ui/inspector.md`.
 
 ## Acting and reading
 

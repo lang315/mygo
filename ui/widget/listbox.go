@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/egoist/mygo/internal/reactive"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,7 +18,6 @@ import (
 // The functions the list calls back (key, text, SetImage's, and
 // UpdateItem's) run under the package's lock: they call no widget method.
 type ListBoxWidget[T any, K comparable] struct {
-	keys keyBox[K] // the boxed keys of the rows in view (ui's ListState.Key)
 	common[ListBoxWidget[T, K]]
 	key       func(*T) K
 	text      func(*T) string
@@ -24,29 +25,32 @@ type ListBoxWidget[T any, K comparable] struct {
 	imageSize float32 // the side the image is drawn at, 16 unless SetImageList
 
 	// items are never moved or removed in place: a setter that does makes
-	// a new slice, so that frame, the items of the frame ui shows, stays
-	// as ui lays it out.
+	// a new slice, so that the items the window shows stay as ui lays them
+	// out until it takes the new ones. moves counts the changes of which
+	// items there are and where.
 	items []T
 	index map[K]int // an item's place in items
-	frame []T
+	moves uint64
+	frame *listFrame[T, K] // what the window shows, nil before it does
 
 	checks, multi bool
 	// chosen and checked hold the keys chosen and checked: value is the
-	// list's, and ui's copy of each is folded back at the start of the next
-	// build, which reports what the user changed.
+	// list's, and chosen.shown ui's copy in a list that chooses several, which
+	// takeUser reads what the user changed from.
 	chosen, checked keys[K]
-	// anchor is the item the keys move from: the last one chosen. fixed says
-	// a setter chose it, not ui's cursor.
+	// anchor is the item the keys move from: the last one chosen.
 	anchor    K
 	hasAnchor bool
-	fixed     bool
+	// cursor is the key ui moves from, and in a list that chooses one the
+	// choice: ui's, on the main thread.
+	cursor *ui.Signal[lineKey[K]]
 
-	// reveal is an item to scroll into view at the next build (EnsureVisible).
+	// reveal is an item to scroll into view (EnsureVisible).
 	reveal    K
 	hasReveal bool
-	// follow is FollowEnd, and toEnd a ScrollToEnd to make at the next build;
-	// the list is ui's, on the main thread, so the setters keep them here.
-	follow, toEnd bool
+	// follows is FollowEnd, and toEnd a ScrollToEnd to make: the list is ui's,
+	// on the main thread, so the setters keep them here.
+	follows, toEnd bool
 
 	onSelect   func([]K)
 	onCheck    func(K, bool)
@@ -54,29 +58,30 @@ type ListBoxWidget[T any, K comparable] struct {
 
 	// gens versions the items by key for RowVersion: an item added or
 	// updated has a generation of its own. look versions how items look
-	// (their images, check boxes, a new set of items), and builds every row
-	// again. Under mu.
+	// (a new set of items), and has every row read its item again. made counts
+	// the setters that change what the rows are made of. Under mu.
 	gens rowGens[K]
 	look uint64
+	made int
 	// images is the list SetImageList gave, whose generation is part of the
 	// version of each row.
 	images *ImageListWidget
 
-	// overlay, set by SetEmptyState, builds the empty state over the list,
-	// which then builds in a box of its own. Under mu.
-	overlay func(c *ui.Context)
-
-	// ui's, on the main thread:
-	list   ui.ListState
-	cursor int
+	// overlay, set by SetEmptyState, makes the empty state over the list, and
+	// overlays counts its changes. Under mu.
+	overlay  func(f *listFrame[T, K])
+	overlays int
 }
+
+// noLine is the key of no item: what cursor holds while there is none.
+func noLine[K comparable]() lineKey[K] { return lineKey[K]{head: -1} }
 
 // ListBox makes a list of items, of type T, that key tells apart by a key of
 // type K, and text shows. key and text run under the package's lock.
 func ListBox[T any, K comparable](key func(*T) K, text func(*T) string) *ListBoxWidget[T, K] {
-	l := &ListBoxWidget[T, K]{key: key, text: text, index: map[K]int{}, cursor: -1}
-	l.list.RowVersion = l.rowVersion
+	l := &ListBoxWidget[T, K]{key: key, text: text, index: map[K]int{}, cursor: ui.NewSignal(noLine[K]())}
 	l.init(l)
+	l.fills, l.names = true, true
 	return l
 }
 
@@ -88,7 +93,7 @@ func CheckedListBox[T any, K comparable](key func(*T) K, text func(*T) string) *
 // CheckBoxes shows a check box before each item: a CheckedListBox is a
 // ListBox that has it.
 func (l *ListBoxWidget[T, K]) CheckBoxes() *ListBoxWidget[T, K] {
-	l.change(func() { l.checks = true; l.look++ })
+	l.change(func() { l.checks = true; l.made++ })
 	return l
 }
 
@@ -97,14 +102,14 @@ func (l *ListBoxWidget[T, K]) CheckBoxes() *ListBoxWidget[T, K] {
 // Shift-click chooses the items from the last one chosen. Without it one
 // item is chosen, the one clicked last.
 func (l *ListBoxWidget[T, K]) Multi() *ListBoxWidget[T, K] {
-	l.change(func() { l.multi = true; l.look++ })
+	l.change(func() { l.multi = true; l.made++ })
 	return l
 }
 
 // SetImage shows an image before the text of each item, 16 DIPs square; nil,
 // or a nil image, for none. fn runs under the package's lock.
 func (l *ListBoxWidget[T, K]) SetImage(fn func(*T) *ui.Bitmap) *ListBoxWidget[T, K] {
-	l.change(func() { l.image, l.imageSize, l.images = fn, 0, nil; l.look++ })
+	l.change(func() { l.image, l.imageSize, l.images = fn, 0, nil; l.made++ })
 	return l
 }
 
@@ -112,7 +117,7 @@ func (l *ListBoxWidget[T, K]) SetImage(fn func(*T) *ui.Bitmap) *ListBoxWidget[T,
 // key(item), drawn at the list's Size, as WinForms' ImageList.ImageSize says; no
 // image for a key the list lacks. key runs under the package's lock.
 func (l *ListBoxWidget[T, K]) SetImageList(il *ImageListWidget, key func(*T) string) *ListBoxWidget[T, K] {
-	l.change(func() { l.image, l.imageSize, l.images = ImagesBy(il, key), float32(il.Size()), il; l.look++ })
+	l.change(func() { l.image, l.imageSize, l.images = ImagesBy(il, key), float32(il.Size()), il; l.made++ })
 	return l
 }
 
@@ -138,6 +143,7 @@ func (l *ListBoxWidget[T, K]) dedupe(items []T) ([]T, map[K]int) {
 func (l *ListBoxWidget[T, K]) set(items []T, index map[K]int) {
 	l.items, l.index = items, index
 	l.look++
+	l.moves++
 	l.chosen.keep(index)
 	l.checked.keep(index)
 	if _, ok := index[l.anchor]; !ok {
@@ -160,7 +166,7 @@ func (l *ListBoxWidget[T, K]) SetItems(items []T) *ListBoxWidget[T, K] {
 // starts the list at its end only before its first frame; one already shown
 // stays where it is, and ScrollToEnd takes it to the end.
 func (l *ListBoxWidget[T, K]) FollowEnd(on bool) *ListBoxWidget[T, K] {
-	l.change(func() { l.follow = on })
+	l.change(func() { l.follows = on })
 	return l
 }
 
@@ -187,6 +193,7 @@ func (l *ListBoxWidget[T, K]) AddItems(items []T) *ListBoxWidget[T, K] {
 			}
 			l.index[k] = len(l.items)
 			l.items = append(l.items, items[i])
+			l.moves++
 		}
 	})
 	return l
@@ -255,7 +262,7 @@ func (l *ListBoxWidget[T, K]) Len() int {
 }
 
 // inOrder returns the keys of in, in the order of the list. Under mu.
-func (l *ListBoxWidget[T, K]) inOrder(in *ui.Selection[K]) []K {
+func (l *ListBoxWidget[T, K]) inOrder(in *keySet[K]) []K {
 	n := in.Len()
 	if n == 0 {
 		return nil
@@ -314,7 +321,7 @@ func (l *ListBoxWidget[T, K]) SetSelected(ks ...K) *ListBoxWidget[T, K] {
 			l.chosen.set(k, true)
 		}
 		if len(known) > 0 {
-			l.anchor, l.hasAnchor, l.fixed = known[len(known)-1], true, true
+			l.anchor, l.hasAnchor = known[len(known)-1], true
 		}
 	})
 	return l
@@ -332,7 +339,7 @@ func (l *ListBoxWidget[T, K]) EnsureVisible(k K) *ListBoxWidget[T, K] {
 func (l *ListBoxWidget[T, K]) ClearSelection() *ListBoxWidget[T, K] {
 	l.change(func() {
 		l.clearChosen()
-		l.hasAnchor, l.fixed = false, true
+		l.hasAnchor = false
 	})
 	return l
 }
@@ -391,272 +398,423 @@ func (l *ListBoxWidget[T, K]) OnCheck(fn func(k K, on bool)) *ListBoxWidget[T, K
 // OnActivate runs fn on the event goroutine with the key of an item the user
 // double-clicked, or chose with Enter.
 func (l *ListBoxWidget[T, K]) OnActivate(fn func(k K)) *ListBoxWidget[T, K] {
-	l.change(func() { l.onActivate = fn })
+	l.change(func() {
+		if (fn == nil) != (l.onActivate == nil) {
+			l.made++ // Enter is the form's in a list that does nothing with it
+		}
+		l.onActivate = fn
+	})
 	return l
 }
 
-// takeUser folds what the user did since the last build into the list's sets
-// and posts the events. Under mu, at the start of a build, while frame is
-// still the frame ui showed.
+// takeUser takes what the user chose in ui, which moved the cursor or changed
+// its set of a list that chooses several, and posts the event. An item removed
+// since is not chosen. Under mu, on the main thread.
 func (l *ListBoxWidget[T, K]) takeUser() {
-	valid := func(k K) bool { _, ok := l.index[k]; return ok }
-	if l.multi {
-		l.takeMulti(valid)
-	} else {
-		l.takeSingle(valid)
-	}
-
-	on, off := foldKeys(&l.checked, &l.checked.shown, valid)
-	if h := l.onCheck; h != nil {
-		for _, k := range on {
-			Post(func() { h(k, true) })
+	at := l.cursor.Peek()
+	_, known := l.index[at.k]
+	known = known && at.head == 0
+	if !l.multi {
+		if !known || l.chosen.value.Has(at.k) {
+			return
 		}
-		for _, k := range off {
-			Post(func() { h(k, false) })
+		l.chosen.value.Clear()
+		l.chosen.set(at.k, true)
+		l.anchor, l.hasAnchor = at.k, true
+		l.fireSelect()
+		return
+	}
+	if known {
+		l.anchor, l.hasAnchor = at.k, true
+	}
+	s := &l.chosen
+	if reactive.SetRevision(s.shown.keys()) == s.shown.rev {
+		return
+	}
+	// What setters changed and ui does not show yet stays as they made it.
+	// shortcut: it walks the items chosen; take only what ui changed, as
+	// DataGridView does, if a click among many thousands chosen is slow.
+	pending := map[K]bool{}
+	for _, k := range s.changed {
+		pending[k] = true
+	}
+	var on, off []K
+	for k := range s.shown.All() {
+		if _, ok := l.index[k]; !ok {
+			s.shown.keys().Delete(lineKey[K]{k: k})
+		} else if !s.value.Has(k) && !pending[k] && !s.dirty {
+			on = append(on, k)
 		}
 	}
-}
-
-// takeSingle takes the choice of a single list: ui holds one row, the cursor,
-// which the user moved if its item is not the one chosen. A setter's choice
-// stands over a cursor ui had not seen it in. Under mu.
-func (l *ListBoxWidget[T, K]) takeSingle(valid func(K) bool) {
-	if l.fixed {
-		l.fixed = false
-		return
+	for k := range s.value.All() {
+		if !s.shown.Has(k) && !pending[k] && !s.dirty {
+			off = append(off, k)
+		}
 	}
-	c := l.cursor
-	if c < 0 || c >= len(l.frame) {
-		return
+	for _, k := range on {
+		s.value.Add(k)
 	}
-	k := l.key(&l.frame[c])
-	if !valid(k) || l.chosen.value.Has(k) {
-		return
+	for _, k := range off {
+		s.value.Remove(k)
 	}
-	l.chosen.value.Clear()
-	l.chosen.value.Add(k)
-	if h := l.onSelect; h != nil {
-		Post(func() { h([]K{k}) })
-	}
-}
-
-// takeMulti takes the choices of a list that chooses several, which ui holds
-// as a set. Under mu.
-func (l *ListBoxWidget[T, K]) takeMulti(valid func(K) bool) {
-	if l.fixed {
-		l.fixed = false
-	} else if c := l.cursor; c >= 0 && c < len(l.frame) {
-		l.anchor, l.hasAnchor = l.key(&l.frame[c]), true
-	}
-	on, off := foldKeys(&l.chosen, &l.chosen.shown, valid)
+	s.shown.seen()
 	if len(on)+len(off) > 0 {
-		if h := l.onSelect; h != nil {
-			ks := l.inOrder(&l.chosen.value)
-			Post(func() { h(ks) })
+		s.gen++
+		l.fireSelect()
+	}
+}
+
+// fireSelect posts OnSelect, and has the windows follow. Under mu.
+func (l *ListBoxWidget[T, K]) fireSelect() {
+	l.changed()
+	if h := l.onSelect; h != nil {
+		ks := l.inOrder(&l.chosen.value)
+		Post(func() { h(ks) })
+	}
+}
+
+// check checks the items of keys ks, or unchecks them, as the user did, and
+// posts the events. Under mu.
+func (l *ListBoxWidget[T, K]) check(ks []K, on bool) {
+	for _, k := range ks {
+		if _, ok := l.index[k]; !ok || l.checked.value.Has(k) == on {
+			continue // gone since, or it is
+		}
+		l.checked.set(k, on)
+		if h := l.onCheck; h != nil {
+			Post(func() { h(k, on) })
 		}
 	}
+	l.changed()
 }
 
-// keyAt is ui's ListState.Key.
-func (l *ListBoxWidget[T, K]) keyAt(row int) any {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if row < len(l.frame) {
-		return l.keys.of(row, l.key(&l.frame[row]))
-	}
-	var zero K
-	return zero
-}
-
-// rowVersion is ui's ListState.RowVersion: what the build of the row at row
-// reads of the box: the generation of its item, how items look, and whether it
-// is checked (a check box shows it).
-func (l *ListBoxWidget[T, K]) rowVersion(row int) uint64 {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if row >= len(l.frame) {
-		return 0
-	}
-	k := l.key(&l.frame[row])
-	place := 0
-	if l.checks && l.checked.shown.Has(k) {
-		place = 1
-	}
-	return versionOf(l.gens.of(k), foldLook(l.look, l.images.generation()), place)
-}
-
-// labelAt is ui's ListState.Label: typing the first letters of an item's text
-// chooses it.
-func (l *ListBoxWidget[T, K]) labelAt(row int) string {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if row < len(l.frame) {
-		return l.text(&l.frame[row])
-	}
-	return ""
-}
-
-func (l *ListBoxWidget[T, K]) build(c *ui.Context) ui.Element {
-	l.takeUser()
-	l.frame = l.items
-	s := &l.list
-	s.Key, s.Label, s.Selected = l.keyAt, l.labelAt, &l.cursor
-	l.cursor = -1
-	if l.multi {
-		if i, ok := l.index[l.anchor]; ok && l.hasAnchor {
-			l.cursor = i
-		}
-		s.Selection = l.chosen.bind()
-	} else {
-		// ui chooses one row when it holds no Selection: Cmd+A, Cmd-click and
-		// Shift-extend are for lists of several.
-		s.Selection = nil
-		for k := range l.chosen.value.All() {
-			if i, ok := l.index[k]; ok {
-				l.cursor = i
-			}
-			break
-		}
-	}
-	if l.checks {
-		l.checked.bind()
-	}
-	s.FollowEnd = l.follow
-	if l.overlay == nil {
-		return l.listOf(c)
-	}
-	// render places and styles the box (the frame yields to its style), and
-	// focuses, names and describes the list, as it does a list without one.
-	return ui.Column(c).Grow(1).Children(func() {
-		l.inner = l.listOf(c, &l.style)
-		l.overlay(c)
+// toggleChecks checks the items chosen, or unchecks them when all are checked.
+func (l *ListBoxWidget[T, K]) toggleChecks() {
+	locked(func() {
+		ks := slices.Collect(l.chosen.value.All())
+		l.check(ks, slices.ContainsFunc(ks, func(k K) bool { return !l.checked.value.Has(k) }))
 	})
 }
 
-// listOf builds the list of the items of the frame, framed as frameList says
-// with own. Under mu, while the list builds.
-func (l *ListBoxWidget[T, K]) listOf(c *ui.Context, own ...*Style) ui.Element {
-	s := &l.list
-	e := ui.List(c, s, len(l.frame), func(i int) { l.row(c, i) }).Grow(1)
-	frameList(c, e, own...)
-	if l.toEnd && !c.Measuring() { // the request is for the real window
-		l.toEnd = false
-		s.ScrollToEnd()
-	}
-	if l.hasReveal && !c.Measuring() { // the request is for the real window
-		// Made once: ui keeps the request until the row is measured and shows,
-		// however far it is, and a row in view moves nothing.
-		l.hasReveal = false
-		if i, ok := l.index[l.reveal]; ok {
-			s.ScrollIntoView(i)
+// rowVersion is the version of what the row of the item of key k shows: the
+// generation of the item, and how items look. Under mu.
+func (l *ListBoxWidget[T, K]) rowVersion(k K) uint64 {
+	return versionOf(l.gens.of(k), foldLook(l.look, l.images.generation()), 0)
+}
+
+// listFrame is the list as a window shows it, on the window's thread; what
+// reads an item, which UpdateItem changes in place, is under mu.
+type listFrame[T any, K comparable] struct {
+	l    *ListBoxWidget[T, K]
+	c    *ui.Context
+	list *ui.ListElement[int, lineKey[K]]
+
+	// rows are the items, and order their places, the items of ui's list;
+	// moves are the list's moves they are of, and moved wakes ui.
+	rows  []T
+	order []int
+	moves uint64
+	moved *ui.Signal[int]
+
+	lines   map[lineKey[K]]*gridLine[T, K] // the rows made
+	press   func(bool)
+	follows bool
+}
+
+// listShape is what the elements of a list are made for: a change of it makes
+// them again, where any other change only moves what they follow.
+type listShape struct {
+	made, skin int
+	scale      float32 // the OS's text scale, which sizes the rows and the images
+	boxed      bool
+}
+
+func (l *ListBoxWidget[T, K]) remake(c *ui.Context, place func()) {
+	shape := read(&l.core, func() listShape { return listShape{made: l.made, boxed: l.overlays > 0} })
+	win := windowOf(c)
+	ui.DynamicOn(func() listShape {
+		s := shape()
+		s.skin, s.scale = win.skin.Get(), c.Preferences().TextScale
+		return s
+	}, func(listShape) { place() })
+}
+
+func (l *ListBoxWidget[T, K]) build(c *ui.Context) ui.Element {
+	mu.Lock()
+	boxed := l.overlays > 0
+	mu.Unlock()
+	// It fills the room it is given, as DataGridView does, unless it has a
+	// height of its own.
+	fill := style.Grow(read(&l.core, func() float32 {
+		if l.style.set&pHeight != 0 {
+			return 0
 		}
+		return 1
+	}))
+	if !boxed {
+		return l.show(c, fill).list.Element
 	}
-	if l.checks {
+	// The list is in a box of its own from its first empty state on, with one
+	// or not: a box that came and went would make the list anew.
+	return ui.Column().Style(fill).Children(func() {
+		f := l.show(c, style.Grow(1))
+		l.takesFocus(f.list.Element)
+		ui.DynamicOn(read(&l.core, func() int { return l.overlays }), func(int) {
+			mu.Lock()
+			over := l.overlay
+			mu.Unlock()
+			if over != nil {
+				over(f)
+			}
+		})
+	})
+}
+
+// show makes the list, which grows as grow says, and what goes with it.
+func (l *ListBoxWidget[T, K]) show(c *ui.Context, grow style.Attr) *listFrame[T, K] {
+	f := &listFrame[T, K]{l: l, c: c, moved: ui.NewSignal(0), lines: map[lineKey[K]]*gridLine[T, K]{}, press: pressed(c)}
+	p := l.follow(c)
+	mu.Lock()
+	l.frame = f
+	multi, checks, activate := l.multi, l.checks, l.onActivate != nil
+	f.follows = l.follows
+	mu.Unlock()
+	f.update()
+
+	measuring := windowOf(c).measuring
+	e := ui.List(func() []int {
+		f.moved.Get()
+		if measuring { // a window fitted to its content counts a few rows
+			return f.order[:min(len(f.order), fitRows)]
+		}
+		return f.order
+	}, f.keyOf, f.row)
+	f.list = e
+	e.KeepRows().RowLabel(f.labelOf).Select(l.cursor)
+	e.KeepScrollbars(true) // as the fork's lists: also with the pointer elsewhere
+	if multi {
+		e.SelectMany(l.chosen.shown.keys()).ExtendWithCmd()
+	}
+	if f.follows {
+		e.FollowEnd()
+	}
+	if tk, _ := skinOf(c); tk != nil {
+		// The skin's chosen row while the list has the focus, light or
+		// dark as the theme turns; without the focus, ui's gray, as the
+		// fork's.
+		_, chosen, text := skinRowColors(tk)
+		e.SelectionLook(style.Background(chosen), style.TextColor(text))
+	}
+	e.KeepLookInactive() // not gray in an inactive window, as the fork's
+	e.Style(grow)
+	l.frameList(c, e.Element)
+	// The name is the list's, not a box's around it; the core gives it the
+	// tooltip's description.
+	ui.Watch(read(&l.core, func() string { return l.accName }), func(name, was string) {
+		if name != was {
+			e.Label(name)
+		}
+	})
+	if checks {
 		e.OnShortcut(0, ui.KeySpace, l.toggleChecks)
 	}
-	if !l.multi {
+	if !multi {
 		// A single list's choice moves with Shift too, as WinForms'.
-		e.OnShortcut(ui.Shift, ui.KeyDown, func() { l.step(1) })
-		e.OnShortcut(ui.Shift, ui.KeyUp, func() { l.step(-1) })
+		e.OnShortcut(ui.Shift, ui.KeyDown, func() { f.step(1) })
+		e.OnShortcut(ui.Shift, ui.KeyUp, func() { f.step(-1) })
 	}
-	if fn := l.onActivate; fn != nil {
-		e.OnActivate(func(row int) {
-			if k, ok := l.keyAt(row).(K); ok {
+	if activate {
+		e.OnActivate(func(item int) {
+			k := f.keyOf(item).k
+			mu.Lock()
+			fn := l.onActivate
+			mu.Unlock()
+			if fn != nil {
 				Post(func() { fn(k) })
 			}
 		})
 	}
-	return e
+	type chosen struct {
+		at  lineKey[K]
+		rev uint64
+	}
+	take := func() { locked(l.takeUser) }
+	e.OnChange(take) // also of what was chosen before a setter chose another, which the Watch below sees no change of
+	ui.Watch(func() chosen {
+		set := l.chosen.shown.keys()
+		set.Len() // follows the whole set
+		return chosen{l.cursor.Get(), reactive.SetRevision(set)}
+	}, func(_, _ chosen) { take() })
+	ui.Watch(followImages(c, p, func() bool { return l.images != nil }), func(_, _ [2]int) { f.update() })
+	keep(l, "place", func() any { return e.Place() }, func(v any) { e.SetPlace(v.(ui.ListPlace)) })
+	return f
+}
+
+// update takes the changes made to the list since it last ran: which items it
+// has, what the rows made show of theirs, and what setters chose.
+func (f *listFrame[T, K]) update() {
+	l := f.l
+	var (
+		moved   bool
+		changed []*gridLine[T, K]
+		names   []string          // theirs
+		checks  []*gridLine[T, K] // whose check is not what they show
+		at      = noLine[K]()
+		end     bool
+		reveal  = -1
+	)
+	func() {
+		mu.Lock()
+		defer mu.Unlock() // the program's functions may panic
+		f.rows = l.items
+		if moved = f.order == nil || f.moves != l.moves; moved {
+			f.moves = l.moves
+			// ui reads the places as it did: those it holds never change.
+			f.order = f.order[:min(len(f.order), len(f.rows))]
+			for len(f.order) < len(f.rows) {
+				f.order = append(f.order, len(f.order))
+			}
+		}
+		for k, ln := range f.lines {
+			i, ok := l.index[k.k]
+			if !ok {
+				continue // ui drops it as it places the rows
+			}
+			ln.r = &f.rows[i]
+			if v := l.rowVersion(k.k); v != ln.ver {
+				ln.ver, changed, names = v, append(changed, ln), append(names, l.text(ln.r))
+			}
+			if ln.checked != nil && ln.checked.Peek() != l.checked.value.Has(k.k) {
+				checks = append(checks, ln)
+			}
+		}
+		if l.multi {
+			if l.hasAnchor {
+				at = lineKey[K]{k: l.anchor}
+			}
+		} else {
+			for k := range l.chosen.value.All() {
+				at = lineKey[K]{k: k}
+			}
+			l.chosen.changed, l.chosen.dirty = nil, false // ui holds cursor alone
+		}
+		l.checked.changed, l.checked.dirty = nil, false // the rows read value
+		if f.list != nil && !windows[f.c].measuring {   // the requests are for the real window
+			end, l.toEnd = l.toEnd, false
+			if l.hasReveal {
+				l.hasReveal = false
+				if i, ok := l.index[l.reveal]; ok {
+					reveal = i
+				}
+			}
+		}
+		if f.list != nil && f.follows != l.follows {
+			f.follows = l.follows
+			defer f.list.FollowsEnd(f.follows)
+		}
+	}()
+	if l.cursor.Set(at); l.multi {
+		l.chosen.bind()
+	}
+	if moved {
+		bump(f.moved)
+	}
+	for i, ln := range changed {
+		bump(ln.tick)
+		f.list.SetRowName(ln.key, names[i])
+	}
+	for _, ln := range checks {
+		ln.checked.Set(!ln.checked.Peek())
+	}
+	if end {
+		f.list.ScrollToEnd()
+	}
+	if reveal >= 0 {
+		// Made once: ui keeps the request until the row is measured and shows,
+		// however far it is, and a row in view moves nothing.
+		f.list.ScrollTo(reveal, 0)
+	}
+}
+
+// keyOf is ui's key of an item.
+func (f *listFrame[T, K]) keyOf(item int) lineKey[K] {
+	mu.Lock()
+	defer mu.Unlock()
+	return lineKey[K]{k: f.l.key(&f.rows[item])}
+}
+
+// labelOf is ui's RowLabel: typing the first letters of an item's text chooses
+// it.
+func (f *listFrame[T, K]) labelOf(item int) string {
+	mu.Lock()
+	defer mu.Unlock()
+	return f.l.text(&f.rows[item])
 }
 
 // step moves a single list's choice d rows, to the first or the last row when
-// there is none, and stays at the ends. On the main thread.
-func (l *ListBoxWidget[T, K]) step(d int) {
-	n := len(l.frame)
+// there is none, and stays at the ends.
+func (f *listFrame[T, K]) step(d int) {
+	n := len(f.order)
 	if n == 0 {
 		return
 	}
-	to := l.cursor + d
-	if l.cursor < 0 {
-		to = 0
-		if d < 0 {
-			to = n - 1
-		}
+	to := 0
+	if at := f.l.cursor.Peek(); at.head == 0 {
+		mu.Lock()
+		to = f.l.index[at.k] + d
+		mu.Unlock()
+	} else if d < 0 {
+		to = n - 1
 	}
 	to = min(max(to, 0), n-1)
-	if to != l.cursor {
-		l.cursor = to
-		l.list.ScrollIntoView(to)
-	}
+	f.l.cursor.Set(f.keyOf(to))
+	f.list.ScrollTo(to, 0)
 }
 
-// toggleChecks checks the items chosen, or unchecks them when all are
-// checked: the item the cursor is on in a single list. On the main thread.
-func (l *ListBoxWidget[T, K]) toggleChecks() {
-	var chosen []K
-	if l.multi {
-		chosen = slices.Collect(l.chosen.shown.All())
-	} else if c := l.cursor; c >= 0 && c < len(l.frame) {
-		chosen = []K{l.key(&l.frame[c])}
+// row makes the row of item, which goes on showing it as it changes.
+func (f *listFrame[T, K]) row(item int, r ui.ListRow) {
+	r.Element().OnPress(f.press) // a click on what the window shows chosen is no change to ui
+	l, c, k := f.l, f.c, f.keyOf(item)
+	ln := &gridLine[T, K]{key: k, tick: ui.NewSignal(0)}
+	mu.Lock()
+	ln.r, ln.ver = &f.rows[item], l.rowVersion(k.k)
+	if l.checks {
+		ln.checked = ui.NewSignal(l.checked.value.Has(k.k))
 	}
-	checked := &l.checked.shown
-	all := len(chosen) > 0
-	for _, k := range chosen {
-		if !checked.Has(k) {
-			all = false
-			break
+	image, side := l.image, l.imageSize
+	mu.Unlock()
+	side = cmp.Or(side, iconSide(c))
+	f.lines[k] = ln
+	ui.OnCleanup(func() {
+		if f.lines[k] == ln {
+			delete(f.lines, k)
 		}
-	}
-	for _, k := range chosen {
-		if all {
-			checked.Remove(k)
-		} else {
-			checked.Add(k)
+	})
+	text := follow(ln, l.text)
+	ui.Row().Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		out := []style.Attr{style.Align(style.Center), style.Gap(t.Space(1)), style.Padding(t.Space(1), t.Space(2))}
+		if tk, scale := skinOf(c); tk != nil && tk.RowHeight > 0 {
+			out = append(out, style.MinHeight(tk.RowHeight*scale), style.PaddingY(0)) // exactly that while its content fits, on every platform
 		}
-	}
-}
-
-// row builds the row of the item shown at i: while the list builds, or when
-// ui lays out rows it did not build then.
-func (l *ListBoxWidget[T, K]) row(c *ui.Context, i int) {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if i >= len(l.frame) {
-		ui.Text(c, "")
-		return
-	}
-	it := &l.frame[i]
-	text := l.text(it)
-	t := c.Theme()
-	row := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(1)).Padding(t.Space(1), t.Space(2))
-	if h := t.Metrics.RowHeight; h > 0 {
-		row.MinHeight(h).PaddingY(0) // exactly h while its content fits, on every platform
-	}
-	row.Children(func() {
-		if l.checks {
-			k := l.key(it)
-			on := l.checked.shown.Has(k)
-			ui.Checkbox(c, &on, "").Label(text).OnChange(func() {
-				if on {
-					l.checked.shown.Add(k)
-				} else {
-					l.checked.shown.Remove(k)
+		return style.Of(out...)
+	})).Children(func() {
+		if ln.checked != nil {
+			// It takes no focus: Space checks the items chosen.
+			checkSized(c, ui.Checkbox(ln.checked, ""), ln.checked.Get).Label(text).TabStop(false).KeepFocus().OnChange(func() {
+				locked(func() { l.check([]K{k.k}, !l.checked.value.Has(k.k)) })
+			})
+		}
+		if image != nil {
+			ui.Dynamic(func() {
+				if b := follow(ln, image)(); b != nil {
+					ui.Image(b).Style(style.Size(side))
 				}
 			})
 		}
-		if l.image != nil {
-			if bmp := l.image(it); bmp != nil {
-				side := cmp.Or(l.imageSize, iconSide(c))
-				ui.Image(c, bmp).Size(side, side)
-			}
-		}
-		e := ui.Text(c, text).SingleLine()
-		if l.checks {
-			e.Role(ui.RoleNone) // the item, not its text, is the node
+		e := ui.Text(text).Style(style.SingleLine(true))
+		if ln.checked != nil {
+			e.AccessHidden(true) // the item, not its text, is the node
 		}
 	})
 }

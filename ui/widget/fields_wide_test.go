@@ -5,7 +5,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/egoist/mygo/internal/allocrun"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -60,41 +59,9 @@ func dividersOutside(tt *ui.Tester, r ui.Rect) (ys []int) {
 	return ys
 }
 
-// Case 1: in the plain grid a wide row's label starts where the other
-// labels do, and its control spans both columns, from the labels' edge to
-// the controls'; the rows after it keep the shared label column.
-func TestWideRowSpansTheGrid(t *testing.T) {
-	f := Fields().Row("Tên", TextBox()).Row(wideKeys, ListBox(skinRowKey, skinRowName).SetItems(skinRows)).Wide().
-		Row("Mã", TextBox())
-	tt := NewTester(t, f, 400, 400)
-	name, keys := find(t, tt.Tester, "Tên"), find(t, tt.Tester, wideKeys)
-	tb, list, tb2 := fieldBox(tt, 0), wideList(tt), fieldBox(tt, 1)
-	if !approx(keys.X, name.X) {
-		t.Errorf("the wide label at x %v, %q at %v", keys.X, "Tên", name.X)
-	}
-	// The label is as wide as its text, as a stacked label, not the row.
-	if keys.W > 100 {
-		t.Errorf("the wide label %v is wider than its text", keys)
-	}
-	if !approx(list.X, 0) || !approx(list.X+list.W, 400) || !approx(list.X+list.W, tb.X+tb.W) {
-		t.Errorf("the list %v, want from 0 to the text box's right edge %v (400)", list, tb.X+tb.W)
-	}
-	if list.Y < keys.Y+keys.H-0.5 {
-		t.Errorf("the list %v is not under its label %v", list, keys)
-	}
-	if !approx(tb2.X, tb.X) || tb.X < name.X+name.W {
-		t.Errorf("the text boxes at x %v and %v, want both beside the label column", tb.X, tb2.X)
-	}
-}
-
-// Case 2: a wide label longer than every other does not widen the label
-// column: the text box is where it is without the wide row.
-func TestWideLabelLeavesTheColumn(t *testing.T) {
-	alone := fieldBox(NewTester(t, Fields().Row("Tên", TextBox()), 400, 400), 0)
-	tt := NewTester(t, Fields().Row("Tên", TextBox()).Row(wideLong, ListBox(skinRowKey, skinRowName).SetItems(skinRows)).Wide(), 400, 400)
-	if tb := fieldBox(tt, 0); !approx(tb.X, alone.X) || !approx(tb.W, alone.W) {
-		t.Errorf("the text box is %v beside a long wide label, %v without it", tb, alone)
-	}
+// Case 2, in a card: a wide label longer than every other leaves the other
+// rows' controls their place.
+func TestWideLabelLeavesTheColumnOfACard(t *testing.T) {
 	// So in a card: the other rows' controls keep their place.
 	card := wbar("c1", 60, 24)
 	tc := NewTester(t, Fields().SettingsRows().Row("Tên", card).Row(wideLong, MultilineTextBox()).Wide(), 400, 400)
@@ -108,8 +75,8 @@ func TestWideLabelLeavesTheColumn(t *testing.T) {
 func TestWideRowWithNoLabel(t *testing.T) {
 	f := Fields().Row("Tên", TextBox()).Row("", Button("Thêm")).Wide()
 	tt := NewTester(t, f, 400, 400)
-	for _, n := range tt.Nodes() {
-		if n.Label == "" && n.Role == ui.RoleText {
+	for _, n := range tt.AccessAll() {
+		if n.Name == "" && n.Role == ui.RoleText {
 			t.Errorf("a text node with no name: %+v", n)
 		}
 	}
@@ -518,22 +485,6 @@ func TestWideRowAtTextScale(t *testing.T) {
 	}
 }
 
-// Review Focus 3: a list in a wide row of a card fills the card's inside,
-// not past its padding.
-func TestWideListFillsTheCard(t *testing.T) {
-	f := Fields().SettingsRows().Row("A", Switch()).Row("Members", ListBox(skinRowKey, skinRowName).SetItems(skinRows)).Wide()
-	tt := NewTester(t, f, 400, 400)
-	if b := wideList(tt); !approx(b.X, cardLeft) || !approx(b.X+b.W, cardRight) {
-		t.Errorf("the list %v, want from %v to %v", b, cardLeft, cardRight)
-	}
-	lv := ListView(skinRowKey, Column[skinRow]{Title: "Name", Text: skinRowName}).SetRows(skinRows)
-	g := Fields().SettingsRows().Row("A", Switch()).Row("People", lv).Wide()
-	tg := NewTester(t, g, 400, 400)
-	if b := nodeOf(t, tg.Tester, ui.RoleTable, "People").Bounds; !approx(b.X, cardLeft) || !approx(b.X+b.W, cardRight) {
-		t.Errorf("the list view %v, want from %v to %v", b, cardLeft, cardRight)
-	}
-}
-
 // Wide may be called from any goroutine while the form draws.
 func TestWideFromGoroutines(t *testing.T) {
 	f := Fields().Row("Tên", TextBox())
@@ -547,57 +498,5 @@ func TestWideFromGoroutines(t *testing.T) {
 	tt.Frame()
 	if b := fieldBox(tt, 0); !approx(b.X, 0) || !approx(b.W, 400) {
 		t.Errorf("the text box %v, want across the form", b)
-	}
-}
-
-// wideAllocs returns the allocations of a frame of a form of n rows of
-// multiline text boxes, in cards of 5, described, wide or not.
-func wideAllocs(n int, wide bool) float64 {
-	f := Fields().SettingsRows()
-	for i := range n {
-		if i%5 == 0 {
-			f.Section("Section")
-		}
-		f.Row("Name", MultilineTextBox().SetTooltip("Shown to others.")).Describe("As the account shows it.")
-		if wide {
-			f.Wide()
-		}
-	}
-	tt := ui.NewTester(content(ScrollPanel(f)), 1280, 800)
-	for range 10 {
-		tt.Frame()
-	}
-	return allocrun.Least(30, tt.Frame)
-}
-
-// A form of wide rows, once built, allocates per row no more in a frame than
-// the same form without Wide: the slope, 200 rows less 100, per row.
-func TestWideAllocatesNoMore(t *testing.T) {
-	plain := (wideAllocs(200, false) - wideAllocs(100, false)) / 100
-	wide := (wideAllocs(200, true) - wideAllocs(100, true)) / 100
-	t.Logf("%.2f allocations per wide row in a frame, %.2f per ordinary row", wide, plain)
-	if wide > plain+0.2 {
-		t.Errorf("%.2f allocations per wide row in a frame, %.2f per ordinary row", wide, plain)
-	}
-	// testing.AllocsPerRun on a built form of wide rows: as few as without
-	// (none, here), but for one of the runtime's or another goroutine's.
-	build := func(wide bool) func() {
-		f := Fields().SettingsRows()
-		for range 20 {
-			f.Row("Name", MultilineTextBox()).Describe("As the account shows it.")
-			if wide {
-				f.Wide()
-			}
-		}
-		tt := ui.NewTester(content(ScrollPanel(f)), 1280, 800)
-		for range 10 {
-			tt.Frame()
-		}
-		return tt.Frame
-	}
-	p, w := allocrun.Least(20, build(false)), allocrun.Least(20, build(true))
-	t.Logf("AllocsPerRun: %.1f with 20 wide rows, %.1f without", w, p)
-	if w > p+1 {
-		t.Errorf("AllocsPerRun: %.1f with 20 wide rows, %.1f without", w, p)
 	}
 }

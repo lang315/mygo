@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/fake"
+	"github.com/egoist/mygo/ui"
 )
 
 // noBindingsAndNormalViews returns a window with a web view without
@@ -15,8 +16,7 @@ import (
 // a normal one, both with their DOM ready.
 func noBindingsAndNormalViews(t *testing.T) (w *Window, bare, normal *WebView, fbare, fnormal *fake.WebView) {
 	t.Helper()
-	show := true
-	w, bare, s, fbare := webViewWindowOpts(t, &show, WebViewOptions{NoBindings: true})
+	w, bare, s, fbare := webViewWindowOpts(t, ui.NewSignal(true), WebViewOptions{NoBindings: true})
 	normal, err := w.NewWebView(WebViewOptions{})
 	if err != nil {
 		t.Fatal(err)

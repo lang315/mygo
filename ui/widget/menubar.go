@@ -3,7 +3,7 @@ package widget
 import (
 	"slices"
 
-	"github.com/egoist/mygo/internal/keyhold"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -15,28 +15,10 @@ import (
 type MenuBarWidget struct {
 	common[MenuBarWidget]
 	menus []MenuItem
-	open  []bool // by menu: whether it shows
-	// first is the menu to open on its first item in the next build, as
-	// its access key or the arrows ask, -1 for none; hot is the title the
-	// pointer was on in the last build, -1 for none.
-	first, hot int
-	// mode is the title that has the keyboard focus while F10 (or Alt alone
-	// on Windows) put the bar in its keyboard mode, -1 outside it; focus is
-	// set while the title is to take the focus in the next build, inMenu
-	// once a menu opened in the mode, back is the control that had the
-	// focus before, to give it back, and form the form whose mode it is.
-	// release, set once the mode ended, has the next build take the focus
-	// off a title, which no longer takes it, for one frame ignoring input.
-	mode                   int
-	focus, inMenu, release bool
-	back                   Control
-	form                   *Form
-}
-
-// barKey is the access key of a menu bar's title, which opens its menu.
-type barKey struct {
-	key  rune
-	open func()
+	sets  int // counts SetMenus: the titles are made anew at each
+	// mode is the title that has the keyboard focus while F10 put the bar in
+	// its keyboard mode, -1 outside it: the mode of its view (barView).
+	mode int
 }
 
 // MenuBar makes a menu bar of menus: each MenuItem is a title, as
@@ -48,209 +30,320 @@ type barKey struct {
 // the letter after "&" open a menu on its first item, before the
 // controls' access keys, and the letters are underlined while Alt is held,
 // except on macOS, where access keys are off (see mnemonics). Escape
-// closes the menu, and the focus goes back to where it was. F10, and on
-// Windows Alt alone, take the keyboard to the first bar of a form that has
-// no bar of the system's, as the system's bar: its first title takes the
-// focus, the arrows go along the bar, a letter or Down opens a menu, and
-// Escape, F10 or Alt alone leave. Assistive technology sees a menu bar of
-// menu items, and the menus as menus.
+// closes the menu, and the focus goes back to where it was. F10 takes the
+// keyboard to the first bar of a form that has no bar of the system's, as the
+// system's bar: its first title takes the focus, the arrows go along the bar, a
+// letter or Down opens a menu, and Escape or F10 leave. Assistive technology
+// sees a menu bar of menu items, and the menus as menus.
 func MenuBar(menus ...MenuItem) *MenuBarWidget {
-	b := &MenuBarWidget{menus: menus, first: -1, hot: -1, mode: -1}
+	b := &MenuBarWidget{menus: menus, mode: -1}
 	b.init(b)
 	b.lookAs(skinhook.KindMenuBar)
-	keyhold.Enable() // the keys typed after Alt alone or F10 reach the bar
+	b.setFills(true)
 	return b
 }
 
 // SetMenus sets the menus of the bar; set them again when their items
 // change.
 func (b *MenuBarWidget) SetMenus(menus ...MenuItem) *MenuBarWidget {
-	b.change(func() {
-		b.menus, b.open, b.first = menus, nil, -1
-		b.leaveMode(true)
-	})
+	b.change(func() { b.menus = menus; b.sets++ })
 	return b
 }
 
-func (b *MenuBarWidget) fillsAcross() bool { return true }
+// opensMenu reports whether the title it opens a menu: enabled, with an item
+// that is not a separator.
+func opensMenu(it MenuItem) bool {
+	return !it.Disabled && slices.ContainsFunc(it.Children, func(c MenuItem) bool { return c.Text != "" })
+}
 
-// opens reports whether menu i opens: enabled, with an item that is not a
-// separator.
-func (b *MenuBarWidget) opens(i int) bool {
-	return !b.menus[i].Disabled && slices.ContainsFunc(b.menus[i].Children, func(c MenuItem) bool { return c.Text != "" })
+// barKey returns the key that opens the title it with Alt, 0 for none.
+func barKey(it MenuItem) rune {
+	if _, key, _ := parseMnemonic(it.Text); opensMenu(it) {
+		return key
+	}
+	return 0
+}
+
+// barView is a menu bar in a window, on whose thread alone it is used.
+type barView struct {
+	b      *MenuBarWidget
+	c      *ui.Context
+	form   *Form // whose keys open its menus, nil in no form and on macOS
+	el     ui.Element
+	menus  []MenuItem // of the titles shown
+	titles []ui.Element
+	open   []*ui.Signal[bool] // by title: whether its menu shows
+	first  bool               // the next menu opens on its first item
+	mode   *ui.Signal[int]    // MenuBarWidget.mode
+	back   ui.Element         // what had the focus before the mode, to give it back
+}
+
+func (b *MenuBarWidget) build(c *ui.Context) ui.Element {
+	win := windowOf(c)
+	v := &barView{b: b, c: c, mode: ui.NewSignal(-1)}
+	if win.answersMnemonics() && !win.measuring {
+		v.form = win.form
+		v.answersKeys()
+	}
+	v.el = ui.Row().Role(ui.RoleMenuBar).Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		pad := style.Padding(t.Space(0.5), t.Space(1))
+		if tk, scale := skinOf(c); tk != nil {
+			return style.Of(pad, style.Background(tk.Chrome), style.MinHeight(tk.MenuBarStripHeight*scale))
+		}
+		return pad
+	}))
+	return v.el.Children(func() {
+		ui.DynamicOn(read(&b.core, func() int { return b.sets }), func(int) { v.makeTitles() })
+	})
+}
+
+// makeTitles makes a title for each menu.
+func (v *barView) makeTitles() {
+	mu.Lock()
+	v.menus = v.b.menus
+	mu.Unlock()
+	v.titles = make([]ui.Element, len(v.menus))
+	v.open = make([]*ui.Signal[bool], len(v.menus))
+	for i := range v.menus {
+		v.open[i] = ui.NewSignal(false)
+	}
+	for i := range v.menus {
+		v.title(i)
+	}
+	ui.OnCleanup(func() { // after what goes with the titles, as the focus
+		if v.mode.Peek() >= 0 {
+			v.setMode(-1)
+			v.c.Post(v.giveBack)
+		}
+	})
+}
+
+// title makes the title of menu i.
+func (v *barView) title(i int) {
+	c, it, open := v.c, v.menus[i], v.open[i]
+	label, _, at := parseMnemonic(it.Text)
+	opens, key := opensMenu(it), barKey(it)
+	// The focus stays where it is, to go back to as the menu closes, and Tab
+	// passes the titles by, as the system's bar.
+	title := ui.Box().Role(ui.RoleMenuItem).Label(label).KeepFocus().Disabled(!opens)
+	v.titles[i] = title
+	title.Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		hover, attrs := t.SurfaceHover, []style.Attr{style.Padding(t.Space(1), t.Space(2.5)), style.Radius(t.Radius)}
+		if tk, scale := skinOf(c); tk != nil {
+			// SurfaceHover is too near the Chrome to show. The item height while the
+			// line fits it, the text centered.
+			hover = tk.SurfacePressed
+			attrs = append(attrs, style.MinHeight(tk.MenuBarItemHeight*scale), style.PaddingY(0), style.Justify(style.Center))
+		}
+		switch {
+		case !opens:
+			attrs = append(attrs, style.TextColor(t.TextMuted))
+		case open.Get() || v.mode.Get() == i:
+			attrs = append(attrs, style.Background(hover))
+		default:
+			attrs = append(attrs, style.Hover(style.Background(hover)))
+		}
+		return style.Of(attrs...)
+	}))
+	title.Children(func() {
+		ui.DynamicOn(func() int {
+			if v.form == nil || key == 0 || c.Modifiers()&ui.Alt == 0 && v.mode.Get() < 0 {
+				return -1
+			}
+			return at
+		}, func(at int) {
+			look := style.Of(style.NoWrap(true), style.MaxLines(1))
+			if at >= 0 {
+				ui.Spans(mnemonicSpans(label, at)).BaseStyle(look)
+			} else {
+				ui.Text(label).BaseStyle(look)
+			}
+		})
+	})
+	if !opens {
+		return
+	}
+	title.PopoverMenuButton(func(m *ui.Menu) {
+		if v.first {
+			v.first = false
+			m.StartOnFirst()
+		}
+		m.OnAcross(func(d int) {
+			if j := v.next(i, d); j != i {
+				v.show(j)
+			}
+		})
+		addItems(m, it.Children, true)
+	}, ui.PopoverMenuButtonOptions{Open: open}).TabStop(false)
+	title.OnKey(func(k ui.KeyEvent) bool { return v.modeKey(i, k) })
+	title.OnHover(func(in bool) {
+		if in && !open.Peek() && v.shows() { // another's menu shows: this one's, instead
+			open.Set(true)
+		}
+	})
+	title.OnFocus(func(on bool) {
+		if on || v.mode.Peek() != i || v.shows() {
+			return
+		}
+		to := c.FocusedElement()
+		c.Post(func() { // ui is moving the focus now
+			if v.mode.Peek() == i && !v.shows() {
+				// A click or Tab took the focus elsewhere, where it stays; with the
+				// bar hidden it went nowhere.
+				v.leave(to == ui.Element{})
+			}
+		})
+	})
+	ui.Watch(open.Get, func(on, _ bool) {
+		if !on && !v.shows() {
+			v.leave(true) // the menu opened in the mode closed
+		}
+	})
+	if v.form != nil && key != 0 && slices.IndexFunc(v.menus, func(o MenuItem) bool { return barKey(o) == key }) == i {
+		if k, ok := mnemonicKey(key); ok {
+			for _, mods := range []ui.Modifiers{ui.Alt, ui.Alt | ui.Shift} {
+				ui.ShortcutWhen(mods, k, func() bool { return v.el.Available() && !v.form.takesAlt(k) }, func() { v.show(i) })
+			}
+		}
+	}
+}
+
+// shows reports whether a menu of the bar shows.
+func (v *barView) shows() bool {
+	return slices.ContainsFunc(v.open, func(o *ui.Signal[bool]) bool { return o.Peek() })
+}
+
+// show opens menu i on its first item.
+func (v *barView) show(i int) {
+	v.first = true
+	v.open[i].Set(true)
 }
 
 // next returns the menu that opens after i, by d (1 or -1), round the
 // bar; i itself when no other opens.
-func (b *MenuBarWidget) next(i, d int) int {
-	n := len(b.menus)
+func (v *barView) next(i, d int) int {
+	n := len(v.menus)
 	for k := 1; k < n; k++ {
-		if j := ((i+d*k)%n + n) % n; b.opens(j) {
+		if j := ((i+d*k)%n + n) % n; opensMenu(v.menus[j]) {
 			return j
 		}
 	}
 	return i
 }
 
-// enterMode puts the bar in form w's keyboard mode, its first title that
-// opens a menu taking the focus from back, the control that has it. Under
-// mu.
-func (b *MenuBarWidget) enterMode(w *Form, back Control) {
-	for i := range b.menus {
-		if b.opens(i) {
-			b.mode, b.focus, b.inMenu, b.back, b.form = i, true, false, back, w
-			w.modeBar = b
-			return
-		}
-	}
-}
-
-// leaveMode ends the keyboard mode. The focus leaves the title, which no
-// longer takes it: to the control that had it before when restore is set,
-// else it stays where it went, or goes nowhere. Under mu.
-func (b *MenuBarWidget) leaveMode(restore bool) {
-	if b.mode < 0 {
-		return
-	}
-	if restore && b.back != nil {
-		focusLater(b.back)
-	}
-	Post(func() { b.change(func() { b.release = true }) })
-	if b.form != nil && b.form.modeBar == b {
-		b.form.modeBar = nil
-	}
-	b.mode, b.focus, b.inMenu, b.back, b.form = -1, false, false, nil, nil
-}
-
-// modeKeys answers the keys of the keyboard mode while title i has the
-// focus: the arrows along the bar (the other way round right to left), a
-// menu's letter, Down, Up, Enter and Space to open it, and Escape to
-// leave; the form answers F10 and Alt alone (answerMnemonics).
-func (b *MenuBarWidget) modeKeys(title ui.Element, i int, rtl bool) {
-	back, ahead := ui.KeyLeft, ui.KeyRight
-	if rtl {
-		back, ahead = ahead, back
-	}
-	switch {
-	case title.Shortcut(0, back):
-		b.mode, b.focus = b.next(i, -1), true
-	case title.Shortcut(0, ahead):
-		b.mode, b.focus = b.next(i, 1), true
-	case title.Shortcut(0, ui.KeyDown), title.Shortcut(0, ui.KeyUp), title.Shortcut(0, ui.KeyEnter), title.Shortcut(0, ui.KeySpace):
-		b.first = i
-	case title.Shortcut(0, ui.KeyEscape):
-		b.leaveMode(true)
-	}
-	for j, it := range b.menus {
-		if _, key, _ := parseMnemonic(it.Text); key != 0 && b.opens(j) {
-			if k, ok := mnemonicKey(key); ok && title.Shortcut(0, k) {
-				b.first = j
-			}
-		}
-	}
-}
-
-func (b *MenuBarWidget) build(c *ui.Context) ui.Element {
-	t := c.Theme()
-	if len(b.open) != len(b.menus) {
-		b.open = make([]bool, len(b.menus))
-	}
-	if buildingForm == nil || macMenus {
-		b.mode = -1 // no mode outside a form, nor on macOS, as access keys
-	} else if buildingForm.menuBar == nil {
-		buildingForm.menuBar = b // the form's F10 (answerMnemonics)
-	}
-	was := slices.Index(b.open, true)
-	switch {
-	case b.mode < 0:
-	case was >= 0 || b.first >= 0:
-		b.inMenu = true
-	case b.inMenu:
-		b.leaveMode(true) // the menu opened in the mode closed
-	}
-	alt := !macMenus && buildingForm != nil && (c.Modifiers()&ui.Alt != 0 || b.mode >= 0)
-	rtl := c.Direction() == ui.RightToLeft
-	hot := -1
-	bar := ui.Row(c).Role(ui.RoleMenuBar).Padding(t.Space(0.5), t.Space(1))
-	hover := t.SurfaceHover
-	tk, scale := skinOf(c)
-	if tk != nil {
-		bar.Background(tk.Chrome).MinHeight(tk.MenuBarStripHeight * scale)
-		hover = tk.SurfacePressed // SurfaceHover is too near the Chrome to show
-	}
-	bar.Children(func() {
-		for i, it := range b.menus {
-			label, key, at := parseMnemonic(it.Text)
-			m := ui.MenuBase(c, &b.open[i])
-			// The focus stays where it is, to go back to as the menu closes,
-			// and Tab passes the titles by, as the system's bar.
-			title := m.Trigger.Unfocusable().KeepFocus().Role(ui.RoleMenuItem).Label(label).
-				Padding(t.Space(1), t.Space(2.5)).Radius(t.Radius).Disabled(!b.opens(i))
-			if tk != nil {
-				// The item height while the line fits it, the text centered.
-				title.MinHeight(tk.MenuBarItemHeight * scale).PaddingY(0)
-			}
-			if !b.opens(i) {
-				title.TextColor(t.TextMuted)
-			} else if b.open[i] || title.Hovered() || b.mode == i {
-				title.Background(hover)
-			}
-			if b.release && b.mode < 0 && title.FocusWithin() {
-				// The mode ended with the focus still here, nothing having
-				// had it before: an element ignoring input loses it.
-				title.IgnoreInput(true)
-			}
-			if b.mode == i && b.opens(i) {
-				title.Focusable()
-				if b.focus {
-					b.focus = false
-					title.Focus()
-				}
-				b.modeKeys(title, i, rtl)
-			}
-			title.Children(func() {
-				if alt && key != 0 {
-					ui.RichText(c, mnemonicSpans(label, at)...)
-				} else {
-					ui.Text(c, label).SingleLine()
-				}
-			})
-			if !b.opens(i) {
-				continue
-			}
-			if title.Hovered() {
-				hot = i
-			}
-			if key != 0 && !macMenus && buildingForm != nil {
-				buildingForm.barKeys = append(buildingForm.barKeys, barKey{key, func() { b.first = i }})
-			}
-			if b.first == i {
-				b.first = -1
-				for j := range b.open {
-					b.open[j] = false
-				}
-				m.OpenFirst()
-			}
-			m.PopupMenu(func(m *ui.Menu) { addItems(m, it.Children, true) })
-			if d := m.Across(); d != 0 {
-				if j := b.next(i, d); j != i {
-					b.open[i], b.first = false, j
-				}
-			}
+// answersKeys has the form answer the keys of the bar: the letters of its
+// titles before those of controls (menuBarKeys), and F10, which takes the
+// keyboard to it and back.
+func (v *barView) answersKeys() {
+	f := v.form
+	mu.Lock()
+	f.bars = append(f.bars, v)
+	mu.Unlock()
+	ui.OnCleanup(func() {
+		mu.Lock()
+		f.bars = slices.DeleteFunc(f.bars, func(o *barView) bool { return o == v })
+		mu.Unlock()
+	})
+	ui.Watch(v.c.WindowActive().Get, func(on, _ bool) {
+		if !on && !v.shows() {
+			v.leave(true)
 		}
 	})
-	if hot >= 0 && hot != b.hot && was >= 0 && was != hot && b.open[was] {
-		// The pointer went onto another title while a menu shows: that
-		// one's menu shows instead, in the next build.
-		Post(func() {
-			b.change(func() {
-				if hot < len(b.open) && was < len(b.open) && b.open[was] { // as it was: SetMenus or Escape came first
-					b.open[was], b.open[hot] = false, true
-				}
-			})
-		})
+	first := func() bool {
+		mu.Lock()
+		bars, system := slices.Clone(f.bars), f.menu != nil || f.strip != nil
+		mu.Unlock()
+		at := slices.IndexFunc(bars, func(o *barView) bool { return o.el.Available() })
+		return !system && at >= 0 && bars[at] == v
 	}
-	b.hot = hot
-	b.release = false
-	return bar
+	ui.ShortcutWhen(0, ui.KeyF10, first, v.toggleMode)
+	ui.ShortcutWhen(0, ui.KeyMenuBar, first, v.toggleMode) // Alt alone, on Windows
+}
+
+// toggleMode puts the bar in its keyboard mode, or out of it, and out of a
+// menu that shows.
+func (v *barView) toggleMode() {
+	switch at := slices.IndexFunc(v.menus, opensMenu); {
+	case v.shows():
+		for _, o := range v.open {
+			o.Set(false) // as it closes, the mode ends
+		}
+	case v.mode.Peek() >= 0:
+		v.leave(true)
+	case at >= 0:
+		v.back = v.c.FocusedElement()
+		v.goTo(at)
+	}
+}
+
+// goTo gives title i the focus, in the keyboard mode.
+func (v *barView) goTo(i int) {
+	v.setMode(i)
+	v.titles[i].Focus()
+}
+
+// leave ends the keyboard mode. The focus goes back to what had it before when
+// restore is set, else it stays where it went.
+func (v *barView) leave(restore bool) {
+	if v.mode.Peek() < 0 {
+		return
+	}
+	v.setMode(-1)
+	if restore {
+		v.giveBack()
+	}
+	v.back = ui.Element{}
+}
+
+// giveBack gives the focus back to what had it before the mode, and takes it
+// off the title where nothing had it, or what had it is gone.
+func (v *barView) giveBack() {
+	if back := v.back; back.Available() {
+		back.Focus()
+	} else if v.el.Contains(v.c.FocusedElement()) {
+		v.c.ClearFocus()
+	}
+}
+
+func (v *barView) setMode(i int) {
+	mu.Lock()
+	v.b.mode = i
+	mu.Unlock()
+	v.mode.Set(i)
+}
+
+// modeKey answers a key of the keyboard mode while title i has the focus: the
+// arrows along the bar (the other way round right to left), a menu's letter,
+// Down, Up, Enter and Space to open it, and Escape to leave; the form answers
+// F10 (answersKeys).
+func (v *barView) modeKey(i int, k ui.KeyEvent) bool {
+	if v.mode.Peek() != i || k.Mods != 0 {
+		return false
+	}
+	back, ahead := ui.KeyLeft, ui.KeyRight
+	if v.c.Direction() == ui.RightToLeft {
+		back, ahead = ahead, back
+	}
+	switch k.Key {
+	case back:
+		v.goTo(v.next(i, -1))
+	case ahead:
+		v.goTo(v.next(i, 1))
+	case ui.KeyDown, ui.KeyUp, ui.KeyEnter, ui.KeySpace:
+		v.show(i)
+	case ui.KeyEscape:
+		v.leave(true)
+	default:
+		at := slices.IndexFunc(v.menus, func(it MenuItem) bool {
+			key, ok := mnemonicKey(barKey(it))
+			return ok && key == k.Key
+		})
+		if at < 0 {
+			return false
+		}
+		v.show(at)
+	}
+	return true
 }

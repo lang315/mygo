@@ -34,7 +34,7 @@ func sizeForm() widget.Control {
 func widgetSizes(t *testing.T, tt *widget.Tester) map[string]float32 {
 	t.Helper()
 	got := map[string]float32{}
-	first := func(name string, role ui.Role, label string, any bool) ui.TestNode {
+	first := func(name string, role ui.AccessRole, label string, any bool) widget.TestNode {
 		t.Helper()
 		for _, n := range tt.Nodes() {
 			if n.Role == role && (any || n.Label == label) {
@@ -42,7 +42,7 @@ func widgetSizes(t *testing.T, tt *widget.Tester) map[string]float32 {
 			}
 		}
 		t.Fatalf("no %s (%v %q)", name, role, label)
-		return ui.TestNode{}
+		return widget.TestNode{}
 	}
 	got["Button"] = first("Button", ui.RoleButton, "OK", false).Bounds.H
 	got["TextBox"] = first("TextBox", ui.RoleTextField, "", true).Bounds.H
@@ -239,5 +239,20 @@ func TestSetSizeWithoutSkinKeepsTheLeastHeight(t *testing.T) {
 	tt.Frame()
 	if h := tt.Find(widget.ByLabel("notes")).Bounds().H; !same(h, 80) {
 		t.Errorf("a MultilineTextBox with SetSize(0, 40) is %v high, want its least, 80", h)
+	}
+}
+
+// A height the app gives a DateTimePicker after it showed under a skin
+// reaches its fields too.
+func TestDateTimePickerSetSizeAfterAFrame(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	Use(Calm)
+	p := widget.DateTimePicker()
+	tt := widget.NewTester(t, widget.VBox(0).Add(p, widget.Label("below")), 300, 200)
+	tt.Frame()
+	p.SetSize(0, 24)
+	tt.Settle()
+	if h := tt.Find(widget.ByRole(ui.RoleGroup)).Bounds().H; !same(h, 24) {
+		t.Errorf("the time field is %v high after SetSize(0, 24), want 24", h)
 	}
 }

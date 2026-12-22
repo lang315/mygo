@@ -113,3 +113,21 @@ func TestEditableKeepsTheDropDownWhenNotEditable(t *testing.T) {
 		t.Fatalf("Text of a plain combo %q, want the chosen option's", c.Text())
 	}
 }
+
+// Focus gives the box's text the keyboard, and OnFocusOut runs as it leaves.
+func TestComboEditableFocus(t *testing.T) {
+	left := make(chan struct{}, 1)
+	c, next := ComboBox(Option{"a", "Apple"}).Editable(), TextBox()
+	c.OnFocusOut(func() { left <- struct{}{} })
+	tt := tester(t, VBox(0).Add(next, c))
+	c.Focus()
+	tt.Frame()
+	tt.Type("x")
+	tt.Frame()
+	if c.Text() != "x" {
+		t.Fatalf("typed x after Focus: %q", c.Text())
+	}
+	next.Focus()
+	tt.Frame()
+	received(t, left)
+}

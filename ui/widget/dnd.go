@@ -11,73 +11,232 @@ type dragDrop struct {
 	hasValue bool
 	data     func() transfer.Data // DragData's
 	dataOpts []transfer.DragOptions
-	targets  []dropTarget
+	dataGen  int // DragData's calls, for the elements to take its options again
+	// targets are OnDrop's and OnDragOver's, in the order they were first
+	// set: removed, a target stays, without handlers, as ui keeps what an
+	// element takes.
+	targets []*dropTarget
+	files   func([]string)      // OnDropFiles's
+	dropped func(transfer.Data) // OnDropData's
+	formats []transfer.Format   // OnDropData's
+	dropGen int                 // OnDropData's calls
 }
 
-// dropTarget is a drop handler: key says what it replaces, apply asks ui for
-// the drops and hovers on e (with the state the target keeps) and posts the
-// handler.
+// dropTarget is a drop or hover handler of a type: key says what it
+// replaces, takes whether a value is of its type, register declares it on
+// an element. drop and over are its handlers, nil for none.
 type dropTarget struct {
-	key   any
-	apply func(e ui.Element) (fire func())
-	end   func() // ends a hover the target shows, nil for the other kinds
+	key      any
+	takes    func(any) bool
+	register func(b *core, e ui.Element)
+	drop     func(v any)
+	over     func(on bool, v any)
+	hovering bool // over told the handler true last
+	hv       any  // the value over it
 }
 
-// apply declares the control's sources and targets on e, as it builds.
-func (d *dragDrop) apply(c *ui.Context, e ui.Element) {
-	if d.hasValue {
-		e.Drag(d.value)
+// dndParts says what an element has of its control's drag and drop.
+type dndParts struct {
+	source, files, data bool
+	dataGen, targets    int
+}
+
+// applyDnD declares on e, the element of b, the sources and targets of b it
+// does not have yet, set by the setters: an app with none links nothing of
+// drag and drop. Under no lock, in the scope of the element.
+var applyDnD func(b *core, e ui.Element, has *dndParts)
+
+// useDnD has the elements take drag and drop. Under mu.
+func useDnD() { applyDnD = declareDnD }
+
+func declareDnD(b *core, e ui.Element, has *dndParts) {
+	mu.Lock()
+	d := &b.dnd
+	source := !has.source && d.hasValue
+	data := d.data != nil && has.dataGen != d.dataGen
+	opts := d.dataOpts
+	has.dataGen = d.dataGen
+	targets := d.targets[has.targets:]
+	has.targets = len(d.targets)
+	files := !has.files && d.files != nil
+	dropped := !has.data && d.dropped != nil
+	first := has.targets == len(targets) && len(targets) > 0
+	mu.Unlock()
+	if source {
+		has.source = true
+		e.DragFrom(func() any {
+			mu.Lock()
+			defer mu.Unlock()
+			return d.value
+		})
 	}
-	if d.data != nil {
-		fn := d.data
+	if data {
 		e.DragDataFrom(func() transfer.Data {
-			// ui asks on the main thread with no lock of ours held, so fn
-			// may read widgets.
-			return fn()
-		}, d.dataOpts...)
+			mu.Lock()
+			fn := d.data
+			mu.Unlock()
+			if fn == nil {
+				// shortcut: ui keeps a data source once set, so DragData(nil)
+				// drags empty data; let ui take it back to drag nothing.
+				return transfer.Data{}
+			}
+			return fn() // with no lock of ours held, so fn may read widgets
+		}, opts...)
 	}
-	// Hovers first, so that the end of a hover is posted before the drop.
-	// A drop goes to the first registered handler whose type matches, only:
-	// every target is asked (ui needs each type), the first to fire runs.
-	fired := false
-	for _, over := range []bool{true, false} {
-		for _, t := range d.targets {
-			if _, isOver := t.key.(interface{ hover() }); isOver != over {
-				continue
+	for _, t := range targets {
+		t.register(b, e)
+	}
+	if first {
+		// A hover ends as the control hides, or its element goes.
+		ui.Watch(read(b, b.isHidden), func(hidden, _ bool) {
+			if hidden {
+				locked(d.endHovers)
 			}
-			if fire := t.apply(e); fire != nil && !fired {
-				fired = true
-				fire()
+		})
+		ui.OnCleanup(func() { locked(d.endHovers) })
+	}
+	if files {
+		has.files = true
+		ui.Watch(read(b, func() bool { return d.files != nil }), func(on, _ bool) {
+			if !on {
+				e.OnFileDrop(nil)
+				return
 			}
+			e.OnFileDrop(func(paths []string) {
+				mu.Lock()
+				fn := d.files
+				mu.Unlock()
+				if fn != nil {
+					Post(func() { fn(paths) })
+				}
+			})
+		})
+	}
+	if dropped {
+		has.data = true
+		ui.Watch(read(b, func() int {
+			if d.dropped == nil {
+				return -1
+			}
+			return d.dropGen
+		}), func(gen, _ int) {
+			mu.Lock()
+			formats := d.formats
+			mu.Unlock()
+			if gen < 0 {
+				e.OnDataDrop(transfer.DropOptions{}, nil) // takes nothing
+				return
+			}
+			e.OnDataDrop(transfer.DropOptions{Formats: formats}, func(drop transfer.Drop) {
+				mu.Lock()
+				fn := d.dropped
+				mu.Unlock()
+				if fn != nil {
+					Post(func() { fn(drop.Data) })
+				}
+			})
+		})
+	}
+}
+
+// setTarget sets the handlers of the target of key, made by mk the first
+// time. A hover showing goes to the new handler: the old one sees it end,
+// the new one see it start. Under mu.
+func (d *dragDrop) setTarget(key any, mk func() *dropTarget, drop func(any), over func(bool, any)) {
+	var t *dropTarget
+	for _, o := range d.targets {
+		if o.key == key {
+			t = o
 		}
 	}
-}
-
-func (d *dragDrop) setTarget(key any, apply func(e ui.Element) func(), end func()) {
-	for i, t := range d.targets {
-		if t.key == key {
-			if t.end != nil {
-				t.end() // the old handler sees the hover end
-			}
-			if apply == nil {
-				d.targets = append(d.targets[:i:i], d.targets[i+1:]...)
-			} else {
-				d.targets[i].apply, d.targets[i].end = apply, end
-			}
+	if t == nil {
+		if drop == nil && over == nil {
 			return
 		}
+		t = mk()
+		d.targets = append(d.targets, t)
+		useDnD()
 	}
-	if apply != nil {
-		d.targets = append(d.targets, dropTarget{key, apply, end})
+	if t.hovering && t.over != nil {
+		old := t.over
+		Post(func() { old(false, nil) })
+	}
+	t.drop, t.over = drop, over
+	if t.hovering {
+		t.hovering = over != nil
+		if over != nil {
+			v := t.hv
+			Post(func() { over(true, v) })
+		}
 	}
 }
 
-// endHovers ends the hovers the control shows, as when it is hidden.
+// endHovers ends the hovers the control shows, as when it is hidden. Under
+// mu.
 func (d *dragDrop) endHovers() {
 	for _, t := range d.targets {
-		if t.end != nil {
-			t.end()
+		if t.hovering {
+			t.hovering, t.hv = false, nil
+			if over := t.over; over != nil {
+				Post(func() { over(false, nil) })
+			}
 		}
+	}
+}
+
+// hover tells t's handler that a value comes over the control, or leaves.
+func (d *dragDrop) hover(t *dropTarget, on bool, v any) {
+	mu.Lock()
+	defer mu.Unlock()
+	if t.over == nil || t.hovering == on {
+		return
+	}
+	t.hovering, t.hv = on, v
+	if !on {
+		v = nil
+	}
+	over := t.over
+	Post(func() { over(on, v) })
+}
+
+// dropped gives v, dropped on the control, to the first of its targets
+// whose type it is, or to the innermost container around it with one: ui
+// gives the drop to the control as it hovers or took it once.
+func (b *core) dropped(v any) {
+	mu.Lock()
+	defer mu.Unlock()
+	for c := b; c != nil; c = c.holder() {
+		for _, t := range c.dnd.targets {
+			if t.drop != nil && t.takes(v) {
+				drop := t.drop
+				Post(func() { drop(v) })
+				return
+			}
+		}
+	}
+}
+
+// holder returns the container holding the control, nil for none. Under mu.
+func (b *core) holder() *core {
+	for _, h := range b.holders {
+		if p := h.Value(); p != nil {
+			return p
+		}
+	}
+	return nil
+}
+
+// target returns the target of a type T of value.
+func target[T any](key any) func() *dropTarget {
+	return func() *dropTarget {
+		t := &dropTarget{key: key, takes: func(v any) bool { _, ok := v.(T); return ok }}
+		t.register = func(b *core, e ui.Element) {
+			// Both, whichever the control has: a hover alone takes the drop
+			// too, for the container around it (dropped).
+			e.OnDrop[T](func(v T, _ ui.Point) { b.dropped(v) })
+			e.OnDragOver[T](func(v T, on bool) { b.dnd.hover(t, on, v) })
+		}
+		return t
 	}
 }
 
@@ -87,7 +246,7 @@ func (d *dragDrop) endHovers() {
 // value's type gets it when the pointer is released. A press that does not
 // move still clicks, and a drag does not. nil stops it.
 func (c *common[W]) DragSource(value any) *W {
-	c.change(func() { c.dnd.value, c.dnd.hasValue = value, value != nil })
+	c.change(func() { c.dnd.value, c.dnd.hasValue = value, value != nil; useDnD() })
 	return c.self
 }
 
@@ -101,17 +260,16 @@ func (c *common[W]) DragData(fn func() transfer.Data, opts ...transfer.DragOptio
 	if len(opts) > 1 {
 		panic("widget: DragData takes at most one transfer.DragOptions")
 	}
-	c.change(func() { c.dnd.data, c.dnd.dataOpts = fn, opts })
+	c.change(func() {
+		c.dnd.data, c.dnd.dataOpts = fn, opts
+		c.dnd.dataGen++
+		useDnD()
+	})
 	return c.self
 }
 
 type dropKey[T any] struct{}
 type overKey[T any] struct{}
-
-func (overKey[T]) hover() {}
-
-type dataKey struct{}
-type filesKey struct{}
 
 // OnDrop makes the control take values of type T dragged with DragSource
 // within the window, and runs fn with the one dropped, on the event
@@ -123,17 +281,13 @@ type filesKey struct{}
 // There is no WinForms AllowDrop: a control takes drops while it has a
 // handler.
 func OnDrop[T any](c Control, fn func(T)) {
-	c.base().change(func() {
-		if fn == nil {
-			c.base().dnd.setTarget(dropKey[T]{}, nil, nil)
-			return
+	b := c.base()
+	b.change(func() {
+		var drop func(any)
+		if fn != nil {
+			drop = func(v any) { fn(v.(T)) }
 		}
-		c.base().dnd.setTarget(dropKey[T]{}, func(e ui.Element) func() {
-			if v, ok := ui.Drop[T](e); ok {
-				return func() { Post(func() { fn(v) }) }
-			}
-			return nil
-		}, nil)
+		b.dnd.setTarget(dropKey[T]{}, target[T](dropKey[T]{}), drop, nil)
 	})
 }
 
@@ -147,26 +301,19 @@ func OnDrop[T any](c Control, fn func(T)) {
 // highlighted child. The end of the hover always comes before OnDrop's
 // handler. A nil fn removes it.
 func OnDragOver[T any](c Control, fn func(over bool, v T)) {
-	c.base().change(func() {
-		if fn == nil {
-			c.base().dnd.setTarget(overKey[T]{}, nil, nil)
-			return
+	b := c.base()
+	b.change(func() {
+		var over func(bool, any)
+		if fn != nil {
+			over = func(on bool, v any) {
+				var x T
+				if on {
+					x = v.(T)
+				}
+				fn(on, x)
+			}
 		}
-		was := false
-		c.base().dnd.setTarget(overKey[T]{}, func(e ui.Element) func() {
-			v, over := ui.DragHover[T](e)
-			if over != was {
-				was = over
-				Post(func() { fn(over, v) })
-			}
-			return nil
-		}, func() {
-			if was {
-				was = false
-				var zero T
-				Post(func() { fn(false, zero) })
-			}
-		})
+		b.dnd.setTarget(overKey[T]{}, target[T](overKey[T]{}), nil, over)
 	})
 }
 
@@ -176,17 +323,9 @@ func OnDragOver[T any](c Control, fn func(over bool, v T)) {
 // fn removes it.
 func (c *common[W]) OnDropData(formats []transfer.Format, fn func(transfer.Data)) *W {
 	c.change(func() {
-		if fn == nil {
-			c.dnd.setTarget(dataKey{}, nil, nil)
-			return
-		}
-		opts := transfer.DropOptions{Formats: formats}
-		c.dnd.setTarget(dataKey{}, func(e ui.Element) func() {
-			if d, ok := ui.DropData(e, opts); ok {
-				Post(func() { fn(d.Data) })
-			}
-			return nil
-		}, nil)
+		c.dnd.dropped, c.dnd.formats = fn, formats
+		c.dnd.dropGen++
+		useDnD()
 	})
 	return c.self
 }
@@ -194,17 +333,6 @@ func (c *common[W]) OnDropData(formats []transfer.Format, fn func(transfer.Data)
 // OnDropFiles runs fn with the paths of the files dropped on the control from
 // the system's file manager, on the event goroutine. A nil fn removes it.
 func (c *common[W]) OnDropFiles(fn func(paths []string)) *W {
-	c.change(func() {
-		if fn == nil {
-			c.dnd.setTarget(filesKey{}, nil, nil)
-			return
-		}
-		c.dnd.setTarget(filesKey{}, func(e ui.Element) func() {
-			if p := e.DroppedFiles(); len(p) > 0 {
-				Post(func() { fn(p) })
-			}
-			return nil
-		}, nil)
-	})
+	c.change(func() { c.dnd.files = fn; useDnD() })
 	return c.self
 }

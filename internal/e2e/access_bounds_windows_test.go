@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows && widget_unported
 
 package e2e
 

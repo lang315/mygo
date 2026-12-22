@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -79,6 +80,7 @@ type PictureBoxWidget struct {
 func PictureBox(data []byte, w, h float32) *PictureBoxWidget {
 	i := &PictureBoxWidget{bmp: decodeImage(data), w: w, h: h}
 	i.init(i)
+	i.still = true
 	return i
 }
 
@@ -90,17 +92,25 @@ func (i *PictureBoxWidget) SetImage(data []byte) *PictureBoxWidget {
 }
 
 func (i *PictureBoxWidget) build(c *ui.Context) ui.Element {
+	mu.Lock()
+	bmp := i.bmp
+	mu.Unlock()
 	var e ui.Element
-	if i.bmp == nil {
-		e = ui.Box(c)
+	if bmp == nil {
+		e = ui.Box()
 	} else {
-		e = ui.Image(c, i.bmp)
+		e = ui.Image(bmp).Element
 	}
 	if i.w > 0 {
-		e.Width(i.w)
+		e.Style(style.Width(i.w))
 	}
 	if i.h > 0 {
-		e.Height(i.h)
+		e.Style(style.Height(i.h))
 	}
 	return e
+}
+
+// remake makes another element for another image.
+func (i *PictureBoxWidget) remake(c *ui.Context, place func()) {
+	ui.DynamicOn(read(&i.core, func() *ui.Bitmap { return i.bmp }), func(*ui.Bitmap) { place() })
 }

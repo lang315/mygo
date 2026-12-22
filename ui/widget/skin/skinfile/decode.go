@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/jsonlite"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
-var colorType = reflect.TypeFor[ui.Color]()
+var colorType = reflect.TypeFor[style.Color]()
 
 // fileError is an error of a file, naming its path and its line.
 type fileError struct{ msg string }
@@ -105,30 +105,34 @@ func (d *decoder) str(path string) (string, error) {
 const wantColor = "a color #rrggbb or #rrggbbaa"
 
 // color reads a color at path.
-func (d *decoder) color(path string) (ui.Color, error) {
+func (d *decoder) color(path string) (style.Color, error) {
 	v, off, err := d.read(path)
 	if err != nil {
-		return ui.Color{}, err
+		return style.Color{}, err
 	}
 	if s, err := jsonlite.NewReader(v).String(); err == nil {
 		if c, ok := parseColor(s); ok {
 			return c, nil
 		}
 	}
-	return ui.Color{}, d.got(path, off, wantColor, v)
+	return style.Color{}, d.got(path, off, wantColor, v)
 }
 
 // parseColor reads "#rrggbb" or "#rrggbbaa", and nothing else.
-func parseColor(s string) (ui.Color, bool) {
+func parseColor(s string) (style.Color, bool) {
 	if len(s) != 7 && len(s) != 9 || s[0] != '#' {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
 	for _, c := range []byte(s[1:]) {
 		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F') {
-			return ui.Color{}, false
+			return style.Color{}, false
 		}
 	}
-	return ui.Hex(s), true
+	c := style.Hex(s)
+	if c == style.Transparent {
+		return style.Color{}, true // a color not set, as Format writes it: the skin's default
+	}
+	return c, true
 }
 
 // value reads the value at path into v, a field of Tokens or a part of one.

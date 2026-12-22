@@ -11,7 +11,7 @@
 //
 //	app.trailer, err = video.OpenData(trailer)
 //	...
-//	ui.Video(c, app.trailer).Fill().Fit(ui.Contain)
+//	ui.Video(app.trailer).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill))
 //
 // A video opens at once and loads in the background: the player is not
 // Ready, and its Size is 0×0, until its first picture came, which builds
@@ -21,7 +21,7 @@
 // HLS streams on macOS, Windows and browsers.
 //
 // Apps that do not import the package link none of it. GIFs and animated
-// PNGs play without it, decoded in Go (ui.NewGIFDecoder,
+// PNGs play without it, decoded in Go (gifvideo.NewDecoder,
 // ui.NewAPNGDecoder), on every system.
 package video
 

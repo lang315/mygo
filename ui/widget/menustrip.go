@@ -1,15 +1,10 @@
 package widget
 
 import (
-	"runtime"
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
 )
-
-// macMenus is whether a window's main menu is the app's, as on macOS;
-// tests replace it.
-var macMenus = runtime.GOOS == "darwin"
 
 // MenuStrip is the main menu of a window: the app's menu bar on macOS, the
 // window's own on Windows and Linux (Form.MenuStrip). It is made of

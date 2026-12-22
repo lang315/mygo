@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,16 +22,11 @@ type SuperTip struct {
 // wraps.
 const superTipWidth = 320
 
-// superTipState is a control's SuperTip, with what its builds keep. Under
-// mu.
+// superTipState is a control's SuperTip, with what assistive technology
+// reads of it. Under mu.
 type superTipState struct {
 	SuperTip
 	said string // Title, Body and Footer joined, the control's description
-	// c and ctl are the context and the control of the build under way,
-	// which draw reads: draw is made once, so a build allocates nothing.
-	c    *ui.Context
-	ctl  ui.Element
-	draw func(tip ui.Element)
 }
 
 // SetSuperTip shows t while the pointer rests on the widget, in place of
@@ -46,59 +42,94 @@ func (b *core) setSuperTip(t SuperTip) {
 		b.superTip, b.buildTip = nil, nil
 		return
 	}
-	s := &superTipState{SuperTip: t, said: joinSaid(t.Title, t.Body, t.Footer)}
-	s.draw = s.drawTip
-	b.superTip, b.buildTip = s, buildSuperTip
+	b.superTip = &superTipState{SuperTip: t, said: joinSaid(t.Title, t.Body, t.Footer)}
+	b.buildTip = buildSuperTip
 }
 
-// buildSuperTip describes ctl, the control of b, by its SuperTip, and shows
-// the tip as a text tooltip shows (ui.TooltipBase), unless an error's
-// tooltip shows instead. Under mu, building.
-func buildSuperTip(c *ui.Context, ctl ui.Element, b *core) {
-	s := b.superTip
-	if b.desc == "" {
-		ctl.Description(s.said)
-	}
-	if b.errMsg != "" {
-		return
-	}
-	s.c, s.ctl = c, ctl
-	ui.TooltipBase(c, ctl, s.draw)
-	s.c, s.ctl = nil, ui.Element{}
-}
-
-// drawTip styles the tip and builds its parts, as DevExpress draws a
-// SuperToolTip, in the look of a text tooltip (Element.Tooltip): the skin's
-// tooltip colors, the theme's Inverse.
-func (s *superTipState) drawTip(tip ui.Element) {
-	c, t := s.c, s.c.Theme()
-	fill, text := RoleInverse.resolve(t), RoleInverseText.resolve(t)
-	tip.MaxWidth(superTipWidth).Padding(t.Space(2)).Radius(t.Space(1.25)).
-		Background(fill).TextColor(text).FontSize(t.FontSize - 1)
-	tip.Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.2))
-	tip.AttachTo(s.ctl, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, t.Space(1.5), 0)
-	tip.Children(func() {
-		ui.Column(c).Gap(t.Space(1.5)).Children(func() {
-			if s.Title != "" {
-				ui.Text(c, s.Title).Bold()
+// buildSuperTip gives e, the element of b, the look of its SuperTip: the tip
+// shows where a text tooltip shows (ui.TooltipBase), with the text of the
+// widget's tooltip (tip) as its description. While the widget has an error,
+// the tip shows the error alone, in a text tooltip's look; once the SuperTip
+// is removed, the text tooltip's. The tip follows the widget as it shows.
+func buildSuperTip(c *ui.Context, b *core, e ui.Element) {
+	ui.TooltipBase(e, read(b, func() string {
+		if s := b.tip(); s != "" || b.superTip == nil || b.superTip.Image == nil {
+			return s
+		}
+		// shortcut: ui shows no tip without text, so an image alone is
+		// described by a zero-width space; give ui a tip of content alone to
+		// drop it.
+		return "\u200b"
+	}), func(tip ui.Element) {
+		type view struct {
+			s      SuperTip
+			on     bool
+			errMsg string
+			text   string
+		}
+		get := read(b, func() view {
+			v := view{on: b.superTip != nil, errMsg: b.errMsg, text: b.tip()}
+			if v.on {
+				v.s = b.superTip.SuperTip
 			}
-			if s.Body != "" || s.Image != nil {
-				ui.Row(c).Gap(t.Space(2)).AlignItems(ui.Start).Children(func() {
-					if s.Image != nil {
-						ui.Image(c, s.Image)
-					}
-					if s.Body != "" {
-						ui.Text(c, s.Body)
-					}
-				})
+			return v
+		})
+		if !get().on {
+			return // the theme's tip of the text
+		}
+		tip.Style(style.Dynamic(func() style.Attr {
+			t, v := c.Theme(), get()
+			if !v.on || v.errMsg != "" {
+				// As ui draws a text tip.
+				return style.Of(style.MaxWidth(320), style.Padding(4, 8), style.Radius(5),
+					style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
+					style.FontSize(t.FontSize-1), style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}))
 			}
-			if s.Footer != "" {
-				if s.Title != "" || s.Body != "" || s.Image != nil {
-					ui.Box(c).Height(1).AlignSelf(ui.Stretch).Background(text.Mix(fill, 0.6))
-				}
-				ui.Text(c, s.Footer)
+			return style.Of(style.MaxWidth(superTipWidth), style.Padding(t.Space(2)), style.Radius(t.Space(1.25)),
+				style.Background(RoleInverse.resolve(t)), style.TextColor(RoleInverseText.resolve(t)), style.FontSize(t.FontSize-1),
+				style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}))
+		}))
+		ui.Dynamic(func() {
+			v := get()
+			switch {
+			case !v.on:
+				ui.Text(v.text)
+			case v.errMsg != "":
+				ui.Text(v.errMsg)
+			default:
+				tipParts(c, v.s)
 			}
 		})
+	})
+}
+
+// tipParts builds the parts of a SuperTip, as DevExpress draws a
+// SuperToolTip: a bold title, the body with the image at its start, and a
+// separator over the footer.
+func tipParts(c *ui.Context, s SuperTip) {
+	ui.Column().Style(style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(1.5)) })).Children(func() {
+		if s.Title != "" {
+			ui.Text(s.Title).Style(style.FontWeight(style.Bold))
+		}
+		if s.Body != "" || s.Image != nil {
+			ui.Row().Style(style.Align(style.Start), style.Dynamic(func() style.Attr { return style.Gap(c.Theme().Space(2)) })).Children(func() {
+				if s.Image != nil {
+					ui.Image(s.Image)
+				}
+				if s.Body != "" {
+					ui.Text(s.Body).Style(style.Shrink(1))
+				}
+			})
+		}
+		if s.Footer != "" {
+			if s.Title != "" || s.Body != "" || s.Image != nil {
+				ui.Box().Style(style.Height(1), style.AlignSelf(style.Stretch), style.Dynamic(func() style.Attr {
+					t := c.Theme()
+					return style.Background(RoleInverseText.resolve(t).Mix(RoleInverse.resolve(t), 0.6))
+				}))
+			}
+			ui.Text(s.Footer)
+		}
 	})
 }
 

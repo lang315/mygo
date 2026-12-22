@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -46,7 +47,7 @@ func TestEveryStyleMethodBuilds(t *testing.T) {
 	l := Label("s").PaddingX(1).PaddingY(1).PaddingTop(1).PaddingRight(1).PaddingBottom(1).PaddingLeft(1).
 		Margin(1).MarginX(1).MarginY(1).MarginTop(1).MarginRight(1).MarginBottom(1).
 		VAlign(Center).VExpand().Expand().Bold().Italic().Mono().Muted().
-		TextColor(ui.RGB(255, 0, 0)).Background(ui.RGB(0, 0, 255)).Border(1, ui.RGB(0, 0, 0)).Radius(1).SetSize(100, 20)
+		TextColor(style.RGB(255, 0, 0)).Background(style.RGB(0, 0, 255)).Border(1, style.RGB(0, 0, 0)).Radius(1).SetSize(100, 20)
 	tt := tester(t, l)
 	if !tt.HasText("s") {
 		t.Fatalf("styled label not shown: %q", tt.Texts())
@@ -67,7 +68,7 @@ func pixel(t *testing.T, tt *ui.Tester, s string, r float32) color.RGBA {
 }
 
 // near reports whether c is within 8 of want on each channel.
-func near(c color.RGBA, want ui.Color) bool {
+func near(c color.RGBA, want style.Color) bool {
 	d := func(a, b uint8) bool { x := int(a) - int(b); return x > -9 && x < 9 }
 	return d(c.R, want.R) && d(c.G, want.G) && d(c.B, want.B)
 }
@@ -88,7 +89,7 @@ func page(tt *ui.Tester) color.RGBA {
 func pixelLeft(t *testing.T, tt *ui.Tester, s string) color.RGBA {
 	t.Helper()
 	b := find(t, tt, s)
-	c := tt.Image().RGBAAt(int(b.X-4), int(b.Y+b.H/2))
+	c := tt.Image().RGBAAt(int(b.X+6), int(b.Y+b.H/2)) // Find gives the control, labeled s, not the text in it
 	if c == page(tt) {
 		t.Fatalf("the point left of %q shows the page %v, not the control", s, c)
 	}
@@ -96,9 +97,9 @@ func pixelLeft(t *testing.T, tt *ui.Tester, s string) color.RGBA {
 }
 
 // mix is c over bg at the opacity f.
-func mix(c ui.Color, bg color.RGBA, f float32) ui.Color {
+func mix(c style.Color, bg color.RGBA, f float32) style.Color {
 	m := func(a, b uint8) uint8 { return uint8(float32(a)*f + float32(b)*(1-f) + 0.5) }
-	return ui.RGB(m(c.R, bg.R), m(c.G, bg.G), m(c.B, bg.B))
+	return style.RGB(m(c.R, bg.R), m(c.G, bg.G), m(c.B, bg.B))
 }
 
 func TestApplyStylesAControl(t *testing.T) {
@@ -118,7 +119,7 @@ func TestMutedThenTextColorKeepsTheColor(t *testing.T) {
 	}
 }
 
-var green = ui.RGB(0, 160, 0)
+var green = style.RGB(0, 160, 0)
 
 // card is padded so pixel samples its background.
 func card() Style { return NewStyle().Padding(3).Radius(1) }
@@ -132,11 +133,11 @@ func centerOf(t *testing.T, tt *ui.Tester, s string) (float32, float32) {
 func TestStyleHoverShowsAndGoes(t *testing.T) {
 	l := Label("hov").Apply(card().Background(Fixed(red)).Hover(NewStyle().Background(Fixed(blue))))
 	tt := tester(t, VBox(0).Add(l, Label("elsewhere")))
-	tt.Move(centerOf(t, tt, "hov"))
+	tt.MoveTo(point(centerOf(t, tt, "hov")))
 	if c := pixel(t, tt, "hov", 4); !near(c, blue) {
 		t.Fatalf("hovered %v, want blue", c)
 	}
-	tt.Move(centerOf(t, tt, "elsewhere"))
+	tt.MoveTo(point(centerOf(t, tt, "elsewhere")))
 	if c := pixel(t, tt, "hov", 4); !near(c, red) {
 		t.Fatalf("after leaving %v, want red", c)
 	}
@@ -147,12 +148,12 @@ func TestStylePressedWinsOverHover(t *testing.T) {
 		Hover(NewStyle().Background(Fixed(blue))).Pressed(NewStyle().Background(Fixed(green))))
 	tt := tester(t, b)
 	x, y := centerOf(t, tt, "press")
-	tt.Move(x, y)
-	tt.Press(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	if c := pixelLeft(t, tt, "press"); !near(c, green) {
 		t.Fatalf("pressed %v, want green", c)
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if c := pixelLeft(t, tt, "press"); !near(c, blue) {
 		t.Fatalf("released, still hovered: %v, want blue", c)
 	}
@@ -162,7 +163,7 @@ func TestStyleDisabledWinsOverAll(t *testing.T) {
 	l := Label("dis").Apply(card().Background(Fixed(red)).
 		Hover(NewStyle().Background(Fixed(blue))).Disabled(NewStyle().Background(Fixed(green))))
 	tt := tester(t, l)
-	tt.Move(centerOf(t, tt, "dis"))
+	tt.MoveTo(point(centerOf(t, tt, "dis")))
 	l.SetDisabled(true)
 	tt.Frame()
 	// ui draws a disabled element at 50% opacity, over the page.
@@ -174,14 +175,14 @@ func TestStyleDisabledWinsOverAll(t *testing.T) {
 
 func TestStyleDarkAndDarkHover(t *testing.T) {
 	l := Label("dk").Apply(card().Background(Fixed(red)).Dark(NewStyle().Background(Fixed(blue))).
-		Hover(NewStyle().Background(Fixed(green)).Dark(NewStyle().Background(Fixed(ui.RGB(200, 200, 0))))))
+		Hover(NewStyle().Background(Fixed(green)).Dark(NewStyle().Background(Fixed(style.RGB(200, 200, 0))))))
 	tt := tester(t, VBox(0).Add(l, Label("away")))
 	tt.SetDark(true)
 	if c := pixel(t, tt, "dk", 4); !near(c, blue) {
 		t.Fatalf("dark %v, want blue", c)
 	}
-	tt.Move(centerOf(t, tt, "dk"))
-	if c := pixel(t, tt, "dk", 4); !near(c, ui.RGB(200, 200, 0)) {
+	tt.MoveTo(point(centerOf(t, tt, "dk")))
+	if c := pixel(t, tt, "dk", 4); !near(c, style.RGB(200, 200, 0)) {
 		t.Fatalf("dark hover %v, want yellow", c)
 	}
 }
@@ -221,7 +222,7 @@ func TestUnsetPropertiesKeepTheButtonsHover(t *testing.T) {
 	b := Button("native").Apply(NewStyle().Bold())
 	tt := tester(t, VBox(0).Add(b, Label("away")))
 	before := pixelLeft(t, tt, "native")
-	tt.Move(centerOf(t, tt, "native"))
+	tt.MoveTo(point(centerOf(t, tt, "native")))
 	after := pixelLeft(t, tt, "native")
 	if before == after {
 		t.Fatalf("ui.Button's own hover color is gone: %v both", before)
@@ -230,17 +231,17 @@ func TestUnsetPropertiesKeepTheButtonsHover(t *testing.T) {
 
 func TestStyleTransitionFades(t *testing.T) {
 	const d = 200 * time.Millisecond
-	l := Label("fade").Apply(card().Background(Fixed(ui.RGB(0, 0, 0))).
-		Hover(NewStyle().Background(Fixed(ui.RGB(240, 240, 240)))).Transition(d))
+	l := Label("fade").Apply(card().Background(Fixed(style.RGB(0, 0, 0))).
+		Hover(NewStyle().Background(Fixed(style.RGB(240, 240, 240)))).Transition(d))
 	tt := tester(t, VBox(0).Add(l, Label("away")))
-	tt.Move(centerOf(t, tt, "fade"))
-	tt.Advance(d / 2)
+	tt.MoveTo(point(centerOf(t, tt, "fade")))
+	tt.Advance(d / 4) // the frames drawn so far moved the clock on too
 	mid := pixel(t, tt, "fade", 4)
 	if mid.R < 20 || mid.R > 220 {
 		t.Fatalf("halfway %v, want between black and white", mid)
 	}
 	tt.Advance(d)
-	if end := pixel(t, tt, "fade", 4); !near(end, ui.RGB(240, 240, 240)) {
+	if end := pixel(t, tt, "fade", 4); !near(end, style.RGB(240, 240, 240)) {
 		t.Fatalf("after the transition %v, want the hover color", end)
 	}
 }
@@ -250,8 +251,8 @@ func TestStyleTransitionFades(t *testing.T) {
 // know the color the control's text rests in.)
 func TestStyleTextColorFadesWhenTheBaseSetsOneToo(t *testing.T) {
 	const d = 200 * time.Millisecond
-	l := Label("TTTTTTTT").Apply(NewStyle().TextColor(Fixed(ui.RGB(0, 0, 0))).
-		Hover(NewStyle().TextColor(Fixed(ui.RGB(230, 0, 0)))).Transition(d)).TextSize(XXXL)
+	l := Label("TTTTTTTT").Apply(NewStyle().TextColor(Fixed(style.RGB(0, 0, 0))).
+		Hover(NewStyle().TextColor(Fixed(style.RGB(230, 0, 0)))).Transition(d)).TextSize(XXXL)
 	tt := tester(t, VBox(0).Add(l, Label("away")))
 	// The thresholds are relative to what this test measures at rest and at
 	// the end: how much of a glyph pixel is text depends on the platform's
@@ -269,7 +270,7 @@ func TestStyleTextColorFadesWhenTheBaseSetsOneToo(t *testing.T) {
 	}
 	red := func() int { return int(tt.Image().RGBAAt(px, py).R) }
 	rest := red()
-	tt.Move(centerOf(t, tt, "TTTTTTTT"))
+	tt.MoveTo(point(centerOf(t, tt, "TTTTTTTT")))
 	tt.Advance(d / 4)
 	mid := red()
 	tt.Advance(d)
@@ -319,7 +320,7 @@ func TestStyleStaticBackgroundTurnsTheButtonsHoverOff(t *testing.T) {
 	b := Button("stat").Apply(card().Background(Fixed(red)))
 	tt := tester(t, VBox(0).Add(b, Label("away")))
 	before := pixelLeft(t, tt, "stat")
-	tt.Move(centerOf(t, tt, "stat"))
+	tt.MoveTo(point(centerOf(t, tt, "stat")))
 	if after := pixelLeft(t, tt, "stat"); after != before {
 		t.Fatalf("hover changed a static background: %v then %v", before, after)
 	}
@@ -337,13 +338,13 @@ func TestStyleBadValuesDoNotPanic(t *testing.T) {
 // sets it, with the text "in" at its content's top left.
 func box(build func(e ui.Element) ui.Element) *CustomWidget {
 	return Custom(func(c *ui.Context) ui.Element {
-		return build(ui.Column(c).Children(func() { ui.Text(c, "in") }))
+		return build(ui.Column().Children(func() { ui.Text("in") }))
 	})
 }
 
 func TestOneSideKeepsTheOthers(t *testing.T) {
-	styled := box(func(e ui.Element) ui.Element { return e.Padding(8) }).Apply(NewStyle().PaddingTop(1))
-	want := box(func(e ui.Element) ui.Element { return e.Padding(4, 8, 8, 8) })
+	styled := box(func(e ui.Element) ui.Element { return e.BaseStyle(style.Padding(8)) }).Apply(NewStyle().PaddingTop(1))
+	want := box(func(e ui.Element) ui.Element { return e.BaseStyle(style.Padding(4, 8, 8, 8)) })
 	got, ref := find(t, tester(t, VBox(0).Add(styled)), "in"), find(t, tester(t, VBox(0).Add(want)), "in")
 	if got != ref {
 		t.Fatalf("PaddingTop(1) put the text at %v, want %v: the other sides must keep 8", got, ref)
@@ -351,16 +352,18 @@ func TestOneSideKeepsTheOthers(t *testing.T) {
 }
 
 func TestOneSideKeepsLogicalPadding(t *testing.T) {
-	styled := box(func(e ui.Element) ui.Element { return e.PaddingStart(12) }).Apply(NewStyle().PaddingTop(1))
-	want := box(func(e ui.Element) ui.Element { return e.PaddingStart(12).PaddingY(4) })
+	styled := box(func(e ui.Element) ui.Element { return e.BaseStyle(style.PaddingStart(12)) }).Apply(NewStyle().PaddingTop(1))
+	want := box(func(e ui.Element) ui.Element { return e.BaseStyle(style.PaddingStart(12), style.PaddingY(4)) })
 	if got, ref := find(t, tester(t, VBox(0).Add(styled)), "in"), find(t, tester(t, VBox(0).Add(want)), "in"); got.X != ref.X {
 		t.Fatalf("PaddingTop(1) moved the text to x %v from %v", got.X, ref.X)
 	}
 }
 
 func TestOneCornerKeepsTheOthers(t *testing.T) {
-	red := ui.RGB(230, 0, 0)
-	w := box(func(e ui.Element) ui.Element { return e.Width(60).Height(60).Background(red).Radius(16) }).
+	red := style.RGB(230, 0, 0)
+	w := box(func(e ui.Element) ui.Element {
+		return e.BaseStyle(style.Size(60), style.Background(red), style.Radius(16))
+	}).
 		Apply(NewStyle().RadiusTopLeft(0))
 	tt := tester(t, VBox(0).Add(w))
 	in := find(t, tt, "in") // the column's top left: no padding
@@ -375,9 +378,9 @@ func TestOneCornerKeepsTheOthers(t *testing.T) {
 }
 
 func TestOneBorderSideKeepsTheOthers(t *testing.T) {
-	black := ui.RGB(0, 0, 0)
+	black := style.RGB(0, 0, 0)
 	w := box(func(e ui.Element) ui.Element {
-		return e.Width(60).Height(60).Background(ui.RGB(255, 255, 255)).BorderWidth(3).BorderColor(black)
+		return e.BaseStyle(style.Size(60), style.Background(style.RGB(255, 255, 255)), style.BorderWidth(3), style.BorderColor(black))
 	}).Apply(NewStyle().BorderLeft(0).BorderColor(Fixed(black)))
 	tt := tester(t, VBox(0).Add(w))
 	in := find(t, tt, "in")
@@ -416,7 +419,7 @@ func TestOwnAlignWinsOverApplied(t *testing.T) {
 func TestLayoutInAVariantIsIgnored(t *testing.T) {
 	tt := tester(t, VBox(0).Add(Label("x").Apply(NewStyle().Hover(NewStyle().Align(End)))))
 	before := find(t, tt, "x")
-	tt.Move(before.X+1, before.Y+before.H/2)
+	tt.MoveTo(ui.Point{X: before.X + 1, Y: before.Y + before.H/2})
 	tt.Frame()
 	if after := find(t, tt, "x"); after != before {
 		t.Fatalf("hover moved x from %v to %v", before, after)
@@ -452,7 +455,7 @@ func TestBoldAndFontWeightShareTheWeight(t *testing.T) {
 	}
 	l := Label(s).Align(Start).Apply(NewStyle().FontWeight(300).Hover(NewStyle().Bold()))
 	tt := tester(t, VBox(0).Add(l))
-	tt.Move(centerOf(t, tt, s))
+	tt.MoveTo(point(centerOf(t, tt, s)))
 	if got := find(t, tt, s).W; got != bold {
 		t.Errorf("hover Bold over FontWeight(300): %v wide, want the bold %v", got, bold)
 	}
@@ -470,9 +473,9 @@ func TestLayoutAloneIsNotRestyledEachFrame(t *testing.T) {
 }
 
 func TestOneBorderSideKeepsTheBuildersColor(t *testing.T) {
-	red := ui.RGB(230, 0, 0)
+	red := style.RGB(230, 0, 0)
 	w := box(func(e ui.Element) ui.Element {
-		return e.Width(60).Height(60).Background(ui.RGB(255, 255, 255)).Border(3, red)
+		return e.BaseStyle(style.Size(60), style.Background(style.RGB(255, 255, 255)), style.BorderWidth(3), style.BorderColor(red))
 	}).Apply(NewStyle().BorderTop(5))
 	tt := tester(t, VBox(0).Add(w))
 	in := find(t, tt, "in") // inside the 3 DIP left border

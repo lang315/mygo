@@ -79,7 +79,7 @@ func (k *tabKit) askedPages() []Control {
 
 // textBoxFocused reports whether a text field has the focus.
 func textBoxFocused(tt *ui.Tester) bool {
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleTextField && n.Focused {
 			return true
 		}
@@ -90,7 +90,7 @@ func textBoxFocused(tt *ui.Tester) bool {
 // newButton returns the box of the "+" button, labeled New.
 func newButton(t *testing.T, tt *ui.Tester) ui.Rect {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleButton && n.Label == "New" {
 			return n.Bounds
 		}
@@ -151,9 +151,9 @@ func TestTabFormStripInTitleBar(t *testing.T) {
 		if plus.W == 0 || plus.X+plus.W > 800-bar.Right {
 			t.Fatalf("%v: with 33 tabs the + is at %v, past %v", bar, plus, 800-bar.Right)
 		}
-		for _, n := range k.tt.Nodes() {
+		for _, n := range k.tt.AccessAll() { // the bounds that show
 			if n.Role == ui.RoleTab && n.Bounds.W > 0 && n.Bounds.X+n.Bounds.W > plus.X {
-				t.Fatalf("%v: tab %q %v runs under the + %v", bar, n.Label, n.Bounds, plus)
+				t.Fatalf("%v: tab %q %v runs under the + %v", bar, n.Name, n.Bounds, plus)
 			}
 		}
 	}
@@ -415,7 +415,7 @@ func TestTabFormRibbonQAT(t *testing.T) {
 	if save, doc := nodeBox(t, tt, "Save"), tabBounds(t, tt, "Doc"); save.X+save.W > doc.X || save.Y > doc.Y+doc.H {
 		t.Fatalf("Save %v is not before the tab %v in the title bar", save, doc)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("the form still asks for frames at rest")
 	}
 }
@@ -444,7 +444,7 @@ func TestTabFormRTL(t *testing.T) {
 // as without them.
 func TestTabFormOffIsUnchanged(t *testing.T) {
 	type node struct {
-		role   ui.Role
+		role   ui.AccessRole
 		label  string
 		bounds ui.Rect
 		on     bool
@@ -459,21 +459,21 @@ func TestTabFormOffIsUnchanged(t *testing.T) {
 		tt.SetTitleBar(windowsBar)
 		settle(tt)
 		var out []node
-		for _, n := range tt.Nodes() {
+		for _, n := range nodesOf(tt) {
 			out = append(out, node{n.Role, n.Label, n.Bounds, n.Checked})
 		}
 		return out
 	}
 	mu.Lock()
-	h, p := headerTabs, tabPage
-	headerTabs, tabPage = nil, nil
+	h := headerTabs
+	headerTabs = nil
 	mu.Unlock()
 	var off [4][]node
 	for i := range off {
 		off[i] = draw(i&1 != 0, i&2 != 0)
 	}
 	mu.Lock()
-	headerTabs, tabPage = h, p
+	headerTabs = h
 	mu.Unlock()
 	NewForm("Other", 500, 300).SetTitleTabs(TabControl()) // installs the hooks
 	for i := range off {
@@ -522,15 +522,13 @@ func TestTabFormFromGoroutine(t *testing.T) {
 	tt.SetTitleBar(windowsBar)
 	tt.Frame()
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		f.SetTitleTabs(nb)
 		nb.SetNewPageButton(func() {})
 		nb.AddPage("Beta", Label("b"))
 		nb.SetClosable(true)
 		nb.SetPage(1)
-	}()
+	})
 	for range 20 {
 		tt.Frame()
 	}

@@ -1,6 +1,9 @@
 package widget
 
 import (
+	"slices"
+
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
@@ -28,19 +31,18 @@ func (s *StatusStripWidget) Add(items ...Control) *StatusStripWidget {
 }
 
 func (s *StatusStripWidget) build(c *ui.Context) ui.Element {
-	t := c.Theme()
-	row := ui.Row(c).AlignItems(ui.Center).Gap(t.Space(3)).Padding(t.Space(1), t.Space(3)).
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
-	if tk, _ := skinOf(c); tk != nil {
-		row.Background(tk.Chrome)
-	}
+	row := ui.Row().Style(style.Align(style.Center), style.BorderWidth(1, 0, 0, 0), style.BorderColor(style.Palette.Border),
+		style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			a := style.Of(style.Gap(t.Space(3)), style.Padding(t.Space(1), t.Space(3)))
+			if tk, _ := skinOf(c); tk != nil {
+				a = style.Of(a, style.Background(tk.Chrome))
+			}
+			return a
+		}))
+	items := read(&s.core, func() []Control { return slices.Clone(s.items) })
 	return row.Children(func() {
-		outer := axis
-		axis = horizontal
-		defer func() { axis = outer }()
-		for _, it := range s.items {
-			render(c, it)
-		}
+		ui.For(items, func(w Control) Control { return w }, func(w Control) { render(w, horizontal, nil) })
 	})
 }
 
@@ -73,16 +75,25 @@ func (l *StatusLabelWidget) SetIcon(icon *ui.SVG) *StatusLabelWidget {
 }
 
 func (l *StatusLabelWidget) build(c *ui.Context) ui.Element {
-	row := ui.Row(c).AlignItems(ui.Center).Gap(c.Theme().Space(1.5))
-	skinType(c, row, captionRole) // the text's size
+	row := ui.Row().Style(style.Align(style.Center), style.Dynamic(func() style.Attr {
+		return style.Of(style.Gap(c.Theme().Space(1.5)), skinType(c, captionRole)) // the text's size
+	}))
+	type shown struct {
+		text string
+		icon *ui.SVG
+	}
 	return row.Children(func() {
-		if l.icon != nil {
-			icon := ui.Icon(c, l.icon)
-			if tk, scale := skinOf(c); tk != nil { // the skin's icon side, not the caption's size
-				icon.Size(tk.Icon*scale, tk.Icon*scale)
+		ui.DynamicOn(read(&l.core, func() shown { return shown{l.text, l.icon} }), func(s shown) {
+			if s.icon != nil {
+				ui.Icon(s.icon).Style(style.Dynamic(func() style.Attr {
+					if tk, scale := skinOf(c); tk != nil { // the skin's icon side, not the caption's size
+						return style.Of(style.Width(tk.Icon*scale), style.Height(tk.Icon*scale), style.FontSize(tk.Icon*scale))
+					}
+					return style.Attr{}
+				}))
 			}
-		}
-		ui.Text(c, l.text)
+			ui.Text(s.text)
+		})
 	})
 }
 
@@ -100,10 +111,11 @@ type SpringWidget struct{ common[SpringWidget] }
 func Spring() *SpringWidget {
 	s := &SpringWidget{}
 	s.init(s)
+	s.still = true
 	return s
 }
 
-func (s *SpringWidget) build(c *ui.Context) ui.Element { return ui.Spacer(c) }
+func (s *SpringWidget) build(*ui.Context) ui.Element { return ui.Spacer() }
 
 // StatusStrip docks s at the bottom of the form, below its content; nil
 // removes it.

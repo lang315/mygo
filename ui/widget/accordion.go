@@ -1,6 +1,10 @@
 package widget
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // AccordionWidget is sections one above the other, each a header over its
 // controls, as DevExpress's AccordionControl: one section is open at a
@@ -8,22 +12,16 @@ import "github.com/egoist/mygo/ui"
 // it. A closed section's controls are not built. It is ui.Accordion
 // underneath.
 type AccordionWidget struct {
-	edit func() // editedOnce's
 	common[AccordionWidget]
 	sections []*accordionSection
 	open     mirror[int]
 	onChange func()
-	ctx      *ui.Context // of the build, for fill and the sections' bodies
-	fill     func()      // builds the sections, made once
 }
 
 // accordionSection is a section of an accordion.
 type accordionSection struct {
-	title  string
-	body   *BoxWidget
-	isOpen bool   // ui's, which only the drawing thread touches
-	build  func() // builds body, made once
-	toggle func() // ui's OnChange callback, made once
+	title string
+	body  *BoxWidget
 }
 
 // Accordion makes an accordion with no section, none open.
@@ -31,7 +29,6 @@ func Accordion() *AccordionWidget {
 	a := &AccordionWidget{}
 	a.open.set(-1)
 	a.init(a)
-	a.fill = a.buildSections
 	return a
 }
 
@@ -39,19 +36,9 @@ func Accordion() *AccordionWidget {
 // other, as a VBox does: its radio buttons are one group.
 func (a *AccordionWidget) AddSection(title string, controls ...Control) *AccordionWidget {
 	s := &accordionSection{title: title, body: VBox(8).Add(controls...)}
-	s.build = func() { render(a.ctx, s.body) }
 	a.change(func() {
-		i := len(a.sections)
-		s.toggle = func() {
-			// The drawing thread, as ui's callbacks: shown is its.
-			if s.isOpen {
-				a.open.shown = i
-			} else if a.open.shown == i {
-				a.open.shown = -1
-			}
-			a.edit()
-		}
 		a.sections = append(a.sections, s)
+		adopt(&a.core, s.body)
 	})
 	return a
 }
@@ -79,26 +66,26 @@ func (a *AccordionWidget) OnChange(fn func()) *AccordionWidget {
 }
 
 func (a *AccordionWidget) build(c *ui.Context) ui.Element {
-	p, changed := a.open.bind()
-	if changed && a.onChange != nil {
-		Post(a.onChange)
-	}
-	editedOnce(&a.edit, &a.open, &a.bound, &a.onChange)
-	for i, s := range a.sections {
-		s.isOpen = *p == i
-	}
-	a.ctx = c
-	return ui.Accordion(c, a.fill)
-}
-
-// buildSections builds the sections, under mu while the accordion builds.
-func (a *AccordionWidget) buildSections() {
-	outer := axis
-	axis = vertical
-	for _, s := range a.sections {
-		ui.AccordionItem(a.ctx, s.title, &s.isOpen, s.build).OnChange(s.toggle)
-	}
-	axis = outer
+	v := a.open.signal(&a.core, "open")
+	commit := edited(&a.core, &a.open, v, &a.onChange)
+	sections := read(&a.core, func() []*accordionSection { return slices.Clone(a.sections) })
+	return ui.Accordion(func() {
+		ui.For(sections, func(s *accordionSection) *accordionSection { return s }, func(s *accordionSection) {
+			mu.Lock()
+			i := slices.Index(a.sections, s) // sections are only added: its index stays
+			mu.Unlock()
+			on := ui.NewSignal(v.Peek() == i)
+			ui.Watch(v.Get, func(open, _ int) { on.Set(open == i) }) // one open: the others close
+			ui.AccordionItem(s.title, on, func() { render(s.body, vertical, nil) }).OnChange(func() {
+				if on.Peek() {
+					v.Set(i)
+				} else if v.Peek() == i {
+					v.Set(-1)
+				}
+				commit()
+			})
+		})
+	})
 }
 
 func (a *AccordionWidget) children() []Control {

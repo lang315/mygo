@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,6 +35,10 @@ func (tc *tagsCase) toggle(s string) *Node {
 	return tc.tt.Find(ByLabel(s).Role(ui.RoleToggleButton))
 }
 
+// clickNow clicks the middle of b, with no frame since the last change of the
+// program: the window has not taken it yet.
+func (tc *tagsCase) clickNow(b ui.Rect) { tc.tt.Tester.ClickAt(b.Center()) }
+
 func (tc *tagsCase) wantValues(t *testing.T, want ...string) {
 	t.Helper()
 	if got := tc.g.Values(); !slices.Equal(got, want) || len(got) != len(want) {
@@ -51,9 +56,9 @@ func (tc *tagsCase) wantChanges(t *testing.T, want int) {
 // removeLabels returns the labels of the chips' remove buttons, in tree order.
 func (tc *tagsCase) removeLabels() []string {
 	var ls []string
-	for _, n := range tc.tt.Tester.Nodes() {
-		if strings.HasPrefix(n.Label, "Remove") {
-			ls = append(ls, n.Label)
+	for _, n := range tc.tt.Tester.AccessAll() {
+		if strings.HasPrefix(n.Name, "Remove") {
+			ls = append(ls, n.Name)
 		}
 	}
 	return ls
@@ -193,9 +198,9 @@ func TestTagSelectSetOrderedAfterPlainPicks(t *testing.T) {
 // of a toggle of that build: the pick counts, at once and after the frame.
 func TestTagSelectSetOrderedBeforePlainCommit(t *testing.T) {
 	tc := newTagsCase(t, false)
+	b := tc.toggle("B").Bounds()
 	tc.g.SetOrdered(true)
-	tc.g.on[1].shown = true // the user turns B on, as ui writes it
-	onChange(&tc.g.on[1], tc.g.onChange)()
+	tc.clickNow(b)
 	tc.wantValues(t, "b") // as an OnChange posted then reads it
 	tc.tt.Settle()
 	tc.wantValues(t, "b")
@@ -205,9 +210,9 @@ func TestTagSelectSetOrderedBeforePlainCommit(t *testing.T) {
 // The same, with no Values before the next frame: its chip shows.
 func TestTagSelectSetOrderedBeforePlainCommitShowsTheChip(t *testing.T) {
 	tc := newTagsCase(t, false)
+	b := tc.toggle("B").Bounds()
 	tc.g.SetOrdered(true)
-	tc.g.on[1].shown = true
-	onChange(&tc.g.on[1], nil)()
+	tc.clickNow(b)
 	tc.tt.Settle()
 	if !tc.toggle("B").Checked() {
 		t.Fatal("B's toggle is off")
@@ -223,7 +228,7 @@ func TestTagSelectSetOrderedBeforePlainCommitShowsTheChip(t *testing.T) {
 func TestTagSelectOrderedSetterAfterUserEdit(t *testing.T) {
 	tc := newTagsCase(t, true)
 	b := tc.toggle("B").Bounds()
-	tc.tt.Tester.ClickAt(b.X+b.W/2, b.Y+b.H/2) // no settle: OnChange is posted, not run
+	tc.tt.Tester.ClickAt(b.Center()) // no settle: OnChange is posted, not run
 	tc.tt.Frame()
 	tc.g.SetValues("c")
 	tc.tt.Settle()
@@ -236,15 +241,13 @@ func TestTagSelectOrderedSetterAfterUserEdit(t *testing.T) {
 
 // Case 8, the second order: a SetValues after the frame was built and
 // before ui commits the user's edit loses to the edit for the toggle the
-// user changed, as mirror.commit does; the setter's other toggles hold, and
-// the user's pick comes after them. The harness cannot interleave a setter
-// there, so the test does what ui does: it changes the shown value and
-// calls the toggle's commit.
+// user changed; the setter's other toggles hold, and the user's pick comes
+// after them.
 func TestTagSelectOrderedUserEditBeatsSetterBefore(t *testing.T) {
 	tc := newTagsCase(t, true)
-	tc.g.SetValues("c")     // after the build that showed nothing chosen
-	tc.g.on[1].shown = true // the user turns B on, as ui writes it
-	tc.g.picked(1)()
+	b := tc.toggle("B").Bounds()
+	tc.g.SetValues("c") // after the frame that showed nothing chosen
+	tc.clickNow(b)
 	tc.tt.Settle()
 	tc.wantValues(t, "c", "b")
 	if !tc.toggle("B").Checked() || !tc.toggle("C").Checked() {
@@ -256,12 +259,41 @@ func TestTagSelectOrderedUserEditBeatsSetterBefore(t *testing.T) {
 	tc.wantChanges(t, 1)
 }
 
+// A chip's remove button only takes its option out: after a SetValues that
+// already did, before the next frame, it adds nothing and changes nothing.
+func TestTagSelectOrderedRemoveOfAGoneChip(t *testing.T) {
+	tc := newTagsCase(t, true)
+	tc.g.SetValues("c", "a")
+	tc.tt.Settle()
+	b := tc.tt.Find(ByLabel("Remove C")).Bounds()
+	tc.g.SetValues("b")
+	tc.clickNow(b)
+	tc.tt.Settle()
+	tc.wantValues(t, "b")
+	tc.wantChanges(t, 0)
+	if ls := tc.removeLabels(); !slices.Equal(ls, []string{"Remove B"}) {
+		t.Fatalf("remove buttons %q, want Remove B", ls)
+	}
+}
+
+// Two picks before the window takes the first keep the order they were made
+// in, which the options' order is not.
+func TestTagSelectOrderedPicksWithoutAFrame(t *testing.T) {
+	tc := newTagsCase(t, true)
+	old := tell
+	tell = func(*window) {} // the window takes nothing
+	defer func() { tell = old }()
+	tc.clickNow(tc.toggle("C").Bounds())
+	tc.clickNow(tc.toggle("A").Bounds())
+	tc.wantValues(t, "c", "a")
+}
+
 // A commit with nothing changed moves no pick and runs no OnChange.
 func TestTagSelectOrderedCommitWithoutChange(t *testing.T) {
 	tc := newTagsCase(t, true)
 	tc.g.SetValues("a", "c")
 	tc.tt.Settle()
-	tc.g.picked(0)()
+	tc.g.SetValues("a", "c") // ui runs a toggle's OnChange on a change alone
 	tc.tt.Settle()
 	tc.wantValues(t, "a", "c")
 	tc.wantChanges(t, 0)
@@ -281,13 +313,13 @@ func TestTagSelectOrderedRemoveButtonsUnfocusable(t *testing.T) {
 	for range 8 {
 		tc.tt.Tester.Key(0, ui.KeyTab)
 		tc.tt.Frame()
-		for _, n := range tc.tt.Tester.Nodes() {
+		for _, n := range tc.tt.Tester.AccessAll() {
 			if !n.Focused {
 				continue
 			}
 			focused++
-			if strings.HasPrefix(n.Label, "Remove") {
-				t.Fatalf("Tab focused %q", n.Label)
+			if strings.HasPrefix(n.Name, "Remove") {
+				t.Fatalf("Tab focused %q", n.Name)
 			}
 		}
 	}
@@ -304,9 +336,7 @@ func TestTagSelectOrderedRace(t *testing.T) {
 	tc.tt.Settle()
 	var wg sync.WaitGroup
 	run := func(stop chan struct{}, fn func(i int)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := 0; ; i++ {
 				select {
 				case <-stop:
@@ -315,7 +345,7 @@ func TestTagSelectOrderedRace(t *testing.T) {
 				}
 				fn(i)
 			}
-		}()
+		})
 	}
 	stop := make(chan struct{})
 	run(stop, func(i int) {
@@ -350,7 +380,7 @@ func TestTagSelectOrderedRace(t *testing.T) {
 	})
 	for _, s := range []string{"A", "C", "B", "A"} {
 		r := at[s]
-		tc.tt.Tester.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tc.tt.Tester.ClickAt(r.Center())
 		tc.tt.Settle()
 	}
 	close(stop)
@@ -380,13 +410,10 @@ func TestTagSelectIdleAllocations(t *testing.T) {
 	on[1].set(true)
 	h := func() {}
 	before := Custom(func(c *ui.Context) ui.Element {
-		return ui.Row(c).Wrap().Gap(c.Theme().Space(1.5)).Children(func() {
+		return ui.Row().Style(style.Wrap(true), style.Gap(func() float32 { return c.Theme().Space(1.5) })).Children(func() {
 			for i, o := range opts {
-				p, changed := on[i].bind()
-				skinChecked(c, ui.Toggle(c.Key(i), p, o.Text).OnChange(onChange(&on[i], h)), *p)
-				if changed {
-					Post(h)
-				}
+				s := ui.NewSignal(on[i].value)
+				ui.ToggleFace(s, o.Text).OnChange(h).Style(style.Dynamic(func() style.Attr { return checkedLook(c, s.Get()) }))
 			}
 		})
 	})
@@ -396,4 +423,10 @@ func TestTagSelectIdleAllocations(t *testing.T) {
 	if mine > bare {
 		t.Errorf("TagSelect allocates %.1f a frame, as before %.1f", mine, bare)
 	}
+}
+
+// counted returns fn for OnChange and the number of times it ran.
+func counted() (fn func(), n *int) {
+	n = new(int)
+	return func() { *n++ }, n
 }

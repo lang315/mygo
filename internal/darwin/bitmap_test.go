@@ -37,8 +37,8 @@ func TestNSImageFromBGRA(t *testing.T) {
 		stride := sendInt(rep, "bytesPerRow")
 		data := send(rep, "bitmapData")
 		got := unsafe.Slice(*(**byte)(unsafe.Pointer(&data)), stride*2)
-		for y := 0; y < 2; y++ {
-			for x := 0; x < 3; x++ {
+		for y := range 2 {
+			for x := range 3 {
 				s := pix[y*12+x*4:]
 				d := got[y*stride+x*4:]
 				if d[0] != s[2] || d[1] != s[1] || d[2] != s[0] || d[3] != s[3] {

@@ -3,13 +3,13 @@ package widget
 import (
 	"fmt"
 	"image/color"
-	"math"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/internal/allocrun"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -44,22 +44,6 @@ func filesTester(w Control) *ui.Tester {
 	tt := ui.NewTester(content(w), 500, 300)
 	tt.Frame()
 	return tt
-}
-
-// tcFind returns what assistive technology sees of the element of role r
-// named name in the last frame, failing without one.
-func tcFind(t *testing.T, tt *ui.Tester, r ui.Role, name string) ui.AccessInfo {
-	t.Helper()
-	a, ok := tt.AccessByRole(r, name)
-	if !ok {
-		t.Fatalf("no %v named %q in %q", r, name, tt.Texts())
-	}
-	return a
-}
-
-func tcHas(tt *ui.Tester, r ui.Role, name string) bool {
-	_, ok := tt.AccessByRole(r, name)
-	return ok
 }
 
 // tcHeaders returns the titles of the column headers shown, in order.
@@ -100,8 +84,6 @@ func tcRowCells(t *testing.T, tt *ui.Tester, s string) []ui.Rect {
 	}
 	return cells
 }
-
-func withinDIP(a, b, tol float32) bool { return a-b <= tol && b-a <= tol }
 
 // Case 1.
 func TestTreeColumnsHeaderAndCells(t *testing.T) {
@@ -174,7 +156,7 @@ func TestTreeColumnsSelectionAndChecks(t *testing.T) {
 		OnCheck(func(k string, on bool) { events <- fmt.Sprintf("check %s %v", k, on) })
 	tt := filesTester(tv)
 	readme := tcCell(t, tt, "README")
-	tt.ClickAt(readme.X+readme.W-8, readme.Y+readme.H/2)
+	tt.ClickAt(ui.Point{X: readme.X + readme.W - 8, Y: readme.Y + readme.H/2})
 	tt.Frame()
 	if got := soon(t, events); got != "select README true" {
 		t.Fatalf("a click on README fired %q", got)
@@ -185,7 +167,7 @@ func TestTreeColumnsSelectionAndChecks(t *testing.T) {
 	if box.X < name.X || box.X+box.W > name.X+name.W {
 		t.Fatalf("the check box of src at %v, the Name column at %v: want it inside", box, name)
 	}
-	tt.ClickAt(box.X+8, box.Y+box.H/2)
+	tt.ClickAt(ui.Point{X: box.X + 8, Y: box.Y + box.H/2})
 	tt.Frame()
 	if got := soon(t, events); got != "check src true" {
 		t.Fatalf("a click on src's box fired %q", got)
@@ -257,16 +239,6 @@ func TestTreeColumnsHiddenColumnShowsNot(t *testing.T) {
 	}
 }
 
-// tcTree is what a test compares of two element trees: their roles, names
-// and bounds.
-func tcTree(tt *ui.Tester) []string {
-	var s []string
-	for _, a := range tt.AccessAll() {
-		s = append(s, fmt.Sprintf("%v %q %v", a.Role, a.Name, a.Bounds))
-	}
-	return s
-}
-
 // Case 8.
 func TestTreeColumnsOffBuildsThePlainTree(t *testing.T) {
 	tv := filesTree().Expand("src")
@@ -328,11 +300,11 @@ func TestTreeColumnsSetAfterAPlainFrame(t *testing.T) {
 func TestTreeColumnsSetAgainSameHeadersNewText(t *testing.T) {
 	tv := filesTree()
 	tt := filesTester(tv)
-	rows := tv.state.Rows()
+	rows := len(treeShown(tv))
 	version := func() []uint64 {
 		v := make([]uint64, rows)
-		for i := range v {
-			v[i] = tv.state.RowVersion(tv.state.Item(i))
+		for i, it := range treeShown(tv) {
+			v[i] = treeVersion(tv, it)
 		}
 		return v
 	}
@@ -381,7 +353,7 @@ func TestTreeColumnsKeyboard(t *testing.T) {
 	tv := filesTree()
 	tt := filesTester(tv)
 	src := tcCell(t, tt, "src")
-	tt.ClickAt(src.X+src.W-8, src.Y+src.H/2)
+	tt.ClickAt(ui.Point{X: src.X + src.W - 8, Y: src.Y + src.H/2})
 	tt.Frame()
 	tt.Key(0, ui.KeyRight)
 	tt.Frame()
@@ -406,7 +378,7 @@ func TestTreeColumnsTypingAndTheLoadingRow(t *testing.T) {
 	tv := plainFiles().SetColumns("Name", sizeCol()).SetHasChildren("README", true).Expand("README")
 	tt := filesTester(tv)
 	src := tcCell(t, tt, "src")
-	tt.ClickAt(src.X+src.W-8, src.Y+src.H/2)
+	tt.ClickAt(ui.Point{X: src.X + src.W - 8, Y: src.Y + src.H/2})
 	tt.Frame()
 	tt.Key(0, ui.KeyR)
 	tt.Key(0, ui.KeyE)
@@ -434,16 +406,8 @@ func TestTreeColumnsFrameAllocatesAsABareOutlineTable(t *testing.T) {
 	type row struct{ name, size, kind string }
 	data := map[string]row{"src": {"src", "", "Folder"}, "src/a.go": {"a.go", "1 KB", "Go"},
 		"src/b.go": {"b.go", "2 KB", "Go"}, "README": {"README", "3 KB", "Text"}}
-	cols := []ui.TableColumn{{Title: "Name", MinWidth: 120}, {Title: "Size", Width: 80, Align: ui.End}, {Title: "Kind", Width: 100}}
+	cols := []ui.TableColumn{{Title: "Name", MinWidth: 120}, {Title: "Size", Width: 80, Align: style.End}, {Title: "Kind", Width: 100}}
 	roots, kids := []string{"src", "README"}, []string{"src/a.go", "src/b.go"}
-	var s ui.OutlineState[string]
-	s.Open.Add("src")
-	s.RowVersion = func(string) uint64 { return 1 } // its rows keep, as the tree's do
-	// Rows chosen as the tree's, none chosen: ui's list costs more with it.
-	cursor := -1
-	s.List.Selected = &cursor
-	// Its functions are made once, as the tree's are: a frame makes none.
-	var ctx *ui.Context
 	children := func(k string) []string {
 		if k == "src" {
 			return kids
@@ -452,12 +416,15 @@ func TestTreeColumnsFrameAllocatesAsABareOutlineTable(t *testing.T) {
 	}
 	cell := func(k string, col int) {
 		r := data[k]
-		ui.Text(ctx, [...]string{r.name, r.size, r.kind}[col]).SingleLine()
+		ui.Text([...]string{r.name, r.size, r.kind}[col]).Style(style.SingleLine(true))
 	}
-	// In the same view as the tree, whose own cost (content's) both pay.
+	// In the same view as the tree, whose own cost (content's) both pay; a
+	// node chosen, as the tree's Select is set.
 	bare := ui.NewTester(content(Custom(func(c *ui.Context) ui.Element {
-		ctx = c
-		return ui.OutlineTable(c, &s, cols, roots, children, cell).Grow(1)
+		open := ui.NewSet[string]()
+		open.Add("src")
+		return ui.OutlineTable(roots, func(k string) string { return k }, children, cols, cell).
+			Expanded(open).Select(ui.NewSignal("")).Style(style.Grow(1)).Element
 	})), 500, 300)
 	for range 3 {
 		bare.Frame()
@@ -565,10 +532,10 @@ func TestTreeColumnsResizeByDragging(t *testing.T) {
 	tt := filesTester(filesTree())
 	h := tcFind(t, tt, ui.RoleColumnHeader, "Size").Bounds
 	x, y := h.X+h.W-1, h.Y+h.H/2
-	tt.Press(x, y)
-	tt.Move(x+20, y)
-	tt.Move(x+40, y)
-	tt.Release(x+40, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 20, Y: y})
+	tt.MoveTo(ui.Point{X: x + 40, Y: y})
+	tt.Release(ui.Point{X: x + 40, Y: y})
 	tt.Frame()
 	h2 := tcFind(t, tt, ui.RoleColumnHeader, "Size").Bounds
 	if withinDIP(h2.W, h.W, 10) {
@@ -604,7 +571,7 @@ func TestTreeColumnsManyOpenNodesBuildTheRowsInView(t *testing.T) {
 	}
 	tv.ExpandAll()
 	tt := filesTester(tv)
-	if n := tv.state.Rows(); n != 2020 {
+	if n := len(treeShown(tv)); n != 2020 {
 		t.Fatalf("%d rows, want 2020", n)
 	}
 	items := 0
@@ -616,7 +583,7 @@ func TestTreeColumnsManyOpenNodesBuildTheRowsInView(t *testing.T) {
 	if items == 0 || items > 60 {
 		t.Fatalf("%d rows built of 2020: want those in view only", items)
 	}
-	tt.Scroll(250, 150, 0, 3000)
+	tt.Scroll(ui.Point{X: 250, Y: 150}, 0, 3000)
 	tt.Frame()
 	tt.Frame()
 	if tcHas(tt, ui.RoleText, "Root 0") {
@@ -678,19 +645,6 @@ func tcInk(tt *ui.Tester, r ui.Rect, bg color.RGBA) int {
 		return 0
 	}
 	return hi - lo + 1
-}
-
-// tcContrast returns the highest contrast of a pixel inside r against bg.
-func tcContrast(tt *ui.Tester, r ui.Rect, bg color.RGBA) float64 {
-	img := tt.Image()
-	best := 1.0
-	for y := int(r.Y); y < int(r.Y+r.H); y++ {
-		for x := int(r.X); x < int(r.X+r.W); x++ {
-			p := img.RGBAAt(x, y)
-			best = math.Max(best, ratio(ui.RGB(p.R, p.G, p.B), ui.RGB(bg.R, bg.G, bg.B)))
-		}
-	}
-	return best
 }
 
 // Review Focus 4: under each built-in skin, light and dark, the header takes
@@ -777,8 +731,8 @@ func TestTreeColumnsEmptyTreeShowsTheHeader(t *testing.T) {
 	if got := fmt.Sprint(tcHeaders(tt)); got != "[Name Size]" {
 		t.Fatalf("headers %s, want [Name Size]", got)
 	}
-	if tv.state.Rows() != 0 {
-		t.Fatalf("%d rows, want none", tv.state.Rows())
+	if len(treeShown(tv)) != 0 {
+		t.Fatalf("%d rows, want none", len(treeShown(tv)))
 	}
 }
 
@@ -831,7 +785,7 @@ func TestTreeColumnsCellsBuiltWhileLayingOutHoldTheLock(t *testing.T) {
 		}
 	}()
 	for i := range 40 {
-		tt.SetSize(500, 300+i%2*2000)
+		tt.Resize(500, float32(300+i%2*2000))
 		tt.Frame()
 	}
 	close(stop)
@@ -862,4 +816,30 @@ func TestTreeColumnsTextRunsUnderTheLock(t *testing.T) {
 	if calls == 0 || !locked {
 		t.Fatalf("Text ran %d times, always under the lock: %v", calls, locked)
 	}
+}
+
+// treeShown returns the items the tree shows, as ui walks them: the roots and
+// the children of the nodes open, in order.
+func treeShown[T any, K comparable](tv *TreeViewWidget[T, K]) []treeItem[K] {
+	mu.Lock()
+	defer mu.Unlock()
+	var out []treeItem[K]
+	var walk func(items []treeItem[K])
+	walk = func(items []treeItem[K]) {
+		for _, it := range items {
+			out = append(out, it)
+			if kids := tv.kidsOf(it); kids != nil && tv.open.value.Has(it.k) {
+				walk(kids)
+			}
+		}
+	}
+	walk(tv.shownRoots())
+	return out
+}
+
+// treeVersion is the version of what the row of it shows.
+func treeVersion[T any, K comparable](tv *TreeViewWidget[T, K], it treeItem[K]) uint64 {
+	mu.Lock()
+	defer mu.Unlock()
+	return tv.itemVersion(it)
 }

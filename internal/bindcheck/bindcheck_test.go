@@ -32,6 +32,10 @@ func newPkg() *pkg {
 	return &pkg{declared: map[string]token.Position{}, called: map[string]bool{}, bound: map[string]bool{}, optional: map[string]bool{}}
 }
 
+// setElsewhere holds the exported names some file assigns as pkg.Name,
+// which bind a package's exported function variable from outside it.
+var setElsewhere = map[string]bool{}
+
 func isNil(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "nil" }
 
 func (p *pkg) read(fset *token.FileSet, f *ast.File) {
@@ -64,6 +68,11 @@ func (p *pkg) read(fset *token.FileSet, f *ast.File) {
 			for _, l := range n.Lhs {
 				if id, ok := l.(*ast.Ident); ok {
 					p.bound[id.Name] = true
+				}
+				// pkg.Name = ...: another package sets an exported hook,
+				// as package style sets styleattr.DecodeConsts.
+				if sel, ok := l.(*ast.SelectorExpr); ok && ast.IsExported(sel.Sel.Name) {
+					setElsewhere[sel.Sel.Name] = true
 				}
 			}
 		case *ast.BinaryExpr:
@@ -106,7 +115,7 @@ func TestEveryFunctionVariableCalledIsBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checked := 0
+	pkgs := map[string]*pkg{}
 	for dir, files := range dirs {
 		fset := token.NewFileSet()
 		p := newPkg()
@@ -117,6 +126,10 @@ func TestEveryFunctionVariableCalledIsBound(t *testing.T) {
 			}
 			p.read(fset, f)
 		}
+		pkgs[dir] = p
+	}
+	checked := 0
+	for dir, p := range pkgs {
 		var names []string
 		for name := range p.declared {
 			names = append(names, name)
@@ -127,7 +140,7 @@ func TestEveryFunctionVariableCalledIsBound(t *testing.T) {
 				continue
 			}
 			checked++
-			if !p.bound[name] && !p.optional[name] {
+			if !p.bound[name] && !p.optional[name] && !(ast.IsExported(name) && setElsewhere[name]) {
 				t.Errorf("%s: %s is called but nothing in %s binds it", p.declared[name], name, dir)
 			}
 		}

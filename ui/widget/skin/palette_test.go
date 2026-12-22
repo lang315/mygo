@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
@@ -30,7 +30,7 @@ func TestCalmPaletteIsBlue(t *testing.T) {
 // every eye: the number stateDistance holds to its floor.
 func leastDeltaE(tk *skinhook.Tokens) float64 {
 	least := math.Inf(1)
-	for _, s := range []ui.Color{tk.Success.Text, tk.Warning.Text, tk.Danger.Text} {
+	for _, s := range []style.Color{tk.Success.Text, tk.Warning.Text, tk.Danger.Text} {
 		for _, v := range visions {
 			least = min(least, deltaE(tk.Info.Text, s, v.m))
 		}
@@ -56,16 +56,16 @@ func TestPalettesPassCheck(t *testing.T) {
 // Calm with Teal draws with Teal's accent and Info, and keeps Calm's name.
 func TestWithPalette(t *testing.T) {
 	s := Calm.WithPalette(Teal)
-	if a := themeOf(&s.light, false).Accent; a != ui.Hex("#0f766e") {
+	if a := themeOf(&s.light, false).Accent; a != style.Hex("#0f766e") {
 		t.Errorf("light Accent is %v, want #0f766e", a)
 	}
-	if a := themeOf(&s.dark, true).Accent; a != ui.Hex("#2bb5a3") {
+	if a := themeOf(&s.dark, true).Accent; a != style.Hex("#2bb5a3") {
 		t.Errorf("dark Accent is %v, want #2bb5a3", a)
 	}
-	if s.light.Info.Text != ui.Hex("#34507a") || s.light.Info.Text == s.light.Accent.Text {
+	if s.light.Info.Text != style.Hex("#34507a") || s.light.Info.Text == s.light.Accent.Text {
 		t.Errorf("light Info.Text is %v, want #34507a, not the accent's %v", s.light.Info.Text, s.light.Accent.Text)
 	}
-	if s.dark.Info.Text != ui.Hex("#b6c2f2") {
+	if s.dark.Info.Text != style.Hex("#b6c2f2") {
 		t.Errorf("dark Info.Text is %v, want #b6c2f2", s.dark.Info.Text)
 	}
 	if s.Name() != "Calm" || s.Palette() != Teal {
@@ -81,7 +81,7 @@ func TestWithPalette(t *testing.T) {
 // Subtle, Border, RowSelected and Selection are the base mixed with white at
 // 92%, 70%, 82% and 68%; dark ones the base at 14%, 35%, 16% and 35%.
 func TestPaletteValues(t *testing.T) {
-	white := ui.Hex("#ffffff")
+	white := style.Hex("#ffffff")
 	for _, c := range []struct {
 		p                                   *Palette
 		lb, lh, lp, lt, db, dh, dp, dt, don string
@@ -95,14 +95,14 @@ func TestPaletteValues(t *testing.T) {
 		{p: Blue, lb: "#1c71d8", lh: "#1a5fb4", lp: "#174f96", lt: "#1a5fb4", db: "#78aeed", dh: "#92bdf1", dp: "#5f9be6", dt: "#a8cbf5", don: "#0b1220"},
 	} {
 		lightFamily := func(b, h, p, tx string) skinhook.Family {
-			base := ui.Hex(b)
-			return skinhook.Family{Base: base, Hover: ui.Hex(h), Pressed: ui.Hex(p),
-				Subtle: base.Mix(white, 0.92), Border: base.Mix(white, 0.70), Text: ui.Hex(tx), On: white}
+			base := style.Hex(b)
+			return skinhook.Family{Base: base, Hover: style.Hex(h), Pressed: style.Hex(p),
+				Subtle: base.Mix(white, 0.92), Border: base.Mix(white, 0.70), Text: style.Hex(tx), On: white}
 		}
 		darkFamily := func(b, h, p, tx, on string) skinhook.Family {
-			base := ui.Hex(b)
-			return skinhook.Family{Base: base, Hover: ui.Hex(h), Pressed: ui.Hex(p),
-				Subtle: base.Alpha(0.14), Border: base.Alpha(0.35), Text: ui.Hex(tx), On: ui.Hex(on)}
+			base := style.Hex(b)
+			return skinhook.Family{Base: base, Hover: style.Hex(h), Pressed: style.Hex(p),
+				Subtle: base.Alpha(0.14), Border: base.Alpha(0.35), Text: style.Hex(tx), On: style.Hex(on)}
 		}
 		la, da := lightFamily(c.lb, c.lh, c.lp, c.lt), darkFamily(c.db, c.dh, c.dp, c.dt, c.don)
 		li, di := la, da
@@ -121,7 +121,7 @@ func TestPaletteValues(t *testing.T) {
 		if s.light.Accent.On != white || s.light.RowSelected != la.Base.Mix(white, 0.82) || s.light.Selection != la.Base.Mix(white, 0.68) {
 			t.Errorf("%s light Accent.On %v, RowSelected %v, Selection %v", n, s.light.Accent.On, s.light.RowSelected, s.light.Selection)
 		}
-		if s.dark.Accent.On != ui.Hex(c.don) || s.dark.RowSelected != da.Base.Alpha(0.16) || s.dark.Selection != da.Base.Alpha(0.35) {
+		if s.dark.Accent.On != style.Hex(c.don) || s.dark.RowSelected != da.Base.Alpha(0.16) || s.dark.Selection != da.Base.Alpha(0.35) {
 			t.Errorf("%s dark Accent.On %v, RowSelected %v, Selection %v", n, s.dark.Accent.On, s.dark.RowSelected, s.dark.Selection)
 		}
 	}
@@ -135,15 +135,15 @@ func TestWithPaletteLeavesTheSkin(t *testing.T) {
 	if s := Calm.WithPalette(Teal); s == Calm {
 		t.Fatal("Calm.WithPalette(Teal) is Calm itself")
 	}
-	if Calm.light.Accent.Base != ui.Hex("#1c71d8") || Calm.dark.Accent.Base != ui.Hex("#78aeed") || Calm.Palette() != Blue {
+	if Calm.light.Accent.Base != style.Hex("#1c71d8") || Calm.dark.Accent.Base != style.Hex("#78aeed") || Calm.Palette() != Blue {
 		t.Errorf("after WithPalette(Teal), Calm's accent is %v and %v, palette %v; want #1c71d8, #78aeed, Blue",
 			Calm.light.Accent.Base, Calm.dark.Accent.Base, Calm.Palette())
 	}
-	if Calm.light.Info.Text != ui.Hex("#1a5fb4") || Calm.dark.Selection != ui.Hex("#78aeed").Alpha(0.35) {
+	if Calm.light.Info.Text != style.Hex("#1a5fb4") || Calm.dark.Selection != style.Hex("#78aeed").Alpha(0.35) {
 		t.Errorf("after WithPalette(Teal), Calm's Info.Text %v and dark Selection %v", Calm.light.Info.Text, Calm.dark.Selection)
 	}
 	Use(Calm)
-	if l, d := skinhook.Get(false), skinhook.Get(true); l.Accent.Base != ui.Hex("#1c71d8") || d.Accent.Base != ui.Hex("#78aeed") {
+	if l, d := skinhook.Get(false), skinhook.Get(true); l.Accent.Base != style.Hex("#1c71d8") || d.Accent.Base != style.Hex("#78aeed") {
 		t.Errorf("Use(Calm) after WithPalette(Teal) gives the hook %v and %v, want Blue's", l.Accent.Base, d.Accent.Base)
 	}
 	if Calm.WithPalette(nil) != Calm {
@@ -156,7 +156,7 @@ func TestWithPaletteLeavesTheSkin(t *testing.T) {
 // Blue is far from the status colors, so its Info is its accent, as Chàm's.
 func TestBlueIsAdwaita(t *testing.T) {
 	s := Calm.WithPalette(Blue)
-	if s.light.Accent.Base != ui.Hex("#1c71d8") || s.dark.Accent.Base != ui.Hex("#78aeed") {
+	if s.light.Accent.Base != style.Hex("#1c71d8") || s.dark.Accent.Base != style.Hex("#78aeed") {
 		t.Errorf("Accent.Base is %v light and %v dark, want #1c71d8 and #78aeed", s.light.Accent.Base, s.dark.Accent.Base)
 	}
 	if s.light.Info != s.light.Accent || s.dark.Info != s.dark.Accent {

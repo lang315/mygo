@@ -90,21 +90,43 @@ func (w *window) placeEmbedded() {
 	// frame, if a transform of the content scales it.
 	width, height := px(f.X+f.W)-fx, px(f.Y+f.H)-fy
 	at, scale := [2]float32{fx, fy}, [2]float32{1, 1}
-	if sx, sy := w.placement.Scale(); sx != 1 || sy != 1 {
+	if w.foreign {
+		// Foreign composition content (such as an IDXGISwapChain1) is scaled
+		// from its physical buffer size to the element's physical rect.
+		if bw, bh := w.contentSize(); bw > 0 && bh > 0 {
+			scale = [2]float32{width / float32(bw), height / float32(bh)}
+		}
+	} else if sx, sy := w.placement.Scale(); sx != 1 || sy != 1 {
 		pw, ph := w.placement.Size()
 		width, height = max(px(pw), 1), max(px(ph), 1)
 		at = [2]float32{float32(f.X * k), float32(f.Y * k)}
 		scale = [2]float32{float32(f.W*k) / width, float32(f.H*k) / height}
 	}
-	w.pageAt, w.pageScale = at, scale
-	// The page draws from its visual's origin.
-	place(w.webVis, at[0]-cx, at[1]-cy, scale[0], scale[1])
 	var radii [4]float32
 	for i, r := range w.placement.Radii {
 		radii[i] = float32(r * k)
 	}
+	if placeBand != nil && !w.foreign && scale[1] > 0 {
+		// The band is in the page's pixels, which a transform scales.
+		var shift float32
+		shift, height = placeBand(w, height, (cy-at[1])/scale[1], (px(c.Y+c.H)-cy)/scale[1], &radii)
+		at[1] += shift * scale[1]
+		fy += shift * scale[1]
+	}
+	w.pageAt, w.pageScale = at, scale
+	// The page draws from its visual's origin.
+	place(w.webVis, at[0]-cx, at[1]-cy, scale[0], scale[1])
+	if w.foreign && scale[0] > 0 && scale[1] > 0 {
+		var rx, ry [4]float32
+		for i, r := range radii {
+			rx[i] = r / scale[0]
+			ry[i] = r / scale[1]
+		}
+		w.roundCornersXY(s.layer, width/scale[0], height/scale[1], rx, ry)
+		return
+	}
 	w.roundCorners(s.layer, width, height, radii)
-	if w.controller == 0 {
+	if w.foreign || w.controller == 0 {
 		return
 	}
 	if w.shown {
@@ -112,7 +134,7 @@ func (w *window) placeEmbedded() {
 		// in windows of its own, as a select's options.
 		putBounds(w.controller, rect{int32(fx), int32(fy), int32(fx + width), int32(fy + height)})
 	}
-	comCall(w.controller, ctlPutIsVisible, boolArg(w.shown && !w.host.hidden))
+	w.putIsVisible()
 }
 
 // roundCorners cuts the web view w's visual to the rectangle from 0, 0 to

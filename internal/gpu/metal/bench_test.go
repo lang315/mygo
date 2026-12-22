@@ -97,6 +97,7 @@ func BenchmarkVideoFrameRGBA(b *testing.B) {
 // from its NV12 planes in memory, as ui.Bitmap.UpdateYUV gives them: 3 MB
 // uploaded, and converted in the shader.
 func BenchmarkVideoFrameNV12(b *testing.B) {
+	LinkVideo()
 	img := gputest.NV12Frame(1920, 1080, scene.BT709)
 	benchVideo(b, videoBenchScene(img), img.Changed)
 }

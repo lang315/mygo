@@ -37,7 +37,6 @@ var instead = map[string]string{
 var allowed = map[string]string{
 	"plugins/updater/updater_test.go TestOnChange time.After":                                     "no change is told when none was made: a late call can only miss a bug",
 	"plugins/updater/updater_test.go TestCheckAtLaunch time.Sleep":                                "no second check starts at once: a slow machine can only miss a bug",
-	"plugins/updater/native/window_test.go TestFit time.After":                                    "the window asks for no size once it has its own: a slow machine can only miss a bug",
 	"plugins/terminal/terminal_test.go TestResizeByConn time.After":                               "Conn is not told the size a second time: a late call can only miss a bug",
 	"plugins/terminal/terminal_test.go TestUseTheme time.After":                                   "Conn is not told the same theme again: a late call can only miss a bug",
 	"document_test.go TestDocumentQuit time.After":                                                "Cancel on the quit question must not quit: a slow machine can only miss a bug",
@@ -67,7 +66,6 @@ var allowed = map[string]string{
 	"protocol/protocol_test.go TestDownload time.After":                                           "waits a while for a report of a download the window refused, which must never come",
 	"updates/updates_test.go TestUpdaterWaitsForTheAppToExit time.Sleep":                          "checks the bundle stays in place while the app runs, which only a late look can miss",
 	"cmd/mygo/console_test.go TestBannerSettles time.Sleep":                                       "checks that no banner frame is drawn after the line; only a late frame can fail it",
-	"cmd/mygo/dev_test.go TestDevLaunch time.After":                                               "checks that a running build does not exit in 200 ms; only a late exit can fail it",
 	"cmd/mygo/dev_test.go TestWatcher time.After":                                                 "checks that the watcher reports no change in 300 ms; only a late report can fail it",
 	"internal/e2e/audio_test.go TestPageAudioMuted time.Sleep":                                    "the mute stays what the burst ended in once a late put could have landed: a slow machine can only miss a bug",
 	"internal/e2e/context_menu_test.go TestPageContextMenu time.Sleep":                            "a page whose listener prevents the menu shows none: a slow machine can only miss a bug",

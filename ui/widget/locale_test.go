@@ -3,16 +3,8 @@ package widget
 import (
 	"testing"
 
-	"github.com/egoist/mygo/i18n"
 	_ "github.com/egoist/mygo/locales/vi"
 )
-
-// inLocale makes the app show tag until the test ends.
-func inLocale(t *testing.T, tag string) {
-	t.Helper()
-	i18n.SetLocaleFunc(func() string { return tag })
-	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
-}
 
 func TestDataGridViewPanelSpeaksTheAppsLanguage(t *testing.T) {
 	inLocale(t, "vi")
@@ -39,17 +31,10 @@ func TestTreeViewLoadingRowSpeaksTheAppsLanguage(t *testing.T) {
 	tv := newTree().SetRoots([]tnode{{"A", "Alpha"}}).SetHasChildren("A", true)
 	tt := tester(t, tv)
 	x, y := arrow(t, tt, "Alpha")
-	tt.ClickAt(x, y)
+	tt.ClickAt(point(x, y))
 	tt.Frame()
 	if !shows(tt, "Đang tải…") {
 		t.Errorf("texts %q", tt.Texts())
-	}
-}
-
-func TestColorDialogTitleSpeaksTheAppsLanguage(t *testing.T) {
-	inLocale(t, "vi")
-	if got := ColorDialog().title; got != "Màu sắc" {
-		t.Errorf("title %q", got)
 	}
 }
 
@@ -66,5 +51,12 @@ func TestDataGridViewPanelTellsSelectedFromChecked(t *testing.T) {
 		if !tt.HasText(s) {
 			t.Errorf("no %q in %q", s, tt.Texts())
 		}
+	}
+}
+
+func TestColorDialogTitleSpeaksTheAppsLanguage(t *testing.T) {
+	inLocale(t, "vi")
+	if got := ColorDialog().title; got != "Màu sắc" {
+		t.Errorf("title %q", got)
 	}
 }

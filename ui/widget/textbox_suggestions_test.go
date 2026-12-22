@@ -143,3 +143,16 @@ func TestTextBoxSuggestionsCopied(t *testing.T) {
 		t.Fatalf("suggestions %q changed with the caller's slice", got)
 	}
 }
+
+// The suggestions are as wide as the box, as a combo box's list.
+func TestTextBoxSuggestionsAreAsWideAsTheBox(t *testing.T) {
+	e := TextBox().SetSuggestions("Hanoi", "Hue")
+	tt := NewTester(t, HBox(20).Add(Label("City")).Pack(e.Focus(), true, true).Add(Label("VN")), 400, 400)
+	tt.Settle()
+	tt.Tester.Type("H")
+	tt.Settle()
+	box := tt.Find(ByRole(ui.RoleComboBox)).Bounds()
+	if b := tt.Find(ByRole(ui.RoleList)).Bounds(); b.X != box.X || b.W != box.W {
+		t.Errorf("the list is at %v under a box at %v, want it as wide", b, box)
+	}
+}

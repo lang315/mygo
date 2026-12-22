@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -243,9 +244,10 @@ func revertJustAfter(t *testing.T, before func()) {
 func TestClickAndTypeSurvivesTheFrontChangingJustBeforeIt(t *testing.T) {
 	var frames atomic.Int32
 	st := &editor.State{Buffer: editor.NewBuffer("first\ncafe")}
-	w := newWindow(t, mygo.WindowOptions{Title: "Code editor", Width: 500, Height: 240, Content: ui.View(func(c *ui.Context) {
-		editor.View(c, st).Fill().AutoFocus()
-		frames.Add(1)
+	w := newWindow(t, mygo.WindowOptions{Title: "Code editor", Width: 500, Height: 240, Content: ui.View(func() {
+		ui.Box().Style(style.Size(style.Fill)).Draw(func(*ui.Painter, ui.Rect) { frames.Add(1) }).Children(func() {
+			editor.View(st).Style(style.Size(style.Fill)).AutoFocus()
+		})
 	})})
 	eventually(t, "an editor frame", func() bool { return frames.Load() > 0 })
 	var once sync.Once

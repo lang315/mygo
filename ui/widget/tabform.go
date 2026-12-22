@@ -4,18 +4,14 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/internal/l10n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// headerTabs draws a form's title tabs (Form.titleTabs) in its header bar,
-// in place of the title, and tabPage builds the page alone of a TabControl
-// whose tabs the header bar drew in this frame: both installed by
-// SetTitleTabs, so that an app without title tabs does not link them.
-// Under mu.
-var (
-	headerTabs func(c *ui.Context, h *HeaderBarWidget, row ui.Element)
-	tabPage    func(c *ui.Context, n *TabControlWidget) (ui.Element, bool)
-)
+// headerTabs makes a form's title tabs (Form.titleTabs) in its header bar, in
+// place of the title. The first SetTitleTabs sets it, under mu, so that an app
+// without title tabs links none of it.
+var headerTabs func(c *ui.Context, h *HeaderBarWidget, n *TabControlWidget)
 
 // SetTitleTabs draws t's tabs in the form's title bar, as a browser does,
 // and t's pages fill the form: t becomes its content (SetContent). The
@@ -37,7 +33,7 @@ func (w *Form) SetTitleTabs(t *TabControlWidget) *Form {
 		w.titleTabs = t
 		if t != nil {
 			w.root = t
-			headerTabs, tabPage = headerBarTabs, titlePage
+			headerTabs = headerBarTabs
 		}
 	})
 	return w
@@ -55,38 +51,55 @@ func (n *TabControlWidget) SetNewPageButton(fn func()) *TabControlWidget {
 		case fn == nil:
 			n.plus = nil
 		case n.plus == nil:
-			n.plus = plusTabs(n)
+			n.plus = newPlusTabs(n)
 		}
 	})
 	return n
 }
 
-// plusTabs returns the strip of n with a "+" (TabControlWidget.plus): the
-// tabs, cut where they would push the "+" out, then the "+", in a row, and
-// Ctrl+T on col. It makes its functions once, so that a frame makes none.
-func plusTabs(n *TabControlWidget) func(c *ui.Context, col ui.Element, p *int) ui.Element {
-	click := func() { Post(n.addNewPage) }
-	return func(c *ui.Context, col ui.Element, p *int) ui.Element {
-		col.OnShortcut(ui.Ctrl, ui.KeyT, click)
-		row := ui.Row(c).Gap(c.Theme().Space(1))
-		return row.Children(func() {
-			n.tabs(c, col, p).Shrink(1).MinWidth(0).ClipX()
-			n.plusButton(c)
-		})
+// plusTabs is what SetNewPageButton adds to a TabControl: functions, so that an
+// app without the button links none of it.
+type plusTabs struct {
+	// key takes the keys of the control.
+	key func(k ui.KeyEvent) bool
+	// row makes the tabs, which fn makes, cut where they would push the "+"
+	// out, then the "+".
+	row func(c *ui.Context, fn func())
+}
+
+func newPlusTabs(n *TabControlWidget) *plusTabs {
+	return &plusTabs{
+		key: func(k ui.KeyEvent) bool {
+			if k.Mods != ui.Ctrl || k.Key != ui.KeyT {
+				return false
+			}
+			Post(n.addNewPage)
+			return true
+		},
+		row: func(c *ui.Context, fn func()) {
+			ui.Row().Style(style.Align(style.Center), style.Gap(func() float32 { return c.Theme().Space(1) })).Children(func() {
+				cutTabs(fn)
+				n.plusButton(c)
+			})
+		},
 	}
 }
 
-// plusButton builds the "+", named New. Under mu.
+// cutTabs makes the strip of tabs fn makes, cut where it has no room.
+func cutTabs(fn func()) {
+	ui.Row().Style(style.Shrink(1), style.MinWidth(0), style.Overflow(style.ClipX)).Children(fn)
+}
+
+var plusIcon = lucide(`<path d="M5 12h14"/><path d="M12 5v14"/>`)
+
+// plusButton makes the "+", named New.
 func (n *TabControlWidget) plusButton(c *ui.Context) {
-	t := c.Theme()
-	b := ui.ButtonBase(c).Label(l10n.MenuNew()).Padding(t.Space(1)).Radius(t.Radius)
-	if b.Hovered() {
-		b.Background(t.Text.Alpha(0.12))
-	}
-	b.Children(func() { ui.Icon(c, editIcon(EditPlus)).FontSize(16 * c.Preferences().TextScale) })
-	if b.Clicked() {
-		Post(n.addNewPage)
-	}
+	ui.ButtonBase().Label(l10n.MenuNew()).OnClick(func() { Post(n.addNewPage) }).Style(style.Dynamic(func() style.Attr {
+		t := c.Theme()
+		return style.Of(style.Padding(t.Space(1)), style.Radius(t.Radius), style.Hover(style.Background(t.Text.Alpha(0.12))))
+	})).Children(func() {
+		ui.Icon(plusIcon).Style(style.FontSize(func() float32 { return 16 * c.Preferences().TextScale }))
+	})
 }
 
 // addNewPage runs the "+"'s function, on the event goroutine, then shows
@@ -114,66 +127,56 @@ func (n *TabControlWidget) addNewPage() {
 	}
 }
 
-// headerBarTabs draws the title tabs of h's form in h's row: its start
-// widgets, the tabs, cut before the "+", the "+", room that moves the
-// window, and its end widgets; and it answers the tabs' keys, which act
-// from wherever the focus is. Under mu, as h builds (headerTabs).
-func headerBarTabs(c *ui.Context, h *HeaderBarWidget, row ui.Element) {
-	n := h.win.titleTabs
-	n.titleKeys(c) // before bind: the page a key shows draws in this frame
-	p, _ := n.page.bind()
-	for _, w := range h.start {
-		render(c, w)
-	}
-	if headerQAT != nil { // a ribbon's Quick Access Toolbar (ribbon_qat.go)
-		headerQAT(c, h)
-	}
-	strip := n.tabs(c, row, p).Shrink(1).MinWidth(0).ClipX()
-	if n.newPage != nil {
-		n.plusButton(c)
-	}
-	ui.Spacer(c)
-	for i := len(h.end) - 1; i >= 0; i-- {
-		render(c, h.end[i])
-	}
-	n.endStrip(c, strip, p)
-	n.titled = true
-}
+// headerBarTabs is headerTabs: in the header bar's row, its start widgets, the
+// tabs of n, cut before the "+", the "+", room that moves the window, and its
+// end widgets. The tabs' keys act from wherever the focus is.
+func headerBarTabs(c *ui.Context, h *HeaderBarWidget, n *TabControlWidget) {
+	win := windowOf(c)
+	strip := &titleStrip{n: n}
+	h.items(func() []*Control { return boxedAll(h.start) })
+	plus := read(&n.core, func() bool { return n.plus != nil })
+	cutTabs(func() {
+		page := n.page.signal(&n.core, "page")
+		ui.DynamicOn(read(&n.core, func() tabKeys { return tabKeys{n.closable, n.plus} }), func(x tabKeys) {
+			strip.at = n.tabs(c, page, x)
+		})
+	})
+	ui.Show(plus, func() { n.plusButton(c) })
+	ui.Spacer()
+	h.items(func() []*Control {
+		end := boxedAll(h.end)
+		slices.Reverse(end)
+		return end
+	})
 
-// titleKeys answers Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+W and Ctrl+T, wherever
-// the focus is, unless a focused element took the key (the closable tabs
-// take Ctrl+Tab). Under mu, as the header bar builds.
-func (n *TabControlWidget) titleKeys(c *ui.Context) {
-	l := len(n.pages)
-	for _, k := range [...]struct {
-		mods ui.Modifiers
-		d    int
-	}{{ui.Ctrl, 1}, {ui.Ctrl | ui.Shift, -1}} {
-		if c.Shortcut(k.mods, ui.KeyTab) && l > 1 {
-			n.page.set((n.shownIndex() + k.d + l) % l)
-			if n.onSwitch != nil {
-				Post(n.onSwitch)
-			}
+	// In the title bar while the bar shows; a hidden one leaves the tabs to the
+	// control.
+	shows := read(&h.core, func() bool { return !h.isHidden() })
+	ui.Watch(shows, func(on, _ bool) {
+		if on {
+			win.titled.Set(strip)
+		} else {
+			win.titled.Set(nil)
 		}
-	}
-	if n.closable != nil && c.Shortcut(ui.Ctrl, ui.KeyW) && l > 0 {
-		n.askClose(n.keys[n.shownIndex()])
-	}
-	if n.newPage != nil && c.Shortcut(ui.Ctrl, ui.KeyT) { // else the key is the form's (Form.Shortcut)
-		Post(n.addNewPage)
-	}
-}
-
-// titlePage builds n's page alone, filling the form, when its form's header
-// bar drew its tabs in this frame. Under mu, as n builds (tabPage).
-func titlePage(c *ui.Context, n *TabControlWidget) (ui.Element, bool) {
-	if f := buildingForm; !n.titled || f == nil || f.titleTabs != n {
-		return ui.Element{}, false
-	}
-	n.titled = false
-	return ui.Column(c).Children(func() {
-		if i := n.page.shown; i >= 0 && i < len(n.pages) {
-			buildPage(c, n.pages[i])
+	})
+	ui.OnCleanup(func() {
+		if win.titled.Peek() == strip {
+			win.titled.Set(nil)
 		}
-	}), true
+	})
+	if win.measuring {
+		return
+	}
+	several := read(&n.core, func() bool { return len(n.pages) > 1 })
+	ui.ShortcutWhen(ui.Ctrl, ui.KeyTab, several, func() { n.step(1) })
+	ui.ShortcutWhen(ui.Ctrl|ui.Shift, ui.KeyTab, several, func() { n.step(-1) })
+	ui.ShortcutWhen(ui.Ctrl, ui.KeyW, read(&n.core, func() bool { return n.closable != nil && len(n.keys) > 0 }), func() {
+		mu.Lock()
+		k := n.shownKey()
+		mu.Unlock()
+		if k != nil {
+			n.askClose(k)
+		}
+	})
+	ui.ShortcutWhen(ui.Ctrl, ui.KeyT, plus, func() { Post(n.addNewPage) }) // else the key is the form's (Form.Shortcut)
 }

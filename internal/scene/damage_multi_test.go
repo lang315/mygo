@@ -3,6 +3,7 @@ package scene
 import (
 	"image"
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -18,7 +19,7 @@ func areaOf(rs []image.Rectangle) int {
 // check box and two texts' boxes, wrapped in a clip every fifth.
 func tableScene(rows int) *Scene {
 	s := &Scene{Width: 1280, Height: 800}
-	for r := 0; r < rows; r++ {
+	for r := range rows {
 		y := float32(40 + r*32)
 		if r%5 == 0 {
 			s.Ops = append(s.Ops, Op{Kind: OpPushClip, Rect: Rect{X: 9, Y: y, W: 1262, H: 32}})
@@ -102,10 +103,8 @@ func TestMatchOfSeveralRanges(t *testing.T) {
 		t.Fatalf("ok %v, multi %v", ok, d.multi)
 	}
 	inDamage := func(r image.Rectangle) bool {
-		for _, c := range damage {
-			if r.In(c) {
-				return true
-			}
+		if slices.ContainsFunc(damage, r.In) {
+			return true
 		}
 		return r.Empty()
 	}

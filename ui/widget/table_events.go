@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"math"
 	"slices"
 	"strings"
 
@@ -16,23 +17,23 @@ type shortcut struct {
 // OnActivate runs fn with the key of a row double-clicked, or chosen when
 // Enter is pressed.
 func (t *DataGridViewWidget[T, K]) OnActivate(fn func(k K)) *DataGridViewWidget[T, K] {
-	t.change(func() { t.onActivate = fn })
+	t.change(func() { t.onActivate = fn; t.remade() })
 	return t
 }
 
 // OnKey runs fn when key is pressed with mods while the table has the
-// keyboard focus. Each call adds a key.
+// keyboard focus. Each call adds a key. Space without mods stays the check
+// boxes' in a table with a CheckboxColumn, and runs OnCheck.
 func (t *DataGridViewWidget[T, K]) OnKey(key ui.Key, mods ui.Modifiers, fn func()) *DataGridViewWidget[T, K] {
-	t.change(func() { t.shortcuts = append(t.shortcuts, shortcut{key, mods, fn}) })
+	t.change(func() { t.shortcuts = append(t.shortcuts, shortcut{key, mods, fn}); t.remade() })
 	return t
 }
 
 // ContextMenu shows items when rows are right-clicked, or the menu key is
 // pressed on them, and only then. An item's OnClick reads the rows from
-// Selected: ui builds menus as it draws, under the package's lock, so the
-// items cannot be made from the rows then.
+// Selected.
 func (t *DataGridViewWidget[T, K]) ContextMenu(items ...MenuItem) *DataGridViewWidget[T, K] {
-	t.change(func() { t.menu = items })
+	t.change(func() { t.menu = items; t.remade() })
 	return t
 }
 
@@ -56,43 +57,8 @@ func (t *DataGridViewWidget[T, K]) OnCheck(fn func(k K, on bool)) *DataGridViewW
 // runs on the event goroutine, as for ContextMenu, which ContextMenuFunc
 // replaces when both are set.
 func (t *DataGridViewWidget[T, K]) ContextMenuFunc(fn func(selected []K) []MenuItem) *DataGridViewWidget[T, K] {
-	t.change(func() { t.menuFunc = fn })
+	t.change(func() { t.menuFunc = fn; t.remade() })
 	return t
-}
-
-// lateMenu is ui's RowMenu for ContextMenuFunc. The build that opens the
-// menu posts fn, with the keys of the rows; the build that follows fn's
-// return (Menu.Later) and the one after an item was chosen make the items.
-// Under mu, while building.
-func (t *DataGridViewWidget[T, K]) lateMenu(m *ui.Menu, rows []int) {
-	if open := m.Later(); open != nil {
-		// The right-click chose its row in ui's set while building: take it
-		// now, not in the frame that reports it, which may run while fn
-		// does and would replace what fn set with SetSelected.
-		t.commitLocked(&t.chosen)
-		ks := make([]K, 0, len(rows))
-		for _, row := range rows {
-			if r := t.rowAt(row); r != nil {
-				ks = append(ks, t.key(r))
-			}
-		}
-		t.lateSeq++
-		seq, fn := t.lateSeq, t.menuFunc
-		Post(func() {
-			items := fn(ks)
-			mu.Lock()
-			latest := seq == t.lateSeq
-			if latest {
-				t.late = items
-			}
-			mu.Unlock()
-			if latest && len(items) > 0 {
-				open()
-			}
-		})
-		return
-	}
-	buildMenu(m, t.late)
 }
 
 // OnColumnsChange runs fn with the columns' layout after the user
@@ -106,7 +72,7 @@ func (t *DataGridViewWidget[T, K]) OnColumnsChange(fn func(ui.TableLayout)) *Dat
 // SetColumnsLayout arranges the columns as l, which OnColumnsChange gave:
 // their order and widths by title ("#" for the index column).
 func (t *DataGridViewWidget[T, K]) SetColumnsLayout(l ui.TableLayout) *DataGridViewWidget[T, K] {
-	t.change(func() { t.layout = &l })
+	t.change(func() { t.layout = l })
 	return t
 }
 
@@ -116,7 +82,7 @@ func (t *DataGridViewWidget[T, K]) SetColumnsLayout(l ui.TableLayout) *DataGridV
 // starts the table at its end only before its first frame; one already shown
 // stays where it is, and ScrollToEnd takes it to the end.
 func (t *DataGridViewWidget[T, K]) FollowEnd(on bool) *DataGridViewWidget[T, K] {
-	t.change(func() { t.follow = on })
+	t.change(func() { t.follows = on })
 	return t
 }
 
@@ -141,7 +107,7 @@ func (t *DataGridViewWidget[T, K]) CopyFunc(fn func(selected []K) string) *DataG
 // SetClipboardCopy turns the table's copy on Ctrl+C (Cmd+C) and the Edit
 // menu's Copy off, or back on; it is on by default.
 func (t *DataGridViewWidget[T, K]) SetClipboardCopy(on bool) *DataGridViewWidget[T, K] {
-	t.change(func() { t.noCopy = !on })
+	t.change(func() { t.noCopy = !on; t.remade() })
 	return t
 }
 
@@ -176,9 +142,27 @@ func (t *DataGridViewWidget[T, K]) selectionChanged() {
 	})
 }
 
-// copyRows is ui's ListState.Copy: the rows shown at the lines rows, a text
-// each, their cells apart by tabs, or what CopyFunc makes of their keys. On
-// the main thread, without mu.
+// copyChosen copies the rows chosen of those the window shows. On its thread.
+func (t *DataGridViewWidget[T, K]) copyChosen(c *ui.Context) {
+	rows, ok := t.chosenRows()
+	if !ok {
+		f := t.frame
+		mu.Lock()
+		for i := range f.order {
+			if r := f.rowAt(i); r != nil && t.chosen.value.Has(t.key(r)) {
+				rows = append(rows, i)
+			}
+		}
+		mu.Unlock()
+	}
+	if len(rows) > 0 {
+		c.WriteClipboard(t.copyRows(rows))
+	}
+}
+
+// copyRows returns what the lines rows of those the window shows copy as: a
+// text each, their cells apart by tabs, or what CopyFunc makes of their keys.
+// On the window's thread, without mu.
 func (t *DataGridViewWidget[T, K]) copyRows(rows []int) string {
 	mu.Lock()
 	if fn := t.copyFn; fn != nil {
@@ -188,7 +172,7 @@ func (t *DataGridViewWidget[T, K]) copyRows(rows []int) string {
 			defer mu.Unlock()
 			keys := make([]K, 0, len(rows))
 			for _, row := range rows {
-				if r := t.rowAt(row); r != nil {
+				if r := t.frame.rowAt(row); r != nil {
 					keys = append(keys, t.key(r))
 				}
 			}
@@ -199,7 +183,7 @@ func (t *DataGridViewWidget[T, K]) copyRows(rows []int) string {
 	defer mu.Unlock()
 	var lines []string
 	for _, row := range rows {
-		r := t.rowAt(row)
+		r := t.frame.rowAt(row)
 		if r == nil {
 			continue
 		}
@@ -212,46 +196,148 @@ func (t *DataGridViewWidget[T, K]) copyRows(rows []int) string {
 	return strings.Join(lines, "\n")
 }
 
-// handOver gives ui the layout set and the row menu, before the table
-// builds. Under mu.
-func (t *DataGridViewWidget[T, K]) handOver() {
-	s := &t.list
-	if t.layout != nil {
-		s.Columns, t.layout = *t.layout, nil
+// events gives f what the user does with the rows. On the window's thread.
+func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
+	mu.Lock()
+	activate, copies, checks := t.onActivate, !t.noCopy, t.checks
+	shortcuts, menu, menuFunc := t.shortcuts, t.menu, t.menuFunc
+	mu.Unlock()
+	rows := f.tb.Rows
+	rows.BeforePress(f.pressed)
+	if activate != nil {
+		f.tb.OnActivate(func(item int) {
+			if item >= 0 {
+				k := f.keyOf(item).k
+				Post(func() { activate(k) })
+			}
+		})
 	}
-	s.RowMenu = nil
-	if t.menuFunc != nil {
-		s.RowMenu = func(m *ui.Menu, rows []int) { t.lateMenu(m, rows) }
-	} else if menu := t.menu; len(menu) > 0 {
-		s.RowMenu = func(m *ui.Menu, _ []int) { buildMenu(m, menu) }
+	commands := []string{"selectAll"}
+	if copies {
+		commands = append(commands, "copy")
+		rows.OnShortcut(ui.Cmd, ui.KeyC, func() { t.copyChosen(f.c) })
+	}
+	rows.EditCommands(commands...)
+	for _, sc := range shortcuts { // before ui's keys and the grid's
+		rows.OnShortcut(sc.mods, sc.key, func() { Post(sc.fn) })
+	}
+	if checks { // before the app's: Space is the boxes'
+		rows.OnShortcut(0, ui.KeySpace, func() { t.checkChosen() })
+	}
+	if menuFunc != nil {
+		f.tb.RowMenu(func(m *ui.Menu, item int) { t.lateMenu(f, m, item, menuFunc) })
+	} else if len(menu) > 0 {
+		f.tb.RowMenu(func(m *ui.Menu, item int) {
+			if item >= 0 {
+				buildMenu(m, menu)
+			}
+		})
+	}
+	t.listMenu(f, rows.Element, menu, menuFunc)
+}
+
+// belowRows is the item of lateMenu for a right-click below the rows.
+const belowRows = math.MinInt
+
+// listMenu gives the list el, below and beside its rows, the menu of the rows
+// chosen, as the fork's: a right-click there opens it.
+func (t *DataGridViewWidget[T, K]) listMenu(f *gridFrame[T, K], el ui.Element, menu []MenuItem, menuFunc func([]K) []MenuItem) {
+	switch {
+	case menuFunc != nil:
+		el.ContextMenu(func(m *ui.Menu) { t.lateMenu(f, m, belowRows, menuFunc) })
+	case len(menu) > 0:
+		el.ContextMenu(func(m *ui.Menu) { buildMenu(m, menu) })
 	}
 }
 
-// events adds the table's handlers to e, the ui table. Under mu.
-func (t *DataGridViewWidget[T, K]) events(e ui.Element) {
-	s := &t.list
-	if fn := t.onActivate; fn != nil {
-		e.OnActivate(func(row int) {
-			k, ok := t.keyAt(row).(K)
-			if !ok { // a header
-				return
-			}
-			Post(func() { fn(k) })
-		})
+// pressed has the window take what setters changed before a press on a row, as
+// pressed(c) does for other controls. A change that makes the grid again waits
+// for the frame, as it would take the row pressed away: the press then starts
+// from the rows chosen now alone.
+func (f *gridFrame[T, K]) pressed() {
+	t, win := f.t, windowOf(f.c)
+	mu.Lock()
+	now := t.shape()
+	now.skin, now.scale = f.shape.skin, f.shape.scale
+	again := now != f.shape || win.skinMoved
+	mu.Unlock()
+	if again {
+		t.chosen.bind()
+		return
 	}
-	if fn := t.onColumns; fn != nil {
-		e.OnColumnsChange(func() {
+	win.catchUp()
+}
+
+// lateMenu fills the menu of the line item for ContextMenuFunc. The build that
+// opens the menu posts fn, with the keys of the rows chosen; the one that
+// follows fn's return (Menu.Later) makes the items. On the window's thread.
+func (t *DataGridViewWidget[T, K]) lateMenu(f *gridFrame[T, K], m *ui.Menu, item int, fn func([]K) []MenuItem) {
+	if item < 0 && item != belowRows {
+		return // a group's header
+	}
+	if open := m.Later(); open != nil {
+		// The right-click chose its row in ui's set: take it now, not in a
+		// later event, which may come while fn runs and would replace what fn
+		// set with SetSelected.
+		f.userChanged()
+		var k K
+		if item >= 0 {
+			k = f.keyOf(item).k
+		}
+		mu.Lock()
+		ks := t.shown(&t.chosen.value) // below the rows: those chosen
+		if item >= 0 && !t.chosen.value.Has(k) {
+			ks = []K{k}
+		}
+		t.lateSeq++
+		seq := t.lateSeq
+		mu.Unlock()
+		Post(func() {
+			items := fn(ks)
 			mu.Lock()
-			t.keepHidden(&s.Columns)
-			l := s.Columns
+			latest := seq == t.lateSeq
+			if latest {
+				t.late = items
+			}
 			mu.Unlock()
-			Post(func() { fn(l) })
+			if latest && len(items) > 0 {
+				open()
+			}
 		})
+		return
 	}
-	for _, sc := range t.shortcuts {
-		fn := sc.fn
-		e.OnShortcut(sc.mods, sc.key, func() { Post(fn) })
+	mu.Lock()
+	items := t.late
+	mu.Unlock()
+	buildMenu(m, items)
+}
+
+// arranged takes the columns' layout the user gave them. Under mu.
+func (t *DataGridViewWidget[T, K]) arranged(l ui.TableLayout) {
+	t.keepHidden(&l)
+	t.layout = l
+	if fn := t.onColumns; fn != nil {
+		Post(func() { fn(l) })
 	}
+}
+
+// checkChosen checks the rows chosen that show, or unchecks them when all are
+// checked, as Space does.
+func (t *DataGridViewWidget[T, K]) checkChosen() {
+	locked(func() {
+		ks := t.shown(&t.chosen.value)
+		on := slices.ContainsFunc(ks, func(k K) bool { return !t.checked.value.Has(k) })
+		ks = slices.DeleteFunc(ks, func(k K) bool { return t.checked.value.Has(k) == on })
+		for _, k := range ks {
+			t.checked.set(k, on)
+		}
+		if on {
+			t.fireCheck(ks, nil)
+		} else {
+			t.fireCheck(nil, ks)
+		}
+		t.changed()
+	})
 }
 
 // keepHidden puts the hidden columns back into l.Order, where ui, which
@@ -265,10 +351,9 @@ func (t *DataGridViewWidget[T, K]) keepHidden(l *ui.TableLayout) {
 		}
 	}
 	if len(l.Order) == 0 || len(hidden) == 0 {
-		t.full = slices.Clone(l.Order)
 		return
 	}
-	prev := t.full
+	prev := t.layout.Order
 	if len(prev) == 0 {
 		if t.numbered {
 			prev = append(prev, "#")
@@ -304,5 +389,5 @@ func (t *DataGridViewWidget[T, K]) keepHidden(l *ui.TableLayout) {
 			out = append(out, h)
 		}
 	}
-	l.Order, t.full = out, slices.Clone(out)
+	l.Order = out
 }

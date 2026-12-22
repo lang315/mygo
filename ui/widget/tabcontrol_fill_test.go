@@ -20,8 +20,8 @@ func TestTabControlPageFillsATextBox(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tt := NewTester(t, TabControl().AddPage("One", page()).Expand(), w, h)
 			tt.Frame()
-			var area ui.TestNode
-			for _, n := range tt.Tester.Nodes() {
+			var area TestNode
+			for _, n := range tt.Nodes() {
 				if name == "table" && n.Role == ui.RoleTable || name != "table" && n.Role == ui.RoleTextField {
 					area = n
 				}

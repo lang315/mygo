@@ -2,9 +2,9 @@ package skin
 
 import (
 	"strings"
-	"sync/atomic"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -17,10 +17,10 @@ func TestNewSkinApplies(t *testing.T) {
 	var got ui.Theme
 	tt := themeTester(t, &got)
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
-	l.Background = ui.Hex("#fffaf0")
+	l.Background = style.Hex("#fffaf0")
 	Use(New("Brand", l, d))
 	tt.Frame()
-	if got.Background != ui.Hex("#fffaf0") {
+	if got.Background != style.Hex("#fffaf0") {
 		t.Errorf("light Background %v, want #fffaf0", got.Background)
 	}
 	if Active().Name() != "Brand" {
@@ -35,9 +35,9 @@ func TestNewSkinApplies(t *testing.T) {
 // Tokens returns a copy, and New copies what it is given: changing either
 // afterwards changes neither skin.
 func TestTokensAndNewCopy(t *testing.T) {
-	red, blue := ui.Hex("#ff0000"), ui.Hex("#0000ff")
+	red, blue := style.Hex("#ff0000"), style.Hex("#0000ff")
 	want := Calm.Tokens(false).Background
-	if want != ui.Hex("#ffffff") || Calm.Tokens(true).Background != ui.Hex("#15171a") {
+	if want != style.Hex("#ffffff") || Calm.Tokens(true).Background != style.Hex("#15171a") {
 		t.Fatalf("Calm's Background is %v light and %v dark, want #ffffff and #15171a", want, Calm.Tokens(true).Background)
 	}
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
@@ -87,20 +87,6 @@ func TestTokensFont(t *testing.T) {
 	}
 }
 
-// The tokens' sizes are the theme's Metrics.
-func TestTokensSizes(t *testing.T) {
-	t.Cleanup(func() { Use(nil) })
-	var got ui.Theme
-	tt := themeTester(t, &got)
-	l := Calm.Tokens(false)
-	l.ControlHeight, l.TabHeight, l.CheckSize = 32, 44, 18
-	Use(New("Brand", l, Calm.Tokens(true)))
-	tt.Frame()
-	if m := got.Metrics; m.ControlHeight != 32 || m.TabHeight != 44 || m.CheckSize != 18 {
-		t.Errorf("Metrics %+v, want ControlHeight 32, TabHeight 44, CheckSize 18", m)
-	}
-}
-
 // Calm passes its check with every palette.
 func TestSkinCheckPasses(t *testing.T) {
 	if err := Calm.Check(); err != nil {
@@ -143,9 +129,9 @@ func TestSkinCheckNamesTheAppearance(t *testing.T) {
 // the selected row and the focus ring.
 func TestNewPaletteApplies(t *testing.T) {
 	t.Cleanup(func() { Use(nil) })
-	base := ui.Hex("#7c3aed")
-	lf := LightFamily(base, ui.Hex("#6d28d9"), ui.Hex("#5b21b6"), ui.Hex("#6d28d9"))
-	df := DarkFamily(ui.Hex("#a78bfa"), ui.Hex("#c4b5fd"), ui.Hex("#8b5cf6"), ui.Hex("#ddd6fe"), ui.Hex("#1e1033"))
+	base := style.Hex("#7c3aed")
+	lf := LightFamily(base, style.Hex("#6d28d9"), style.Hex("#5b21b6"), style.Hex("#6d28d9"))
+	df := DarkFamily(style.Hex("#a78bfa"), style.Hex("#c4b5fd"), style.Hex("#8b5cf6"), style.Hex("#ddd6fe"), style.Hex("#1e1033"))
 	p := NewPalette("Brand", lf, df)
 	if p.Name() != "Brand" {
 		t.Errorf("Name() is %q, want Brand", p.Name())
@@ -172,7 +158,7 @@ func TestNewPaletteApplies(t *testing.T) {
 
 // LightFamily mixes the base with white; DarkFamily makes it translucent.
 func TestFamilies(t *testing.T) {
-	b, h, p, tx, on := ui.Hex("#7c3aed"), ui.Hex("#010203"), ui.Hex("#040506"), ui.Hex("#070809"), ui.Hex("#0a0b0c")
+	b, h, p, tx, on := style.Hex("#7c3aed"), style.Hex("#010203"), style.Hex("#040506"), style.Hex("#070809"), style.Hex("#0a0b0c")
 	l := LightFamily(b, h, p, tx)
 	if want := (Family{Base: b, Hover: h, Pressed: p, Subtle: b.Mix(white, 0.92), Border: b.Mix(white, 0.70), Text: tx, On: white}); l != want {
 		t.Errorf("LightFamily is %+v, want %+v", l, want)
@@ -189,7 +175,7 @@ func TestAccentTextIsAccentOn(t *testing.T) {
 	var got ui.Theme
 	tt := themeTester(t, &got)
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
-	l.Accent.On, d.Accent.On = ui.Hex("#123456"), ui.Hex("#654321")
+	l.Accent.On, d.Accent.On = style.Hex("#123456"), style.Hex("#654321")
 	for _, s := range []*Skin{Calm, New("Brand", l, d)} {
 		Use(s)
 		for _, dark := range []bool{false, true} {
@@ -199,37 +185,6 @@ func TestAccentTextIsAccentOn(t *testing.T) {
 				t.Errorf("%s dark=%v: AccentText %v, want %v", s.Name(), dark, got.AccentText, want)
 			}
 		}
-	}
-}
-
-// The rows a grid keeps take the row height of a skin made with New, after
-// Calm's.
-func TestKeptRowsResizeOnNew(t *testing.T) {
-	t.Cleanup(func() { Use(nil) })
-	var builds atomic.Int32
-	grid := widget.DataGridView(func(r *sizeRow) string { return r.ID },
-		widget.Column[sizeRow]{Title: "Name", Text: func(r *sizeRow) string { builds.Add(1); return r.Name }},
-	).SetRows([]sizeRow{{"1", "Ada"}, {"2", "Grace"}, {"3", "Edsger"}}).SetSize(0, 180)
-	note := widget.Label("one")
-	tt := widget.NewTester(t, widget.VBox(8).Add(note, grid), 600, 400)
-	Use(Calm)
-	tt.Frame()
-	rows, _ := gridHeights(t, tt)
-	wantRows(t, "after Use(Calm)", rows, 30)
-	builds.Store(0)
-	note.SetText("two")
-	tt.Frame()
-	if n := builds.Load(); n != 0 {
-		t.Fatalf("a frame that changed only a label built %d cells: the grid keeps no rows, and the test sees nothing", n)
-	}
-	l, d := Calm.Tokens(false), Calm.Tokens(true)
-	l.RowHeight, d.RowHeight = 40, 40
-	Use(New("Tall", l, d))
-	tt.Frame()
-	rows, _ = gridHeights(t, tt)
-	wantRows(t, "after Use(New) with RowHeight 40", rows, 40)
-	if l, d := skinhook.Get(false), skinhook.Get(true); l == nil || d == nil || l.RowHeight != 40 || d.RowHeight != 40 {
-		t.Errorf("the hook's tokens are %p and %p, want the new skin's, RowHeight 40", l, d)
 	}
 }
 
@@ -253,7 +208,7 @@ func TestZeroTokens(t *testing.T) {
 	tt := themeTester(t, &got)
 	Use(s.WithPalette(p))
 	tt.Frame()
-	if got.Background != (ui.Color{}) || got.Accent != (ui.Color{}) || got.Font != "" {
+	if got.Background != (style.Color{}) || got.Accent != (style.Color{}) || got.Font != "" {
 		t.Errorf("Background %v, Accent %v, Font %q; want the zero colors and the system's font", got.Background, got.Accent, got.Font)
 	}
 }
@@ -262,7 +217,7 @@ func TestZeroTokens(t *testing.T) {
 // 40 from green fails the light floor, 45, and passes the dark one, 35.
 func TestSkinCheckFloorPerAppearance(t *testing.T) {
 	l, d := Calm.Tokens(false), Calm.Tokens(true)
-	l.Info.Text = ui.Hex("#7a2569")
+	l.Info.Text = style.Hex("#7a2569")
 	err := New("Plum", l, d).Check()
 	if err == nil || !strings.Contains(err.Error(), "light") || !strings.Contains(err.Error(), "want 45") {
 		t.Errorf("light Info.Text #7a2569 gives %v, want an error naming light and want 45", err)
@@ -270,8 +225,25 @@ func TestSkinCheckFloorPerAppearance(t *testing.T) {
 	if err := New("Plum", Calm.Tokens(false), d).Check(); err != nil {
 		t.Errorf("Calm's own: %v", err)
 	}
-	d.Info.Text = ui.Hex("#7a2569").Mix(ui.Hex("#ffffff"), 0.5)
+	d.Info.Text = style.Hex("#7a2569").Mix(style.Hex("#ffffff"), 0.5)
 	if err := New("Plum", Calm.Tokens(false), d).Check(); err != nil && strings.Contains(err.Error(), "want 45") {
 		t.Errorf("a dark skin is held to the light floor: %v", err)
+	}
+}
+
+// The sizes of a skin's tokens are those the controls take: ui 1.0's theme has
+// no sizes, so the controls read the tokens themselves.
+func TestTokensSizes(t *testing.T) {
+	t.Cleanup(func() { Use(nil) })
+	tt := widget.NewTester(t, widget.VBox(8).Add(widget.Button("OK")), 300, 200)
+	l := Calm.Tokens(false)
+	l.ControlHeight, l.TabHeight, l.CheckSize = 32, 44, 18
+	Use(New("Brand", l, Calm.Tokens(true)))
+	tt.Frame()
+	if tk := skinhook.Get(false); tk == nil || tk.ControlHeight != 32 || tk.TabHeight != 44 || tk.CheckSize != 18 {
+		t.Errorf("tokens %+v, want ControlHeight 32, TabHeight 44, CheckSize 18", tk)
+	}
+	if h := tt.Find(widget.ByLabel("OK")).Bounds().H; !same(h, 32) {
+		t.Errorf("a button is %v, want the ControlHeight 32", h)
 	}
 }

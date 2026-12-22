@@ -24,15 +24,7 @@ type TimeSpanEditWidget struct {
 	onChange  func()
 	text      mirror[string] // the field's: formatted, or what the user is typing
 	formatted string         // value as shown
-	caret     int            // the caret in the last build, in runes
-	putCaret  int            // a part to put the caret at the end of in the next build, or -1
-	// Made once, so a frame at rest allocates nothing: the build's children,
-	// ui's key callback, the buttons' clicks and faces.
-	children func()
-	key      func(k ui.TextKey) bool
-	clicks   [2]func() // Decrease, Increase
-	faces    [2]func()
-	c        *ui.Context // the build's, under mu while building
+	caret     int            // the caret as the focus last left the field
 }
 
 // The parts of a duration, as the caret finds them.
@@ -48,16 +40,11 @@ var spanUnits = [...]time.Duration{spanDays: 24 * time.Hour, spanHours: time.Hou
 // TimeSpanEdit makes a duration field at 0, from 0 to 9999:59:59, showing
 // seconds and no days: the hours run past 23.
 func TimeSpanEdit() *TimeSpanEditWidget {
-	s := &TimeSpanEditWidget{max: 9999*time.Hour + 59*time.Minute + 59*time.Second, putCaret: -1}
-	s.children = s.buildChildren
-	s.key = s.onKey
-	for i := range s.clicks {
-		s.clicks[i] = func() { mu.Lock(); s.step(s.text.shown, i == 1); mu.Unlock() }
-		s.faces[i] = func() { s.face(i) }
-	}
+	s := &TimeSpanEditWidget{max: 9999*time.Hour + 59*time.Minute + 59*time.Second}
 	s.reformat()
 	s.init(s)
 	s.lookAs(skinhook.KindField) // typed into, as a TextBox
+	s.control = true
 	return s
 }
 
@@ -118,9 +105,8 @@ func (s *TimeSpanEditWidget) reformat() {
 // put makes d, clamped, the value, as the user's change: OnChange and the
 // binding's write run if it changed. The field shows it, with the caret
 // at the end of part, unless part is -1. Under mu.
-func (s *TimeSpanEditWidget) put(d time.Duration, part int) {
+func (s *TimeSpanEditWidget) put(d time.Duration) {
 	d = s.clamp(d)
-	s.putCaret = part
 	changed := d != s.value
 	s.value = d
 	s.reformat()
@@ -141,8 +127,8 @@ func (s *TimeSpanEditWidget) put(d time.Duration, part int) {
 // step steps the part under the caret of text, the field's, up or down:
 // from text's value if it reads as one, else from the last value. Under
 // mu.
-func (s *TimeSpanEditWidget) step(text string, up bool) {
-	part := spanPart(text, s.caret)
+func (s *TimeSpanEditWidget) step(text string, caret int, up bool) (part int) {
+	part = spanPart(text, caret)
 	d, ok := parseSpan(text)
 	if !ok || text == s.formatted {
 		d = s.value // nothing typed: keep what the field hides, seconds and fractions
@@ -152,7 +138,8 @@ func (s *TimeSpanEditWidget) step(text string, up bool) {
 	} else {
 		d -= spanUnits[part]
 	}
-	s.put(d, part)
+	s.put(d)
+	return part
 }
 
 // commit reads text, the field's, as the user's value, or shows the last
@@ -162,75 +149,71 @@ func (s *TimeSpanEditWidget) commit(text string) {
 		return // nothing typed: a value with hidden seconds keeps them
 	}
 	if d, ok := parseSpan(text); ok {
-		s.put(d, -1)
+		s.put(d)
 	} else {
 		s.reformat()
 	}
 }
 
-// onKey steps the part under the caret on Up and Down.
-func (s *TimeSpanEditWidget) onKey(k ui.TextKey) bool {
-	if k.Mods != 0 || k.Key != ui.KeyUp && k.Key != ui.KeyDown {
-		return false
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	s.step(k.Text(), k.Key == ui.KeyUp)
-	k.SetText(s.text.value)
-	return true
-}
-
 func (s *TimeSpanEditWidget) build(c *ui.Context) ui.Element {
-	s.c = c
-	frame := editFrame(c, s.children)
-	s.c = nil
-	s.edgeEditFrame(c.Theme(), frame)
-	return frame
-}
-
-// buildChildren builds the text and the buttons. Under mu, building.
-func (s *TimeSpanEditWidget) buildChildren() {
-	c, t := s.c, s.c.Theme()
-	p, _ := s.text.bind()
-	in := ui.TextInputBase(c, p).Grow(1).MinWidth(0).Padding(t.Space(1.5), t.Space(2.5))
-	s.inner = in
-	in.OnTextKey(s.key)
-	if !c.Measuring() {
-		// Leaving the field, or Enter, reads what was typed; Enter then
-		// clicks the form's accept button, which reads the value.
-		submitted := in.Submitted()
-		if in.FocusLeft() || submitted {
-			s.commit(*p)
-			s.text.shown = s.text.value // shown in this build, as LookUpEdit's show
-		}
-		if submitted {
-			if h := formAccept; h != nil {
-				h()
-			}
-		}
-		if part := s.putCaret; part >= 0 {
-			i := spanEnd(*p, part)
+	text := s.text.signal(&s.core, "text")
+	win := windowOf(c)
+	var in *ui.TextInputElement
+	// show shows the value of now, the caret at the end of part, or where
+	// it is for -1.
+	show := func(part int) {
+		mu.Lock()
+		v := s.text.value
+		mu.Unlock()
+		text.Set(v)
+		if part >= 0 {
+			i := spanEnd(v, part)
 			in.SetTextSelection(i, i)
-			s.putCaret = -1
-		}
-		if in.Focused() {
-			_, s.caret = in.TextAnchorCaret()
 		}
 	}
-	for i := range s.clicks {
-		e := editButtonBase(c.Key(spanKey(i)))
-		e.Label([...]string{"Decrease", "Increase"}[i]) // as ui's SpinBox names its arrows
-		e.OnClick(s.clicks[i]).Children(s.faces[i])
+	// step steps the part under the caret, from what a setter left.
+	step := func(up bool) {
+		win.catchUp()
+		_, caret := in.TextSelection()
+		focused := in.Focused()
+		var part int
+		locked(func() {
+			if !focused { // a button of a field without the focus: where it was
+				caret = s.caret
+			}
+			part = s.step(text.Peek(), caret, up)
+		})
+		show(part)
 	}
-}
-
-// spanKey keys a TimeSpanEdit's button.
-type spanKey int
-
-// face draws button i's icon: − or +. Under mu, building.
-func (s *TimeSpanEditWidget) face(i int) {
-	t := s.c.Theme()
-	ui.Icon(s.c, editIcon([...]EditButtonKind{EditMinus, EditPlus}[i])).FontSize(t.Space(3.5)).TextColor(t.TextMuted)
+	commit := func() {
+		win.catchUp()
+		locked(func() { s.commit(text.Peek()) })
+		show(-1)
+	}
+	return s.editFrame(c, func() {
+		in = s.editText(c, s, text)
+		in.OnChange(func() { locked(func() { s.text.commit(&s.core, text) }) }) // the draft, kept across moves
+		in.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 || k.Key != ui.KeyUp && k.Key != ui.KeyDown {
+				return false
+			}
+			step(k.Key == ui.KeyUp)
+			return true
+		})
+		in.OnFocus(func(on bool) {
+			if !on {
+				_, caret := in.TextSelection()
+				locked(func() { s.caret = caret })
+				commit()
+			}
+		})
+		in.OnSubmit(func() { commit(); acceptForm(win) })           // Enter in the line clicks the form's accept button
+		for i, label := range [...]string{"Decrease", "Increase"} { // as ui's SpinBox names its arrows
+			editButtonBase(c).Label(label).OnClick(func() { step(i == 1) }).Children(func() {
+				editFace(c, EditButton{Kind: [...]EditButtonKind{EditMinus, EditPlus}[i]})
+			})
+		}
+	})
 }
 
 func (s *TimeSpanEditWidget) bindValue() time.Duration  { return s.Value() }

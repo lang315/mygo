@@ -1,27 +1,10 @@
 package widget
 
-import "math"
+import (
+	"math"
 
-// Bindable is a control that edits one value. Only these are bindable; the
-// interface cannot be implemented outside the package (BindRange binds a
-// RangeSpin, BindValues a CheckBoxGroup, and BindTokens a TokenEdit):
-//
-//   - TextBox (string)
-//   - MultilineTextBox (string)
-//   - ButtonEdit (string)
-//   - FontEdit (the family, a string)
-//   - DomainUpDown (the selected item's text, a string)
-//   - CheckBox (bool)
-//   - ComboBox (the Value of its option, a string)
-//   - NumericUpDown (float64)
-//   - CalcEdit (float64)
-//   - TrackBar (float64)
-//   - TimeSpanEdit (time.Duration)
-type Bindable[T comparable] interface {
-	Control
-	bindValue() T  // the control's value, as its getter
-	bindApply(v T) // sets the control as a program setter does
-}
+	"github.com/egoist/mygo/ui"
+)
 
 // binding is what a control keeps of its binding, under mu.
 type binding struct {
@@ -30,38 +13,61 @@ type binding struct {
 	value  func() any  // if set, the value write gets, under mu: a control of several values gives them all
 }
 
-// edited returns ui's OnChange callback for m, a control's value: it
-// commits what the user entered, and runs h, the control's OnChange, then
-// the binding's write of that value, on the event goroutine. The value is
-// taken as it is committed, under mu, so a setter that runs after it, in h
-// or on another goroutine, is not what the source gets. Under mu, while
-// building. A control with no binding gets the plain callback, so it costs
-// nothing.
-func edited[T comparable](m *mirror[T], b *binding, h func()) func() {
-	if b.write == nil {
-		return onChange(m, h)
-	}
+// edited returns ui's OnChange callback for m, a control's value, edited in s:
+// it commits what the user entered, and runs *h, the control's OnChange of the
+// moment, then the binding's write of that value, on the event goroutine. The
+// value is taken as it is committed, under mu, so a setter that runs after it,
+// in h or on another goroutine, is not what the source gets.
+func edited[T comparable](b *core, m *mirror[T], s *ui.Signal[T], h *func()) func() {
 	return func() {
-		mu.Lock()
-		changed := m.value != m.shown
-		m.value, m.dirty = m.shown, false
-		var v any = m.value
-		if b.value != nil {
-			v = b.value()
-		}
-		write := b.write // the binding of the moment of the edit
-		mu.Unlock()
-		if !changed {
-			return
-		}
-		Post(func() {
-			if h != nil {
-				h()
-			}
-			if write != nil {
-				write(v)
+		var (
+			v       any
+			fn      func()
+			write   func(any)
+			changed bool
+		)
+		locked(func() {
+			if changed = m.commit(b, s); changed {
+				v, fn, write = m.value, *h, b.bound.write // the binding of the moment of the edit
+				if b.bound.value != nil {
+					v = b.bound.value()
+				}
 			}
 		})
+		if changed && (fn != nil || write != nil) {
+			Post(func() {
+				if fn != nil {
+					fn()
+				}
+				if write != nil {
+					write(v)
+				}
+			})
+		}
+	}
+}
+
+// pressed returns ui's OnPress callback for an element that chooses a value: ui
+// tells no change when the user presses what the window showed as chosen, which
+// a setter may have changed since, so the window takes that first.
+func pressed(c *ui.Context) func(down bool) {
+	win := windowOf(c)
+	return func(bool) { win.catchUp() }
+}
+
+// toggled is edited for a value the user turns on or off. A click turns the
+// value of now: when a setter ran while ui handled the click, s went from the
+// value before it to the setter's, and goes to the other.
+func toggled(b *core, m *mirror[bool], s *ui.Signal[bool], h *func()) func() {
+	commit := edited(b, m, s, h)
+	return func() {
+		mu.Lock()
+		v := m.value
+		mu.Unlock()
+		if s.Peek() == v {
+			s.Set(!v)
+		}
+		commit()
 	}
 }
 
@@ -88,11 +94,26 @@ func Bind[C Bindable[T], T comparable](c C, get func() T, set func(T)) C {
 	return c
 }
 
-// BindInt is Bind for a NumericUpDown whose value the source keeps as an
-// int: the control's value is rounded to the nearest int for set.
-func BindInt(c *NumericUpDownWidget, get func() int, set func(int)) *NumericUpDownWidget {
-	return Bind(c, func() float64 { return float64(get()) }, func(v float64) { set(int(math.Round(v))) })
+// Reload gives c the value of its binding's source again, as Bind did, for
+// a source that changed elsewhere. It does nothing for a control that is
+// not bound, and does not call set.
+func Reload(c Control) {
+	mu.Lock()
+	reload := c.base().bound.reload
+	mu.Unlock()
+	if reload != nil {
+		reload()
+	}
 }
+
+func (e *TextBoxWidget) bindValue() string  { return e.Text() }
+func (e *TextBoxWidget) bindApply(v string) { e.SetText(v) }
+
+func (v *MultilineTextBoxWidget) bindValue() string  { return v.Text() }
+func (v *MultilineTextBoxWidget) bindApply(s string) { v.SetText(s) }
+
+func (b *CheckBoxWidget) bindValue() bool  { return b.Checked() }
+func (b *CheckBoxWidget) bindApply(v bool) { b.SetChecked(v) }
 
 // BindBool binds a ComboBox to a bool the source keeps, as a setting shown
 // as "Yes" and "No": the combo gets the two options, yes first (SetOptions
@@ -124,6 +145,45 @@ func BindBool(c *ComboBoxWidget, yes, no Option, get func() bool, set func(bool)
 	})
 }
 
+func (c *ComboBoxWidget) bindValue() string {
+	mu.Lock()
+	defer mu.Unlock()
+	return c.boundValue()
+}
+
+func (c *ComboBoxWidget) bindApply(v string) {
+	mu.Lock()
+	text := c.editable && c.bindsText
+	mu.Unlock()
+	if text {
+		c.SetText(v)
+		return
+	}
+	c.SetValue(v)
+}
+
+// BindValues is Bind for a CheckBoxGroup, whose checked values the source
+// keeps: the group checks get()'s values at once, and after the user checks
+// or unchecks a box, set gets the checked values in option order, as they
+// are at that click. A value of get's that is no option's is ignored, as
+// SetValues ignores it, and is absent from the next set. Bind's rules hold:
+// set runs after OnChange, off the lock; a program setter and Reload do not
+// call set; binding again replaces the binding.
+func BindValues(c *CheckBoxGroupWidget, get func() []string, set func([]string)) *CheckBoxGroupWidget {
+	reload := func() { c.SetValues(get()...) }
+	c.change(func() {
+		c.bound = binding{write: func(v any) { set(v.([]string)) }, reload: reload, value: func() any { return c.values() }}
+	})
+	reload()
+	return c
+}
+
+// BindInt is Bind for a NumericUpDown whose value the source keeps as an
+// int: the control's value is rounded to the nearest int for set.
+func BindInt(c *NumericUpDownWidget, get func() int, set func(int)) *NumericUpDownWidget {
+	return Bind(c, func() float64 { return float64(get()) }, func(v float64) { set(int(math.Round(v))) })
+}
+
 // BindRange is Bind for a RangeSpin, whose two numbers the source keeps:
 // after the user edits either, set gets both, as they are at that edit. Bind's
 // rules hold: set runs after OnChange, off the lock; a program setter and
@@ -146,20 +206,9 @@ func BindRange(c *RangeSpinWidget, get func() (lo, hi float64), set func(lo, hi 
 	return c
 }
 
-// BindValues is Bind for a CheckBoxGroup, whose checked values the source
-// keeps: the group checks get()'s values at once, and after the user checks
-// or unchecks a box, set gets the checked values in option order, as they
-// are at that click. A value of get's that is no option's is ignored, as
-// SetValues ignores it, and is absent from the next set. Bind's rules hold:
-// set runs after OnChange, off the lock; a program setter and Reload do not
-// call set; binding again replaces the binding.
-func BindValues(c *CheckBoxGroupWidget, get func() []string, set func([]string)) *CheckBoxGroupWidget {
-	reload := func() { c.SetValues(get()...) }
-	c.change(func() {
-		c.bound = binding{write: func(v any) { set(v.([]string)) }, reload: reload, value: func() any { return c.values() }}
-	})
-	reload()
-	return c
+func (s *NumericUpDownWidget) bindValue() float64 { return s.Value() }
+func (s *NumericUpDownWidget) bindApply(v float64) {
+	s.SetValue(min(max(v, s.min), s.max))
 }
 
 // BindTokens is Bind for a TokenEdit, whose tokens the source keeps.
@@ -180,51 +229,4 @@ func BindTokens(c *TokenEditWidget, get func() []string, set func([]string)) *To
 	})
 	reload()
 	return c
-}
-
-// Reload gives c the value of its binding's source again, as Bind did, for
-// a source that changed elsewhere. It does nothing for a control that is
-// not bound, and does not call set.
-func Reload(c Control) {
-	mu.Lock()
-	reload := c.base().bound.reload
-	mu.Unlock()
-	if reload != nil {
-		reload()
-	}
-}
-
-func (e *TextBoxWidget) bindValue() string  { return e.Text() }
-func (e *TextBoxWidget) bindApply(v string) { e.SetText(v) }
-
-func (v *MultilineTextBoxWidget) bindValue() string  { return v.Text() }
-func (v *MultilineTextBoxWidget) bindApply(s string) { v.SetText(s) }
-
-func (b *CheckBoxWidget) bindValue() bool  { return b.Checked() }
-func (b *CheckBoxWidget) bindApply(v bool) { b.SetChecked(v) }
-
-func (c *ComboBoxWidget) bindValue() string {
-	mu.Lock()
-	defer mu.Unlock()
-	if c.editable && c.bindsText {
-		return c.text.value
-	}
-	o, _ := c.chosen()
-	return o.Value
-}
-
-func (c *ComboBoxWidget) bindApply(v string) {
-	mu.Lock()
-	text := c.editable && c.bindsText
-	mu.Unlock()
-	if text {
-		c.SetText(v)
-		return
-	}
-	c.SetValue(v)
-}
-
-func (s *NumericUpDownWidget) bindValue() float64 { return s.Value() }
-func (s *NumericUpDownWidget) bindApply(v float64) {
-	s.SetValue(min(max(v, s.min), s.max))
 }

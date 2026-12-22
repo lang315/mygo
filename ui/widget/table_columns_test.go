@@ -17,12 +17,7 @@ import (
 // that hidden names.
 func threeColumns(n int, hidden ...string) *DataGridViewWidget[acct, int] {
 	hide := func(title string) bool {
-		for _, h := range hidden {
-			if h == title {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(hidden, title)
 	}
 	rows := make([]acct, n)
 	for i := range rows {
@@ -40,7 +35,7 @@ func threeColumns(n int, hidden ...string) *DataGridViewWidget[acct, int] {
 }
 
 func headers(tt *ui.Tester) (titles []string) {
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleColumnHeader {
 			titles = append(titles, n.Label)
 		}
@@ -171,7 +166,7 @@ func TestColumnHiddenAssistiveTechnologySeesTheShownOnes(t *testing.T) {
 	tb := threeColumns(2)
 	tt := tester(t, tb)
 	cells := func() (n int) {
-		for _, x := range tt.Nodes() {
+		for _, x := range nodesOf(tt) {
 			if x.Role == ui.RoleCell {
 				n++
 			}
@@ -184,7 +179,7 @@ func TestColumnHiddenAssistiveTechnologySeesTheShownOnes(t *testing.T) {
 	tb.SetColumnVisible("Note", false)
 	settleTable(tt)
 	named := false
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		named = named || n.Role == ui.RoleRow && n.Label == "Name Score"
 	}
 	if !named {
@@ -200,13 +195,13 @@ func TestColumnHiddenRowIsNamedByItsFirstShownColumn(t *testing.T) {
 	tt := tester(t, tb)
 	tb.SetColumnVisible("Name", false)
 	settleTable(tt)
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleRow && n.Label == "name001" {
 			t.Fatalf("a row is still named by the hidden column")
 		}
 	}
 	found := false
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleRow && n.Label == "0" {
 			found = true
 		}
@@ -259,7 +254,7 @@ func settleTable(tt *ui.Tester) {
 // cellX is the left edge of the cell showing text.
 func cellX(t *testing.T, tt *ui.Tester, text string) float32 {
 	t.Helper()
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Role == ui.RoleText && n.Label == text {
 			return n.Bounds.X
 		}
@@ -327,7 +322,7 @@ func TestColumnHiddenKeptRowsMatchAFreshTable(t *testing.T) {
 			kept := threeColumns(200, c.start...)
 			tk := tester(t, kept)
 			if c.scroll {
-				tk.Wheel(300, 300, 0, -400)
+				tk.Scroll(point(300, 300), 0, -400)
 			}
 			settleTable(tk)
 			c.change(kept)
@@ -335,7 +330,7 @@ func TestColumnHiddenKeptRowsMatchAFreshTable(t *testing.T) {
 			fresh := threeColumns(200, c.final...)
 			tf := tester(t, fresh)
 			if c.scroll {
-				tf.Wheel(300, 300, 0, -400)
+				tf.Scroll(point(300, 300), 0, -400)
 			}
 			settleTable(tf)
 			if !samePixels(tk, tf) {
@@ -360,11 +355,11 @@ func TestColumnMovedWhileAnotherIsHiddenKeepsItsPlace(t *testing.T) {
 	// Note dragged left past Name.
 	note := find(t, tt, "Note")
 	x, y := note.X+20, note.Y+note.H/2
-	tt.Press(x, y)
+	tt.Press(point(x, y), 0)
 	for _, d := range []float32{-5, -20, -60, -120, -180} {
-		tt.Move(x+d, y)
+		tt.MoveTo(point(x+d, y))
 	}
-	tt.Release(x-180, y)
+	tt.Release(point(x-180, y))
 	settleTable(tt)
 	if h := headers(tt); !sameTitles(h, []string{"Note", "Name"}) {
 		t.Fatalf("the move did not happen: headers %q", h)
@@ -397,9 +392,7 @@ func TestColumnToggledFromAGoroutineWhileRowsBuildLate(t *testing.T) {
 	tt := tester(t, tb)
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for on := false; ; on = !on {
 			select {
 			case <-stop:
@@ -408,7 +401,7 @@ func TestColumnToggledFromAGoroutineWhileRowsBuildLate(t *testing.T) {
 			}
 			tb.SetColumnVisible("Note", on)
 		}
-	}()
+	})
 	defer func() {
 		close(stop)
 		wg.Wait()
@@ -417,7 +410,7 @@ func TestColumnToggledFromAGoroutineWhileRowsBuildLate(t *testing.T) {
 		}
 	}()
 	for i := range 400 {
-		tt.SetSize(800, 200+(i%2)*800)
+		tt.Resize(800, float32(200+(i%2)*800))
 		tt.Frame()
 	}
 }
@@ -473,11 +466,11 @@ func TestColumnsNotMovable(t *testing.T) {
 	drag := func() {
 		note := find(t, tt, "Note")
 		x, y := note.X+20, note.Y+note.H/2
-		tt.Press(x, y)
+		tt.Press(point(x, y), 0)
 		for _, d := range []float32{-5, -20, -60, -120, -180} {
-			tt.Move(x+d, y)
+			tt.MoveTo(point(x+d, y))
 		}
-		tt.Release(x-180, y)
+		tt.Release(point(x-180, y))
 		settleTable(tt)
 	}
 	before := headers(tt)

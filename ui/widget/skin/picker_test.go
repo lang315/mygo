@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/i18n"
 	_ "github.com/egoist/mygo/locales/vi"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 )
@@ -89,7 +90,7 @@ func TestPickerPaletteFollowsSkin(t *testing.T) {
 	tt := picker(t, Calm.WithPalette(Indigo))
 	choose(t, tt, skinBox, "Classic")
 	// Classic's own Indigo, not Calm's: its light accent is #3949ab.
-	if a := Active(); a.ID() != "Classic/Indigo/standard" || a.Tokens(false).Accent.Base != ui.Hex("#3949ab") {
+	if a := Active(); a.ID() != "Classic/Indigo/standard" || a.Tokens(false).Accent.Base != style.Hex("#3949ab") {
 		t.Errorf("Calm/Indigo then Classic gives %s, accent %v, want Classic/Indigo, #3949ab", a.ID(), a.Tokens(false).Accent.Base)
 	}
 	if got := options(t, tt, paletteBox); !slices.Equal(got, []string{"Indigo", "Slate"}) {
@@ -124,7 +125,7 @@ func TestPickerDensityKeepsPalette(t *testing.T) {
 	if got := activeID(t); got != "Calm/Teal/compact" {
 		t.Errorf("Calm/Teal then Compact gives %s", got)
 	}
-	tt = picker(t, Calm.WithAccent(ui.Hex("#7c3aed")))
+	tt = picker(t, Calm.WithAccent(style.Hex("#7c3aed")))
 	choose(t, tt, densityBox, "Compact")
 	if got := activeID(t); got != "Calm/#7c3aed/compact" {
 		t.Errorf("Calm's accent then Compact gives %s", got)

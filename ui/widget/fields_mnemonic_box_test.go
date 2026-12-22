@@ -129,7 +129,7 @@ func TestRowKeyOfAControlThatFocusesItselfIsUnchanged(t *testing.T) {
 	withMac(t, false)
 	for name, c := range map[string]struct {
 		w    Control
-		role ui.Role
+		role ui.AccessRole
 	}{
 		"textbox": {TextBox(), ui.RoleTextField},
 		"combo":   {combo(), ui.RolePopUpButton},
@@ -198,90 +198,5 @@ func TestRowKeyOfAContainerAddsNoAllocationsToAFrame(t *testing.T) {
 	// fix: 2, on a control and on a container alike.
 	if box > 2 || leaf > 2 {
 		t.Errorf("a key costs %.1f allocations a frame on a container and %.1f on a control, want 2", box, leaf)
-	}
-}
-
-// tabFocused reports whether the tab headers (their list, or a tab) have the
-// focus.
-func tabFocused(tt *Tester) bool {
-	for _, n := range tt.Tester.Nodes() {
-		if n.Focused && (n.Role == ui.RoleTabList || n.Role == ui.RoleTab) {
-			return true
-		}
-	}
-	return false
-}
-
-// Rounds 2 and 3: a TabControl is selectable, as in WinForms: its tab headers
-// take the focus, so a key aimed at a box with a TabControl of only labels
-// focuses the header, and not the later row of the same key.
-func TestRowKeyOfABoxWithATabControlOfOnlyLabelsFocusesItsTab(t *testing.T) {
-	withMac(t, false)
-	panel := HBox(0).Add(TabControl().AddPage("p", Label("a")))
-	tt := formOf(t, Fields().Row("&Kind", panel).Row("&Key", TextBox()))
-	altKey(tt, ui.KeyK)
-	if !tabFocused(tt) {
-		t.Error("Alt+K did not focus the tab header")
-	}
-	if tt.Find(ByRole(ui.RoleTextField)).Focused() {
-		t.Error("Alt+K focused the text box of the second row")
-	}
-}
-
-// Round 3: the same TabControl as the row's control, in no box.
-func TestRowKeyOfATabControlOfOnlyLabelsFocusesItsTab(t *testing.T) {
-	withMac(t, false)
-	tt := formOf(t, Fields().Row("&K", TabControl().AddPage("p", Label("a"))))
-	altKey(tt, ui.KeyK)
-	if !tabFocused(tt) {
-		t.Error("Alt+K did not focus the tab header")
-	}
-}
-
-// Round 3: a leaf in the TabControl's page comes first, as in a box. (WinForms
-// would focus the TabControl itself; the leaf-first rule is the box's.)
-func TestRowKeyOfATabControlWithATextBoxFocusesTheTextBox(t *testing.T) {
-	withMac(t, false)
-	tt := formOf(t, Fields().Row("&K", TabControl().AddPage("p", TextBox())))
-	altKey(tt, ui.KeyK)
-	if !tt.Find(ByRole(ui.RoleTextField)).Focused() {
-		t.Error("Alt+K did not focus the text box in the page")
-	}
-	if tabFocused(tt) {
-		t.Error("Alt+K focused the tab header")
-	}
-}
-
-// actionList is an empty ListBox whose empty state has a button.
-func actionList() *ListBoxWidget[litem, string] {
-	return newListBox().SetEmptyState(EmptyState("Trống", "Thêm một mục.").SetAction("Thêm", func() {})).SetSize(300, 150)
-}
-
-// Round 1, A: the empty state's button is inside the list, not a target of
-// the box around it.
-func TestRowKeyOfABoxWithAListWithAnEmptyStateActionFocusesTheList(t *testing.T) {
-	calmOff()
-	withMac(t, false)
-	tt := formOf(t, Fields().Row("&K", HBox(0).Add(actionList())))
-	altKey(tt, ui.KeyK)
-	if !focusInList(tt.Tester) {
-		t.Error("Alt+K did not focus the list")
-	}
-	if tt.Find(ByLabel("Thêm")).Focused() {
-		t.Error("Alt+K focused the empty state's button")
-	}
-}
-
-// Round 1, B: the same list as the row's control, in no box.
-func TestRowKeyOfAListWithAnEmptyStateActionFocusesTheList(t *testing.T) {
-	calmOff()
-	withMac(t, false)
-	tt := formOf(t, Fields().Row("&K", actionList()))
-	altKey(tt, ui.KeyK)
-	if !focusInList(tt.Tester) {
-		t.Error("Alt+K did not focus the list")
-	}
-	if tt.Find(ByLabel("Thêm")).Focused() {
-		t.Error("Alt+K focused the empty state's button")
 	}
 }

@@ -1,8 +1,8 @@
 package widget
 
-// rowGens versions the rows a control shows, by key, for ui.ListState.RowVersion:
-// every change of an item gives its key a generation from one counter, so that the
-// list builds that row again and keeps the others. Under mu.
+// rowGens versions the rows a control shows, by key: every change of an item
+// gives its key a generation from one counter, so that a window makes what it
+// shows of that row again and leaves the others. Under mu.
 type rowGens[K comparable] struct {
 	n uint64
 	m map[K]uint64

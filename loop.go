@@ -2,6 +2,8 @@ package mygo
 
 import (
 	"sync"
+
+	"github.com/egoist/mygo/internal/mainwait"
 )
 
 // mainLoop is a FIFO of functions waiting to run on the main thread. The
@@ -109,7 +111,9 @@ func onMain(fn func()) {
 	}) {
 		return
 	}
+	end := mainwait.Begin()
 	<-done
+	end()
 }
 
 // onMainValue is onMain for functions returning a value.
@@ -124,7 +128,10 @@ func onMainValue[T any](fn func() T) T {
 // actually be produced. Whoever sends on ch must call wake afterwards.
 func await[T any](ch <-chan T) T {
 	if !isMainThread() {
-		return <-ch
+		end := mainwait.Begin()
+		v := <-ch
+		end()
+		return v
 	}
 	for {
 		select {

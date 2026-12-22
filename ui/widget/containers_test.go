@@ -204,7 +204,7 @@ func flowLines(t *testing.T, justify bool) (items []ui.Rect, panel ui.Rect) {
 	}
 	tt := tester(t, f)
 	for _, s := range names {
-		for _, n := range tt.Nodes() {
+		for _, n := range nodesOf(tt) {
 			if n.Label == s {
 				items = append(items, n.Bounds)
 			}
@@ -273,7 +273,7 @@ func TestFlowPanelJustifyFillsEveryLine(t *testing.T) {
 func TestFlowPanelJustifyKeepsToggleTextCentred(t *testing.T) {
 	f := FlowPanel(6).SetSize(400, 0).Justify().Add(Toggle("go"), Toggle("native ui"))
 	tt := tester(t, f)
-	for _, n := range tt.Nodes() {
+	for _, n := range nodesOf(tt) {
 		if n.Label != "go" && n.Label != "native ui" {
 			continue
 		}

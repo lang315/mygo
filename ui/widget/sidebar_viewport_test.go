@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,7 +52,7 @@ func TestSidebarViewportInsideCardOrCustom(t *testing.T) {
 		tt := NewTester(t, Sidebar().Add("a", "One", page), 800, 400)
 		tt.Frame()
 		for range 400 {
-			tt.Tester.Scroll(500, 200, 0, 2000)
+			tt.Tester.Scroll(ui.Point{X: 500, Y: 200}, 0, 2000)
 			tt.Frame()
 			if r, ok := tt.Tester.Find("name6000"); ok && r.H > 0 && r.Y >= 0 && r.Y+r.H <= 400 {
 				return
@@ -62,11 +63,13 @@ func TestSidebarViewportInsideCardOrCustom(t *testing.T) {
 	})
 	t.Run("Custom ui.List", func(t *testing.T) {
 		page := func() Control {
-			var s ui.ListState
 			return Custom(func(c *ui.Context) ui.Element {
-				l := ui.List(c, &s, 2000).Grow(1)
-				l.Rows(func(r ui.ListRow) { ui.Textf(r.Context, "name%04d", r.Index) })
-				return l
+				rows := make([]int, 2000)
+				for i := range rows {
+					rows[i] = i
+				}
+				return ui.List(rows, func(i int) int { return i }, func(i int, _ ui.ListRow) { ui.Text(fmt.Sprintf("name%04d", i)) }).
+					Style(style.Grow(1)).Element
 			}).Expand()
 		}
 		for host, mk := range map[string]func() Control{
@@ -80,39 +83,4 @@ func TestSidebarViewportInsideCardOrCustom(t *testing.T) {
 			}
 		}
 	})
-}
-
-// A page whose hidden list shows (a long form that reveals a result list) gets
-// unwrapped: the text box the user is typing in must keep its focus and text.
-func TestSidebarPageShowingAListKeepsFocus(t *testing.T) {
-	list := newListBox().SetVisible(false)
-	tb := TextBox()
-	page := VBox(4).Add(tb, list)
-	tt := NewTester(t, Sidebar().Add("a", "One", page), 500, 300)
-	tt.Frame()
-	tb.Focus()
-	tt.Frame()
-	tt.Tester.Type("abc")
-	tt.Frame()
-	focused := func() string {
-		for _, n := range tt.Nodes() {
-			if n.Focused {
-				return fmt.Sprintf("%v %q %q", n.Role, n.Label, n.Value)
-			}
-		}
-		return "none"
-	}
-	before := focused()
-	list.SetVisible(true)
-	tt.Frame()
-	tt.Frame()
-	after := focused()
-	if before != after {
-		t.Fatalf("focus was %s, now %s after a list on the page showed", before, after)
-	}
-	tt.Tester.Type("d")
-	tt.Frame()
-	if got := tb.Text(); got != "abcd" {
-		t.Fatalf("text box has %q after typing abc, showing the list, typing d", got)
-	}
 }

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/widget/internal/skinhook"
 )
 
 // Column is a column of a table of rows of type T. Its functions get a
@@ -42,7 +42,7 @@ type Column[T any] struct {
 	Spans func(*T) []ui.Span
 	// Color is the color of the text; nil, or a zero Color, keeps the
 	// theme's, as does a selected row.
-	Color func(*T) ui.Color
+	Color func(*T) style.Color
 	// Image shows before the text, 16 DIPs square; nil for none.
 	Image func(*T) *ui.Bitmap
 	// Frozen pins the column at the table's start while the others scroll
@@ -104,7 +104,6 @@ func IntColumn[T any](title string, width float32, get func(*T) int) Column[T] {
 // source's (DataGridViewOf shares one between tables; DataGridView makes
 // one of its own). A table shows in one window at a time.
 type DataGridViewWidget[T any, K comparable] struct {
-	keys keyBox[K] // the boxed keys of the rows in view (ui's ListState.Key)
 	common[DataGridViewWidget[T, K]]
 	src     *RowSource[T, K]
 	key     func(*T) K // src's
@@ -112,45 +111,18 @@ type DataGridViewWidget[T any, K comparable] struct {
 	cols    []Column[T]
 	columns []ui.TableColumn // the cols shown, after the index column if any
 	visCols []int            // the indexes in cols of the columns shown: never changed, replaced
-	full    []string         // the last order of all the columns' titles, hidden ones too
 	view    *ui.TableView[T]
 	filter  func(*T) bool // the view's, nil for none: the search's and the columns' filters (refilter)
 	search  func(*T) bool // the bottom panel's search, nil for none
-	// Column filters (table_filter.go): flAny, a *gridFilters held as an any
-	// so that a grid without filters does not link its type, is nil until a
-	// filter call, which sets withFilters (search's filter with the
-	// columns'); the three funcs are nil until a drop-down, the auto filter
-	// row or the filter panel is on, so that a grid without them builds and
-	// links what it did. headExtra is how much taller the auto filter row
-	// makes the header, 0 without it; wrapping is set while filterWrap
-	// builds the table.
-	flAny       any
-	withFilters func(search func(*T) bool) func(*T) bool
-	headExtra   float32
-	wrapping    bool
-	filterHead  func(cell ui.Element, col int)
-	filterWrap  func(c *ui.Context) ui.Element
-	filterStrip func(c *ui.Context)
-	// frame holds the rows of the frame ui shows, and order their order
-	// once kept, when a sync outside a build changed the view: ui may
-	// still lay that frame out, or apply input to it. Setters never move
-	// or remove a frame's rows: they make new slices. gone is set when
-	// rows went since, so that commits look for their keys only then.
-	frame  []T
-	order  []int
-	heads  ui.TableGroups // the view's groups, kept with order
-	kept   bool
-	gone   bool
-	resets int // test hook: how often catchUp had the view start over
-	asks   int // test hook: how often ui asked whether a line is a header
-	near   int // the group of the line asked last: see locate
+	// frame is the grid as the window showing it does, the last to have made it.
+	// Under mu to set, on the window's thread to use.
+	frame  *gridFrame[T, K]
+	made   int  // counts what makes the elements again: see gridShape
+	gone   bool // rows went since the window last took the changes: commits look for their keys only then
+	resets int  // test hook: how often catchUp had the view start over
 	// groupBy and groupOrder are SetGroupBy's and SetGroupOrder's.
 	groupBy    func(*T) string
 	groupOrder []string
-	// headerFn is headerAt, made once; labels are the headers' keys and
-	// texts by title (groupLabels.of).
-	headerFn func(int) bool
-	labels   groupLabels
 	// posOf is each row's place in the view, -1 if hidden, as of
 	// posVersion: Selected and Checked build it on first use.
 	posOf                                   []int32
@@ -173,10 +145,10 @@ type DataGridViewWidget[T any, K comparable] struct {
 	shortcuts                               []shortcut
 	menu                                    []MenuItem
 	menuFunc                                func([]K) []MenuItem // ContextMenuFunc's
+	lateSeq                                 int                  // the last right-click's that ran menuFunc
+	late                                    []MenuItem           // what it made
 	copyFn                                  func([]K) string     // CopyFunc's
-	late                                    []MenuItem           // what it built last
-	lateSeq                                 uint64               // its latest right-click
-	layout                                  *ui.TableLayout      // SetColumnsLayout's, not handed to ui yet
+	layout                                  ui.TableLayout       // SetColumnsLayout's, or the user's since, with the hidden columns
 	numbered                                bool                 // the index column shows
 	indexKey                                indexKey             // what indexWidth was measured for; zero before the first frame
 	indexWidth                              float32              // the # column's width for the digits, before uiColumns applies its floor of 56
@@ -190,80 +162,13 @@ type DataGridViewWidget[T any, K comparable] struct {
 	selSeen                    map[K]struct{}
 	selVersion, selGen, selSeq uint64
 
-	// In-cell editing (tableedit.go): its state is edAny, a *tableEditing, and the
-	// parts of editing the table calls are the func fields below, all nil until
-	// editing is turned on (enableEdit). The table names none of editing's types,
-	// so a program that never edits does not link them.
-	edAny       any
-	cellHook    func(c *ui.Context, col int, r any) bool // builds the editor in the cell being edited (r is a *T)
-	versionHook func(r any) uint64                       // the edited row's version (r is a *T)
-	pruneHook   func()                                   // rows went
-	prepareEdit func()                                   // before the table builds
-	afterTable  func(e ui.Element, c *ui.Context)        // after it built
-	editCell    func(row, col int, how ui.EditHow) bool
-	startCell   func(row, col int, x, y float32, how ui.EditHow)
-
-	// Statuses and formats (table_status.go): statusHook builds the cell of
-	// the line row in column col (an index into cols, -1 for the index
-	// column) when it has a badge or a format, and reports whether it did.
-	// It is nil until a column has Badge or Format or SetRowFormat is
-	// called, so a grid without them builds what it did.
-	statusHook func(c *ui.Context, row, col int) bool
-	rowFormat  func(*T) CellFormat // SetRowFormat's
-	boxes      int                 // test hook: how many cells statusHook built
-	// withEmpty, set by SetEmptyState, builds the table with the empty state
-	// over it; a func, so that a grid without one names no EmptyStateWidget.
-	withEmpty func(c *ui.Context)
-	// Summaries (table_summary.go): summarize builds the row of the columns'
-	// Summary under the table, on footer's state. Both are nil until a
-	// column has a Summary, so a grid without one builds what it did.
-	summarize func(c *ui.Context)
-	footer    *gridFooter
-	// groupSums (table_groupsum.go) is the state of the columns'
-	// GroupSummary in the groups' header lines, nil until a column has one,
-	// so a grid without one builds what it did.
-	groupSums *gridGroupSums
-	// Columns (table_columns_menu.go): fits are BestFit's titles, for the
-	// next build to hand ui; chooser is SetColumnChooser's, and chooserFn
-	// ui's HeaderMenu for it, made once; hints is SetCellHints', and headW
-	// the widths of the headers in the last frame, by index in cols, which
-	// a column sharing the room left takes for its width; tipAt is the
-	// element of the cell under the pointer that has a tip, 0 for none.
-	fits      []string
-	chooser   bool
-	chooserFn func(m *ui.Menu, col int)
-	hints     bool
-	headW     []float32
-	tipAt     uint64
-
-	// Row dragging (table_drag.go): reorder is SetRowReorder's, dragRows
-	// DragRows's, onReordered OnRowsReordered's; reorderFn and dragOutFn are
-	// ui's Reorder and DragRows, made once. ownRows is set for a table made by
-	// DataGridView, whose rows it may move.
-	reorder     bool
-	ownRows     bool
-	dragRows    func(rows []*T) any
-	onReordered func()
-	reorderFn   func(lines []int, to int)
-	dragOutFn   func(lines []int) any
-
-	// framer, when set by a ListView, is the control whose style stands
-	// instead of the table's frame (frameList), with the table's own.
-	framer *core
-
-	// watch, when set by a ListView, gets the keys the user added to and took
-	// out of the choice.
-	watch func(on, off []K)
 	// onCheck is OnCheck's: it gets the keys the user checked and unchecked.
 	onCheck func(K, bool)
 
-	// look versions how rows look (the columns, a column's image), which the
-	// rows' own generations (RowSource.Version) do not: a change of it
-	// builds every row again. Under mu.
+	// look versions how rows look, which the rows' own generations
+	// (RowSource.Version) do not: a change of it has the cells in view show
+	// theirs again. Under mu.
 	look uint64
-	// images, when a ListView shows the first column's image from an image
-	// list, is that list: its generation is part of the version of each row.
-	images *ImageListWidget
 	// rowHeight and grid are SetRowHeight's and SetGridLines'; searchBox holds
 	// the panel's search; shownN are its counts under a search.
 	rowHeight float32
@@ -272,20 +177,69 @@ type DataGridViewWidget[T any, K comparable] struct {
 	searchBox *BoxWidget
 	shownN    shownCounts
 
-	// follow is FollowEnd, and toEnd a ScrollToEnd to make at the next build;
-	// the list is ui's, on the main thread, so the setters keep them here.
-	follow, toEnd bool
+	// editing is in-cell editing, nil in a table that never edits.
+	editing *cellEditing[T, K]
 
-	// ui's, on the main thread:
-	list   ui.ListState
-	cursor int
-	// headSize is the size of the header's text a skin gives (its Label's), 0
-	// without one.
-	headSize float32
-	// headLook is the skin's GridHeader look, nil without one, and headCtx
-	// the context of the build that set it, which headerCell styles with.
-	headLook *Style
-	headCtx  *ui.Context
+	// rowFormat is SetRowFormat's, and statusHook makes the cells of a grid with
+	// badges or formats (enableStatus); boxes is a test hook, how many cells
+	// showed one.
+	rowFormat  func(*T) CellFormat
+	statusHook func(f *gridFrame[T, K], ln *gridLine[T, K], ci int, content func()) func() style.Attr
+	boxes      int
+	// withEmpty shows SetEmptyState's over the table, nil for none.
+	withEmpty func(f *gridFrame[T, K])
+	// footer is the row of the columns' Summary texts, which summarize works
+	// out, and groupSums the totals of the groups: nil without a Summary, or a
+	// GroupSummary.
+	footer    *gridFooter
+	summarize func(ver, seq uint64) uint64
+	groupSums *gridGroupSums
+
+	// Column filters (table_filter.go): flAny, a *gridFilters held as an any
+	// so that a grid without filters does not link it, is made at the first
+	// filter call, which sets withFilters (the search's filter with the
+	// columns'). filterHead adds the filters' part to the header cell of a
+	// column, in a header with a line of fields while tallHead is set, and
+	// filterStrip makes the filter panel.
+	flAny       any
+	withFilters func(search func(*T) bool) func(*T) bool
+	filterHead  func(f *gridFrame[T, K], cell ui.Element, ci int)
+	filterStrip func()
+	tallHead    bool
+
+	// fits are the titles BestFit asked to fit, which fit, set with the first,
+	// has ui do; headMenu is SetColumnChooser's menu of the header, and hints
+	// SetCellHints'.
+	fits     []string
+	fit      func(f *gridFrame[T, K]) func()
+	headMenu func(f *gridFrame[T, K], m *ui.Menu, col int)
+	hints    bool
+
+	// reorder is SetRowReorder's, in a table of its own rows (DataGridView),
+	// and dragRows DragRows's; handDrag, set with either, gives them to ui.
+	reorder, ownRows bool
+	onReordered      func()
+	dragRows         func([]*T) any
+	handDrag         func(f *gridFrame[T, K])
+
+	// follows is FollowEnd, and toEnd a ScrollToEnd the window is to make.
+	follows, toEnd bool
+
+	// A ListView's (listview.go): watch gets the keys the user chose and
+	// unchose, after OnSelectionChanged; images is the image list of the
+	// first column, whose generation versions the rows; framer is the control
+	// whose style frames the table; mode is the view the rows show in, and
+	// icons makes the views that are not Details.
+	watch  func(on, off []K)
+	images *ImageListWidget
+	framer *core
+	mode   ViewMode
+	icons  func(f *gridFrame[T, K])
+	asks   int // test hook: the lines a view looked at for its headers
+	// lead is the row a ListView's SetSelected chose last, which the keys of
+	// a view that is not Details move from, as of the frame that takes it.
+	lead    K
+	hasLead bool
 }
 
 // DataGridView makes a table of cols whose rows key tells apart. key runs under
@@ -315,29 +269,20 @@ func DataGridViewOf[T any, K comparable](src *RowSource[T, K], cols ...Column[T]
 			compare[cl.Title] = func(a, b *T) int { return strings.Compare(text(a), text(b)) }
 		}
 	}
-	t := &DataGridViewWidget[T, K]{src: src, key: src.key, link: &tableLink{}, cols: slices.Clone(cols), view: ui.NewTableView(compare), cursor: -1}
+	t := &DataGridViewWidget[T, K]{src: src, key: src.key, link: &tableLink{}, cols: slices.Clone(cols), view: ui.NewTableView(compare)}
 	t.columns = t.uiColumns()
-	t.list.Key, t.list.Label, t.list.Selected = t.keyAt, t.labelAt, &t.cursor
-	t.list.RowVersion = t.rowVersion
-	t.list.Copy = t.copyRows
-	t.list.HeaderCell = t.headerCell
-	t.init(t)
-	t.link.id, t.link.prune = t.id, t.prune
-	status, sums, groupSums := false, false, false
-	for i := range cols {
-		status = status || cols[i].Badge != nil || cols[i].Format != nil
-		sums = sums || cols[i].Summary != nil
-		groupSums = groupSums || cols[i].GroupSummary != nil
-	}
-	if status {
+	if slices.ContainsFunc(cols, func(cl Column[T]) bool { return cl.Badge != nil || cl.Format != nil }) {
 		t.enableStatus()
 	}
-	if sums {
+	if slices.ContainsFunc(cols, func(cl Column[T]) bool { return cl.Summary != nil }) {
 		t.enableSummaries()
 	}
-	if groupSums {
+	if slices.ContainsFunc(cols, func(cl Column[T]) bool { return cl.GroupSummary != nil }) {
 		t.enableGroupSummaries()
 	}
+	t.init(t)
+	t.link.core, t.link.prune = &t.core, t.prune
+	t.fills = true
 	mu.Lock()
 	src.attach(t.link)
 	mu.Unlock()
@@ -349,9 +294,9 @@ func DataGridViewOf[T any, K comparable](src *RowSource[T, K], cols ...Column[T]
 func (t *DataGridViewWidget[T, K]) uiColumns() []ui.TableColumn {
 	var cs []ui.TableColumn
 	if t.numbered {
-		cs = append(cs, ui.TableColumn{Title: "#", Width: max(56, t.indexWidth), Align: ui.End, Fixed: true, Sortable: t.bySource})
+		cs = append(cs, ui.TableColumn{Title: "#", Width: max(56, t.indexWidth), Align: style.End, Fixed: true, Sortable: t.bySource})
 	}
-	vis := make([]int, 0, len(t.cols)) // a new slice: rows ui builds late hold the old one
+	vis := make([]int, 0, len(t.cols)) // a new slice: rows ui makes late hold the old one
 	for i, cl := range t.cols {
 		if cl.Hidden {
 			continue
@@ -379,7 +324,8 @@ func (t *DataGridViewWidget[T, K]) SetColumnVisible(title string, on bool) *Data
 			}
 		}
 		if changed {
-			t.columns = t.uiColumns() // ui builds the rows it kept again when its columns change
+			t.columns = t.uiColumns() // visCols is what shows, for ShownCells and the copy
+			t.remade()
 		}
 	})
 	return t
@@ -395,7 +341,7 @@ func (t *DataGridViewWidget[T, K]) ColumnVisible(title string) bool {
 
 // IndexColumn shows first the position of each row as shown, from 1.
 func (t *DataGridViewWidget[T, K]) IndexColumn() *DataGridViewWidget[T, K] {
-	t.change(func() { t.numbered, t.bySource = true, false; t.columns = t.uiColumns(); t.look++ })
+	t.change(func() { t.numbered, t.bySource = true, false; t.remade() })
 	return t
 }
 
@@ -404,21 +350,21 @@ func (t *DataGridViewWidget[T, K]) IndexColumn() *DataGridViewWidget[T, K] {
 // change (inserting and deleting rows do). A click on its header, titled
 // "#", sorts by it, as Sort("#", descending) does.
 func (t *DataGridViewWidget[T, K]) IndexColumnBySource() *DataGridViewWidget[T, K] {
-	t.change(func() { t.numbered, t.bySource = true, true; t.columns = t.uiColumns(); t.look++ })
+	t.change(func() { t.numbered, t.bySource = true, true; t.remade() })
 	return t
 }
 
 // SetRowHeight makes every row h DIPs tall, its cells clipped; 0, the
 // default, keeps the theme's least height, which a taller cell grows.
 func (t *DataGridViewWidget[T, K]) SetRowHeight(h float32) *DataGridViewWidget[T, K] {
-	t.change(func() { t.rowHeight = h })
+	t.change(func() { t.rowHeight = h; t.remade() })
 	return t
 }
 
 // SetGridLines draws a line under each row and between the cells, or not,
 // as by default.
 func (t *DataGridViewWidget[T, K]) SetGridLines(on bool) *DataGridViewWidget[T, K] {
-	t.change(func() { t.grid = on })
+	t.change(func() { t.grid = on; t.remade() })
 	return t
 }
 
@@ -426,7 +372,7 @@ func (t *DataGridViewWidget[T, K]) SetGridLines(on bool) *DataGridViewWidget[T, 
 // headers, as by default, or not (WinForms' AllowUserToOrderColumns). The
 // user resizes them either way.
 func (t *DataGridViewWidget[T, K]) SetColumnsMovable(on bool) *DataGridViewWidget[T, K] {
-	t.change(func() { t.fixedCols = !on })
+	t.change(func() { t.fixedCols = !on; t.remade() })
 	return t
 }
 
@@ -538,8 +484,8 @@ func (t *DataGridViewWidget[T, K]) prune() {
 		t.selectionChanged()
 	}
 	t.checked.keep(t.src.index)
-	if t.pruneHook != nil {
-		t.pruneHook()
+	if t.editing != nil {
+		t.editing.prune()
 	}
 }
 
@@ -598,10 +544,10 @@ func (t *DataGridViewWidget[T, K]) SortOrders() []ui.SortOrder {
 // SetMultiSort lets the user sort by several columns, or not, as by
 // default: on, a Shift-click or a Cmd-click (Ctrl-click on Linux and
 // Windows) on a Sortable header adds its column after the others, another
-// makes it descending and a third takes it out, as ui's ListState.SortBy;
+// makes it descending and a third takes it out, as ui's Table.SortBy;
 // a plain click sorts by the column alone either way.
 func (t *DataGridViewWidget[T, K]) SetMultiSort(on bool) *DataGridViewWidget[T, K] {
-	t.change(func() { t.multiSort = on })
+	t.change(func() { t.multiSort = on; t.remade() })
 	return t
 }
 
@@ -610,67 +556,22 @@ func (t *DataGridViewWidget[T, K]) sortable(column string) bool {
 	return column == "#" && t.bySource || slices.ContainsFunc(t.cols, func(cl Column[T]) bool { return cl.Sortable && cl.Title == column })
 }
 
-// sortOrders is a table's sort, as a mirror is a value, for a slice, which
-// a mirror cannot hold: value is the widget's, under mu; ui gets first, its
-// ListState.Sort, and by, its SortBy, when multi-sort is on, and writes
-// them after the view returns, outside mu. The slices are replaced, never
-// changed.
-type sortOrders struct {
-	value, by []ui.SortOrder
-	first     ui.SortOrder
-	multi     bool // by was handed to ui
-	dirty     bool // a setter changed value since the last build
-}
+// sortOrders is a table's sort. The slice is replaced, never changed. Under mu.
+type sortOrders struct{ value []ui.SortOrder }
 
-// set changes the value. Under mu.
-func (m *sortOrders) set(v []ui.SortOrder) { m.value, m.dirty = v, true }
+func (m *sortOrders) set(v []ui.SortOrder) { m.value = v }
 
-// bind returns ui's Sort, and its SortBy when multi, nil else, so that ui
-// adds no column on a Shift-click. Under mu while building.
-func (m *sortOrders) bind(multi bool) (*ui.SortOrder, *[]ui.SortOrder) {
-	m.multi = multi
-	if m.dirty {
-		m.by, m.dirty = m.value, false
-		m.first = ui.SortOrder{}
-		if len(m.value) > 0 {
-			m.first = m.value[0]
-		}
-	}
-	if !multi {
-		return &m.first, nil
-	}
-	return &m.first, &m.by
-}
-
-// commit takes the user's click, in ui's OnSortChange, and reports whether
-// it changed the value. The user wins over a setter that ran since the last
-// build.
-func (m *sortOrders) commit() bool {
+// multiSorts reports whether the user sorts by several columns.
+func (t *DataGridViewWidget[T, K]) multiSorts() bool {
 	mu.Lock()
 	defer mu.Unlock()
-	if !m.multi {
-		m.by = nil
-		if m.first.Column != "" {
-			m.by = []ui.SortOrder{m.first}
-		}
-	}
-	changed := !slices.Equal(m.value, m.by)
-	m.value, m.dirty = m.by, false
-	return changed
+	return t.multiSort
 }
 
-// sync brings the view up to date with the rows, keeping first, outside
-// a build, the order of the frame ui shows, once a frame. Under mu.
+// sync brings the view up to date with the rows. A window shows the lines it
+// took from the view last, whatever the view goes through meanwhile. Under mu.
 func (t *DataGridViewWidget[T, K]) sync() {
 	t.catchUp()
-	if !viewing.Load() && !t.kept {
-		t.order = t.order[:0]
-		for i := range t.view.Len() {
-			t.order = append(t.order, t.view.Row(i))
-		}
-		t.heads = append(t.heads[:0], t.view.Groups()...)
-		t.kept = true
-	}
 	t.view.Sync(t.src.rows, t.sort.value...)
 	if t.onSelChanged != nil && t.filter != nil {
 		t.watchSearch()
@@ -717,210 +618,33 @@ func (t *DataGridViewWidget[T, K]) watchSearch() {
 	t.selVersion, t.selGen, t.selSeq = v, gen, seq
 }
 
-// rowAtPos returns the row at position pos of the view in the frame ui shows,
-// whatever goroutines deleted or reordered since. Under mu.
-func (t *DataGridViewWidget[T, K]) rowAtPos(pos int) *T {
-	if i := t.indexAtPos(pos); i >= 0 {
-		return &t.frame[i]
-	}
-	return nil
-}
-
-// indexAtPos returns the index in the frame ui shows of the row at position
-// pos of the view, -1 for none. Under mu.
-func (t *DataGridViewWidget[T, K]) indexAtPos(pos int) int {
-	switch {
-	case pos < 0:
-		return -1
-	case t.kept && pos < len(t.order):
-		return t.order[pos]
-	case !t.kept && pos < t.view.Len():
-		return t.view.Row(pos)
-	}
-	return -1
-}
-
-// numberAt is what the index column shows of the row at position pos of the
-// view. Under mu.
-func (t *DataGridViewWidget[T, K]) numberAt(pos int) int {
-	if t.bySource {
-		return t.indexAtPos(pos) + 1
-	}
-	return pos + 1
-}
-
-// groupsOf returns the groups of the frame ui shows: none without groups.
-func (t *DataGridViewWidget[T, K]) groupsOf() ui.TableGroups {
-	if t.kept {
-		return t.heads
-	}
-	return t.view.Groups()
-}
-
-// posAt returns the position in the view of the line ui shows at row, which
-// counts the headers of the groups; -1 for a header. Under mu.
-func (t *DataGridViewWidget[T, K]) posAt(row int) int {
-	pos, _ := t.locate(row)
-	return pos
-}
-
-// locate is PosOf of the frame ui shows. A frame asks for its lines in order,
-// so it tries the group of the line asked last before it searches. Under mu.
-func (t *DataGridViewWidget[T, K]) locate(row int) (pos, group int) {
-	gs := t.groupsOf()
-	if k := t.near; k < len(gs) && gs[k].Start+k <= row && (k+1 == len(gs) || row < gs[k+1].Start+k+1) {
-		if row == gs[k].Start+k {
-			return -1, k
-		}
-		return row - k - 1, k
-	}
-	pos, group = gs.PosOf(row)
-	t.near = max(group, 0)
-	return pos, group
-}
-
-// headAt returns the group a header at row heads in the frame ui shows. Under mu.
-func (t *DataGridViewWidget[T, K]) headAt(row int) (ui.TableGroup, bool) {
-	gs := t.groupsOf()
-	if pos, g := t.locate(row); pos < 0 && g >= 0 && g < len(gs) {
-		return gs[g], true
-	}
-	return ui.TableGroup{}, false
-}
-
-// groupLabel is what ui is given of a group's header: its key, boxed once,
-// and its text (groupText) for count rows.
-type groupLabel struct {
-	key         any
-	title, text string
-	count       int
-}
-
-// groupLabels are the headers' labels, by the place of their group.
-type groupLabels []groupLabel
-
-// of returns the key and the text of g's header, the k-th group, made when
-// that group's title or count are new: ui asks for them in every frame, and
-// a key boxed or a text made there would allocate each time. Not generic,
-// so that it links once. Under mu.
-func (ls *groupLabels) of(k int, g ui.TableGroup) *groupLabel {
-	for len(*ls) <= k {
-		*ls = append(*ls, groupLabel{count: -1})
-	}
-	l := &(*ls)[k]
-	if l.title != g.Title || l.count != g.Len {
-		if l.title != g.Title || l.key == nil {
-			l.key = groupKey{g.Title}
-		}
-		l.title, l.count, l.text = g.Title, g.Len, groupText(ListViewGroup{g.Title, g.Len})
-	}
-	return l
-}
-
-// rowAt returns the row at row, a line ui shows, in the frame it shows;
-// nil for a header. Under mu.
-func (t *DataGridViewWidget[T, K]) rowAt(row int) *T { return t.rowAtPos(t.posAt(row)) }
-
-// headerAt is ui's ListState.Header: a header is the line of a group. When the
-// table is not grouped, ui is not given it.
-func (t *DataGridViewWidget[T, K]) headerAt(row int) bool {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	t.asks++
-	_, ok := t.headAt(row)
-	return ok
-}
-
-// lockOutsideView takes mu unless a view is building, which holds it, and
-// reports whether it did; see viewing.
-func lockOutsideView() bool {
-	if viewing.Load() {
-		return false
-	}
-	mu.Lock()
-	return true
-}
-
-// keyAt is ui's ListState.Key.
-func (t *DataGridViewWidget[T, K]) keyAt(row int) any {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if g, ok := t.headAt(row); ok {
-		return t.labels.of(t.near, g).key // headAt left its group's place in near
-	}
-	return t.keyOfPos(t.posAt(row))
-}
-
-// rowVersion is ui's ListState.RowVersion: what the build of the row shown at
-// row reads of the table, for a list that keeps rows it need not build: the
-// generation of its row in the source, how rows look, and its place among the
-// rows shown (a numbered column prints it). A header has none.
-func (t *DataGridViewWidget[T, K]) rowVersion(row int) uint64 {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if _, ok := t.headAt(row); ok {
-		return 0
-	}
-	pos := t.posAt(row)
-	r := t.rowAtPos(pos)
-	if r == nil {
-		return 0
-	}
+// rowVersion versions what the cells of the row at i of the source show: the
+// generation of the row there, how rows look, and the row's place in the
+// source where the index column prints it. Under mu.
+func (t *DataGridViewWidget[T, K]) rowVersion(k K, i int) uint64 {
 	place := 0
-	if t.numbered {
-		place = t.numberAt(pos)
+	if t.numbered && t.bySource {
+		place = i + 1
 	}
-	look := foldLook(t.look, t.images.generation())
-	if t.versionHook != nil {
-		look ^= t.versionHook(r) * 0x9ddfea08eb382d69 // the row of the edit builds again when the edit begins or ends
-	}
-	return versionOf(t.src.gens.of(t.key(r)), look, place)
+	return versionOf(t.src.gens.of(k), foldLook(t.look, t.images.generation()), place)
 }
 
-// keyAtPos is the key of the row at position pos of the view.
-func (t *DataGridViewWidget[T, K]) keyAtPos(pos int) any {
-	if lockOutsideView() {
-		defer mu.Unlock()
+// keyAt returns the key of the row at row of the lines the window shows.
+func (t *DataGridViewWidget[T, K]) keyAt(row int) (k K) {
+	mu.Lock()
+	defer mu.Unlock()
+	if r := t.frame.rowAt(row); r != nil {
+		k = t.key(r)
 	}
-	return t.keyOfPos(pos)
+	return k
 }
 
-// keyOfPos is keyAtPos under mu.
-func (t *DataGridViewWidget[T, K]) keyOfPos(pos int) any {
-	if r := t.rowAtPos(pos); r != nil {
-		return t.keys.of(pos, t.key(r))
-	}
-	var zero K
-	return zero
-}
-
-// labelAt is ui's ListState.Label, the first column's text: it names a
-// row's check box, and typing finds rows by it.
+// labelAt returns the label of the line at row of those the window shows.
 func (t *DataGridViewWidget[T, K]) labelAt(row int) string {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if g, ok := t.headAt(row); ok {
-		return t.labels.of(t.near, g).text
-	}
-	return t.labelOfPos(t.posAt(row))
-}
-
-// labelAtPos is the label of the row at position pos of the view.
-func (t *DataGridViewWidget[T, K]) labelAtPos(pos int) string {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	return t.labelOfPos(pos)
-}
-
-// labelOfPos is labelAtPos under mu.
-func (t *DataGridViewWidget[T, K]) labelOfPos(pos int) string {
-	if r := t.rowAtPos(pos); r != nil && len(t.visCols) > 0 {
-		return t.cols[t.visCols[0]].Text(r)
+	mu.Lock()
+	defer mu.Unlock()
+	if f := t.frame; row < len(f.order) {
+		return f.label(f.order[row])
 	}
 	return ""
 }
@@ -928,125 +652,18 @@ func (t *DataGridViewWidget[T, K]) labelOfPos(pos int) string {
 func (t *DataGridViewWidget[T, K]) build(c *ui.Context) ui.Element {
 	// It fills the room it is given, as ScrollPanel does: as tall as its
 	// rows, it would not fit where nothing grows it, as in View.
-	return ui.Column(c).Gap(8).Grow(1).Children(func() {
-		if t.withEmpty != nil {
-			t.withEmpty(c)
-		} else {
-			t.table(c).Grow(1)
-		}
-		if t.summarize != nil {
-			t.summarize(c)
-		}
-		if t.filterStrip != nil {
-			t.filterStrip(c)
-		}
-		if t.panel != nil {
-			t.counts()
-			render(c, t.panel)
-		}
+	return ui.Column().Style(style.Gap(8), style.Grow(1)).Children(func() {
+		shape := read(&t.core, t.shape)
+		win := windowOf(c)
+		ui.DynamicOn(func() gridShape { s := shape(); s.skin, s.scale = win.skin.Get(), c.Preferences().TextScale; return s }, func(s gridShape) {
+			t.table(c, s)
+		})
+		ui.DynamicOn(read(&t.core, func() *BoxWidget { return t.panel }), func(p *BoxWidget) {
+			if p != nil {
+				render(p, vertical, nil)
+			}
+		})
 	})
-}
-
-// headerCell is ui's HeaderCell: a skin's Label sizes the header's title,
-// which keeps ui's weight, and its GridHeader look styles the cell. Under mu,
-// while the table builds.
-func (t *DataGridViewWidget[T, K]) headerCell(cell ui.Element, col int) {
-	if f := t.footer; f != nil {
-		cl := &t.columns[col]
-		f.heads = append(f.heads, headCell{cell, cl.Title, cl.Align, cl.Fixed})
-	}
-	if g := t.groupSums; g != nil {
-		cl := &t.columns[col]
-		g.heads = append(g.heads, headCell{cell, cl.Title, cl.Align, cl.Fixed})
-	}
-	if t.hints {
-		t.noteHeader(cell, col)
-	}
-	if t.headSize > 0 {
-		cell.FontSize(t.headSize)
-	}
-	if look := t.headLook; look != nil {
-		c := t.headCtx
-		st := look.effective(c.Theme().Dark, cell.Hovered(), false, false, cell.Pressed(), t.disabled)
-		st.apply(c, cell, t.textKey)
-	}
-	if t.filterHead != nil {
-		t.filterHead(cell, col)
-	}
-}
-
-// table builds the ui table, in the auto filter row's theme while it is on
-// (filterWrap builds it again, wrapping). Under mu.
-func (t *DataGridViewWidget[T, K]) table(c *ui.Context) ui.Element {
-	if t.filterWrap != nil && !t.wrapping {
-		return t.filterWrap(c)
-	}
-	s := &t.list
-	if t.footer != nil {
-		t.footer.heads = t.footer.heads[:0]
-	}
-	if t.groupSums != nil {
-		t.groupSums.heads = t.groupSums.heads[:0]
-	}
-	s.Sort, s.SortBy = t.sort.bind(t.multiSort)
-	s.Selection, s.Checked, s.RowsOf = t.chosen.bind(), nil, t.chosenRows
-	if t.checks {
-		s.Checked, s.CheckedCount, s.CheckRows = t.checked.bind(), t.checkedCount, t.checkRows
-	}
-	t.sync()
-	t.frame, t.kept, t.gone = t.src.rows, false, false
-	if t.numbered {
-		t.fitIndex(c)
-	}
-	if t.noCopy {
-		s.Copy = nil
-	} else if s.Copy == nil {
-		s.Copy = t.copyRows
-	}
-	if t.prepareEdit != nil {
-		t.prepareEdit()
-	}
-	s.Version = t.view.Version()
-	if t.groupSums != nil {
-		t.groupSums.update(t.view.Groups(), s.Version, t.src.seq)
-	}
-	s.Header = nil
-	if t.view.Groups() != nil {
-		if t.headerFn == nil {
-			t.headerFn = t.headerAt // a method value made in every frame allocates
-		}
-		s.Header = t.headerFn
-	}
-	t.handOver()
-	t.handDrag(s)
-	t.handColumnsOver(c)
-	s.FollowEnd = t.follow
-	s.RowHeight, s.GridLines, s.FixedColumnOrder = t.rowHeight, t.grid, t.fixedCols
-	t.headSize = 0
-	if tk, scale := skinOf(c); tk != nil {
-		t.headSize = tk.Label.Size * scale
-	}
-	t.headLook, t.headCtx = lookOf(skinhook.KindGridHeader), c
-	if t.toEnd && !c.Measuring() { // the request is for the real window
-		t.toEnd = false
-		s.ScrollToEnd()
-	}
-	vis := t.visCols // the columns ui is given now, for the cells it builds late
-	t.keepHidden(&s.Columns)
-	e := ui.Table(c, s, t.columns, t.view.Places(), func(row, col int) { t.cell(c, vis, row, col) }).
-		OnSortChange(onChange(&t.sort, nil)).
-		OnSelectionChange(func() { t.commit(&t.chosen) }).
-		OnCheckedChange(func() { t.commit(&t.checked) })
-	if t.framer != nil {
-		frameList(c, e, &t.style, &t.framer.style)
-	} else {
-		frameList(c, e, &t.style)
-	}
-	if t.afterTable != nil {
-		t.afterTable(e, c)
-	}
-	t.events(e)
-	return e
 }
 
 // indexKey is what the width of the # column is measured for: the digits of
@@ -1061,11 +678,18 @@ type indexKey struct {
 	grid   bool
 }
 
-// fitIndex widens the # column to the largest number it can show: the rows in
-// the source for IndexColumnBySource, else the rows shown. It measures, and
-// makes the columns again, only when the key changes, so a frame at rest does
-// neither; ui builds the rows it kept again then. Under mu.
-func (t *DataGridViewWidget[T, K]) fitIndex(c *ui.Context) {
+// indexKey returns what the # column is to be measured for now: the largest
+// number it can show is that of the rows in the source for
+// IndexColumnBySource, else of the rows shown.
+func (f *gridFrame[T, K]) indexKey() indexKey {
+	if t := f.t; t.views[f.c] != nil {
+		t.views[f.c].ver.Get()
+	}
+	th := f.c.Theme()
+	mu.Lock()
+	defer mu.Unlock()
+	t := f.t
+	t.sync()
 	n := t.view.Len()
 	if t.bySource {
 		n = len(t.src.rows)
@@ -1074,121 +698,101 @@ func (t *DataGridViewWidget[T, K]) fitIndex(c *ui.Context) {
 	for ; n >= 10; n /= 10 {
 		digits++
 	}
-	th := c.Theme()
-	key := indexKey{digits, th.FontSize, th.Font, t.grid}
-	if key == t.indexKey {
+	return indexKey{digits, th.FontSize, th.Font, t.grid}
+}
+
+// measure widens the # column to the number key says, when it was not measured
+// for it.
+func (f *gridFrame[T, K]) measure(key indexKey) {
+	t := f.t
+	mu.Lock()
+	same := !t.numbered || key == t.indexKey
+	mu.Unlock()
+	if same {
 		return
 	}
 	// The widest digit is not 9: the number is digits of it.
 	var widest float32
 	for d := '0'; d <= '9'; d++ {
-		w, _ := c.MeasureText(0, ui.Span{Text: string(d)})
-		widest = max(widest, w)
+		widest = max(widest, f.c.ShapeText(string(d), style.Attr{}, 0).Width)
 	}
 	grid := float32(0)
-	if t.grid {
+	if key.grid {
 		grid = 1
 	}
-	t.indexKey, t.indexWidth = key, float32(digits)*widest+2*th.Space(2.5)+grid
-	t.columns = t.uiColumns()
+	mu.Lock()
+	t.indexKey, t.indexWidth = key, float32(key.digits)*widest+2*f.c.Theme().Space(2.5)+grid
+	mu.Unlock()
 }
 
-// cell builds the cell of the row shown at row in column col, an index
-// into t.columns, whose cols are vis: while the table builds, or when ui lays out rows it did
-// not build then.
-func (t *DataGridViewWidget[T, K]) cell(c *ui.Context, vis []int, row, col int) {
-	if lockOutsideView() {
-		defer mu.Unlock()
-	}
-	if g, ok := t.headAt(row); ok {
-		if col == 0 { // a header spans the columns, built as column 0
-			if t.groupSums != nil {
-				t.groupSums.header(c, t.near, t.labels.of(t.near, g).text)
-			} else {
-				groupHeader(c, t.labels.of(t.near, g).text)
-			}
-		}
+// cellContent makes what the cell of the row of ln shows in column
+// ci (an index into t.cols): its image and text, whose color Column.Color sets
+// while the row is not chosen.
+func (t *DataGridViewWidget[T, K]) cellContent(f *gridFrame[T, K], ln *gridLine[T, K], ci int) {
+	over := f.over
+	if ed := f.editing; ed != nil && f.edits[ci] {
+		ed.cell(f, ln, ci, func() { t.cellShown(f, ln, ci, over) })
 		return
 	}
-	if t.numbered {
-		if col == 0 {
-			if t.statusHook == nil || !t.statusHook(c, row, -1) {
-				t.indexCell(c, row)
-			}
-			return
-		}
-		col--
-	}
-	ci := vis[col]
-	if t.statusHook != nil && t.statusHook(c, row, ci) {
-		return
-	}
-	if t.cols[ci].Hint != nil || t.hints {
-		t.hintedCell(c, ci, t.rowAt(row))
-		return
-	}
-	t.cellContent(c, ci, t.rowAt(row), true)
+	t.cellShown(f, ln, ci, over)
 }
 
-// indexCell builds the text of the index column of the line row.
-func (t *DataGridViewWidget[T, K]) indexCell(c *ui.Context, row int) {
-	ui.Text(c, strconv.Itoa(t.numberAt(t.posAt(row)))).SingleLine()
-}
-
-// cellContent builds what the cell of r in column ci (an index into t.cols)
-// shows: the editor of the cell being edited, or its image and text, whose
-// color Column.Color sets when colored.
-func (t *DataGridViewWidget[T, K]) cellContent(c *ui.Context, ci int, r *T, colored bool) {
-	if t.cellHook != nil && t.cellHook(c, ci, r) {
-		return
-	}
-	cl := &t.cols[ci]
-	// A selected row's text keeps the selection's color, which reads on
-	// the accent; a column's own may not.
-	colored = colored && cl.Color != nil && !c.RowSelected()
+// cellShown makes what the cell shows while it is not edited; over, nil for
+// never, says when a format's text color wins over the column's.
+func (t *DataGridViewWidget[T, K]) cellShown(f *gridFrame[T, K], ln *gridLine[T, K], ci int, over func() bool) {
+	cl := &t.cols[ci] // never changed but for Hidden and edit
 	if cl.Image == nil {
-		cellText(c, cl, r, colored)
+		t.cellText(ln, cl, over)
 		return
 	}
-	ui.Row(c).Gap(4).Children(func() {
-		side := iconSide(c)
-		ui.Image(c, cl.Image(r)).Size(side, side)
-		cellText(c, cl, r, colored)
+	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+		side := iconSide(f.c)
+		ui.Dynamic(func() {
+			if b := follow(ln, cl.Image)(); b != nil {
+				ui.Image(b).Style(style.Size(side))
+			} else {
+				ui.Box().Style(style.Size(side))
+			}
+		})
+		t.cellText(ln, cl, over)
 	})
 }
 
-func cellText[T any](c *ui.Context, cl *Column[T], r *T, colored bool) {
-	var e ui.Element
-	if spans := spansOf(c, cl, r); spans != nil {
-		e = ui.RichText(c, spans...).SingleLine()
-	} else {
-		e = ui.Text(c, cl.Text(r)).SingleLine()
+// cellText makes the text of a cell, or its spans. A row chosen keeps the
+// selection's color for both, which reads on it; a column's own may not.
+func (t *DataGridViewWidget[T, K]) cellText(ln *gridLine[T, K], cl *Column[T], over func() bool) {
+	if cl.Color == nil && cl.Spans == nil {
+		ui.Text(follow(ln, cl.Text)).Style(style.SingleLine(true))
+		return
 	}
-	if colored {
-		if col := cl.Color(r); col != (ui.Color{}) {
-			e.TextColor(col)
+	chosen := func() bool { return t.chosen.shown.keys().Has(ln.key) }
+	plain := func() ui.Element {
+		e := ui.Text(follow(ln, cl.Text)).Style(style.SingleLine(true))
+		if cl.Color != nil {
+			e.Style(style.Dynamic(func() style.Attr {
+				if col := follow(ln, cl.Color)(); col != (style.Color{}) && !chosen() && (over == nil || !over()) {
+					return style.TextColor(col)
+				}
+				return style.Attr{}
+			}))
 		}
+		return e
 	}
-}
-
-// spansOf returns the spans a cell draws, nil for its Text. A selected
-// row's lose their colors, so the text reads on the selection.
-func spansOf[T any](c *ui.Context, cl *Column[T], r *T) []ui.Span {
 	if cl.Spans == nil {
-		return nil
+		plain()
+		return
 	}
-	spans := cl.Spans(r)
-	if len(spans) == 0 {
-		return nil
-	}
-	if !c.RowSelected() {
-		return spans
-	}
-	spans = slices.Clone(spans)
-	for i := range spans {
-		spans[i].Color = ui.Color{}
-	}
-	return spans
+	spans := ui.NewMemoFunc(func() []ui.Span {
+		s := follow(ln, cl.Spans)()
+		if len(s) > 0 && chosen() {
+			s = slices.Clone(s)
+			for i := range s {
+				s[i].Style = uncolored(s[i].Style)
+			}
+		}
+		return s
+	}, nil)
+	ui.Show(func() bool { return len(spans.Get()) > 0 }, func() {
+		ui.Spans(spans).Style(style.SingleLine(true))
+	}, func() { plain() })
 }
-
-func (t *DataGridViewWidget[T, K]) fillsAcross() bool { return true }
