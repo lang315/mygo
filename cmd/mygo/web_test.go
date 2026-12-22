@@ -158,7 +158,7 @@ func TestWebDevRoutes(t *testing.T) {
 	d := &webDev{c: &Config{WebBasePath: "/app/", Icon: "icon.svg"}, icon: []byte("<svg/>"), loader: []byte("// loader"), wasm: []byte("\x00asm")}
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		d.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		d.ServeHTTP(w, httptest.NewRequest("GET", "http://localhost"+path, nil))
 		return w
 	}
 	for _, path := range []string{"/app", "/app/", "/app/index.html", "/app/auth/callback?code=a.b&state=ok"} {
@@ -177,7 +177,7 @@ func TestWebDevRoutes(t *testing.T) {
 		}
 	}
 	// What a tab opens is a route, whatever its name.
-	r := httptest.NewRequest("GET", "/app/files/readme.md", nil)
+	r := httptest.NewRequest("GET", "http://localhost/app/files/readme.md", nil)
 	r.Header.Set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
 	w := httptest.NewRecorder()
 	if d.ServeHTTP(w, r); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `fetch("/app/app.wasm")`) {
