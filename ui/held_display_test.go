@@ -30,6 +30,7 @@ func newHeldPaced(t *testing.T) *heldPaced {
 	})
 	o.s.h = o.windowHost
 	o.conn.Post = func(fn func()) { fn() }
+	o.idleArmed = true // no idle timer: Post would run it on its goroutine
 	o.frame()
 	return o
 }

@@ -145,6 +145,7 @@ func pixelBuffer(t *testing.T, img *scene.Image) uintptr {
 // A removed video must not keep a full-size IOSurface until the general
 // image sweep. An idle window may never draw enough frames to reach it.
 func TestVideoTextureRetirement(t *testing.T) {
+	LinkVideo()
 	f, err := NewFrames()
 	if err != nil {
 		unavailable(t, err)

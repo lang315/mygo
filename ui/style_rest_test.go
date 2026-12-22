@@ -30,7 +30,9 @@ func TestStyleTableAtRest(t *testing.T) {
 		})
 	})
 	s.h = h
-	h.conn.Post = func(fn func()) { fn() }
+	// The test runs idle itself, on its own goroutine rather than the
+	// timer's.
+	h.conn.Post = func(func()) {}
 	frame()
 	busiest := 0
 	for i := range 60 {
