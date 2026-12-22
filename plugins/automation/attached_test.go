@@ -64,7 +64,8 @@ func TestAttachedDrawsMenus(t *testing.T) {
 	})})
 	t.Cleanup(w.Destroy)
 	wins := fb.Windows()
-	s := wins[len(wins)-1].FakeSurface()
+	fw := wins[len(wins)-1]
+	s := fw.FakeSurface()
 	frame := func() { mygo.RunOnMain(func() { s.Frame() }) }
 	frame()
 
@@ -93,6 +94,20 @@ func TestAttachedDrawsMenus(t *testing.T) {
 	}
 
 	x, y := center(platform.RoleText, "Report.pdf")
+	// Until a client sends a request, the window keeps the system's menus:
+	// on desktops the plugin attaches to every app that imports it, to be
+	// discovered, and one nothing drives is not changed (the app's own
+	// tests of its menus, as internal/e2e's).
+	mygo.RunOnMain(func() {
+		for _, kind := range []platform.SurfaceEventKind{platform.PointerMove, platform.PointerDown, platform.PointerUp} {
+			s.Send(platform.SurfaceEvent{Kind: kind, X: x, Y: y, Button: 1, Clicks: 1})
+		}
+	})
+	frame()
+	mygo.RunOnMain(func() {})
+	if n := len(fb.WindowPopups(fw)); n != 1 {
+		t.Fatalf("a right click with no client shows %d menus of the system's, want 1", n)
+	}
 	click(x, y, "right")
 	for _, label := range []string{"Open", "Delete"} {
 		center(platform.RoleMenuItem, label)

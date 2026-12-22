@@ -78,6 +78,8 @@ func errorf(code, format string, args ...any) *Error {
 // of connections, and hop to the main thread for what they touch.
 type driver interface {
 	instance() automationdiscovery.Identity
+	// drive tells that a client sends a request other than instance.
+	drive()
 	windows() ([]windowInfo, error)
 	tree(window int) (int, *platform.AccessTree, map[uint64]any, error)
 	act(window int, ev platform.SurfaceEvent, key []byte) error
@@ -128,6 +130,10 @@ func handle(d driver, line []byte) response {
 		return response{Error: errorf(codeParse, "%v", err)}
 	}
 	res := response{ID: req.ID}
+	if req.Method != "instance" {
+		// Discovery asks every app for its instance: that drives none.
+		d.drive()
+	}
 	v, err := call(d, req)
 	if err != nil {
 		var e *Error

@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -66,6 +67,9 @@ type app struct {
 	identity automationdiscovery.Identity
 	// targets are the windows of native UI, by window. Main thread only.
 	targets map[*mygo.Window]target
+	// driven is set by the first request: the windows draw their menus
+	// from then on.
+	driven atomic.Bool
 }
 
 // target is a window of native UI: its connection to its content, and
@@ -78,10 +82,8 @@ type target struct {
 // attached takes a window's content as it attaches (surface.Automate).
 // Main thread only.
 func (a *app) attached(conn *surface.Conn, content surface.Automated) {
-	// The window draws its menus, which the system's would hide from the
-	// automation behind a modal loop.
-	if m, ok := content.(interface{ DrawMenus() }); ok {
-		m.DrawMenus()
+	if a.driven.Load() {
+		drawMenus(content)
 	}
 	for w := range a.targets {
 		if w.IsDestroyed() {
@@ -92,6 +94,31 @@ func (a *app) attached(conn *surface.Conn, content surface.Automated) {
 		a.targets[w] = target{conn, content}
 		// A closed window's content goes, with what it showed (#1281).
 		w.OnClosed(func() { delete(a.targets, w) })
+	}
+}
+
+// drive has the windows draw their menus, which the system's would hide
+// from the automation behind a modal loop, once a client sends a request.
+// Not before: on desktops the plugin attaches to every app that imports it,
+// to be discovered, and an app nothing drives keeps the system's menus.
+func (a *app) drive() {
+	if a.driven.Load() {
+		return
+	}
+	a.onMain(func() {
+		if a.driven.Swap(true) {
+			return
+		}
+		for _, t := range a.targets {
+			drawMenus(t.content)
+		}
+	})
+}
+
+// drawMenus has a window's content draw its menus.
+func drawMenus(content surface.Automated) {
+	if m, ok := content.(interface{ DrawMenus() }); ok {
+		m.DrawMenus()
 	}
 }
 

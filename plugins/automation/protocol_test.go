@@ -37,6 +37,8 @@ type fakeDriver struct {
 
 func (d *fakeDriver) instance() automationdiscovery.Identity { return automationdiscovery.Identity{} }
 
+func (d *fakeDriver) drive() {}
+
 func (d *fakeDriver) windows() ([]windowInfo, error) {
 	return []windowInfo{{ID: 1, Title: "Counter", Kind: "content", Bounds: rect{10, 20, 300, 200}, Focused: true, Visible: true}}, nil
 }
