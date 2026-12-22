@@ -29,6 +29,14 @@ func TestPathReturnsUserHomeDirError(t *testing.T) {
 			App.SetPath(name, "")
 			t.Cleanup(func() { App.SetPath(name, old) })
 			path, err := App.Path(name)
+			// Windows' shell may know the folder without USERPROFILE, as one
+			// the user moved to another drive.
+			if known := knownFolder(name); known != "" {
+				if path != known || err != nil {
+					t.Errorf("path=%q, err=%v, the shell's %q", path, err, known)
+				}
+				return
+			}
 			if path != "" || err == nil {
 				t.Errorf("path=%q, err=%v", path, err)
 			}
