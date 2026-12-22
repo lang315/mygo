@@ -67,7 +67,8 @@ var (
 func ensureMouseProxyClass() {
 	mouseProxyOnce.Do(func() {
 		classDef("MyGoMouseInputContext", "NSObject", nil, []objc.MethodDef{
-			method("handleEvent:completionHandler:", func(self id, _ objc.SEL, ev id, handler uintptr) {
+			method("handleEvent:completionHandler:", func(self id, _ objc.SEL, ev id, blk objc.Block) {
+				handler := uintptr(blk)
 				w := mouseProxies[self]
 				if w == nil || w.closed {
 					callBlock(handler, 0)

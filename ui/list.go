@@ -144,6 +144,10 @@ type ListElement[T any, K comparable] struct {
 	onInk      bool          // a click edits on the text's letters alone (EditOnTheText)
 	rename     func()
 	pickEditor func(row nodeID, eds []*rowEditor) *rowEditor
+	// inPlace is set by a table's CurrentCell: the inputs its cells show
+	// as they are edited leave the keys they do not take to the list,
+	// which moves the rows from them as a grid edited in place does.
+	inPlace bool
 }
 
 func (l *ListElement[T, K]) addEditor(row nodeID, ed *rowEditor) func() {
@@ -372,7 +376,7 @@ func newList[T any, K comparable](c *Context, key func(T) K, style, rowStyle sty
 		l.focus.Set(on || l.keep || l.away && c.e.awayFrom(el.id))
 	})
 	el.OnKey(func(k KeyEvent) bool {
-		if c.e.focused != el.id && c.e.editor() != nil {
+		if c.e.focused != el.id && c.e.editor() != nil && !l.inPlace {
 			return false
 		}
 		if k.Mods == 0 && (k.Key == KeyF2 || k.Key == KeyEnter && macKeys) && l.editChosen() {

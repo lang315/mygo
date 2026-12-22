@@ -37,6 +37,7 @@ func (tb *TableElement[T, K]) CurrentCell(col *Signal[string], edit func(item T,
 	if l.ch.set == nil {
 		panic("ui: a table keeps a current cell (CurrentCell) of the rows SelectMany chooses: give SelectMany first")
 	}
+	l.inPlace = true
 	asks := func(i, j int, by CellPress) bool {
 		return j >= 0 && !(l.v.header != nil && l.v.header(i)) && edit(l.items[i], j, by)
 	}

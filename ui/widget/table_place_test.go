@@ -192,3 +192,16 @@ func TestGridExtendsTheChoice(t *testing.T) {
 	keys(ui.KeyUp)
 	wantRowsSelected(t, g, 5, 6, 9)
 }
+
+// Down in the input of a cell edited moves the keys to the next row, as a
+// grid edited in place does: the list takes the keys its cells' inputs
+// leave, which it ignores from other inputs its rows hold.
+func TestEditedCellDownMovesTheRow(t *testing.T) {
+	tt, g := placeGrid(t, nil)
+	pickRow(t, tt, 0, "n005")
+	tt.Key(0, ui.KeyF2)
+	settlePosts(t, tt)
+	tt.Key(0, ui.KeyDown)
+	settlePosts(t, tt)
+	wantRowsSelected(t, g, 6)
+}

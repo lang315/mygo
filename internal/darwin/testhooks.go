@@ -2349,7 +2349,8 @@ func TestDeferWebViewInputContext(handle uintptr) *TestDeferredInputContext {
 	}
 	testDeferredCtxOnce.Do(func() {
 		classDef("MyGoTestE2EDeferredInputContext", "NSObject", nil, []objc.MethodDef{
-			method("handleEvent:completionHandler:", func(self id, _ objc.SEL, ev id, handler uintptr) {
+			method("handleEvent:completionHandler:", func(self id, _ objc.SEL, ev id, blk objc.Block) {
+				handler := uintptr(blk)
 				d := testDeferredCtxs[self]
 				if d == nil {
 					callBlock(handler, 0)
