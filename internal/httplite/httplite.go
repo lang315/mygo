@@ -4,7 +4,10 @@
 // platform. A test compares each name with net/http's.
 package httplite
 
-import "net/textproto"
+import (
+	"net/textproto"
+	"time"
+)
 
 // Header is http.Header: the same map type, which converts to it and to
 // map[string][]string, with the methods the backends call.
@@ -191,4 +194,17 @@ func StatusText(code int) string {
 		return "Network Authentication Required"
 	}
 	return ""
+}
+
+// ParseTime is http.ParseTime: a date of an HTTP header, in RFC 1123 (with
+// GMT), RFC 850 or ANSI C's asctime format.
+func ParseTime(text string) (time.Time, error) {
+	var err error
+	for _, layout := range []string{TimeFormat, time.RFC850, time.ANSIC} {
+		var t time.Time
+		if t, err = time.Parse(layout, text); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, err
 }

@@ -32,3 +32,22 @@ func TestLinksNoHTTP(t *testing.T) {
 		}
 	}
 }
+
+// TestMobileLinksNoHTTP checks the same of phones' backend: it reads dates
+// with internal/httplite, so an app on iOS or Android links no net/http.
+func TestMobileLinksNoHTTP(t *testing.T) {
+	for _, goos := range []string{"ios", "android"} {
+		cmd := exec.Command("go", "list", "-deps", "./internal/mobile")
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH=arm64", "CGO_ENABLED=1")
+		cmd.Stderr = os.Stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list for %s: %v", goos, err)
+		}
+		for p := range strings.FieldsSeq(string(out)) {
+			if p == "net/http" || p == "crypto/tls" || p == "net/http/cookiejar" {
+				t.Errorf("on %s, internal/mobile links %s", goos, p)
+			}
+		}
+	}
+}

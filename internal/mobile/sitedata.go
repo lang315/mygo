@@ -2,12 +2,12 @@ package mobile
 
 import (
 	"fmt"
-	"net/http"
 	"net/url"
 	"runtime"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/internal/httplite"
 	"github.com/egoist/mygo/internal/mobile/wire"
 	"github.com/egoist/mygo/internal/platform"
 )
@@ -164,7 +164,7 @@ func parseCookieLine(line string, u *url.URL) (platform.Cookie, bool) {
 		case "path":
 			c.Path = value
 		case "expires":
-			if t, err := http.ParseTime(value); err == nil {
+			if t, err := httplite.ParseTime(value); err == nil {
 				c.Expires = t.UTC().Truncate(time.Second)
 			}
 		case "secure":
@@ -213,7 +213,7 @@ func cookieAttributes(c platform.Cookie) string {
 		attrs += "; Domain=" + c.Domain
 	}
 	if !c.Expires.IsZero() {
-		attrs += "; Expires=" + c.Expires.UTC().Format(http.TimeFormat)
+		attrs += "; Expires=" + c.Expires.UTC().Format(httplite.TimeFormat)
 	}
 	if c.Secure {
 		attrs += "; Secure"
@@ -245,7 +245,7 @@ func (a appController) DeleteCookie(store platform.DataStore, key platform.Cooki
 	if strings.HasPrefix(key.Domain, ".") {
 		attrs += "; Domain=" + key.Domain
 	}
-	attrs += "; Expires=" + time.Unix(0, 0).UTC().Format(http.TimeFormat) + "; Secure; HttpOnly"
+	attrs += "; Expires=" + time.Unix(0, 0).UTC().Format(httplite.TimeFormat) + "; Secure; HttpOnly"
 	a.b.siteData(store, func(req, n int) message {
 		return &wire.DeleteCookie{Req: req, Store: n, URL: cookieURL(key.Domain, true), Name: key.Name, Domain: key.Domain, Path: key.Path,
 			Attributes: attrs}
