@@ -1,4 +1,4 @@
-//go:build linux && !android && (amd64 || arm64) && !android
+//go:build linux && !android && (amd64 || arm64 || loong64) && !android
 
 package e2e
 
@@ -462,6 +462,13 @@ func clipboardSequence() (uint32, bool) { return 0, false }
 func throttlingOff(w *mygo.Window, webView bool) (off bool, settings int) {
 	mygo.RunOnMain(func() { off, settings = linux.TestBackgroundThrottlingOff(w.NativeHandle(), webView) })
 	return off, settings
+}
+
+// highRefreshRate reports whether the page of w, or with webView 0 or more
+// of its web view of that index, has WebKitGTK's 60 FPS preference disabled.
+func highRefreshRate(w *mygo.Window, webView int) (enabled, supported bool) {
+	mygo.RunOnMain(func() { enabled, supported = linux.TestHighRefreshRate(w.NativeHandle(), webView) })
+	return enabled, supported
 }
 
 // mockCapture gives a window's page WebKit's mock camera and microphone.

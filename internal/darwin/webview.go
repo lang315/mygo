@@ -26,6 +26,14 @@ import (
 // the web view's alone, never the NSWindow's, so it hears only of its
 // page.
 //
+// A web view the content does not show is out of the window: its clip
+// view leaves the host's content view, and comes back under the surface
+// as the content places it again. WebKit frees a page's graphics and
+// caches only once its view leaves the window (pageWillLeaveWindow); a
+// hidden view still in it keeps them (#3381). Safari keeps its background
+// tabs out of the window so, and NSTabView the views of its tabs not
+// chosen.
+//
 // Between the clip view and the web view, a pane at the web view's frame
 // cuts it to the corners of the content's hole. A transform of the
 // content scaling the page scales the pane's bounds: the web view keeps
@@ -51,7 +59,6 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 		send(v.clip, "setWantsLayer:", 1)
 		send(send(v.clip, "layer"), "setMasksToBounds:", 1)
 		send(v.clip, "setAutoresizingMask:", nsViewMinYMargin)
-		send(v.clip, "setHidden:", 1)
 		v.pane = msgInitRect(send(class("MyGoClipView"), "alloc"), sel("initWithFrame:"), NSRect{})
 		send(v.pane, "setWantsLayer:", 1)
 		send(send(v.pane, "layer"), "setMasksToBounds:", 1)
@@ -60,7 +67,14 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 		}
 		send(v.pane, "addSubview:", uintptr(v.web))
 		send(v.clip, "addSubview:", uintptr(v.pane))
-		send(host.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
+		// A page as tall as its content, which the native UI scrolls:
+		// WebKit would paint all of it, which takes hundreds of MB for a
+		// long one (#3344). It paints what shows instead, as it has a web
+		// view that grows to fit its content do (_setMinimumLayoutWidth:).
+		if o.ScrollToContainer && respondsTo(v.web, spiSetClipsToVisibleRect) {
+			send(v.web, spiSetClipsToVisibleRect, 1)
+			v.clipsToVisible = true
+		}
 	})
 	b.byDelegate[v.delegate] = v
 	b.byWebView[v.web] = v
@@ -86,13 +100,11 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 		send(v.clip, "setWantsLayer:", 1)
 		send(send(v.clip, "layer"), "setMasksToBounds:", 1)
 		send(v.clip, "setAutoresizingMask:", nsViewMinYMargin)
-		send(v.clip, "setHidden:", 1)
 		v.pane = msgInitRect(send(class("MyGoClipView"), "alloc"), sel("initWithFrame:"), NSRect{})
 		send(v.pane, "setWantsLayer:", 1)
 		send(send(v.pane, "layer"), "setMasksToBounds:", 1)
 		send(v.pane, "addSubview:", uintptr(v.web))
 		send(v.clip, "addSubview:", uintptr(v.pane))
-		send(host.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
 	})
 	host.webViews = append(host.webViews, v)
 	return v, nil
@@ -236,6 +248,7 @@ func (w *window) closeWebView() {
 		delete(b.byWebView, w.web)
 		release(w.lastMouseDown)
 		w.lastMouseDown = 0
+		w.mouseOrder.close()
 		release(w.ucc)
 		release(w.web)
 		release(w.mask)
@@ -272,7 +285,7 @@ func (w *window) leave(ev id) {
 	const typeMouseExited = 9 // NSEventTypeMouseExited
 	exit := msgExitEvent(class("NSEvent"), sel("enterExitEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:trackingNumber:userData:"),
 		typeMouseExited, NSPoint{X: -1e5, Y: -1e5}, 0, msgFloat(ev, sel("timestamp")), sendInt(w.win, "windowNumber"), 0, 0, 0, 0)
-	sendSuper(w.web, "MyGoWebView", sel("mouseExited:"), uintptr(exit))
+	mouseEventSuper(w.web, sel("mouseExited:"), exit)
 }
 
 // webViewMethods are the overrides of MyGoWebView for web views in a
@@ -286,27 +299,33 @@ func webViewMethods() []objc.MethodDef {
 			if w := theBackend.byWebView[self]; w != nil && w.host != nil {
 				w.pressed(ev, button)
 			}
-			sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
+			mouseEventSuper(self, cmd, ev)
 		}
 	}
-	moved := func(self id, cmd objc.SEL, ev id) {
-		if w := theBackend.byWebView[self]; w != nil && w.host != nil {
-			if w.covered(ev) {
-				if w.pointerIn {
-					w.pointerIn = false
-					w.leave(ev)
+	moved := func(order bool) func(id, objc.SEL, id) {
+		return func(self id, cmd objc.SEL, ev id) {
+			if w := theBackend.byWebView[self]; w != nil && w.host != nil {
+				if w.covered(ev) {
+					if w.pointerIn {
+						w.pointerIn = false
+						w.leave(ev)
+					}
+					return
 				}
+				w.pointerIn = true
+			}
+			if order {
+				mouseEventSuper(self, cmd, ev)
 				return
 			}
-			w.pointerIn = true
+			sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
 		}
-		sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
 	}
 	exited := func(self id, cmd objc.SEL, ev id) {
 		if w := theBackend.byWebView[self]; w != nil {
 			w.pointerIn = false
 		}
-		sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
+		mouseEventSuper(self, cmd, ev)
 	}
 	return []objc.MethodDef{
 		// An embedded page follows its host window's activation policy.
@@ -330,10 +349,10 @@ func webViewMethods() []objc.MethodDef {
 		}),
 		method("rightMouseDown:", press(1)),
 		method("otherMouseDown:", press(2)),
-		method("mouseMoved:", moved),
-		method("mouseEntered:", moved),
+		method("mouseMoved:", moved(true)),
+		method("mouseEntered:", moved(true)),
 		method("mouseExited:", exited),
-		method("cursorUpdate:", moved),
+		method("cursorUpdate:", moved(false)),
 		// The content resizes a web view as its window resizes, frame by
 		// frame: told of the window's live resize, WebKit would show the
 		// page's scrollers throughout it, at the page's last width.

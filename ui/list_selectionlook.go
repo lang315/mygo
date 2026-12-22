@@ -8,7 +8,7 @@ import "github.com/egoist/mygo/style"
 // theme's gray. Set it before the list shows.
 func (l *ListElement[T, K]) SelectionLook(look ...style.Attr) *ListElement[T, K] {
 	l.selLook = look
-	l.setRowStyle(l.rowStyle)
+	l.setRowStyle()
 	return l
 }
 

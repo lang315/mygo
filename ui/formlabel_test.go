@@ -22,7 +22,7 @@ func TestFormLabelAndSaysGoTogether(t *testing.T) {
 			t.Helper()
 			tt.Frame()
 			n := 0
-			for _, a := range tt.Access().Nodes {
+			for _, a := range tt.accessTree().Nodes {
 				if a.Description == "" {
 					continue
 				}
@@ -37,10 +37,10 @@ func TestFormLabelAndSaysGoTogether(t *testing.T) {
 		described("named", "Size", 1)
 		label.Set("")
 		described("with no name", "", 1)
-		told := len(tt.Access().Nodes)
+		told := len(tt.accessTree().Nodes)
 		says.Set("")
 		described("with nothing to say", "", 0)
-		if n := told - len(tt.Access().Nodes); c.role == RoleGroup && n != 1 {
+		if n := told - len(tt.accessTree().Nodes); c.role == RoleGroup && n != 1 {
 			t.Errorf("%s: %d nodes went with the description, want the group with no name", c.name, n)
 		}
 	}

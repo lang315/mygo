@@ -26,6 +26,8 @@ func TestInstallSkills(t *testing.T) {
 				"main.go":                        "package main\n",
 				".agents/skills/custom/SKILL.md": "custom skill",
 				".agents/skills/mygo-maintenance/references/local.md": "local guidance",
+				".claude/skills/custom/SKILL.md":                      "claude skill",
+				".claude/settings.json":                               "{}",
 			}
 			// What earlier versions copied, which goes.
 			copied := map[string]string{
@@ -49,8 +51,8 @@ func TestInstallSkills(t *testing.T) {
 				if err := runInstallSkills(args); err != nil {
 					t.Fatal(err)
 				}
-				for _, path := range bundledSkillFiles(t) {
-					want, err := templateFS.ReadFile("template/shared/" + path)
+				for _, path := range append(bundledSkillFiles(t), claudeSkill) {
+					want, err := templateFS.ReadFile("template/shared/" + strings.Replace(path, ".claude/", ".agents/", 1))
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -205,6 +207,16 @@ func TestInstallSkillsErrors(t *testing.T) {
 	}
 	if err := runInstallSkills([]string{dir}); err == nil {
 		t.Error("blocked destination: expected an error")
+	}
+	// So is one blocking .claude.
+	if err := os.Remove(filepath.Join(dir, ".agents")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".claude"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runInstallSkills([]string{dir}); err == nil {
+		t.Error("blocked .claude: expected an error")
 	}
 }
 

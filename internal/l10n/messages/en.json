@@ -253,5 +253,6 @@
   "compactDensity": "Compact",
   "addToQuickAccess": "Add to Quick Access Toolbar",
   "removeFromQuickAccess": "Remove from Quick Access Toolbar",
-  "showBelowRibbon": "Show below the ribbon"
+  "showBelowRibbon": "Show below the ribbon",
+  "undoStep": "{step, select, typing {Typing} paste {Paste} cut {Cut} deleteLines {Delete Lines} moveLines {Move Lines} duplicate {Duplicate} indent {Indent} comment {Comment} joinLines {Join Lines} transpose {Transpose} sortLines {Sort Lines} changeCase {Change Case} trimWhitespace {Trim Whitespace} replace {Replace} replaceAll {Replace All} revert {Revert} completion {Completion} snippet {Snippet} format {Format} link {Link} other {}}"
 }

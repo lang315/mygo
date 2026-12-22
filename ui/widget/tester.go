@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/uihook"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -158,7 +159,7 @@ type TestNode struct {
 // Nodes returns the elements of the last frame as assistive technology
 // sees them, in tree order: a copy, which a test may change.
 func (t *Tester) Nodes() []TestNode {
-	tree, shown := t.Access(), t.AccessAll()
+	tree, shown := uihook.AccessTree(t.Tester), t.AccessAll()
 	out := make([]TestNode, len(tree.Nodes))
 	for i, n := range tree.Nodes {
 		a := shown[i]

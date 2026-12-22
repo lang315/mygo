@@ -242,7 +242,7 @@ func checkUpdate(ctx context.Context, src Source, key, current string, pre bool)
 	if m.Version == "" || m.URL == "" {
 		return nil, errors.New("mygo: checking for updates: incomplete manifest")
 	}
-	if update.Compare(m.Version, current) <= 0 {
+	if CompareVersions(m.Version, current) <= 0 {
 		// Nothing newer, as the feed still has the release of an earlier
 		// MyGo, signed without signature2, which offers nothing to check.
 		return nil, nil
@@ -612,7 +612,7 @@ func setArgs(args []string) string {
 // With keep, the replaced and removed entries move there instead of being
 // deleted, the list of the version they were among them (keepPrevious).
 func swapFiles(dir, target, keep string) error {
-	entries, err := os.ReadDir(dir)
+	entries, err := readDirBounded(dir)
 	if err != nil {
 		return err
 	}

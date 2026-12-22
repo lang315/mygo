@@ -19,7 +19,14 @@ var fb *fake.Backend
 
 // TestMain runs the app on the fake backend, as package mygo's tests do, so
 // that windows of native UI attach to the plugin.
+// discoveryHelperMain is set where the discovery tests build
+// (discovery_test.go).
+var discoveryHelperMain func(m *testing.M)
+
 func TestMain(m *testing.M) {
+	if discoveryHelperMain != nil {
+		discoveryHelperMain(m)
+	}
 	if os.Getenv("MYGO_AUTOMATION_HELPER") == "1" {
 		os.Exit(m.Run()) // the process that must not run the app (TestAutomationDoesNotListenBeforeRun)
 	}
@@ -41,8 +48,7 @@ func TestMain(m *testing.M) {
 // plugin's input shows the menu's items in its tree, and a click on one
 // runs its action (#444).
 func TestAttachedDrawsMenus(t *testing.T) {
-	a := &app{ready: make(chan struct{}), targets: map[*mygo.Window]target{}}
-	close(a.ready)
+	a := &app{targets: map[*mygo.Window]target{}}
 	surface.Automate = a.attached
 	t.Cleanup(func() { surface.Automate = nil })
 

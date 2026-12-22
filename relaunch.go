@@ -112,9 +112,13 @@ func cleanUpdateLeftovers(exe string) {
 	if runtime.GOOS == "darwin" || exe == "" || !updatehook.Updates.Load() {
 		return
 	}
-	olds, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), ".*.old-*"))
-	for _, p := range olds {
-		if isUpdateLeftover(filepath.Base(p), os.Getpid()) {
+	// Not filepath.Glob, which reads the whole folder however long its
+	// listing goes on (readDirBounded).
+	dir := filepath.Dir(exe)
+	entries, _ := readDirBounded(dir)
+	for _, e := range entries {
+		if isUpdateLeftover(e.Name(), os.Getpid()) {
+			p := filepath.Join(dir, e.Name())
 			_ = fsretry.RetryInUse(func() error { return os.RemoveAll(p) })
 		}
 	}

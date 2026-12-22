@@ -246,7 +246,7 @@ func (t *DataGridViewWidget[T, K]) counts(locale string) {
 	if t.textSet {
 		locale = ""
 	} else {
-		catalogs = i18nlink.Version()
+		catalogs = i18nlink.CatalogVersion.Load()
 	}
 	w := &t.words
 	if !w.ok || w.rows != rows || w.selected != selected || w.check != checked || w.locale != locale || w.catalogs != catalogs || w.set != t.textSet {

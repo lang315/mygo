@@ -252,7 +252,7 @@ func (p TablePlace[K]) Keys() ChoiceKeys[K] {
 // also those of a grid without it. Set it before the grid shows.
 func (g *GridElement[T, K]) SelectionLook(look ...style.Attr) *GridElement[T, K] {
 	t := &g.c.e.styles
-	g.styles[2] = t.pin(t.styleID(gridCellStyle.get(), style.Of(append([]style.Attr{chosenFocus.get()}, look...)...)))
+	g.v.chosen[2] = t.styleID(gridCellStyle.get(), style.Of(append([]style.Attr{chosenFocus.get()}, look...)...))
 	return g
 }
 
@@ -267,7 +267,7 @@ func (g *GridElement[T, K]) KeepLookInactive() *GridElement[T, K] {
 // without, as an icon view does. Set it after SelectionLook, before the
 // grid shows.
 func (g *GridElement[T, K]) AccentChoice() *GridElement[T, K] {
-	g.styles[1] = g.styles[2]
+	g.v.chosen[1] = g.v.chosen[2]
 	return g
 }
 

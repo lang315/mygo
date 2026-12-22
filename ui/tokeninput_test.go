@@ -62,7 +62,7 @@ func TestTokenFieldListAll(t *testing.T) {
 			t.Fatalf("ListAll %v: tokens %q", all, got)
 		}
 		tt.Type("a")
-		for _, n := range tt.Access().Nodes {
+		for _, n := range tt.accessTree().Nodes {
 			if want := map[bool]float64{false: 160, true: 360}[all]; n.Role == platform.RoleList && n.Bounds.W != want {
 				t.Errorf("ListAll %v: the list is %v wide, want %v", all, n.Bounds.W, want)
 			}

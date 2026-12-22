@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/uihook"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget/internal/skinhook"
@@ -36,7 +37,7 @@ func numberedTree(roots, kids int) *TreeViewWidget[tnode, string] {
 // focusedAccess returns the node assistive technology has the focus on.
 func focusedAccess(t *testing.T, tt *Tester) platform.AccessNode {
 	t.Helper()
-	tree := tt.Tester.Access()
+	tree := uihook.AccessTree(tt.Tester)
 	for _, n := range tree.Nodes {
 		if n.ID == tree.Focus {
 			return n
@@ -204,7 +205,7 @@ func TestTreeViewLeafGivenChildrenShowsItsArrow(t *testing.T) {
 	expandable := func(label string) bool {
 		t.Helper()
 		tt.Settle()
-		for _, n := range tt.Tester.Access().Nodes {
+		for _, n := range uihook.AccessTree(tt.Tester).Nodes {
 			if n.Label == label {
 				return n.States&platform.AccessExpandable != 0
 			}

@@ -48,7 +48,7 @@ func (o *OutlineTableElement[T, K]) RowLook(s style.Attr, hover style.Color, foc
 	l.selLook = focus
 	t := &l.c.e.styles
 	_, chosen := selectionStyles(style.Color{}, style.Color{})
-	l.styles[2] = t.pin(t.styleID(style.Of(l.rowStyle, s), style.Of(append([]style.Attr{chosen}, focus...)...)))
+	l.v.chosen[2] = t.styleID(style.Of(l.rowStyle, s), style.Of(append([]style.Attr{chosen}, focus...)...))
 }
 
 // ColumnsToEdge has the header's ground reach the table's end edge, as a

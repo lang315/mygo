@@ -1,4 +1,4 @@
-//go:build !(darwin && !ios) && !(linux && !android && (amd64 || arm64)) && !(windows && (amd64 || arm64)) && !js
+//go:build !(darwin && !ios) && !(linux && !android && (amd64 || arm64 || loong64)) && !(windows && (amd64 || arm64)) && !js
 
 package e2e
 
@@ -205,6 +205,7 @@ func panelStyles(*mygo.Window) (bool, bool, bool, bool) { return false, false, f
 func trayMenuIcons() (map[string]bool, bool, error) { return nil, false, nil }
 
 func throttlingOff(*mygo.Window, bool) (bool, int)                   { return false, 0 }
+func highRefreshRate(*mygo.Window, int) (bool, bool)                 { return false, false }
 func mockCapture(*mygo.Window) bool                                  { return false }
 func pageGestures(*mygo.Window, int) (bool, bool, bool)              { return false, false, false }
 func pinchPage(*mygo.Window, int, float64, float64, ...float64) bool { return false }

@@ -254,5 +254,6 @@
   "compactDensity": "Thu gọn",
   "addToQuickAccess": "Thêm vào Thanh công cụ Truy nhập Nhanh",
   "removeFromQuickAccess": "Loại bỏ khỏi Thanh công cụ Truy nhập Nhanh",
-  "showBelowRibbon": "Hiện bên dưới Dải băng"
+  "showBelowRibbon": "Hiện bên dưới Dải băng",
+  "undoStep": "{step, select, typing {Nhập} paste {Dán} cut {Cắt} deleteLines {Xóa dòng} moveLines {Di chuyển dòng} duplicate {Nhân bản} indent {Thụt lề} comment {Chú thích} joinLines {Nối dòng} transpose {Hoán đổi} sortLines {Sắp xếp dòng} changeCase {Đổi chữ hoa/thường} trimWhitespace {Cắt khoảng trắng} replace {Thay thế} replaceAll {Thay thế tất cả} revert {Hoàn nguyên} completion {Hoàn thành} snippet {Đoạn mã} format {Định dạng} link {Liên kết} other {}}"
 }

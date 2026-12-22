@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/uihook"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -150,7 +151,7 @@ func TestInputStartsFromWhatASetterJustSet(t *testing.T) {
 		{name: "RadioGroup key", w: flat, set: func() { flat.SetValue("c") }, do: func(tt *ui.Tester) { tt.Key(0, ui.KeyTab); tt.Key(0, ui.KeyDown) }, got: func() any { return flat.Value() }, want: "d", nofoci: true},
 		{name: "RadioButton", w: VBox(0).Add(one, two), set: func() { two.SetChecked(true) }, do: click("One"), got: func() any { return one.Checked() }, want: true, nofoci: true},
 		{name: "RadioButton by assistive technology", w: VBox(0).Add(heard, other), set: func() { other.SetChecked(true) }, do: func(tt *ui.Tester) {
-			for _, n := range tt.Access().Nodes {
+			for _, n := range uihook.AccessTree(tt).Nodes {
 				if n.Label == "One" {
 					tt.AccessAction(n.ID, platform.AccessPress)
 				}

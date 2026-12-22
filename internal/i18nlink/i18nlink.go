@@ -16,11 +16,6 @@ import (
 // which imports this one, sets it as it initializes.
 var NewLibraryCatalog func(fsys fs.FS, source, namespace string) (any, error)
 
-// Version is the version of the registry of catalogs, which changes when a
-// catalog is registered or gains a language: what a cache of formatted
-// messages is good for. Package i18n sets it as it initializes.
-var Version func() uint64
-
 // LocaleReads counts the reads of the language the app shows
 // (i18n.Locale), which the functions of catalogs make as they say their
 // messages, from any goroutine: native UI follows the language through
@@ -44,3 +39,13 @@ var Said atomic.Pointer[func(s string, at uint64, say func(locale string) string
 // the functions of an app's catalogs say their messages in it as a
 // window's do in the language the app shows.
 var TesterLocale atomic.Pointer[string]
+
+// CatalogVersion counts changes to catalogs (Register, Add, Set, Remove),
+// so caches and native UI know when a catalog's languages or messages
+// changed even if the resolved locale tag did not.
+var CatalogVersion atomic.Uint64
+
+// OnCatalogChanged, set by package mygo, is called when a registered or
+// library catalog changes (Register, Add, Set, Remove), so the app updates
+// its resolved language and refreshes windows, menus, and listeners.
+var OnCatalogChanged atomic.Pointer[func()]

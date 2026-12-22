@@ -349,7 +349,7 @@ func (f *gridFrame[T, K]) follow(p *place) {
 	}
 	c, t := f.c, f.t
 	ver := followImages(c, p, func() bool { return t.images != nil })
-	ui.Watch(func() change { return change{ver(), c.Locale(), i18nlink.Version()} }, func(_, _ change) { f.update() })
+	ui.Watch(func() change { return change{ver(), c.Locale(), i18nlink.CatalogVersion.Load()} }, func(_, _ change) { f.update() })
 }
 
 // checkColumn is the ID of the column of check boxes, which no title is.

@@ -25,7 +25,9 @@ var webViewProtocols = []string{"WKNavigationDelegate", "WKUIDelegate", "WKScrip
 // others (registerClasses): the web view and the handler of the app's schemes.
 func registerWebViewClasses() {
 	registerSchemeHandler()
-	classDef("MyGoWebView", "WKWebView", nil, append(append(webViewMethods(), contextMenuMethods()...), []objc.MethodDef{
+	methods := append(webViewMethods(), contextMenuMethods()...)
+	methods = append(methods, mouseOrderMethods()...)
+	methods = append(methods, []objc.MethodDef{
 		method("mouseDown:", func(self id, cmd objc.SEL, ev id) {
 			if w := theBackend.byWebView[self]; w != nil {
 				if w.host != nil {
@@ -34,7 +36,7 @@ func registerWebViewClasses() {
 				// A web view's page drags the window it is in (StartDrag).
 				w.top().pressedLeft(ev)
 			}
-			sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
+			mouseEventSuper(self, cmd, ev)
 		}),
 		// Files dropped on the page: the page gets File objects, the app
 		// their paths.
@@ -44,7 +46,8 @@ func registerWebViewClasses() {
 			}
 			return byte(sendSuper(self, "MyGoWebView", cmd, uintptr(info))) != 0
 		}),
-	}...))
+	}...)
+	classDef("MyGoWebView", "WKWebView", nil, methods)
 }
 
 // webViewDelegateMethods are the methods of the window delegate that WebKit
@@ -196,6 +199,7 @@ func webViewDelegateMethods() []objc.MethodDef {
 		}),
 		method("webView:didCommitNavigation:", func(self id, _ objc.SEL, web, nav id) {
 			if w := b().windowFor(self); w != nil {
+				w.readDefaultAgent()
 				w.h.NavigationCommitted(w.URL())
 			}
 		}),
@@ -226,6 +230,7 @@ func webViewDelegateMethods() []objc.MethodDef {
 		}),
 		method("webViewWebContentProcessDidTerminate:", func(self id, _ objc.SEL, web id) {
 			if w := b().windowFor(self); w != nil {
+				w.mouseOrder.clear()
 				w.h.RenderProcessGone("terminated")
 			}
 		}),
@@ -280,6 +285,14 @@ func webViewDelegateMethods() []objc.MethodDef {
 		method("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:", func(self id, _ objc.SEL, web, params, frame id, blk objc.Block) {
 			handler := uintptr(blk)
 			w := b().windowFor(self)
+			if w == nil {
+				callBlock(handler, 0)
+				return
+			}
+			if w.h.HandlesFileChooser() && handleFileChooser != nil {
+				handleFileChooser(w, params, handler)
+				return
+			}
 			jsFileInput(w, params, handler)
 		}),
 	}
@@ -301,8 +314,12 @@ func (w *window) createWebView(content NSRect) {
 		}
 	}
 	prefs := send(cfg, "preferences")
-	send(prefs, "setValue:forKey:", uintptr(nsBool(o.DevTools)), uintptr(nsString("developerExtrasEnabled")))
-	send(prefs, "setValue:forKey:", uintptr(nsBool(true)), uintptr(nsString("allowFileAccessFromFileURLs")))
+	if spiDeveloperExtrasEnabled != "" {
+		send(prefs, "setValue:forKey:", uintptr(nsBool(o.DevTools)), uintptr(nsString(spiDeveloperExtrasEnabled)))
+	}
+	if spiAllowFileAccessFromFileURLs != "" {
+		send(prefs, "setValue:forKey:", uintptr(nsBool(true)), uintptr(nsString(spiAllowFileAccessFromFileURLs)))
+	}
 	if respondsTo(prefs, "setElementFullscreenEnabled:") {
 		send(prefs, "setElementFullscreenEnabled:", 1)
 	}
@@ -312,16 +329,21 @@ func (w *window) createWebView(content NSRect) {
 	if respondsTo(prefs, "setTabFocusesLinks:") {
 		send(prefs, "setTabFocusesLinks:", boolArg(o.TabFocusesLinks))
 	}
-	if o.NoBackgroundThrottling || o.Native != 0 {
-		setBackgroundThrottling(cfg, prefs, !o.NoBackgroundThrottling, o.Native != 0)
-		// It may have given a window.open window a copy of its opener's.
-		prefs = send(cfg, "preferences")
+	shared := o.Native != 0
+	if o.NoBackgroundThrottling || shared {
+		prefs, shared = setBackgroundThrottling(cfg, prefs, !o.NoBackgroundThrottling, shared)
+	}
+	if o.HighRefreshRate || (shared && highRefreshRateUsed) {
+		if o.HighRefreshRate {
+			highRefreshRateUsed = true
+		}
+		prefs, shared = setHighRefreshRate(cfg, prefs, o.HighRefreshRate, shared)
 	}
 	// Picture in picture, which WKWebView keeps to Safari: the button of
 	// videos' controls, their context menu's item and
 	// requestPictureInPicture().
-	if respondsTo(prefs, "_setAllowsPictureInPictureMediaPlayback:") {
-		send(prefs, "_setAllowsPictureInPictureMediaPlayback:", boolArg(o.PictureInPicture))
+	if respondsTo(prefs, spiSetAllowsPictureInPictureMediaPlayback) {
+		send(prefs, spiSetAllowsPictureInPictureMediaPlayback, boolArg(o.PictureInPicture))
 	}
 	setAutoplay(cfg, o.Autoplay, o.Native != 0)
 
@@ -362,9 +384,9 @@ func (w *window) createWebView(content NSRect) {
 	if respondsTo(w.web, "setInspectable:") {
 		send(w.web, "setInspectable:", boolArg(o.DevTools))
 	}
-	if o.NoBackgroundThrottling && respondsTo(w.web, "_setWindowOcclusionDetectionEnabled:") {
+	if o.NoBackgroundThrottling && respondsTo(w.web, spiSetWindowOcclusionDetectionEnabled) {
 		// A window behind others counts as visible.
-		send(w.web, "_setWindowOcclusionDetectionEnabled:", 0)
+		send(w.web, spiSetWindowOcclusionDetectionEnabled, 0)
 	}
 	// Both are off in a new WKWebView.
 	if o.SwipeNavigation {
@@ -380,15 +402,16 @@ func (w *window) createWebView(content NSRect) {
 		}
 		send(w.web, "setCustomUserAgent:", uintptr(nsString(ua)))
 	}
+	w.readDefaultAgent()
 	if o.Zoom > 0 && o.Zoom != 1 {
 		msgSetFloat(w.web, sel("setPageZoom:"), o.Zoom)
 	}
 	send(w.web, "addObserver:forKeyPath:options:context:", uintptr(w.delegate), uintptr(nsString("title")), 1, 0)
-	if respondsTo(w.web, "_isPlayingAudio") {
+	if respondsTo(w.web, spiIsPlayingAudio) {
 		// WebKit tells its changes with willChangeValueForKey: and
 		// didChangeValueForKey:, as Safari's tabs' speaker icons hear.
 		w.observesAudio = true
-		send(w.web, "addObserver:forKeyPath:options:context:", uintptr(w.delegate), uintptr(nsString("_isPlayingAudio")), 0, 0)
+		send(w.web, "addObserver:forKeyPath:options:context:", uintptr(w.delegate), uintptr(nsString(spiIsPlayingAudio)), 0, 0)
 	}
 	// WebKit tells their changes as for _isPlayingAudio.
 	for kind, key := range captureKeys {
@@ -402,16 +425,18 @@ func (w *window) createWebView(content NSRect) {
 // webViewValueChanged handles the key-value observing of a page: its title,
 // its sound and its capture (the window's appearance is the delegate's).
 func (w *window) webViewValueChanged(key string) {
-	switch key {
-	case "title":
+	// Both private keys are empty in an App Store build.
+	switch {
+	case key == "title":
 		w.h.TitleChanged(goString(send(w.web, "title")))
-	case "_isPlayingAudio":
+	case key == "":
+	case key == spiIsPlayingAudio:
 		w.h.AudibleChanged(w.IsAudible())
-	case "cameraCaptureState":
+	case key == "cameraCaptureState":
 		w.captureChanged(platform.CaptureCamera)
-	case "microphoneCaptureState":
+	case key == "microphoneCaptureState":
 		w.captureChanged(platform.CaptureMicrophone)
-	case "_displayCaptureState":
+	case key == spiDisplayCaptureState:
 		w.captureChanged(platform.CaptureDisplay)
 	}
 }

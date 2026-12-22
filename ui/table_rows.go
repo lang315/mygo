@@ -174,8 +174,8 @@ func (tb *TableElement[T, K]) RowLook(s style.Attr, hover, chosen, text style.Co
 	if l.selLook != nil {
 		focus = style.Of(append([]style.Attr{focus}, l.selLook...)...)
 	}
-	l.styles = chosenStyles{t.pin(t.styleID(s, style.Hover(style.Background(hover)))), t.pin(t.styleID(s, dim)), t.pin(t.styleID(s, focus))}
-	l.v.rowStyle = l.styles[0]
+	l.v.chosen = chosenStyles{t.styleID(s, style.Hover(style.Background(hover))), t.styleID(s, dim), t.styleID(s, focus)}
+	l.v.rowStyle = l.v.chosen[0]
 	tb.t.chosenText = text
 }
 

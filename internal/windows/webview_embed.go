@@ -224,6 +224,9 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 	}
 	// Only apps with web views in native UI link the script of their keys.
 	forwardKeys = (*window).forwardUnhandledKeys
+	if o.ScrollToContainer {
+		placeBand = (*window).placeBand
+	}
 	v.clipVis, v.webVis = s.layer.visual(), s.layer.visual()
 	comCall(v.clipVis, dcompVisualAddVisual, v.webVis, 1, 0)
 	s.w.webViews = append(s.w.webViews, v)
@@ -431,7 +434,7 @@ func (s *surface) forwardMouse(m uint32, wp, lp uintptr) bool {
 			procTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
 			s.tracking = true
 		}
-		s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: x, Y: y, Mods: mods()})
+		s.mouseMoved(lp)
 	case wmLButtonDown, wmLButtonDblClk, wmRButtonDown, wmRButtonDblClk, wmMButtonDown, wmMButtonDblClk, wmXButtonDown, wmXButtonDblClk:
 		if s.webCapture == nil {
 			s.webCapture = v

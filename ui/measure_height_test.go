@@ -44,7 +44,7 @@ func TestContentMeasureHeightCoversTheContentAtAScale(t *testing.T) {
 		tt.SetScale(scale)
 		tt.Frame()
 		bottom := float32(0)
-		for _, n := range tt.Access().Nodes {
+		for _, n := range tt.accessTree().Nodes {
 			if n.Label != "" {
 				bottom = max(bottom, float32(n.Bounds.Y+n.Bounds.H))
 			}

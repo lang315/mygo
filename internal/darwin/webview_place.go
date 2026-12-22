@@ -28,7 +28,8 @@ var (
 )
 
 // PlaceWebViews shows the window's web views where the content shows
-// them, in its paint order under the surface, and hides the others.
+// them, in its paint order under the surface, and takes the others out of
+// the window.
 func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 	host := s.w
 	if host.closed {
@@ -63,19 +64,27 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			// low half reads as none at all: the view's alpha takes a
 			// CGFloat, and fades what is inside it, the page with it.
 			msgSetFloat(v.clip, sel("setAlphaValue:"), p.Opacity)
-			if sendBool(v.clip, "isHidden") {
-				send(v.clip, "setHidden:", 0)
+			if send(v.clip, "superview") == 0 {
+				// Back in the window, which tells WebKit, and waits for
+				// the page's layers (viewDidMoveToWindow): stackWebViews
+				// puts it in its place among the others.
+				send(host.view, "addSubview:positioned:relativeTo:", uintptr(v.clip), nsWindowBelow, uintptr(s.view))
+			}
+			if v.clipsToVisible {
+				// In the window, where WebKit takes what it prepares.
+				v.prepare(c, f, pw, ph)
 			}
 			shown = append(shown, v)
 		}
 		for _, v := range host.webViews {
-			if !slices.Contains(shown, v) && !sendBool(v.clip, "isHidden") {
+			if !slices.Contains(shown, v) && send(v.clip, "superview") != 0 {
 				if v.hasKeyboard() {
 					// A hidden view keeps no keyboard: it goes back to the
 					// content.
 					send(host.win, "makeFirstResponder:", uintptr(s.view))
 				}
-				send(v.clip, "setHidden:", 1)
+				// The clip view is the web view's, which keeps it.
+				send(v.clip, "removeFromSuperview")
 			}
 		}
 		s.stackWebViews(shown)
@@ -83,6 +92,35 @@ func (s *surface) PlaceWebViews(views []platform.WebViewPlacement) {
 			s.stackGlass(s.glassShown, true)
 		}
 	})
+}
+
+// prepare tells WebKit the part of the page it paints, of the web view w
+// whose page of pw by ph shows at f, cut to c (preparedRect). The clip
+// view moving the page tells WebKit nothing: the web view's frame in it
+// stays.
+func (w *window) prepare(c, f platform.RectF, pw, ph float64) {
+	if r, ok := preparedRect(c, f, pw, ph); ok {
+		msgSetRect(w.web, sel("prepareContentInRect:"), r)
+	}
+}
+
+// preparedRect returns the part of a page of pw by ph, showing at f cut
+// to c, that WebKit paints, in the page's units, top down: what shows,
+// and as much again above and below, which scrolling brings in before
+// WebKit could paint it, as NSScrollView prepares an overdraw
+// (prepareContentInRect:); and false when none of it shows.
+func preparedRect(c, f platform.RectF, pw, ph float64) (NSRect, bool) {
+	if f.W <= 0 || f.H <= 0 {
+		return NSRect{}, false
+	}
+	x0, x1 := max(0, c.X-f.X), min(f.W, c.X+c.W-f.X)
+	y0, y1 := max(0, c.Y-f.Y), min(f.H, c.Y+c.H-f.Y)
+	if x1 <= x0 || y1 <= y0 {
+		return NSRect{}, false
+	}
+	y0, y1 = max(0, y0-c.H), min(f.H, y1+c.H)
+	sx, sy := pw/f.W, ph/f.H
+	return NSRect{Origin: NSPoint{x0 * sx, y0 * sy}, Size: NSSize{(x1 - x0) * sx, (y1 - y0) * sy}}, true
 }
 
 // roundPane cuts the pane of the web view w, its bounds width by height,

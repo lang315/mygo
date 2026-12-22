@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -43,12 +44,7 @@ func (w *window) webURL(raw string) string { return schemehost.WebURL(raw, w.has
 func (w *window) appURL(raw string) string { return schemehost.AppURL(raw, w.hasScheme) }
 
 func (w *window) hasScheme(s string) bool {
-	for _, x := range w.opts.Schemes {
-		if x == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(w.opts.Schemes, s)
 }
 
 // pendingCall is a call waiting for the webview. fail, unless nil, runs
@@ -214,6 +210,7 @@ func (w *window) setUp(controller uintptr) {
 		if h := commitHook; h != nil {
 			h()
 		}
+		w.fileChooserGen++
 		w.h.NavigationCommitted(w.URL())
 	})
 	add(wvAddNavigationCompleted, w.navigationCompleted)
@@ -276,6 +273,7 @@ func (w *window) setUp(controller uintptr) {
 	// the window out again (pageFullScreenChanged).
 	add(wvAddContainsFullScreenElementChanged, func(_, _ uintptr) { w.pageFullScreenChanged() })
 	add(wvAddProcessFailed, func(_, args uintptr) {
+		w.fileChooserGen++
 		var kind int32
 		comCall(args, procFailedGetKind, uintptr(unsafe.Pointer(&kind)))
 		switch kind {

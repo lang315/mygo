@@ -764,6 +764,17 @@ func (e *mfEngine) Close() error {
 	return nil
 }
 
+// NativePlayer returns the engine's IMFMediaEngine, or 0 once it is
+// closed.
+func (e *mfEngine) NativePlayer() uintptr {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return 0
+	}
+	return e.engine
+}
+
 func (e *mfEngine) release() {
 	free(&e.ex)
 	free(&e.engine)
