@@ -172,7 +172,6 @@ framework safely. Read it before changing anything under `internal/`.
 │                       build does for apps with updates, plugins/updater itself)
 ├── netproxy/           the proxy of the system's settings, for Go's HTTP clients
 │                       (updatefeed, plugins/fetch and plugins/websocket use it)
-├── protocol/           custom schemes served by net/http handlers, FileServer
 ├── native/             the runtime of native modules: Go interfaces implemented in Swift, Kotlin, Rust or Zig
 ├── audio/              sound: players, the mixer, the output of each platform, WAV;
 │                       audio/vorbis and audio/mp3 decode Ogg Vorbis and MP3,
