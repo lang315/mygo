@@ -9,6 +9,7 @@ import (
 	"io"
 	"math/bits"
 	"sync"
+	"sync/atomic"
 )
 
 // Binary patches follow Colin Percival's bsdiff: the new file is made of
@@ -334,7 +335,19 @@ func Diff(old, new []byte) []byte {
 	return bytes.Join([][]byte{patch, ctrlC, diffC, extraC}, nil)
 }
 
+// matchCompared, set only by a test, counts the bytes matchLen compares, to
+// check that Diff's work does not grow with the square of a match.
+var matchCompared *atomic.Int64
+
 func matchLen(a, b []byte) int {
+	n := matchBytes(a, b)
+	if matchCompared != nil {
+		matchCompared.Add(int64(n))
+	}
+	return n
+}
+
+func matchBytes(a, b []byte) int {
 	n := min(len(a), len(b))
 	i := 0
 	for ; i+8 <= n; i += 8 {

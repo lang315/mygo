@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"testing"
 )
 
@@ -123,6 +124,8 @@ func TestDiffPatch(t *testing.T) {
 // TestDiffShiftedMatch diffs a new file one of whose long matches is also
 // in the old file at the alignment of the previous match, but for a byte
 // at either end, which once took Diff time quadratic in the match's length.
+// The bytes it compares are counted, not timed: they stay within a few
+// times the size of the files.
 func TestDiffShiftedMatch(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6))
 	x := make([]byte, 1<<20)
@@ -134,7 +137,14 @@ func TestDiffShiftedMatch(t *testing.T) {
 	near[len(near)-1]++
 	head := []byte("a header found once in the old file")
 	old, new := slices.Concat(x, head, near), slices.Concat(head, x)
+	var compared atomic.Int64
+	matchCompared = &compared
 	patch := Diff(old, new)
+	matchCompared = nil
+	t.Logf("compared %d bytes of files of %d and %d", compared.Load(), len(old), len(new))
+	if limit := int64(4 * (len(old) + len(new))); compared.Load() > limit {
+		t.Errorf("Diff compared %d bytes of files of %d and %d: over %d, so quadratic in a match", compared.Load(), len(old), len(new), limit)
+	}
 	var out bytes.Buffer
 	if err := Patch(&out, int64(len(new)), bytes.NewReader(old), int64(len(old)), bytes.NewReader(patch), int64(len(patch))); err != nil {
 		t.Fatal(err)
