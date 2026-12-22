@@ -220,12 +220,16 @@ func TestWindowsUncloakWithTheirFrame(t *testing.T) {
 		Content: ui.View(func() { ui.Text("child") })})
 	eventually(t, "the parent uncloaked", func() bool { return firstFrameRevealed(parent) })
 	eventually(t, "the modal child uncloaked", func() bool { return firstFrameRevealed(child) })
-	frames, timers := uncloaks()
+	// Where the system's window animations are off, DWM may call the child
+	// uncloaked while its own uncloak still waits for DWM to compose its
+	// frame (surface.reveal): wait for both windows' uncloaks.
+	var frames, timers int
+	eventually(t, "both windows' uncloaks", func() bool {
+		frames, timers = uncloaks()
+		return frames-frames0+timers-timers0 >= 2
+	})
 	if timers != timers0 {
 		t.Errorf("%d windows came out of the cloak by the timer, not by a frame", timers-timers0)
-	}
-	if frames-frames0 < 2 {
-		t.Errorf("%d windows came out of the cloak by a frame, want the parent and its modal child", frames-frames0)
 	}
 }
 
