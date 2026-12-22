@@ -538,8 +538,8 @@ func TestProductionTags(t *testing.T) {
 }
 
 // TestDevFrontendFiles: a dev build with no dev server adds the file that
-// makes the app serve the frontendDist files (protocol.SetFrontend, which
-// links the serving of mygo://); with a dev server it adds nothing.
+// makes the app serve the frontendDist files (mygo.SetFrontend, which links
+// the serving of mygo://); with a dev server it adds nothing.
 func TestDevFrontendFiles(t *testing.T) {
 	pkg, work := t.TempDir(), t.TempDir()
 	files, err := devFrontendFiles(&Config{FrontendDist: "dist"}, pkg, work)
@@ -552,7 +552,7 @@ func TestDevFrontendFiles(t *testing.T) {
 		t.Fatalf("overlay %v, %v", files, err)
 	}
 	f, err := parser.ParseFile(token.NewFileSet(), gen, src, 0)
-	if err != nil || f.Name.Name != "main" || !strings.Contains(string(src), "protocol.SetFrontend(os.DirFS(dir))") || !strings.Contains(string(src), `"github.com/egoist/mygo/protocol"`) {
+	if err != nil || f.Name.Name != "main" || !strings.Contains(string(src), "mygo.SetFrontend(os.DirFS(dir))") || !strings.Contains(string(src), `"github.com/egoist/mygo"`) {
 		t.Errorf("the generated file is %v, %v:\n%s", f, err, src)
 	}
 	for name, c := range map[string]*Config{
@@ -767,24 +767,44 @@ func TestAppHasPackageSaysSoOnlyWhenSure(t *testing.T) {
 	if _, err := frontendSource(c, frontendGenSource); err == nil || !strings.Contains(err.Error(), `import _ "github.com/egoist/mygo/protocol"`) {
 		t.Errorf("a vendor directory without protocol: %v", err)
 	}
+	// A MyGo whose package mygo serves the frontend needs no package protocol:
+	// its vendor directory, which has package mygo, is enough.
+	current := fakeMygo(true)
+	if err := os.WriteFile(filepath.Join(current, "frontend_files.go"), []byte("package mygo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c = app(gomodWith(current), "import _ \"github.com/egoist/mygo\"\n")
+	vendor(c)
+	if src, err := frontendSource(c, frontendGenSource); err != nil || !strings.Contains(src, "mygo.SetFrontend(") || strings.Contains(src, "protocol") {
+		t.Errorf("a vendor directory of a MyGo that serves the frontend: %v\n%s", err, src)
+	}
 }
 
 // TestFrontendSourceOfAnOlderMygo: the generated files that set the frontend
-// call protocol.SetFrontend where the app's MyGo has package protocol, and
-// mygo.SetFrontend, which is all that MyGo had, where it does not.
+// call mygo.SetFrontend where the app's package mygo serves the frontend
+// (frontend_files.go), protocol.SetFrontend where it does not and its MyGo
+// has package protocol, and mygo.SetFrontend, which is all that MyGo had,
+// where it has neither.
 func TestFrontendSourceOfAnOlderMygo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("go list")
 	}
-	old := t.TempDir()
-	for name, content := range map[string]string{
-		"go.mod":  "module github.com/egoist/mygo\n\ngo " + goVersion() + "\n",
-		"mygo.go": "package mygo\n",
-	} {
-		if err := os.WriteFile(filepath.Join(old, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
+	fake := func(files map[string]string) string {
+		dir := t.TempDir()
+		files["go.mod"] = "module github.com/egoist/mygo\n\ngo " + goVersion() + "\n"
+		files["mygo.go"] = "package mygo\n"
+		for name, content := range files {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
+		return dir
 	}
+	old := fake(map[string]string{})
+	withProtocol := fake(map[string]string{"protocol/protocol.go": "package protocol\n"})
 	checkout, _ := filepath.Abs(filepath.Join("..", ".."))
 	sum, _ := os.ReadFile(filepath.Join(checkout, "go.sum"))
 	app := func(mygo string) *Config {
@@ -801,13 +821,11 @@ func TestFrontendSourceOfAnOlderMygo(t *testing.T) {
 	t.Setenv("GOPROXY", "off")
 	t.Setenv("GOWORK", "off")
 	for name, want := range map[string][2]string{
-		"current": {`"github.com/egoist/mygo/protocol"`, "protocol.SetFrontend("},
-		"older":   {`"github.com/egoist/mygo"`, "mygo.SetFrontend("},
+		"current":       {`"github.com/egoist/mygo"`, "mygo.SetFrontend("},
+		"with protocol": {`"github.com/egoist/mygo/protocol"`, "protocol.SetFrontend("},
+		"older":         {`"github.com/egoist/mygo"`, "mygo.SetFrontend("},
 	} {
-		mygo := checkout
-		if name == "older" {
-			mygo = old
-		}
+		mygo := map[string]string{"current": checkout, "with protocol": withProtocol, "older": old}[name]
 		for _, source := range []string{frontendGenSource, devFrontendGenSource} {
 			got, err := frontendSource(app(mygo), source)
 			if err != nil {
@@ -816,8 +834,8 @@ func TestFrontendSourceOfAnOlderMygo(t *testing.T) {
 			if !strings.Contains(got, want[0]) || !strings.Contains(got, want[1]) || strings.Contains(got, "{{") {
 				t.Errorf("%s MyGo: the generated source is\n%s", name, got)
 			}
-			if name == "current" && strings.Contains(got, "mygo.SetFrontend") {
-				t.Errorf("current MyGo still calls mygo.SetFrontend:\n%s", got)
+			if name != "with protocol" && strings.Contains(got, "protocol") {
+				t.Errorf("%s MyGo calls package protocol:\n%s", name, got)
 			}
 		}
 	}
@@ -874,7 +892,7 @@ func TestUpdateFeedIsLinkedByTheOverlay(t *testing.T) {
 }
 
 // TestGeneratedFilesInitFirst: the init of a generated file that calls
-// protocol.SetFrontend runs before the app's own, so the app's call wins (it
+// mygo.SetFrontend runs before the app's own, so the app's call wins (it
 // does on a build without the generated file). The go tool presents the files
 // in the order of their names, which the generated files' names put first.
 func TestGeneratedFilesInitFirst(t *testing.T) {

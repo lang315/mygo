@@ -22,8 +22,9 @@ import (
 )
 
 // unlinkedScheme puts the app back to where it is before it imports package
-// protocol: no serving linked, no frontend. It returns the serving, which the
-// test binary links by importing protocol, and puts it back when the test ends.
+// protocol: no serving linked, no frontend (SetFrontend not called). It
+// returns the serving, which the test binary links by importing protocol, and
+// puts it back when the test ends.
 func unlinkedScheme(t *testing.T) *schemehook.Serving {
 	t.Helper()
 	linked := schemehook.Linked.Load()
@@ -32,8 +33,10 @@ func unlinkedScheme(t *testing.T) *schemehook.Serving {
 	}
 	protocol.SetFrontend(nil)
 	schemehook.Linked.Store(nil)
+	frontendServing.Store(nil)
 	t.Cleanup(func() {
 		schemehook.Linked.Store(linked)
+		frontendServing.Store(nil)
 		protocol.SetFrontend(nil)
 	})
 	return linked
@@ -190,7 +193,8 @@ func awaitScheme(t *testing.T, r *schemeRec) {
 // protocol, so has no handler and no frontend, gives its pages what the
 // serving gives an app with neither, for the requests it can get: the status,
 // headers and body, to a responder that takes the body as Write or as
-// WriteBody. The page of mygo:// is the exception: it says to import protocol.
+// WriteBody. The page of mygo:// is the exception: it says to call
+// mygo.SetFrontend.
 func TestUnlinkedSchemeAnswersAsServing(t *testing.T) {
 	linked := unlinkedScheme(t)
 	defer func(v bool) { schemeHosts = v }(schemeHosts)
@@ -250,8 +254,8 @@ func TestUnlinkedSchemeAnswersAsServing(t *testing.T) {
 			sameBody := string(got.body) == string(want.body)
 			page := len(want.body) > 0 && strings.Contains(string(want.body), "No frontend")
 			if page {
-				// the page of mygo:// of an app without package protocol says to import it
-				sameBody = strings.Contains(string(got.body), "No frontend") && strings.Contains(string(got.body), "github.com/egoist/mygo/protocol")
+				// the page of mygo:// of an app without a frontend says to set one
+				sameBody = strings.Contains(string(got.body), "No frontend") && strings.Contains(string(got.body), "mygo.SetFrontend")
 			}
 			if got.status != want.status || !reflect.DeepEqual(got.header, want.header) || !sameBody || got.failed != want.failed {
 				t.Errorf("%s (body as WriteBody: %v):\nserving:  %d %v %q %v\nunlinked: %d %v %q %v",
@@ -274,7 +278,7 @@ func TestSchemeRequestOfAWindowOfAnUnlinkedApp(t *testing.T) {
 		awaitScheme(t, rec)
 		return rec
 	}
-	if r := ask(); r.status != 404 || !strings.Contains(string(r.body), "No frontend") || !strings.Contains(string(r.body), "mygo/protocol") {
+	if r := ask(); r.status != 404 || !strings.Contains(string(r.body), "No frontend") || !strings.Contains(string(r.body), "mygo.SetFrontend") {
 		t.Errorf("an app without package protocol answered %d %q", r.status, r.body)
 	}
 	schemehook.Linked.Store(linked)

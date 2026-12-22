@@ -270,9 +270,7 @@ func TestFileServer(t *testing.T) {
 func TestHandleAndUnhandleKeepTheListsTogether(t *testing.T) {
 	var writers sync.WaitGroup
 	for g := range 4 {
-		writers.Add(1)
-		go func() {
-			defer writers.Done()
+		writers.Go(func() {
 			for i := range 20000 {
 				if (i+g)%2 == 0 {
 					_ = Handle("listsrace", http.NotFoundHandler())
@@ -280,7 +278,7 @@ func TestHandleAndUnhandleKeepTheListsTogether(t *testing.T) {
 					Unhandle("listsrace")
 				}
 			}
-		}()
+		})
 	}
 	done := make(chan struct{})
 	go func() { writers.Wait(); close(done) }()
@@ -332,7 +330,7 @@ func TestProtocolDoesNotImportMygo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pkg := range strings.Fields(string(out)) {
+	for pkg := range strings.FieldsSeq(string(out)) {
 		if pkg == "github.com/egoist/mygo" {
 			t.Errorf("package protocol depends on package mygo")
 		}

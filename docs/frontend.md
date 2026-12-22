@@ -61,19 +61,17 @@ Pages that are not the app's own cannot call Go methods: see
 
 ### Without the CLI
 
-`mygo build` embeds the frontend by calling `protocol.SetFrontend` (package
-`github.com/egoist/mygo/protocol`, from a file it adds to the build), and a
-program built with `go build` can do the same with `embed`:
+`mygo build` embeds the frontend by calling `mygo.SetFrontend` (from a file
+it adds to the build), and a program built with `go build` can do the same
+with `embed`:
 
 ```go
-import "github.com/egoist/mygo/protocol"
-
 //go:embed all:dist
 var dist embed.FS
 
 func main() {
 	web, _ := fs.Sub(dist, "dist")
-	protocol.SetFrontend(web)
+	mygo.SetFrontend(web)
 	// ...
 }
 ```
@@ -112,8 +110,10 @@ app's own: they may call Go methods, see [trust](#trust).
 Package `protocol` is separate because it imports `net/http`, which costs an
 app 2.2 MB whatever of it the app calls: an app of [native UI](ui/README.md),
 or one whose pages load their own HTML, does not import it and does not
-pay. An app that has a `frontendDist` gets it from `mygo build`, which adds
-a file that imports it. Handlers still tell which page asks with
+pay. Neither does an app with a `frontendDist`: package `mygo` serves the
+frontend itself (index.html, content types, ranges, as `protocol.FileServer`
+does). An app that imports `protocol` serves its frontend with
+`protocol.FileServer`, which answers the same. Handlers still tell which page asks with
 `mygo.CallerPage(r.Context())`.
 
 ### Moved to package protocol
@@ -127,15 +127,13 @@ These were in package `mygo`; the compiler lists what to change.
 | `mygo.Protocol.Unhandle(scheme)` | `protocol.Unhandle(scheme)` |
 | `mygo.Protocol.IsHandled(scheme)` | `protocol.IsHandled(scheme)` |
 | `mygo.FileServer(fsys)` | `protocol.FileServer(fsys)` |
-| `mygo.SetFrontend(fsys)` | `protocol.SetFrontend(fsys)` |
 
 with `import "github.com/egoist/mygo/protocol"`. For browsers (`GOOS=js`) the
 package has `SetFrontend`, `Unhandle` and `IsHandled`, which do nothing, as
 `mygo` had them there; `Handle`, `HandleFunc` and `FileServer` take net/http's
 types and are not there, as before. An app that serves nothing
-and sets no frontend needs no change. An app built with `go build`, without
-the CLI, whose pages load `mygo://` and that does not import the package
-sees the page that says it has no frontend.
+needs no change. `mygo.SetFrontend` moved to `protocol.SetFrontend` and came
+back, without net/http: both are there, and do the same.
 
 Audio and video are the exception: WebKitGTK's media player does not play
 from a custom scheme, so on Linux a `<video>` or `<audio>` of one fails with
