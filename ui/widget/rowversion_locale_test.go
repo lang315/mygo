@@ -17,7 +17,7 @@ func TestRowVersionTreeViewWaitRowFollowsTheLanguage(t *testing.T) {
 	tt.Frame()
 	wait := -1
 	rows := treeShown(tv)
-	for i := 0; i < len(rows); i++ {
+	for i := range rows {
 		if rows[i].head == waitRow {
 			wait = i
 		}

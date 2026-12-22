@@ -6,7 +6,7 @@ import "testing"
 // in a clip: about what a table of text and boxes draws.
 func benchScene(n int) *Scene {
 	s := &Scene{Width: 1280, Height: 800}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		r := Rect{X: float32(i % 60 * 20), Y: float32(i / 60 % 40 * 20), W: 18, H: 18}
 		if i%10 == 0 {
 			s.Ops = append(s.Ops, Op{Kind: OpPushClip, Rect: r})

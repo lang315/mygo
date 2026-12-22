@@ -150,7 +150,6 @@ func (m *MaskedTextBoxWidget) editText(e ui.TextEdit) (string, int, bool) {
 	mu.Unlock()
 	if rejected != nil {
 		for _, r := range cp.rejected {
-			r := r
 			Post(func() { rejected(r) })
 		}
 	}

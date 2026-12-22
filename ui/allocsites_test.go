@@ -54,7 +54,7 @@ func memSites() map[string]allocSite {
 	for _, r := range recs {
 		var sb strings.Builder
 		frames := runtime.CallersFrames(r.Stack())
-		for i := 0; i < 8; i++ {
+		for range 8 {
 			fr, more := frames.Next()
 			fmt.Fprintf(&sb, "%s:%d <- ", fr.Function, fr.Line)
 			if !more {

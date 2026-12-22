@@ -222,9 +222,7 @@ func TestRowSourceRace(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for g := range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range 200 {
 				src.UpdateRow(1+i%3, func(a *acct) { a.score = i })
 				if i%50 == g {
@@ -234,7 +232,7 @@ func TestRowSourceRace(t *testing.T) {
 					src.DeleteRows(10 + g*1000 + i - 20)
 				}
 			}
-		}()
+		})
 	}
 	for range 30 {
 		for _, tt := range tts {

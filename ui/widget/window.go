@@ -78,7 +78,7 @@ func onBeforeQuit(e *mygo.QuitEvent) {
 
 // NewForm makes a window, not shown yet.
 func NewForm(title string, width, height int) *Form {
-	return &Form{core: core{id: newID()}, title: title, width: width, height: height, resizable: true, deletable: true}
+	return &Form{id: newID(), title: title, width: width, height: height, resizable: true, deletable: true}
 }
 
 // Run runs an app with one window titled name: fn sets the window up on

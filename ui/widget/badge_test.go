@@ -316,14 +316,12 @@ func TestBadgeStatusFromGoroutine(t *testing.T) {
 	b := Badge("Live")
 	tt := badgeTester(t, b)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 50 {
 			b.SetStatus(Status(i % 6))
 		}
 		b.SetStatus(StatusDanger)
-	}()
+	})
 	for range 20 {
 		tt.Frame()
 	}

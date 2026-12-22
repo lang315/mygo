@@ -549,15 +549,13 @@ func TestRibbonGalleryRTL(t *testing.T) {
 func TestRibbonGalleryFromGoroutine(t *testing.T) {
 	k := newGalleryKit(t, 10)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		k.g.SetItems(galleryItems(6))
 		k.g.SetSelected(5)
 		k.g.OnSelect(func(i int) { k.picks <- 100 + i })
 		k.g.OnHover(func(i int) {})
 		_ = k.g.Selected()
-	}()
+	})
 	for range 20 {
 		k.tt.Frame()
 	}

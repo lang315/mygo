@@ -216,16 +216,14 @@ func TestTimerStartAndStopFromManyGoroutines(t *testing.T) {
 	var ticks int
 	tm := Timer(time.Millisecond).OnTick(func() { ticks++ })
 	var wg sync.WaitGroup
-	for g := 0; g < 8; g++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; i < 200; i++ {
+	for range 8 {
+		wg.Go(func() {
+			for i := range 200 {
 				tm.Start()
 				tm.Stop()
 				tm.SetInterval(time.Duration(1+i%3) * time.Millisecond)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	tm.Stop()

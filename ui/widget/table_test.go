@@ -533,9 +533,7 @@ func TestTableIsSafeFromManyGoroutines(t *testing.T) {
 	tt := tester(t, tb)
 	var wg sync.WaitGroup
 	for g := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range 200 {
 				k := 1000 + g*1000 + i
 				tb.AddRow(acct{k, "new", i})
@@ -549,7 +547,7 @@ func TestTableIsSafeFromManyGoroutines(t *testing.T) {
 					tb.Search("Name", "")
 				}
 			}
-		}()
+		})
 	}
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()

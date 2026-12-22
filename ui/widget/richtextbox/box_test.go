@@ -169,8 +169,8 @@ func TestRichTextBoxSelectionCountsRunesAndKeepsGraphemesWhole(t *testing.T) {
 	}
 	// A selection that ends between 'a' and its grave accent grows to take both.
 	r := New().SetText(combining)
-	a := strings.Index(combining, "a\u0300")
-	from := len([]rune(combining[:a]))
+	before, _, _ := strings.Cut(combining, "a\u0300")
+	from := len([]rune(before))
 	r.SetSelection(from-1, from+1) // ends between a and the combining mark
 	if got := r.SelectedText(); got != "ha\u0300" {
 		t.Errorf("a selection ending inside a grapheme: %q", got)

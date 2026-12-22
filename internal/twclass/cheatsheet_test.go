@@ -459,7 +459,7 @@ func TestCheatSheetExamples(t *testing.T) {
 	}
 	good, bad := 0, 0
 	for _, m := range fenceRE.FindAllStringSubmatch(string(data), -1) {
-		for _, line := range strings.Split(strings.TrimSpace(m[2]), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSpace(m[2]), "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" {
 				continue

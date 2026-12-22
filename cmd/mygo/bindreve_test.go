@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"runtime"
 	"strings"
 	"testing"
@@ -45,9 +46,7 @@ func main() {
 }
 `
 	files := map[string]string{"main.go": src}
-	for k, v := range extra {
-		files[k] = v
-	}
+	maps.Copy(files, extra)
 	gen, reason, berr, bout, rerr, rout := staticBuild(t, runtime.GOOS, files)
 	if berr != nil {
 		t.Fatalf("build: %v\n%s", berr, bout)

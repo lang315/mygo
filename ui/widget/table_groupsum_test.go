@@ -280,14 +280,12 @@ func TestGroupSummaryFromGoroutine(t *testing.T) {
 	tt := profTester(g)
 	tick := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 100 {
 			<-tick
 			g.UpdateRow(1+i%6, func(r *gsRow) { r.Size++ })
 		}
-	}()
+	})
 	for range 100 {
 		tick <- struct{}{}
 		tt.Frame()
@@ -620,9 +618,7 @@ func TestGroupSummaryPinnedFromGoroutine(t *testing.T) {
 	tt := profTester(g)
 	tick := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 40 {
 			<-tick
 			status := "idle"
@@ -633,7 +629,7 @@ func TestGroupSummaryPinnedFromGoroutine(t *testing.T) {
 				g.UpdateRow(r, func(p *prof) { p.Status = status })
 			}
 		}
-	}()
+	})
 	for i := range 40 {
 		tick <- struct{}{}
 		tt.Scroll(point(450, 300), 0, float32(10+i%3*40))

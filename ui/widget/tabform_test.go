@@ -522,15 +522,13 @@ func TestTabFormFromGoroutine(t *testing.T) {
 	tt.SetTitleBar(windowsBar)
 	tt.Frame()
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		f.SetTitleTabs(nb)
 		nb.SetNewPageButton(func() {})
 		nb.AddPage("Beta", Label("b"))
 		nb.SetClosable(true)
 		nb.SetPage(1)
-	}()
+	})
 	for range 20 {
 		tt.Frame()
 	}

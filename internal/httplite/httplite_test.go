@@ -101,7 +101,7 @@ func TestHttpliteDoesNotImportNetHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pkg := range strings.Fields(string(out)) {
+	for pkg := range strings.FieldsSeq(string(out)) {
 		if pkg == "net/http" || strings.HasPrefix(pkg, "net/http/") {
 			t.Errorf("package httplite depends on %s", pkg)
 		}

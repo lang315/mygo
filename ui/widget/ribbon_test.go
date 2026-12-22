@@ -575,16 +575,14 @@ func TestRibbonChangesFromAnotherGoroutine(t *testing.T) {
 	r := Ribbon().AddTab("Home").AddGroup("G").AddSmall(ToolButton("A"))
 	tt := tester(t, VBox(0).Add(r, Label("body")))
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		r.AddTab("Late")
 		r.AddGroup("LateGroup")
 		r.AddSmall(ToolButton("LateButton"))
 		r.SetCollapsed(true)
 		r.SetTab(1)
 		r.SetCollapsed(false)
-	}()
+	})
 	for range 20 {
 		tt.Frame()
 	}

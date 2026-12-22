@@ -278,9 +278,7 @@ func TestSortByFromGoroutine(t *testing.T) {
 	tb := peopleTable(bac()...)
 	tt := tester(t, tb)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 50 {
 			if i%2 == 0 {
 				tb.SortBy(ui.SortOrder{Column: "Name", Descending: true})
@@ -290,7 +288,7 @@ func TestSortByFromGoroutine(t *testing.T) {
 			_ = tb.SortOrders()
 		}
 		tb.SortBy(ui.SortOrder{Column: "Age"}, ui.SortOrder{Column: "Name"})
-	}()
+	})
 	for range 20 {
 		tt.Frame()
 		_ = tb.SortOrders()

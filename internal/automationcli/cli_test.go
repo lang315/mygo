@@ -135,17 +135,13 @@ func (f *fakeApp) accept(t *testing.T, l net.Listener) {
 	var conns sync.WaitGroup
 	t.Cleanup(conns.Wait) // runs after the listener closes (cleanups are LIFO); a connection ends when its CLI run closes it
 	t.Cleanup(func() { l.Close() })
-	conns.Add(1) // the accept loop counts too, so each connection's Add runs while the counter is above 0
-	go func() {
-		defer conns.Done()
+	conns.Go(func() {
 		for {
 			c, err := l.Accept()
 			if err != nil {
 				return
 			}
-			conns.Add(1)
-			go func() {
-				defer conns.Done()
+			conns.Go(func() {
 				defer c.Close()
 				sc := bufio.NewScanner(c)
 				for sc.Scan() {
@@ -168,9 +164,9 @@ func (f *fakeApp) accept(t *testing.T, l net.Listener) {
 				if err := sc.Err(); err != nil && !errors.Is(err, net.ErrClosed) {
 					t.Error(err)
 				}
-			}()
+			})
 		}
-	}()
+	})
 }
 
 // TestOpenTCP reaches an app that listens on a port, as a device on a

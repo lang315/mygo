@@ -1964,7 +1964,7 @@ func TestReplaceAllCostIsLinear(t *testing.T) {
 			t.Fatalf("%d matches, want %d", got, n)
 		}
 		if folded {
-			for i := 0; i < n; i++ {
+			for i := range n {
 				ct.st.ed.folds = append(ct.st.ed.folds, fold{2 * i, 2*i + 1})
 			}
 		}

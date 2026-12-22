@@ -351,7 +351,7 @@ func TestPackageMygoDoesNotDependOnNetHTTP(t *testing.T) {
 		if err != nil {
 			t.Fatalf("go list -deps (%s): %v\n%s", goos, err, out)
 		}
-		for _, pkg := range strings.Fields(string(out)) {
+		for pkg := range strings.FieldsSeq(string(out)) {
 			if pkg == "net/http" || pkg == "github.com/egoist/mygo/protocol" || pkg == "github.com/egoist/mygo/netproxy" {
 				t.Errorf("package mygo depends on %s on %s", pkg, goos)
 			}
@@ -371,9 +371,7 @@ func TestSchemeLinkingRaces(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for i := range wins {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 20 {
 				rec := newSchemeRec()
 				req := &platform.SchemeRequest{Context: context.Background(), Method: "GET", URL: "mygo://localhost/", Responder: rec}
@@ -391,12 +389,10 @@ func TestSchemeLinkingRaces(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	for i := range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			switch i % 3 {
 			case 0:
 				protocol.SetFrontend(fstest.MapFS{"index.html": {Data: []byte("x")}})
@@ -409,7 +405,7 @@ func TestSchemeLinkingRaces(t *testing.T) {
 					schemehook.Linked.Store(nil)
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

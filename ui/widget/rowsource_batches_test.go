@@ -141,7 +141,7 @@ func TestAddRowsInBatchesCancelDropsPostedReportsAndWaitsForTheLoader(t *testing
 // goroutine, blocked too, has the test's func at the top of its stack.
 func waitingInCancel() bool {
 	buf := make([]byte, 1<<20)
-	for _, g := range strings.Split(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
+	for g := range strings.SplitSeq(string(buf[:runtime.Stack(buf, true)]), "\n\n") {
 		lines := strings.Split(g, "\n")
 		if len(lines) > 1 && strings.Contains(lines[0], "chan receive") && strings.Contains(lines[1], "AddRowsInBatches.func") {
 			return true

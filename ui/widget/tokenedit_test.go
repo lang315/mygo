@@ -420,9 +420,7 @@ func TestTokenEditRace(t *testing.T) {
 	tt := NewTester(t, te, 400, 300)
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 2000 { // ends by itself: a Tester's frame runs what is posted until nothing is
 			select {
 			case <-stop:
@@ -435,7 +433,7 @@ func TestTokenEditRace(t *testing.T) {
 				te.SetPlaceholder("p")
 			}
 		}
-	}()
+	})
 	in := tokenInput(t, tt)
 	in.Type("foo")
 	in.Key(0, ui.KeyEnter)
@@ -446,9 +444,7 @@ func TestTokenEditRace(t *testing.T) {
 
 	// SetTokens on another goroutine while the user pastes lines and types.
 	stop = make(chan struct{})
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 2000 { // ends by itself: a Tester's frame runs what is posted until nothing is
 			select {
 			case <-stop:
@@ -460,7 +456,7 @@ func TestTokenEditRace(t *testing.T) {
 			}
 			_ = te.Tokens()
 		}
-	}()
+	})
 	for i := range 5 {
 		tt.Tester.SetClipboard("l" + strconv.Itoa(i) + "\nm" + strconv.Itoa(i))
 		tt.Tester.Command("paste")

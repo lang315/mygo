@@ -712,9 +712,7 @@ func TestFilterFromGoroutine(t *testing.T) {
 	tt := NewTester(t, g, 800, 600)
 	tt.Find(ByRole(ui.RoleButton).Label("Filter Kind")).Click() // a drop-down open
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 50 {
 			g.SetColumnFilter("Kind", ColumnFilter{Values: []string{"Doc"}})
 			g.SetColumnFilter("Name", ColumnFilter{Contains: "n"})
@@ -730,7 +728,7 @@ func TestFilterFromGoroutine(t *testing.T) {
 		g.SetFilterPanel(true)
 		g.ClearFilters()
 		g.SetColumnFilter("Name", ColumnFilter{Contains: "bo"})
-	}()
+	})
 	for range 50 {
 		tt.Frame()
 	}

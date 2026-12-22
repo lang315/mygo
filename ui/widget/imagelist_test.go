@@ -162,9 +162,7 @@ func TestImageListIsSafeFromManyGoroutines(t *testing.T) {
 	il := ImageList(16)
 	var wg sync.WaitGroup
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			k := string(rune('a' + i))
 			for range 20 {
 				_ = il.Add(k, data)
@@ -172,7 +170,7 @@ func TestImageListIsSafeFromManyGoroutines(t *testing.T) {
 				il.Keys()
 				il.Remove(k)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }
@@ -189,9 +187,7 @@ func TestImagesByIsSafeWhileTheListChanges(t *testing.T) {
 	tt := tester(t, lb)
 	var stop atomic.Bool
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := 0; !stop.Load(); i++ {
 			_ = il.Add("a", d)
 			_ = il.Add("b", d)
@@ -200,7 +196,7 @@ func TestImagesByIsSafeWhileTheListChanges(t *testing.T) {
 				il.Clear()
 			}
 		}
-	}()
+	})
 	for range 100 {
 		fn(&items[0])
 		lb.SetItems(items)

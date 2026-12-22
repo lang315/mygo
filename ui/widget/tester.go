@@ -75,7 +75,7 @@ func (t *Tester) SetSize(w, h int) {
 // that goroutine.
 func (t *Tester) Settle() {
 	t.tb.Helper()
-	for round := 0; round < 100; round++ {
+	for range 100 {
 		before := postCount()
 		done := make(chan struct{})
 		Post(func() { close(done) })

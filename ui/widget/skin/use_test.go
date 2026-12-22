@@ -115,15 +115,13 @@ func TestUseFromAnotherGoroutine(t *testing.T) {
 	var got ui.Theme
 	tt := themeTester(t, &got)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for range 100 {
 			Use(Calm)
 			Use(Calm) // over a skin, not only over none
 			Use(nil)
 		}
-	}()
+	})
 	for range 100 {
 		tt.Frame()
 		_ = skinhook.Get(got.Dark)
@@ -182,15 +180,13 @@ func TestUsePaletteFromAnotherGoroutine(t *testing.T) {
 	var got ui.Theme
 	tt := themeTester(t, &got)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for range 100 {
 			Use(Calm.WithPalette(Indigo))
 			Use(Calm.WithPalette(Teal))
 		}
 		Use(Calm.WithPalette(Ink))
-	}()
+	})
 	for range 100 {
 		tt.Frame()
 		_ = skinhook.Get(got.Dark)

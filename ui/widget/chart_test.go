@@ -23,7 +23,7 @@ func barChart() *ChartWidget {
 // (the description of the point under it) at each of n positions, and the
 // x of each.
 func plotValues(tt *Tester, name string, n int) (vals []string, xs []float32) {
-	for i := 0; i < n; i++ {
+	for i := range n {
 		b := tt.Find(ByLabel(name)).Bounds()
 		x := b.X + b.W*(float32(i)+0.5)/float32(n)
 		tt.MoveTo(ui.Point{X: x, Y: b.Y + b.H/2})
@@ -241,14 +241,12 @@ func TestChartPaintAndSettersFromAWorkerDoNotRace(t *testing.T) {
 	c := Chart(LineChart).SetLabels("a", "b", "c").SetSeries(ChartSeries{Values: []float64{1, 2, 3}})
 	tt := NewTester(t, c, 400, 300)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for i := 0; i < 200; i++ {
+	wg.Go(func() {
+		for i := range 200 {
 			c.SetLabels("a", "b", "c", "d").SetSeries(ChartSeries{Values: []float64{float64(i), 2, 3, 4}})
 		}
-	}()
-	for i := 0; i < 100; i++ {
+	})
+	for range 100 {
 		tt.Frame()
 		tt.Image()
 	}

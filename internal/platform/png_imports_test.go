@@ -33,7 +33,7 @@ func TestBackendsDoNotImportPNG(t *testing.T) {
 		if err != nil {
 			t.Fatalf("go list %s for %s/%s: %v", c.pkg, c.goos, c.goarch, err)
 		}
-		for _, imp := range strings.Fields(string(out)) {
+		for imp := range strings.FieldsSeq(string(out)) {
 			if imp == "image/png" {
 				t.Errorf("%s imports image/png for %s/%s", c.pkg, c.goos, c.goarch)
 			}

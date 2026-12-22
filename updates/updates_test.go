@@ -767,7 +767,7 @@ func TestPackageMygoDoesNotLinkTheUpdater(t *testing.T) {
 			t.Errorf("go list for %s/%s: %v\n%s", target[0], target[1], err, out)
 			continue
 		}
-		for _, pkg := range strings.Fields(string(out)) {
+		for pkg := range strings.FieldsSeq(string(out)) {
 			switch pkg {
 			case "github.com/egoist/mygo/updates", "github.com/egoist/mygo/internal/update", "crypto/ed25519":
 				t.Errorf("%s/%s: package mygo links %s", target[0], target[1], pkg)
