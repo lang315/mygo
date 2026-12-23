@@ -1,8 +1,10 @@
 package main
 
-import "strings"
+import (
+	"strings"
 
-import "github.com/egoist/mygo/ui/widget"
+	"github.com/egoist/mygo/ui/widget"
+)
 
 // ribbonQAT shows a ribbon with a Quick Access Toolbar, which draws in the
 // tour's header bar while this page shows, a gallery of styles, which a
