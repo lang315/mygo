@@ -140,13 +140,11 @@ func (a *app) reset() {
 func (a *app) build() {
 	a.c = ui.Current()
 	if a.stats != nil {
-		last := time.Now()
-		ui.OnFrame(func(ui.Frame) bool {
+		// The view runs once: a frame has no build to time, only when it came.
+		ui.AfterFrame(func() {
 			now := time.Now()
-			a.stats.frame(last, now)
-			last = now
+			a.stats.frame(now, now)
 			a.logStats()
-			return true
 		})
 	}
 	ui.Column().Style(s.Grow(1), s.Padding(10), s.Gap(10)).Children(func() {
