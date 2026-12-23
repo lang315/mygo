@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -10,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/skin"
 )
@@ -23,7 +21,7 @@ var (
 )
 
 // showColorDialog asks for a color starting from c; false for a cancel.
-func showColorDialog(f *widget.Form, c ui.Color) (ui.Color, bool) {
+func showColorDialog(f *widget.Form, c style.Color) (style.Color, bool) {
 	d := widget.ColorDialog().SetColor(c)
 	if !d.ShowDialog(f) {
 		return c, false

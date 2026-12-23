@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -10,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/skin"
@@ -121,18 +120,18 @@ func TestEditTabRows(t *testing.T) {
 func TestEditReachesControls(t *testing.T) {
 	tt, _ := openEdit(t)
 	tt.SetDark(false)
-	suggested := func() ui.Color {
+	suggested := func() style.Color {
 		tt.Find(widget.ByRole(ui.RoleTab).Label("Buttons and toggles")).Click()
 		b := tt.Find(widget.ByLabel("Suggested")).Bounds()
 		c := tt.Image().RGBAAt(int(b.X)+6, int(b.Y+b.H/2)) // left of the text, inside the corner
-		return ui.RGB(c.R, c.G, c.B)
+		return style.RGB(c.R, c.G, c.B)
 	}
-	if got := suggested(); got == ui.Hex("#7c3aed") {
+	if got := suggested(); got == style.Hex("#7c3aed") {
 		t.Fatalf("the Suggested button is %v before the edit", got)
 	}
 	tt.Find(widget.ByRole(ui.RoleTab).Label("Edit")).Click()
 	enter(tt, control(t, tt, "Accent.Base"), "#7c3aed")
-	if got, want := suggested(), ui.Hex("#7c3aed"); got != want {
+	if got, want := suggested(), style.Hex("#7c3aed"); got != want {
 		t.Errorf("the Suggested button paints %v, want %v", got, want)
 	}
 }
@@ -170,8 +169,8 @@ func TestEditRefusesBadValues(t *testing.T) {
 	if msg := p.errs.Error(p.rows["Text"]); !strings.Contains(msg, "Text") || !strings.Contains(msg, "#zzz") {
 		t.Errorf("error of the Text field = %q, want one naming Text and #zzz", msg)
 	}
-	if got := skin.Active().Tokens(false).Text; got != ui.Hex(calmLightText) {
-		t.Errorf("Text = %v, want the last good %v", got, ui.Hex(calmLightText))
+	if got := skin.Active().Tokens(false).Text; got != style.Hex(calmLightText) {
+		t.Errorf("Text = %v, want the last good %v", got, style.Hex(calmLightText))
 	}
 	enter(tt, text, "#000000")
 	if msg := p.errs.Error(p.rows["Text"]); msg != "" {
@@ -224,15 +223,15 @@ func TestEditAppearanceSwitch(t *testing.T) {
 // own opacity kept; a cancel changes nothing.
 func TestEditColorDialog(t *testing.T) {
 	tt, p := openEdit(t)
-	var asked ui.Color
-	answer, ok := ui.Hex("#112233"), true
-	pickColor = func(_ *widget.Form, c ui.Color) (ui.Color, bool) { asked = c; return answer, ok }
+	var asked style.Color
+	answer, ok := style.Hex("#112233"), true
+	pickColor = func(_ *widget.Form, c style.Color) (style.Color, bool) { asked = c; return answer, ok }
 	t.Cleanup(func() { pickColor = showColorDialog })
 
 	tt.SetDark(false)
 	tt.Find(widget.ByLabel("Choose Text")).Click()
-	if asked != ui.Hex(calmLightText) {
-		t.Errorf("the dialog started from %v, want %v", asked, ui.Hex(calmLightText))
+	if asked != style.Hex(calmLightText) {
+		t.Errorf("the dialog started from %v, want %v", asked, style.Hex(calmLightText))
 	}
 	if got := control(t, tt, "Text").Value(); got != "#112233" {
 		t.Errorf("Text = %q, want #112233", got)
@@ -242,7 +241,7 @@ func TestEditColorDialog(t *testing.T) {
 	}
 
 	ok = false
-	answer = ui.Hex("#445566")
+	answer = style.Hex("#445566")
 	tt.Find(widget.ByLabel("Choose Text")).Click()
 	if got := control(t, tt, "Text").Value(); got != "#112233" {
 		t.Errorf("Text = %q after a cancel, want #112233", got)
@@ -361,7 +360,7 @@ func TestEditToolStrip(t *testing.T) {
 		t.Errorf("Skin box = %q after an edit, want edited", got)
 	}
 	choose(tt, "Skin", "Edited") // the edited skin is on already: nothing resets
-	if p.ed.base != "calm" || p.ed.changed[0]["Text"] != "#000000" || skin.Active().Tokens(false).Text != ui.Hex("#000000") {
+	if p.ed.base != "calm" || p.ed.changed[0]["Text"] != "#000000" || skin.Active().Tokens(false).Text != style.Hex("#000000") {
 		t.Errorf("choosing Edited reset the editor: base %q, changed %v", p.ed.base, p.ed.changed)
 	}
 	choose(tt, "Skin", "Classic")
@@ -425,7 +424,7 @@ func TestEditOpenSaveButtons(t *testing.T) {
 	if got := control(t, tt, "Skin name").Value(); got != "Brand" {
 		t.Errorf("name = %q after Open, want Brand", got)
 	}
-	if a := skin.Active(); a == nil || a.Name() != "Brand" || a.Tokens(false).Background != ui.Hex("#fffaf0") {
+	if a := skin.Active(); a == nil || a.Name() != "Brand" || a.Tokens(false).Background != style.Hex("#fffaf0") {
 		t.Errorf("the skin in use after Open is not Brand")
 	}
 
