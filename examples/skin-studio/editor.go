@@ -226,7 +226,7 @@ var colorType = reflect.TypeFor[style.Color]()
 // leafAt returns the leaf of the struct v at path, an error naming the path
 // for one that is not a leaf of it.
 func leafAt(v reflect.Value, path string) (reflect.Value, error) {
-	for _, part := range strings.Split(path, ".") {
+	for part := range strings.SplitSeq(path, ".") {
 		switch {
 		case v.Type() == colorType:
 			return v, fmt.Errorf("%s: no field %q: a color is one value", path, part)
