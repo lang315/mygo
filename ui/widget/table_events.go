@@ -203,6 +203,10 @@ func (t *DataGridViewWidget[T, K]) copyRows(rows []int) string {
 func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 	mu.Lock()
 	activate, copies, checks := t.onActivate, !t.noCopy, t.checks
+	var paste func(*gridFrame[T, K])
+	if t.cells != nil {
+		paste = t.cells.paste
+	}
 	shortcuts, menu, menuFunc := t.shortcuts, t.menu, t.menuFunc
 	mu.Unlock()
 	rows := f.tb.Rows
@@ -219,6 +223,10 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 	if copies {
 		commands = append(commands, "copy")
 		rows.OnShortcut(ui.Cmd, ui.KeyC, func() { t.copyChosen(f.c) })
+	}
+	if paste != nil {
+		commands = append(commands, "paste")
+		rows.OnShortcut(ui.Cmd, ui.KeyV, func() { paste(f) })
 	}
 	rows.EditCommands(commands...)
 	for _, sc := range shortcuts { // before ui's keys and the grid's

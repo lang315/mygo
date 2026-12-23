@@ -18,6 +18,9 @@ type cellChoosing[T any, K comparable] struct {
 	// copy returns the cells of the block in the lines rows of those f shows as
 	// text. Under mu.
 	copy func(f *gridFrame[T, K], rows []int) string
+	// paste writes what is on the clipboard in the block, nil without
+	// PasteCells. On the window's thread, without mu.
+	paste func(f *gridFrame[T, K])
 
 	// shown is the block's columns in ui, on the window's thread, and block the
 	// grid's, under mu.
@@ -34,8 +37,8 @@ type cellChoosing[T any, K comparable] struct {
 // edit (EditColumn), is the one the block was last extended to.
 //
 // Ctrl+C and the Edit menu's Copy copy the block as Excel does: the cells of a
-// row apart by tabs, a row a line, a cell holding a tab, a line break or a quote
-// in quotes. A CopyFunc still decides what is copied.
+// row apart by tabs, a row a line, a cell holding a tab or a line break, or beginning
+// with a quote, in quotes. A CopyFunc still decides what is copied.
 //
 // Calling it is also what links its code into the program, as with EditColumn.
 func (t *DataGridViewWidget[T, K]) SelectCells() *DataGridViewWidget[T, K] {
@@ -111,7 +114,8 @@ func (t *DataGridViewWidget[T, K]) copyCells(f *gridFrame[T, K], rows []int) str
 }
 
 // cellsText returns cells as the text a spreadsheet copies: the cells of a row
-// apart by tabs, a row a line, a cell holding either or a quote in quotes.
+// apart by tabs, a row a line, a cell holding either, or beginning with a quote,
+// in quotes.
 func cellsText(cells [][]string) string {
 	var b strings.Builder
 	for i, row := range cells {
@@ -122,7 +126,7 @@ func cellsText(cells [][]string) string {
 			if j > 0 {
 				b.WriteByte('\t')
 			}
-			if strings.ContainsAny(s, "\t\r\n\"") {
+			if strings.ContainsAny(s, "\t\r\n") || strings.HasPrefix(s, `"`) {
 				s = `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 			}
 			b.WriteString(s)
