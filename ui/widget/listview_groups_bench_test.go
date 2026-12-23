@@ -37,6 +37,7 @@ func benchListViewGroups(b *testing.B, n int) {
 				})
 			}
 			tt := ui.NewTester(content(lv), 1280, 800)
+			b.Cleanup(tt.Close)
 			for range 3 {
 				tt.Frame()
 			}

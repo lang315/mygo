@@ -22,6 +22,7 @@ func BenchmarkTableEdit(b *testing.B) {
 			tb.EditColumn("Name", CellEditor[acct]{Set: func(a *acct, s string) { a.name = s }})
 		}
 		tt := ui.NewTester(content(tb), 1280, 800)
+		b.Cleanup(tt.Close)
 		for range 3 {
 			tt.Frame()
 		}
