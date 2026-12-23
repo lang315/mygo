@@ -244,16 +244,17 @@ func TestNilCommandBufferAndEncoderAfterChecked(t *testing.T) {
 	})
 
 	t.Run("nil_render_encoder_finishPending", func(t *testing.T) {
+		// Put back last, as in TestSetLayerOpaqueWaitsForPresenter.
+		origNext := nextDrawable
+		defer func() { nextDrawable = origNext }()
 		r, cleanup := newLayerRenderer(t)
 		defer cleanup()
 
 		posted := make(chan func(), 4)
 		r.SetPost(func(fn func()) { posted <- fn })
 		gate := make(chan struct{})
-		origNext := nextDrawable
 		nextDrawable = func(l id) id { <-gate; return origNext(l) }
 		defer func() {
-			nextDrawable = origNext
 			select {
 			case <-gate:
 			default:
@@ -334,19 +335,21 @@ func TestSetLayerOpaqueWaitsForPresenter(t *testing.T) {
 	defer func(on bool) { withTransactions = on }(withTransactions)
 	withTransactions = false
 
+	// Put the hook back only after cleanup has stopped the presenter, whose
+	// goroutine reads it: deferred first, it runs last.
+	origNext := nextDrawable
+	defer func() { nextDrawable = origNext }()
 	r, cleanup := newLayerRenderer(t)
 	defer cleanup()
 
 	gate := make(chan struct{})
 	inFetch := make(chan struct{}, 8)
-	origNext := nextDrawable
 	nextDrawable = func(l id) id {
 		inFetch <- struct{}{}
 		<-gate
 		return origNext(l)
 	}
 	defer func() {
-		nextDrawable = origNext
 		select {
 		case <-gate:
 		default:
