@@ -39,3 +39,15 @@ func TestParseHTMLWordListLevelBound(t *testing.T) {
 		t.Fatalf("indent %d", got)
 	}
 }
+
+// Markers number in other ways than "1." and "a)".
+func TestParseHTMLWordNumberMarkers(t *testing.T) {
+	for marker, want := range map[string]ListKind{
+		"a/": Numbers, "(b)": Numbers, "一、": Numbers, "①": Numbers, "12": Numbers,
+		"o": Bullets, "§": Bullets, "-": Bullets, "ü": Bullets,
+	} {
+		if got := ParseHTML(wordItem(1, marker, "x")).ParagraphStyleAt(0).List; got != want {
+			t.Errorf("the marker %q makes a list %v, want %v", marker, got, want)
+		}
+	}
+}

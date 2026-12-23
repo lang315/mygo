@@ -760,8 +760,8 @@ func wordMarker(n *xhtml.Node) bool {
 }
 
 // wordKind returns the kind of the list the paragraph n of Word is in, by
-// its marker: numbers are digits or letters closed by a mark, as "1." or
-// "a)", anything else a bullet, as "·" or "o".
+// its marker: numbers are digits or letters with a mark, as "1.", "a)" or
+// "a/", anything else a bullet, as "·" or "o".
 func wordKind(n *xhtml.Node) ListKind {
 	for c := range n.Descendants() {
 		if c.Type != xhtml.ElementNode || !wordMarker(c) {
@@ -774,7 +774,7 @@ func wordKind(n *xhtml.Node) ListKind {
 			}
 		}
 		m := strings.TrimSpace(s.String())
-		if strings.ContainsFunc(m, unicode.IsDigit) || strings.ContainsFunc(m, unicode.IsLetter) && strings.ContainsAny(m, ".)") {
+		if strings.ContainsFunc(m, unicode.IsNumber) || strings.ContainsFunc(m, unicode.IsLetter) && strings.ContainsFunc(m, unicode.IsPunct) {
 			return Numbers
 		}
 		break
