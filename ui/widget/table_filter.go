@@ -18,10 +18,16 @@ type ColumnFilter struct {
 	// Values, when not nil, keeps only the rows whose cell Text is one of
 	// them; an empty, non-nil Values keeps none.
 	Values []string
+	// From and To keep the rows whose value in a column with a RangeFilter
+	// is From or more, and To or less, as its compare reads them; "" leaves
+	// that end open.
+	From, To string
 }
 
 // isZero reports whether f filters nothing.
-func (f ColumnFilter) isZero() bool { return f.Contains == "" && f.Values == nil }
+func (f ColumnFilter) isZero() bool {
+	return f.Contains == "" && f.Values == nil && f.From == "" && f.To == ""
+}
 
 // clone returns a copy of f whose Values the caller's slice does not share,
 // nil staying nil and empty staying empty.
@@ -34,7 +40,7 @@ func (f ColumnFilter) clone() ColumnFilter {
 
 // sameFilter reports whether a and b filter the same rows.
 func sameFilter(a, b ColumnFilter) bool {
-	return a.Contains == b.Contains && (a.Values == nil) == (b.Values == nil) && slices.Equal(a.Values, b.Values)
+	return a.Contains == b.Contains && a.From == b.From && a.To == b.To && (a.Values == nil) == (b.Values == nil) && slices.Equal(a.Values, b.Values)
 }
 
 // filterListCap is how many distinct values a filter drop-down lists.
@@ -220,6 +226,11 @@ func (t *DataGridViewWidget[T, K]) withColumns(search func(*T) bool) func(*T) bo
 		if k := t.keepFilter(i, f); k != nil {
 			keeps = append(keeps, k)
 		}
+		if t.ranges != nil && t.ranges[i] != nil {
+			if k := t.ranges[i].keep(f); k != nil {
+				keeps = append(keeps, k)
+			}
+		}
 	}
 	if len(keeps) == 0 {
 		return search
@@ -255,6 +266,16 @@ func (t *DataGridViewWidget[T, K]) keepFilter(i int, f ColumnFilter) func(*T) bo
 		}
 		return contains == nil || contains(r)
 	}
+}
+
+// filtering reports whether column i has a filter: From and To are one only
+// with a RangeFilter. Under mu.
+func (t *DataGridViewWidget[T, K]) filtering(i int) bool {
+	f := t.fl().cols[i]
+	if t.ranges == nil || t.ranges[i] == nil {
+		f.From, f.To = "", ""
+	}
+	return !f.isZero()
 }
 
 // filterHeader adds the filters' part to the header cell of column ci: a
@@ -309,7 +330,7 @@ func funnelIcons() [2]*ui.SVG {
 func (f *gridFrame[T, K]) funnel(fl *gridFilters, ci int) {
 	t, th := f.t, f.c.Theme()
 	open := ui.NewSignal(false)
-	filtered := read(&t.core, func() bool { return !fl.cols[ci].isZero() })
+	filtered := read(&t.core, func() bool { return t.filtering(ci) })
 	b := ui.ButtonBase().Label("Filter "+t.cols[ci].Title).Checked(filtered).
 		Style(style.Padding(th.Space(0.5)), style.Radius(th.Radius), style.Hover(style.Background(th.Text.Alpha(0.12)))).
 		OnClick(func() {
@@ -363,7 +384,11 @@ func (t *DataGridViewWidget[T, K]) listValues(fl *gridFilters, ci int) {
 func (f *gridFrame[T, K]) dropDown(fl *gridFilters, ci int) {
 	t, th := f.t, f.c.Theme()
 	mu.Lock()
-	vals, capped, contains := fl.vals, fl.capped, ui.NewSignal(fl.cols[ci].Contains)
+	vals, capped, cur := fl.vals, fl.capped, fl.cols[ci]
+	var rg *gridRange[T]
+	if t.ranges != nil {
+		rg = t.ranges[ci]
+	}
 	mu.Unlock()
 	all := ui.NewSignal(0) // moves as the buttons check every value
 	checkAll := func() {
@@ -375,10 +400,17 @@ func (f *gridFrame[T, K]) dropDown(fl *gridFilters, ci int) {
 		bump(all)
 	}
 	ui.Column().Style(style.Gap(th.Space(1.5)), style.Padding(th.Space(2))).Children(func() {
-		ui.TextInput(contains).Placeholder("Contains").OnChange(func() {
-			s := contains.Peek()
-			Post(func() { t.userContains(ci, s, true) })
-		}).Label("Contains").Style(style.Width(220))
+		var clearText func()
+		if rg != nil {
+			clearText = rg.fields(cur)
+		} else {
+			contains := ui.NewSignal(cur.Contains)
+			ui.TextInput(contains).Placeholder("Contains").OnChange(func() {
+				s := contains.Peek()
+				Post(func() { t.userContains(ci, s, true) })
+			}).Label("Contains").Style(style.Width(220))
+			clearText = func() { contains.Set("") }
+		}
 		ui.Row().Style(style.Gap(th.Space(1.5))).Children(func() {
 			ui.Button("Select all").OnClick(func() {
 				checkAll()
@@ -386,7 +418,7 @@ func (f *gridFrame[T, K]) dropDown(fl *gridFilters, ci int) {
 			})
 			ui.Button("Clear").OnClick(func() {
 				checkAll()
-				contains.Set("")
+				clearText()
 				Post(func() { t.userFilter(ci, ColumnFilter{}, true) })
 			})
 		})
@@ -503,7 +535,12 @@ func (t *DataGridViewWidget[T, K]) userFilters(on, clear bool) {
 func (t *DataGridViewWidget[T, K]) filterPanel(fl *gridFilters) {
 	th := ui.Current().Theme()
 	filtered := read(&t.core, func() bool {
-		return slices.ContainsFunc(fl.cols, func(f ColumnFilter) bool { return !f.isZero() })
+		for i := range fl.cols {
+			if t.filtering(i) {
+				return true
+			}
+		}
+		return false
 	})
 	text := read(&t.core, t.filterText)
 	applied := ui.NewMemo(read(&t.core, func() bool { return !fl.off }))
@@ -536,6 +573,11 @@ func (t *DataGridViewWidget[T, K]) filterText() string {
 				vals = strings.Join(f.Values, ", ")
 			}
 			parts = append(parts, title+" is "+vals)
+		}
+		if t.ranges != nil && t.ranges[i] != nil {
+			if s := t.ranges[i].text(title, f); s != "" {
+				parts = append(parts, s)
+			}
 		}
 	}
 	return strings.Join(parts, " and ")

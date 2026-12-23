@@ -765,7 +765,7 @@ func TestFilterOffIsUnchanged(t *testing.T) {
 	if off.filterHead != nil || off.tallHead || off.filterStrip != nil || off.filter != nil {
 		t.Fatal("a grid with its filters off keeps a hook or a filter")
 	}
-	if plain.flAny != nil || plain.withFilters != nil {
+	if plain.flAny != nil || plain.withFilters != nil || plain.ranges != nil || plain.rangeCheck != nil {
 		t.Fatal("a grid never filtered made its filters")
 	}
 }

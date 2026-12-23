@@ -1097,6 +1097,31 @@ t = widget.DataGridView(key, name, kind).
 - A grid that never calls them builds and allocates what it did; a frame at
   rest with them on allocates nothing more.
 
+A range filter keeps the rows from one value to another. The app reads what
+the user types, so numbers and dates are written its way:
+
+```go
+widget.DataGridView(key, qty).
+	SetFilterDropDowns(true). // Qty's has From and To
+	RangeFilter("Qty", func(it *Item, bound string) (int, bool) {
+		v, err := strconv.ParseFloat(strings.Replace(bound, ",", ".", 1), 64) // "1,5" too
+		return cmp.Compare(it.Qty, v), err == nil
+	}).
+	SetColumnFilter("Qty", widget.ColumnFilter{From: "10", To: "20"})
+```
+
+- `RangeFilter(title, compare)` filters the column by `ColumnFilter.From` and
+  `To`: `From <= value <= To`, an empty one leaving that end open. On a column
+  without it they filter nothing.
+- `compare` says how a row's value compares with a bound, as
+  `cmp.Compare(value, bound)`, and returns false for what it cannot compare.
+  A bound that no row can compare with is no value: it filters nothing and its
+  field shows an error. With a good bound set, the rows that cannot compare,
+  those with no value, are left out.
+- The column's drop-down has From and To fields in place of Contains; the auto
+  filter row keeps its Contains field. The filter panel says `Qty from 10 to
+  20`.
+
 Exporting what the grid shows, as CSV or an Excel workbook:
 
 ```go

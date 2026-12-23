@@ -1,7 +1,10 @@
 package widget_test
 
 import (
+	"cmp"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui/widget"
 )
@@ -24,4 +27,22 @@ func ExampleDataGridViewWidget_SetColumnFilter() {
 		SetFilterPanel(true).     // the filters as text under the table, while any is set
 		SetColumnFilter("Kind", widget.ColumnFilter{Values: []string{"Doc", "Sheet"}}).
 		OnFilterChange(func() { save(t.ColumnFilter("Kind")) }) // the user's changes only
+}
+
+// The snippet of the range filter in docs/ui/widget.md, which must compile.
+func ExampleDataGridViewWidget_RangeFilter() {
+	type Item struct {
+		ID  int
+		Qty float64
+	}
+	key := func(it *Item) int { return it.ID }
+	qty := widget.Column[Item]{Title: "Qty", Text: func(it *Item) string { return fmt.Sprint(it.Qty) }, Filterable: true}
+
+	widget.DataGridView(key, qty).
+		SetFilterDropDowns(true). // Qty's has From and To
+		RangeFilter("Qty", func(it *Item, bound string) (int, bool) {
+			v, err := strconv.ParseFloat(strings.Replace(bound, ",", ".", 1), 64) // "1,5" too
+			return cmp.Compare(it.Qty, v), err == nil
+		}).
+		SetColumnFilter("Qty", widget.ColumnFilter{From: "10", To: "20"})
 }
