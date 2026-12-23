@@ -572,6 +572,7 @@ func BenchmarkTableLiveUpdates(b *testing.B) {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
 			tb := testTable(manyAccts(n)...).CheckboxColumn().IndexColumn()
 			tt := ui.NewTester(content(tb), 1280, 800)
+			b.Cleanup(tt.Close)
 			tt.Frame()
 			if err := tt.Click("Score"); err != nil {
 				b.Fatal(err)
@@ -601,6 +602,7 @@ func BenchmarkTableCheckedLarge(b *testing.B) {
 	setup := func(b *testing.B) (*DataGridViewWidget[acct, int], *ui.Tester) {
 		tb := testTable(rows...).CheckboxColumn()
 		tt := ui.NewTester(content(tb), 1280, 800)
+		b.Cleanup(tt.Close)
 		tb.SetChecked(all, true)
 		tt.Frame()
 		return tb, tt
@@ -819,6 +821,7 @@ func TestCheckedFewKeysKeepTheOrderShown(t *testing.T) {
 func BenchmarkTableSelectedLateKey(b *testing.B) {
 	tb := testTable(manyAccts(1_000_000)...).CheckboxColumn()
 	tt := ui.NewTester(content(tb), 1280, 800)
+	b.Cleanup(tt.Close)
 	for range 2 {
 		if err := tt.Click("Name"); err != nil { // ascending, then descending
 			b.Fatal(err)
@@ -985,6 +988,7 @@ func BenchmarkTableFrames100k(b *testing.B) {
 	setup := func(b *testing.B) (*DataGridViewWidget[acct, int], *ui.Tester) {
 		tb := testTable(manyAccts(n)...).CheckboxColumn().IndexColumn()
 		tt := ui.NewTester(content(tb), 1280, 800)
+		b.Cleanup(tt.Close)
 		for range 3 {
 			tt.Frame()
 		}

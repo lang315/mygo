@@ -208,6 +208,7 @@ func BenchmarkTableSpansFrame(b *testing.B) {
 			col := Column[acct]{Title: "Name", Text: func(a *acct) string { return a.name }, Width: 300, Sortable: true, Spans: c.spans}
 			tb := DataGridView(func(a *acct) int { return a.id }, col).CheckboxColumn().SetRows(rows)
 			tt := ui.NewTester(content(tb), 400, 600)
+			b.Cleanup(tt.Close)
 			if c.all {
 				if err := tt.Click(rows[0].name); err != nil {
 					b.Fatal(err)

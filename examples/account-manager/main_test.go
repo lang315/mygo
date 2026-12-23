@@ -299,6 +299,7 @@ func BenchmarkLiveUpdates(b *testing.B) {
 					a := newApp(n)
 					a.table.SetSort(ui.SortOrder{Column: sorted})
 					tt := ui.NewTester(a.build, 1280, 800)
+					b.Cleanup(tt.Close)
 					rnd := rand.New(rand.NewPCG(1, 2))
 					now := time.Now()
 					r := &runner{done: make(chan struct{})}
@@ -322,6 +323,7 @@ func BenchmarkSearch(b *testing.B) {
 	a := newApp(1_000_000)
 	a.table.SetSort(ui.SortOrder{Column: "Bạn bè"})
 	tt := ui.NewTester(a.build, 1280, 800)
+	b.Cleanup(tt.Close)
 	on := false
 	for b.Loop() {
 		if on = !on; on {
@@ -381,6 +383,7 @@ func BenchmarkSearchStatus(b *testing.B) {
 	a.table.SetSort(ui.SortOrder{Column: "Bạn bè"})
 	a.column.Set("Trạng thái")
 	tt := ui.NewTester(a.build, 1280, 800)
+	b.Cleanup(tt.Close)
 	on := false
 	for b.Loop() {
 		if on = !on; on {

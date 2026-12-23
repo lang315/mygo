@@ -274,6 +274,7 @@ func BenchmarkRowSourceUpdate(b *testing.B) {
 				}
 			}
 			tt := ui.NewTester(content(shown), 1280, 800)
+			b.Cleanup(tt.Close)
 			tt.Frame()
 			if err := tt.Click("Name"); err != nil { // sorted: updates place the row again
 				b.Fatal(err)

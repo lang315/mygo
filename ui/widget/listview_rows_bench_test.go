@@ -17,6 +17,7 @@ func BenchmarkListViewRows(b *testing.B) {
 				b.Run(fmt.Sprintf("%d/%s/%s", n, m.name, phase), func(b *testing.B) {
 					r := newRowsView(n, m.mode)
 					tt := ui.NewTester(content(r.lv), 1280, 800)
+					b.Cleanup(tt.Close)
 					for range 4 {
 						tt.Frame()
 					}

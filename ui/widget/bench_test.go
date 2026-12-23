@@ -71,6 +71,7 @@ func BenchmarkWidgetFrame(b *testing.B) {
 					box.Add(w)
 				}
 				tt := ui.NewTester(content(ScrollPanel(box)), 1280, 800)
+				b.Cleanup(tt.Close)
 				for range 10 {
 					tt.Frame()
 				}

@@ -27,6 +27,7 @@ func BenchmarkListViewDetailsCheckAll1M(b *testing.B) {
 				lv.SetGroupBy(kindOf)
 			}
 			tt := ui.NewTester(content(lv), 1280, 800)
+			b.Cleanup(tt.Close)
 			for range 3 {
 				tt.Frame()
 			}
@@ -71,6 +72,7 @@ func BenchmarkListViewDetailsGroups1M(b *testing.B) {
 				lv.SetGroupBy(kindOf)
 			}
 			tt := ui.NewTester(content(lv), 1280, 800)
+			b.Cleanup(tt.Close)
 			for range 3 {
 				tt.Frame()
 			}
