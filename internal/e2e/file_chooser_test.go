@@ -215,6 +215,8 @@ func TestWebViewFileChooser(t *testing.T) {
 	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadURL(srv.URL)
 	waitForPage(t, v.Page(), "window.fcReady")
+	// The page loads before the view has its place, where a click reaches it.
+	waitForPage(t, v.Page(), "innerWidth > 200 && innerHeight > 60")
 
 	off := v.Page().OnFileChooser(func(fc *mygo.FileChooser) {
 		if fc.Page() != v.Page() {
