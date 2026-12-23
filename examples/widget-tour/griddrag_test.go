@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -7,26 +5,25 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget"
 )
 
 // dragText drags the text from onto the text to, letting go just above its
 // bottom edge.
-func dragText(t *testing.T, tt *ui.Tester, from, to string) {
+func dragText(t *testing.T, tt *widget.Tester, from, to string) {
 	t.Helper()
-	a, ok := tt.Find(from)
-	b, ok2 := tt.Find(to)
+	a, ok := tt.Tester.Find(from)
+	b, ok2 := tt.Tester.Find(to)
 	if !ok || !ok2 {
 		t.Fatalf("no %q or %q in %q", from, to, tt.Texts())
 	}
-	ax, ay := a.X+a.W/2, a.Y+a.H/2
-	bx, by := b.X+b.W/2, b.Y+b.H-1
-	tt.Press(ax, ay)
+	p0, p1 := a.Center(), ui.Point{X: b.X + b.W/2, Y: b.Y + b.H - 1}
+	tt.Press(p0, 0)
 	for i := 1; i <= 4; i++ {
 		f := float32(i) / 4
-		tt.Move(ax+(bx-ax)*f, ay+(by-ay)*f)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: p0.X + (p1.X-p0.X)*f, Y: p0.Y + (p1.Y-p0.Y)*f})
 	}
-	tt.Release(bx, by)
+	tt.Release(p1)
 	settle(tt)
 	settle(tt)
 }

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -45,7 +43,7 @@ func TestTourTableStatusHint(t *testing.T) {
 	if cell.W == 0 {
 		t.Fatal("no Status cell")
 	}
-	tt.Move(cell.X+cell.W/2, cell.Y+cell.H/2)
+	tt.MoveTo(cell.Center())
 	tt.Advance(time.Second)
 	tt.Frame()
 	if !tt.HasText("The last check of acct000000 passed") {
@@ -57,7 +55,7 @@ func TestTourTableStatusHint(t *testing.T) {
 // narrows to its few digits, and Name moves left.
 func TestTourTableBestFit(t *testing.T) {
 	tt := tourTableTab(t)
-	before, ok := tt.Find("Name")
+	before, ok := tt.Tester.Find("Name")
 	if !ok {
 		t.Fatal("no Name header")
 	}
@@ -66,7 +64,7 @@ func TestTourTableBestFit(t *testing.T) {
 	}
 	settle(tt)
 	tt.Frame()
-	after, _ := tt.Find("Name")
+	after, _ := tt.Tester.Find("Name")
 	if after.X >= before.X-10 {
 		t.Fatalf("the Name header at %v, before Best fit at %v: ID not fitted", after.X, before.X)
 	}

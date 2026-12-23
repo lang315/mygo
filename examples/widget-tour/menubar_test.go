@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -21,7 +19,7 @@ func TestTourMenuBarPicksFromASubmenu(t *testing.T) {
 	// While File shows, Help is a hover away.
 	tt.Find(widget.ByRole(ui.RoleMenuItem).Label("File")).Click()
 	r := tt.Find(widget.ByRole(ui.RoleMenuItem).Label("Help")).Bounds()
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(r.Center())
 	tt.Settle()
 	tt.Find(widget.ByRole(ui.RoleMenuItem).Label("About")).Click()
 	if !tt.Has(widget.ByLabel("Picked About")) {

@@ -1,12 +1,10 @@
-//go:build widget_unported
-
 package main
 
 import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget"
 )
 
@@ -46,7 +44,7 @@ func navigation() widget.Control {
 
 	tint := widget.Label("Tint #3b82f6")
 	var color *widget.ColorEditWidget
-	color = widget.ColorEdit().SetColor(ui.Hex("#3b82f6")).OnChange(func() {
+	color = widget.ColorEdit().SetColor(style.Hex("#3b82f6")).OnChange(func() {
 		c := color.Color()
 		tint.SetText(fmt.Sprintf("Tint #%02x%02x%02x", c.R, c.G, c.B))
 	})
