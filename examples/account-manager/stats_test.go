@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -52,7 +50,7 @@ func TestStatsLine(t *testing.T) {
 		t.Fatalf("line\n%q\nwant it to start\n%q", line, want)
 	}
 	// The next second starts afresh.
-	a.table.Sort = ui.SortOrder{Column: "Bạn bè", Descending: true}
+	a.table.SetSort(ui.SortOrder{Column: "Bạn bè", Descending: true})
 	line = s.flush(t0.Add(2*time.Second), a)
 	if !strings.Contains(line, `t=2s rows=10 shown=10 sort="Bạn bè↓" updates=0/s batches=0 apply_max=0.0ms frames=0 `) {
 		t.Fatalf("second line %q", line)

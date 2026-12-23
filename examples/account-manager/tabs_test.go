@@ -1,13 +1,15 @@
-//go:build widget_unported
-
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
 
 func TestTabsShowTheirColumns(t *testing.T) {
 	a := newApp(1000)
 	tt := newTester(t, a)
-	tt.SetSize(3200, 800)
+	tt.Resize(3200, 800)
 	tt.Frame()
 	tt.want("Mật khẩu")
 	if tt.HasText("TKQC") {
@@ -44,17 +46,17 @@ func TestSearchIsKeptPerTab(t *testing.T) {
 	a := newApp(1000)
 	tt := newTester(t, a)
 	uid := a.s.accounts[7].UID
-	a.keyword = uid
+	a.keyword.Set(uid)
 	tt.do(tt.Click("Tìm kiếm"))
 	tt.want("Tổng số dòng: 1")
 	tt.do(tt.Click("Ads"))
-	if a.keyword != "" || a.column != "UID" {
-		t.Fatalf("the Ads tab shows the search %q in %q of the first tab", a.keyword, a.column)
+	if a.keyword.Peek() != "" || a.column.Peek() != "UID" {
+		t.Fatalf("the Ads tab shows the search %q in %q of the first tab", a.keyword.Peek(), a.column.Peek())
 	}
 	tt.want("Tổng số dòng: 1000")
 	tt.do(tt.Click("Tài khoản"))
-	if a.keyword != uid {
-		t.Fatalf("the search typed in the first tab is %q after a switch back, want %q", a.keyword, uid)
+	if a.keyword.Peek() != uid {
+		t.Fatalf("the search typed in the first tab is %q after a switch back, want %q", a.keyword.Peek(), uid)
 	}
 	tt.want("Tổng số dòng: 1")
 }
@@ -136,7 +138,7 @@ func TestForgetDropsTheKeysOfEveryTab(t *testing.T) {
 func TestSwitchingTabsAt100kRows(t *testing.T) {
 	a := newApp(100_000)
 	tt := newTester(t, a)
-	tt.SetSize(3200, 800)
+	tt.Resize(3200, 800)
 	for _, label := range []string{"Ads", "Email", "Tài khoản", "Ads"} {
 		tt.do(tt.Click(label))
 		tt.want("Tổng số dòng: 100000")
@@ -156,7 +158,7 @@ func TestEachTabOpensUnscrolled(t *testing.T) {
 		t.Fatal("no UID header on the Email tab")
 	}
 	tt.do(tt.Click("Tài khoản"))
-	tt.Scroll(600, 400, 800, 0)
+	tt.Scroll(ui.Point{X: 600, Y: 400}, 800, 0)
 	tt.Frame()
 	if now, _ := tt.Find("UID"); now.X >= home.X {
 		t.Fatalf("the first tab did not scroll sideways: UID header at %v, was %v", now.X, home.X)
