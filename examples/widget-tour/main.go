@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 // Widget-tour shows every widget of package ui/widget, by tab.
 package main
 
@@ -23,6 +21,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/egoist/mygo/ui/widget"
@@ -184,7 +183,7 @@ func dialogs(w *widget.Form) widget.Control {
 				show("Custom dialog closed")
 			}),
 			widget.Button("Color dialog").OnClick(func() {
-				cd := widget.ColorDialog().SetColor(ui.Hex("#2563eb"))
+				cd := widget.ColorDialog().SetColor(style.Hex("#2563eb"))
 				ok := cd.ShowDialog(w)
 				show("ColorDialog: %v %v", cd.Color(), ok)
 			}),
@@ -208,7 +207,7 @@ func dialogs(w *widget.Form) widget.Control {
 				widget.MenuItem{},
 				widget.MenuItem{Text: "More", Children: []widget.MenuItem{{Text: "Size", OnClick: func() { show("Sort by size") }}}},
 			),
-			widget.Label("Right-click me").Padding(2).Border(1, ui.RGB(160, 160, 160)).Radius(1).ContextMenu(
+			widget.Label("Right-click me").Padding(2).Border(1, style.RGB(160, 160, 160)).Radius(1).ContextMenu(
 				widget.MenuItem{Text: "Copy", Icon: lucide(lucideIcons[0]), OnClick: func() { widget.Clipboard.SetText("Right-click me"); show("Copied") }},
 				widget.MenuItem{Text: "Delete…", Icon: lucide(lucideIcons[2]), OnClick: func() { show("Delete: %v", widget.Confirm(w, widget.Warning, "Delete?", "")) }},
 			),
@@ -261,7 +260,7 @@ func extras() widget.Control {
 		icons,
 		widget.Button("With an icon").SetIcon(lucide(lucideIcons[0])),
 		widget.HBox(8).Add(widget.PictureBox(swatch(color.RGBA{230, 80, 60, 255}), 48, 48), widget.PictureBox(swatch(color.RGBA{60, 120, 230, 255}), 96, 48)),
-		widget.Label("").Rich(ui.Span{Text: "Rich text: "}, ui.Span{Text: "bold", Weight: 700}, ui.Span{Text: ", "}, ui.Span{Text: "italic", Italic: true}),
+		widget.Label("").Rich(ui.Span{Text: "Rich text: "}, ui.Span{Text: "bold", Style: style.FontWeight(700)}, ui.Span{Text: ", "}, ui.Span{Text: "italic", Style: style.Italic(true)}),
 		widget.HBox(8).Add(widget.Label("Sectioned combo").VAlign(widget.Center), widget.ComboBox().
 			AddSection("Fruits", swatch(color.RGBA{230, 160, 40, 255}), widget.Option{Value: "apple", Text: "Apple"}, widget.Option{Value: "pear", Text: "Pear"}).
 			AddSection("Vegetables", swatch(color.RGBA{60, 160, 80, 255}), widget.Option{Value: "kale", Text: "Kale"})),
@@ -339,7 +338,7 @@ func layout() widget.Control {
 		widget.Label("Align(Center)").Align(widget.Center),
 		widget.Label("Align(End)").Align(widget.End),
 		widget.Label("Muted, italic, mono").Muted().Italic().Mono(),
-		widget.Label("Padding(2), border, radius").Padding(2).Border(1, ui.RGB(160, 160, 160)).Radius(1).Align(widget.Start),
+		widget.Label("Padding(2), border, radius").Padding(2).Border(1, style.RGB(160, 160, 160)).Radius(1).Align(widget.Start),
 		widget.ButtonBox().Add(widget.Button("Cancel"), widget.Button("Delete").Destructive(), widget.Button("Save").Suggested()),
 		widget.Separator(),
 		widget.Label("Fields").TextSize(widget.XL).Bold(),
@@ -451,8 +450,8 @@ func values() widget.Control {
 // dragRow is a drag source and a drop zone: drag the chip onto the zone, or
 // drop files on it.
 func dragRow() widget.Control {
-	chip := widget.Label("Drag me").Padding(8).Border(1, ui.RGB(160, 160, 160)).Radius(1).DragSource("a chip")
-	zone := widget.Label("Drop here").Padding(16).Border(1, ui.RGB(160, 160, 160)).Radius(1)
+	chip := widget.Label("Drag me").Padding(8).Border(1, style.RGB(160, 160, 160)).Radius(1).DragSource("a chip")
+	zone := widget.Label("Drop here").Padding(16).Border(1, style.RGB(160, 160, 160)).Radius(1)
 	widget.OnDragOver(zone, func(over bool, _ string) {
 		if over {
 			zone.SetText("Let go")
@@ -575,11 +574,11 @@ func table() widget.Control {
 	for i := range rows {
 		rows[i] = account{i, fmt.Sprintf("acct%06d", i), "ok", i % 997}
 	}
-	status := func(a *account) ui.Color {
+	status := func(a *account) style.Color {
 		if a.status == "failed" {
-			return ui.RGB(220, 38, 38)
+			return style.RGB(220, 38, 38)
 		}
-		return ui.RGB(22, 163, 74)
+		return style.RGB(22, 163, 74)
 	}
 	var t *widget.DataGridViewWidget[account, int]
 	t = widget.DataGridView(func(a *account) int { return a.id },

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -11,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -79,11 +78,11 @@ var columns = []ui.TableColumn{
 	{Title: "Trạng thái", Width: 170},
 	{Title: "Cookie", Width: 240},
 	{Title: "Tên", Width: 150},
-	{Title: "Bạn bè", Width: 70, Align: ui.End},
-	{Title: "Nhóm", Width: 60, Align: ui.End},
+	{Title: "Bạn bè", Width: 70, Align: s.End},
+	{Title: "Nhóm", Width: 60, Align: s.End},
 	{Title: "Quốc Gia", Width: 80},
 	{Title: "Tài Nguyên", Width: 100},
-	{Title: "Năm tạo", Width: 70, Align: ui.End},
+	{Title: "Năm tạo", Width: 70, Align: s.End},
 	{Title: "Ngày backup", Width: 100},
 	{Title: "Ghi Chú", Width: 160},
 }
@@ -208,12 +207,12 @@ func compare() map[string]func(a, b *account) int {
 
 // dataColumns are the columns of a DataTable showing cols, as indexes of
 // allColumns: the cells, the sorts and the search read cellText.
-func dataColumns(cols []int) []ui.DataColumn[account] {
+func dataColumns(cols []int) []dataColumn {
 	sorts := compare()
-	out := make([]ui.DataColumn[account], len(cols))
+	out := make([]dataColumn, len(cols))
 	for i, col := range cols {
 		c := allColumns[col]
-		out[i] = ui.DataColumn[account]{
+		out[i] = dataColumn{
 			TableColumn: c,
 			Text:        func(a *account) string { return cellText(a, col) },
 			Compare:     sorts[c.Title],
@@ -226,16 +225,18 @@ func dataColumns(cols []int) []ui.DataColumn[account] {
 }
 
 // statusCell shows the status colored by where the account's run is.
-func statusCell(c *ui.Context, x *account) {
-	cell := ui.Text(c, x.Status).SingleLine()
-	switch x.state {
-	case running:
-		cell.TextColor(ui.RGB(250, 204, 21)).TextBackground(ui.RGB(0, 0, 0)).Bold()
-	case failed:
-		cell.TextColor(c.Theme().Danger)
-	case succeeded:
-		cell.TextColor(c.Theme().Success)
-	}
+func statusCell(row func() *account) {
+	ui.Text(func() string { return row().Status }).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+		switch row().state {
+		case running:
+			return s.Of(s.TextColor(s.RGB(250, 204, 21)), s.TextBackground(s.RGB(0, 0, 0)), s.FontWeight(s.Bold))
+		case failed:
+			return s.TextColor(s.Palette.Danger)
+		case succeeded:
+			return s.TextColor(s.Palette.Success)
+		}
+		return s.Attr{}
+	}))
 }
 
 var (

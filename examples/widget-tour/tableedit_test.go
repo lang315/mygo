@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -9,9 +7,9 @@ import (
 	"github.com/egoist/mygo/ui/widget"
 )
 
-func tourTableTab(t *testing.T) *ui.Tester {
+func tourTableTab(t *testing.T) *widget.Tester {
 	t.Helper()
-	tt := ui.NewTester(widget.View(tour(nil)), 1000, 700)
+	tt := widget.NewTester(t, tour(nil), 1000, 700)
 	tt.Frame()
 	if err := tt.Click("DataGridView"); err != nil {
 		t.Fatal(err)
@@ -22,7 +20,7 @@ func tourTableTab(t *testing.T) *ui.Tester {
 
 // settle lets the handlers the frames posted run (Enter writes through a
 // posted call), and the frames they ask for.
-func settle(tt *ui.Tester) {
+func settle(tt *widget.Tester) {
 	tt.Frame()
 	done := make(chan struct{})
 	widget.Post(func() { close(done) })

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 // Skin-studio shows every control of ui/widget in every skin, palette and
 // mode: three combo boxes in the tool strip switch them while the app runs.
 package main

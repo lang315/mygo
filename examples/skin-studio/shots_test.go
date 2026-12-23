@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -113,7 +111,7 @@ func TestShots(t *testing.T) {
 		t.Fatalf("no menu bar item File: %q", tt.Texts())
 	}
 	b := file[0].Bounds()
-	tt.Move(b.X+b.W/2, b.Y+b.H/2)
+	tt.MoveTo(b.Center())
 	write(tt, "calm-blue-light-menu-hover")
 
 	tt = open(skin.Calm, false)

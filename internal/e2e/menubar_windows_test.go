@@ -1,4 +1,4 @@
-//go:build windows && widget_unported
+//go:build windows
 
 package e2e
 
@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 )
@@ -21,19 +22,23 @@ type keyRecorder struct {
 }
 
 func (r *keyRecorder) control() *widget.CustomWidget {
-	return widget.Custom(func(c *ui.Context) ui.Element {
-		e := ui.Box(c).Size(120, 40).Focusable().Label("Recorder").HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputKeyDown {
+	return widget.Custom(func(*ui.Context) ui.Element {
+		return ui.Box().Style(style.Width(120), style.Height(40)).Focusable().Label("Recorder").
+			OnKey(func(k ui.KeyEvent) bool {
+				// A modifier alone comes with no name; taking it would keep Alt from the menu bar.
+				if k.Key == ui.KeyUnknown {
+					return false
+				}
 				r.mu.Lock()
-				r.keys = append(r.keys, ev.Key)
-				r.mu.Unlock()
-			}
-			return true
-		})
-		r.mu.Lock()
-		r.focused = e.Focused()
-		r.mu.Unlock()
-		return e
+				defer r.mu.Unlock()
+				r.keys = append(r.keys, k.Key)
+				return true
+			}).
+			OnFocus(func(on bool) {
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				r.focused = on
+			})
 	})
 }
 

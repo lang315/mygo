@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -10,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/internal/jsonlite"
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/skin"
 	"github.com/egoist/mygo/ui/widget/skin/skinfile"
 	"github.com/egoist/mygo/ui/widget/tw"
@@ -223,12 +221,12 @@ func tokenPaths() []string {
 	return out
 }
 
-var colorType = reflect.TypeFor[ui.Color]()
+var colorType = reflect.TypeFor[style.Color]()
 
 // leafAt returns the leaf of the struct v at path, an error naming the path
 // for one that is not a leaf of it.
 func leafAt(v reflect.Value, path string) (reflect.Value, error) {
-	for _, part := range strings.Split(path, ".") {
+	for part := range strings.SplitSeq(path, ".") {
 		switch {
 		case v.Type() == colorType:
 			return v, fmt.Errorf("%s: no field %q: a color is one value", path, part)
@@ -296,7 +294,7 @@ func assign(v reflect.Value, path, value string, typed bool) error {
 func leafText(v reflect.Value) string {
 	switch {
 	case v.Type() == colorType:
-		return hexText(v.Interface().(ui.Color))
+		return hexText(v.Interface().(style.Color))
 	case v.Kind() == reflect.Float32:
 		return strconv.FormatFloat(v.Float(), 'g', -1, 32)
 	case v.Kind() == reflect.Int:
@@ -308,26 +306,23 @@ func leafText(v reflect.Value) string {
 }
 
 // hexText returns c as "#rrggbb", or "#rrggbbaa" if it is not opaque.
-func hexText(c ui.Color) string {
+func hexText(c style.Color) string {
 	if c.A == 255 {
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}
 	return fmt.Sprintf("#%02x%02x%02x%02x", c.R, c.G, c.B, c.A)
 }
 
-// parseColor reads "#rrggbb" or "#rrggbbaa".
-func parseColor(s string) (ui.Color, bool) {
+// parseColor reads "#rrggbb" or "#rrggbbaa". "#00000000" is the zero Color, a
+// token left unset, as hexText writes it: the editor has no text apart from
+// an explicit Transparent.
+func parseColor(s string) (style.Color, bool) {
 	if len(s) != 7 && len(s) != 9 || s[0] != '#' {
-		return ui.Color{}, false
+		return style.Color{}, false
 	}
-	var b [4]byte
-	b[3] = 255
-	for i := range (len(s) - 1) / 2 {
-		n, err := strconv.ParseUint(s[1+2*i:3+2*i], 16, 8)
-		if err != nil {
-			return ui.Color{}, false
-		}
-		b[i] = byte(n)
+	c, err := style.ParseHex(s)
+	if c == style.Transparent {
+		c = style.Color{}
 	}
-	return ui.Color{R: b[0], G: b[1], B: b[2], A: b[3]}, true
+	return c, err == nil
 }

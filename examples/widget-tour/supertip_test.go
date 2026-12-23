@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -16,7 +14,7 @@ func TestTourSuperTip(t *testing.T) {
 	tt := widget.NewTester(t, tour(nil), 1100, 1800)
 	tt.Find(widget.ByLabel("Inputs")).Click()
 	b := tt.Find(widget.ByRole(ui.RoleButton).Label("Count in the background")).Bounds()
-	tt.Move(b.X+b.W/2, b.Y+b.H/2)
+	tt.MoveTo(b.Center())
 	tt.Advance(time.Second)
 	tt.Frame()
 	for _, s := range []string{"Counts to five on a goroutine", "Setters are safe from any goroutine."} {

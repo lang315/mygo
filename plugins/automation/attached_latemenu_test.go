@@ -1,4 +1,4 @@
-//go:build !mygo_noinspector && widget_unported
+//go:build !mygo_noinspector
 
 package automation
 
@@ -28,8 +28,7 @@ func lateColumn() widget.Column[lateRow] {
 // the plugin's input, shows its items in the tree, and a click on one runs
 // its OnClick.
 func TestAttachedLateMenus(t *testing.T) {
-	a := &app{ready: make(chan struct{}), targets: map[*mygo.Window]target{}}
-	close(a.ready)
+	a := &app{targets: map[*mygo.Window]target{}}
 	surface.Automate = a.attached
 	t.Cleanup(func() { surface.Automate = nil })
 

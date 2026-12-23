@@ -1,8 +1,10 @@
-//go:build widget_unported
-
 package main
 
-import "github.com/egoist/mygo/ui/widget"
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui/widget"
+)
 
 // ribbonQAT shows a ribbon with a Quick Access Toolbar, which draws in the
 // tour's header bar while this page shows, a gallery of styles, which a
@@ -37,14 +39,15 @@ func ribbonQAT() widget.Control {
 		AddQuickAccess(save, undo)
 	ribbon.OnQuickAccessChange(func() {
 		names := ribbon.QuickAccess()
-		text := "Quick Access:"
+		var text strings.Builder
+		text.WriteString("Quick Access:")
 		for i, n := range names {
 			if i > 0 {
-				text += ","
+				text.WriteString(",")
 			}
-			text += " " + n
+			text.WriteString(" " + n)
 		}
-		saved.SetText(text)
+		saved.SetText(text.String())
 	})
 	file := widget.Label("File: not saved")
 	ribbon.SetBackstage("File").

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -10,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/internal/fake"
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 	"github.com/egoist/mygo/ui/widget/skin"
@@ -319,11 +318,11 @@ func TestStudioSwitchRepaintsGrid(t *testing.T) {
 	tt.Find(widget.ByLabel("Grid")).Click()
 	tt.Frame()
 	chrome := skin.Classic.Tokens(false).Chrome
-	header := func() ui.Color {
+	header := func() style.Color {
 		t.Helper()
 		b := tt.Find(widget.ByRole(ui.RoleColumnHeader).Label("Status")).Bounds()
 		c := tt.Image().RGBAAt(int(b.X)+4, int(b.Y+b.H/2))
-		return ui.Color{R: c.R, G: c.G, B: c.B, A: 255}
+		return style.RGB(c.R, c.G, c.B)
 	}
 	for _, c := range []struct {
 		skin    string

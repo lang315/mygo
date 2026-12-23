@@ -1400,6 +1400,9 @@ func (e *engine) key(k KeyEvent) bool {
 	took := false
 	e.keyTypes = false
 	e.chain(e.focused, func(a nodeID) bool {
+		if k.Key == KeyMenuBar {
+			return true // no key typed: a menu bar's shortcut alone takes it
+		}
 		if x := e.ext[a]; x != nil && x.onKey != nil {
 			e.handle(func() { took = x.onKey(k) })
 			// An element taking text itself (TextClient), as a terminal,
