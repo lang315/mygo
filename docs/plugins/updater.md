@@ -38,7 +38,9 @@ func main() {
   relaunch; otherwise the update runs at the next launch.
 - With the window's "Automatically download and install updates in the
   future" checked, background checks install updates without asking, and
-  they run at the next launch, unless the app sets `OfferRelaunch`.
+  they run at the next launch, unless the app sets `OfferRelaunch`. On a
+  metered connection (`mygo.Network.Status().Metered`) they download nothing
+  unasked: the window offers the update.
 
 Builds that cannot update themselves, such as development builds and apps
 installed by a package manager, never check in the background, and the

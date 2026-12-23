@@ -160,7 +160,8 @@ func SetAutomaticChecks(on bool) {
 
 // AutomaticDownloads reports whether updates found in the background are
 // installed without asking: they run the next time the app starts. The
-// update window offers to turn it on.
+// update window offers to turn it on. On a metered connection
+// (mygo.Network) the window offers them instead.
 func AutomaticDownloads() bool {
 	u := used()
 	u.load()
@@ -634,7 +635,8 @@ func (u *updater) run(s *session) {
 		if skipped {
 			return
 		}
-		if automatic {
+		// A download costs on a metered connection: ask first.
+		if automatic && !mygo.Network.Status().Metered {
 			u.install(s, r)
 			return
 		}
