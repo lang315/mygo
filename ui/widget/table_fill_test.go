@@ -26,6 +26,16 @@ func TestFillSeries(t *testing.T) {
 		{"a step up", []string{"10", "20"}, false, []string{"0", "-10", "-20"}},
 		{"decimals", []string{"1.5", "2"}, true, []string{"2.5", "3.0", "3.5"}},
 		{"with a comma", []string{"0,1", "0,2"}, true, []string{"0,3", "0,4", "0,5"}},
+		{"a unit repeats", []string{"100.000 đ"}, true, []string{"100.000 đ", "100.000 đ", "100.000 đ"}},
+		{"a unit with a step", []string{"5 kg", "10 kg"}, true, []string{"15 kg", "20 kg", "25 kg"}},
+		{"the last number of a code", []string{"INV-2024-008"}, true, []string{"INV-2024-009", "INV-2024-010", "INV-2024-011"}},
+		{"a version", []string{"v1.9"}, true, []string{"v1.10", "v1.11", "v1.12"}},
+		{"decimals between whole numbers", []string{"1", "1.5", "2"}, true, []string{"2.5", "3.0", "3.5"}},
+		{"both marks", []string{"1.5", "2,5"}, true, []string{"1.5", "2,5", "1.5"}},
+		{"below zero in a currency", []string{"$10", "$5"}, true, []string{"$0", "$-5", "$-10"}},
+		{"dates a day apart", []string{"2026-12-30", "2026-12-31"}, true, []string{"2026-12-30", "2026-12-31", "2026-12-30"}},
+		{"thousands", []string{"1.000", "500"}, true, []string{"1.000", "500", "1.000"}},
+		{"too far apart", []string{"1.00000000000001", "900000000000000"}, true, []string{"1.00000000000001", "900000000000000", "1.00000000000001"}},
 		{"texts with a step", []string{"Q1", "Q3"}, true, []string{"Q5", "Q7", "Q9"}},
 		{"no even step", []string{"1", "2", "4"}, true, []string{"1", "2", "4"}},
 		{"no even step, up", []string{"1", "2", "4"}, false, []string{"4", "2", "1"}},
@@ -101,4 +111,23 @@ func TestFillHandleIsAllOrNothing(t *testing.T) {
 	click(t, tt, "bob")
 	dragFill(t, tt, "bob", "cat")
 	rowsAre(t, grid, "ann 30", "bob 10", "cat 20")
+}
+
+// A read-only grid shows no handle, and turning the handle off chooses no cells.
+func TestFillHandleOfAReadOnlyGrid(t *testing.T) {
+	tt, grid, _ := editGrid(t)
+	grid.SetFillHandle(false)
+	settleTable(tt)
+	click(t, tt, "ann")
+	blockIs(t, grid, []int{1}, "Id", "Name", "Score") // whole rows still
+	grid.SetFillHandle(true).SetReadOnly(true)
+	settleTable(tt)
+	click(t, tt, "ann")
+	dragFill(t, tt, "ann", "cat")
+	rowsAre(t, grid, "ann 30", "bob 10", "cat 20")
+	grid.SetReadOnly(false)
+	settleTable(tt)
+	click(t, tt, "ann")
+	dragFill(t, tt, "ann", "cat")
+	rowsAre(t, grid, "ann 30", "ann 10", "ann 20")
 }

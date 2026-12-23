@@ -70,10 +70,12 @@ func (t *DataGridViewWidget[T, K]) SelectedCells() (keys []K, columns []string) 
 
 // cellsFrame is cellChoosing's frame.
 func (t *DataGridViewWidget[T, K]) cellsFrame(f *gridFrame[T, K]) {
-	shown := t.cells.shown
+	mu.Lock()
+	shown, fill := t.cells.shown, t.cells.fill
+	mu.Unlock()
 	f.tb.CellSelect(shown)
-	if t.cells.fill != nil {
-		t.cells.fill(f)
+	if fill != nil {
+		fill(f)
 	}
 	ui.Effect(func() {
 		block := shown.Get()
@@ -120,7 +122,7 @@ func (t *DataGridViewWidget[T, K]) copyCells(f *gridFrame[T, K], rows []int) str
 
 // cellsText returns cells as the text a spreadsheet copies: the cells of a row
 // apart by tabs, a row a line, a cell holding either, or beginning with a quote,
-// in quotes.
+// in quotes. An empty last line ends too, or it would read as none.
 func cellsText(cells [][]string) string {
 	var b strings.Builder
 	for i, row := range cells {
@@ -136,6 +138,9 @@ func cellsText(cells [][]string) string {
 			}
 			b.WriteString(s)
 		}
+	}
+	if n := len(cells); n > 1 && len(cells[n-1]) == 1 && cells[n-1][0] == "" {
+		b.WriteByte('\n')
 	}
 	return b.String()
 }

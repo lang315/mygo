@@ -4,8 +4,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // PasteCells makes the grid choose cells (SelectCells) and take what the user
@@ -37,7 +35,6 @@ func (t *DataGridViewWidget[T, K]) paste(f *gridFrame[T, K]) {
 	if len(values) == 0 {
 		return
 	}
-	var block ui.ColumnRange
 	t.change(func() {
 		if t.ed().readOnly || t.commitEditLocked(nil) != nil {
 			return
@@ -48,14 +45,17 @@ func (t *DataGridViewWidget[T, K]) paste(f *gridFrame[T, K]) {
 		}
 		if len(values) > 1 || len(values[0]) > 1 {
 			// The block is what was pasted, the current cell its first.
-			first, last := writes[0].col, writes[len(writes)-1].col
-			block = ui.ColumnRange{Cursor: t.cols[first].Title, Anchor: t.cols[last].Title}
-			t.setSelected(rows)
+			wide := slices.MaxFunc(values[:len(rows)], func(a, b []string) int { return len(a) - len(b) })
+			order := t.shownOrder()
+			first := slices.Index(order, writes[0].col)
+			last := min(first+len(wide), len(order)) - 1
+			t.ed().pendingCur = &curCell[K]{key: rows[0], col: t.cols[order[first]].Title, to: t.cols[order[last]].Title}
+			if !slices.Equal(rows, t.shown(&t.chosen.value)) {
+				t.setSelected(rows)
+				t.selectionChanged()
+			}
 		}
 	})
-	if block != (ui.ColumnRange{}) {
-		t.cells.shown.Set(block)
-	}
 	t.flushEdit()
 }
 
@@ -132,7 +132,7 @@ func (t *DataGridViewWidget[T, K]) writeCells(writes []cellWrite[K], refused str
 	return true
 }
 
-// setCells writes the cells of do, row by row, and returns those it wrote: a Set
+// setCells writes the cells of do, row by row, and returns those it changed: a Set
 // that panics leaves its row as it was. Under mu, in change; flushEdit tells of
 // them.
 func (t *DataGridViewWidget[T, K]) setCells(do []cellWrite[K]) (wrote []cellChange[K]) {
@@ -164,8 +164,10 @@ func (t *DataGridViewWidget[T, K]) setCells(do []cellWrite[K]) (wrote []cellChan
 		for i, w := range cells {
 			changes[i].after = t.editText(row, w.col)
 			d.ended = append(d.ended, endedEdit[K]{w.key, changes[i].column})
+			if changes[i].after != changes[i].before {
+				wrote = append(wrote, changes[i])
+			}
 		}
-		wrote = append(wrote, changes...)
 	}
 	return wrote
 }
@@ -178,7 +180,7 @@ func (t *DataGridViewWidget[T, K]) refuseCell(w cellWrite[K], err error) {
 	}
 	d := t.ed()
 	d.edit.draft, d.edit.err, d.edit.errDraft = w.text, err.Error(), w.text
-	d.pendingCur = &curCell[K]{w.key, d.edit.title}
+	d.pendingCur = &curCell[K]{key: w.key, col: d.edit.title}
 }
 
 // parseCells returns the cells of a text a spreadsheet copied (cellsText): nil

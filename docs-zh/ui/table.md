@@ -177,10 +177,10 @@ grid = ui.Table(sheet, Line.Key, cols, func(i, col int) {
 
 ### 填充单元格
 
-`FillHandle(fill)` 在 `CellSelect` 之后调用，会在选中区域最后一个单元格的角上显示填充柄。向上或向下拖动它，选中区域会扩展到经过的行，靠近边缘时自动滚动；松开后，`fill(from, to)` 收到原区域各行的键（按显示顺序）和要填充的各行的键（由近到远）；列由 `SelectedColumns()` 给出。选中的行不相邻时没有填充柄。
+`FillHandle(fill)` 在 `CellSelect` 之后调用，会在选中区域最后一个单元格的角上显示填充柄。向上或向下拖动它，选中区域会扩展到经过的行，靠近边缘时自动滚动；松开后，`fill(from, to, down)` 收到原区域各行的键（按显示顺序）、要填充的各行的键（由近到远）以及方向是否向下；列由 `SelectedColumns()` 给出。选中的行不相邻时没有填充柄。
 
 ```go
-grid.FillHandle(func(from, to []int) { app.fill(from, to, grid.SelectedColumns()) })
+grid.FillHandle(func(from, to []int, down bool) { app.fill(from, to, down, grid.SelectedColumns()) })
 ```
 
 ## 辅助功能

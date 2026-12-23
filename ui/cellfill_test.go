@@ -8,7 +8,7 @@ import (
 )
 
 // fillTable shows n rows of cells "a0", "b0"… chosen as a block, whose fills go
-// to got as "from>to". Rows are 0 to n-1, those of header a section's header.
+// to got as "from" and "to" about v, down, or ^. Rows are 0 to n-1, those of header a section's header.
 func fillTable(t *testing.T, n int, header func(int) bool) (tt *Tester, rows *Set[int], cells *Signal[ColumnRange], got *[]string) {
 	t.Helper()
 	rows, cells, got = NewSet[int](), NewSignal(ColumnRange{}), new([]string)
@@ -25,7 +25,13 @@ func fillTable(t *testing.T, n int, header func(int) bool) (tt *Tester, rows *Se
 		if header != nil {
 			tb.Header(header)
 		}
-		tb.FillHandle(func(from, to []int) { *got = append(*got, joinInts(from)+">"+joinInts(to)) })
+		tb.FillHandle(func(from, to []int, down bool) {
+			way := "^"
+			if down {
+				way = "v"
+			}
+			*got = append(*got, joinInts(from)+way+joinInts(to))
+		})
 	}, 400, 300)
 	t.Cleanup(tt.Close)
 	return tt, rows, cells, got
@@ -81,7 +87,7 @@ func TestFillHandleDownAndUp(t *testing.T) {
 	tt.Press(from, 0)
 	tt.MoveTo(textBox(tt, "a5").Center())
 	tt.Release(textBox(tt, "a5").Center())
-	if want := []string{"2,3>1,0", "4>5"}; !slices.Equal(*got, want) {
+	if want := []string{"2,3^1,0", "4v5"}; !slices.Equal(*got, want) {
 		t.Fatalf("filled %q, want %q", *got, want)
 	}
 }
@@ -129,7 +135,7 @@ func TestFillHandleStepsOverHeaders(t *testing.T) {
 	tt.Press(p, 0)
 	tt.MoveTo(textBox(tt, "a4").Center())
 	tt.Release(textBox(tt, "a4").Center())
-	if want := []string{"1>2,4"}; !slices.Equal(*got, want) {
+	if want := []string{"1v2,4"}; !slices.Equal(*got, want) {
 		t.Fatalf("filled %q, want %q", *got, want)
 	}
 }
@@ -149,28 +155,63 @@ func TestFillHandleScrolls(t *testing.T) {
 	}
 }
 
+// liveFill is a table of items with one column, "a0", "a1"…, that counts fills.
+func liveFill(t *testing.T) (tt *Tester, items *Signal[[]int], rows *Set[int], fills *int) {
+	t.Helper()
+	items, rows, fills = NewSignalFunc([]int{0, 1, 2, 3, 4, 5}, slices.Equal[[]int]), NewSet[int](), new(int)
+	cells := NewSignal(ColumnRange{})
+	tt = NewTester(func() {
+		Table(items, self, []TableColumn{{Title: "a", Width: 100}}, func(i, c int) { Text("a" + strconv.Itoa(i)) }).
+			SelectMany(rows).CellSelect(cells).FillHandle(func(from, to []int, down bool) { *fills++ })
+	}, 400, 300)
+	t.Cleanup(tt.Close)
+	return tt, items, rows, fills
+}
+
 // Rows that move under the drag, as live updates sort them, end it: the block is
 // what it was, and nothing is filled.
 func TestFillHandleEndsAsRowsMove(t *testing.T) {
-	items := NewSignalFunc([]int{0, 1, 2, 3, 4, 5}, slices.Equal[[]int])
-	rows, cells := NewSet[int](), NewSignal(ColumnRange{})
-	fills := 0
-	tt := NewTester(func() {
-		Table(items, self, []TableColumn{{Title: "a", Width: 100}}, func(i, c int) { Text("a" + strconv.Itoa(i)) }).
-			SelectMany(rows).CellSelect(cells).FillHandle(func(from, to []int) { fills++ })
-	}, 400, 300)
-	t.Cleanup(tt.Close)
+	for name, after := range map[string][]int{
+		"sorted":       {5, 4, 3, 2, 1, 0},
+		"one inserted": {0, 1, 2, 9, 3, 4, 5},
+		"fewer":        {0, 1},
+	} {
+		for _, moves := range []bool{true, false} { // or lets go where it is
+			t.Run(name+" "+strconv.FormatBool(moves), func(t *testing.T) {
+				tt, items, rows, fills := liveFill(t)
+				clickCell(tt, "a1", 0)
+				tt.Press(handleOf(t, tt, "a1"), 0)
+				at := textBox(tt, "a3").Center()
+				tt.MoveTo(at)
+				if rows.PeekLen() != 3 {
+					t.Fatalf("the drag shows rows %v, want 1 to 3", rows.PeekKeys())
+				}
+				items.Set(after)
+				tt.Frame()
+				if moves {
+					at = textBox(tt, "a0").Center()
+					tt.MoveTo(at)
+				}
+				tt.Release(at)
+				if *fills != 0 || rows.PeekLen() != 1 || !rows.PeekHas(1) {
+					t.Fatalf("%d fills and rows %v, want none and row 1", *fills, rows.PeekKeys())
+				}
+			})
+		}
+	}
+}
+
+// A drag whose row went is over: the next click only chooses.
+func TestFillHandleOfARowThatWent(t *testing.T) {
+	tt, items, rows, fills := liveFill(t)
 	clickCell(tt, "a1", 0)
 	tt.Press(handleOf(t, tt, "a1"), 0)
 	tt.MoveTo(textBox(tt, "a3").Center())
-	if rows.PeekLen() != 3 {
-		t.Fatalf("the drag shows rows %v, want 1 to 3", rows.PeekKeys())
-	}
-	items.Set([]int{5, 4, 3, 2, 1, 0})
+	items.Set([]int{0, 2, 3, 4, 5})
 	tt.Frame()
-	tt.MoveTo(textBox(tt, "a0").Center())
-	tt.Release(textBox(tt, "a0").Center())
-	if fills != 0 || rows.PeekLen() != 1 || !rows.PeekHas(1) {
-		t.Fatalf("%d fills and rows %v, want none and row 1", fills, rows.PeekKeys())
+	tt.Release(textBox(tt, "a3").Center())
+	clickCell(tt, "a4", 0)
+	if *fills != 0 || rows.PeekLen() != 1 || !rows.PeekHas(4) {
+		t.Fatalf("%d fills and rows %v, want none and row 4", *fills, rows.PeekKeys())
 	}
 }

@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -138,4 +139,34 @@ func TestUndoIsTheEditorsWhileItEdits(t *testing.T) {
 	if grid.Undo() {
 		t.Fatal("Undo did something with no limit")
 	}
+}
+
+// A row locked since keeps what it holds.
+func TestUndoLeavesACellThatNoLongerEdits(t *testing.T) {
+	tt, grid, _ := undoGrid(t, 10)
+	locked := false
+	grid.EditColumn("Name", CellEditor[acct]{CanEdit: func(*acct) bool { return !locked }, Set: func(a *acct, s string) { a.name = s }})
+	settleTable(tt)
+	retype(t, tt, "ann", "Lan")
+	mu.Lock()
+	locked = true
+	mu.Unlock()
+	if grid.Undo() {
+		t.Fatal("Undo wrote a cell that does not edit")
+	}
+	rowsAre(t, grid, "Lan 30", "bob 10", "cat 20")
+}
+
+// A Set that makes of the text what the cell held is no step.
+func TestUndoSkipsAnEditThatChangedNothing(t *testing.T) {
+	tt, grid, _ := undoGrid(t, 10)
+	grid.EditColumn("Name", CellEditor[acct]{Set: func(a *acct, s string) { a.name = strings.TrimSpace(s) }})
+	settleTable(tt)
+	retype(t, tt, "ann", "Lan")
+	retype(t, tt, "bob", "bob ")
+	paste(tt, "bob  ")
+	if !grid.Undo() {
+		t.Fatal("Undo did nothing")
+	}
+	rowsAre(t, grid, "ann 30", "bob 10", "cat 20")
 }

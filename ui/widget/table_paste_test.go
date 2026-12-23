@@ -193,3 +193,53 @@ func TestParseCells(t *testing.T) {
 		}
 	}
 }
+
+// Pasted, the block is as wide as the widest line, and its first cell is the
+// current one, wherever the drag that chose the block ended.
+func TestPasteRaggedLines(t *testing.T) {
+	tt, grid, _ := pasteGrid(t)
+	ran := make(chan struct{}, 8)
+	click(t, tt, "ann")
+	if err := clickWith(tt, ui.Shift, "cat"); err != nil {
+		t.Fatal(err)
+	}
+	settleTable(tt)
+	grid.OnSelectionChanged(func() { ran <- struct{}{} })
+	paste(tt, "Lan\t7\nMai")
+	rowsAre(t, grid, "Lan 7", "Mai 10", "cat 20")
+	blockIs(t, grid, []int{1, 2}, "Name", "Score")
+	if k, col, _ := grid.CurrentCell(); k != 1 || col != "Name" {
+		t.Fatalf("the current cell is %v %q, want 1 Name", k, col)
+	}
+	received(t, ran)
+}
+
+// What the grid copies it pastes back, an empty last cell among it.
+func TestPasteWhatWasCopiedWithAnEmptyCell(t *testing.T) {
+	tt, grid, _ := pasteGrid(t)
+	grid.UpdateRow(2, func(a *acct) { a.name = "" })
+	settleTable(tt)
+	click(t, tt, "ann")
+	tt.Key(ui.Shift, ui.KeyDown)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := parseCells(tt.Clipboard()); len(got) != 2 {
+		t.Fatalf("copied %q, which pastes as %q, want 2 rows", tt.Clipboard(), got)
+	}
+}
+
+// SetCurrentCell chooses one cell, on the column the block was on too.
+func TestSetCurrentCellLeavesOneCell(t *testing.T) {
+	tt, grid, _ := pasteGrid(t)
+	click(t, tt, "30")
+	if err := clickWith(tt, ui.Shift, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	blockIs(t, grid, []int{1, 2}, "Name", "Score")
+	grid.SetCurrentCell(3, "Name")
+	settleTable(tt)
+	blockIs(t, grid, []int{3}, "Name")
+	tt.Key(ui.Cmd, ui.KeyA)
+	grid.SetCurrentCell(3, "Name")
+	settleTable(tt)
+	blockIs(t, grid, []int{3}, "Name")
+}

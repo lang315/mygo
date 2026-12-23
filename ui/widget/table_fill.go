@@ -9,17 +9,21 @@ import (
 // SetFillHandle makes the grid choose cells (SelectCells) and gives the block a
 // handle in its last cell's corner, as Excel's: dragged up or down it fills the
 // rows it reaches from the block's, column by column. Numbers a step apart go on
-// by that step ("10", "20", then "30"), a number in a text counts on ("INV-008",
-// then "INV-009"), and anything else repeats. The cells are written as PasteCells
-// writes them: whole or not at all, and those that do not edit keep what they
-// hold. A read-only grid (SetReadOnly) fills nothing.
+// by that step ("10", "20", then "30"), a text that ends in a number counts on
+// ("INV-008", then "INV-009"), and anything else repeats. The cells are written as
+// PasteCells writes them: whole or not at all, and those that do not edit keep
+// what they hold. A read-only grid (SetReadOnly) has no handle.
 func (t *DataGridViewWidget[T, K]) SetFillHandle(on bool) *DataGridViewWidget[T, K] {
-	t.SelectCells()
+	if on {
+		t.SelectCells()
+	}
 	t.change(func() {
-		t.enableEdit()
-		t.cells.fill = nil
-		if on {
+		switch {
+		case on:
+			t.enableEdit()
 			t.cells.fill = t.fillFrame
+		case t.cells != nil:
+			t.cells.fill = nil
 		}
 		t.remade()
 	})
@@ -28,20 +32,22 @@ func (t *DataGridViewWidget[T, K]) SetFillHandle(on bool) *DataGridViewWidget[T,
 
 // fillFrame is cellChoosing's fill.
 func (t *DataGridViewWidget[T, K]) fillFrame(f *gridFrame[T, K]) {
-	f.tb.FillHandle(func(from, to []lineKey[K]) {
-		t.change(func() { t.fillCells(from, to) })
+	if t.ReadOnly() {
+		return
+	}
+	f.tb.FillHandle(func(from, to []lineKey[K], down bool) {
+		t.change(func() { t.fillCells(from, to, down) })
 		t.flushEdit()
 	})
 }
 
 // fillCells writes the block's columns in the rows to, going away from the rows
-// from, which are in the order shown. Under mu, in change.
-func (t *DataGridViewWidget[T, K]) fillCells(from, to []lineKey[K]) {
+// from, which are in the order shown, down or up. Under mu, in change.
+func (t *DataGridViewWidget[T, K]) fillCells(from, to []lineKey[K], down bool) {
 	if t.ed().readOnly || t.commitEditLocked(nil) != nil {
 		return
 	}
 	cols := t.blockColumns()
-	down := t.positionOf(to[0].k) > t.positionOf(from[0].k)
 	filled := make([][]string, len(cols))
 	for j, ci := range cols {
 		var texts []string
@@ -69,6 +75,7 @@ func (t *DataGridViewWidget[T, K]) fillCells(from, to []lineKey[K]) {
 func fillSeries(from []string, n int, down bool) []string {
 	texts := make([]string, n)
 	first, last, step, ok := countOn(from)
+	ok = ok && max(step, -step) < 1e18/int64(n+1) // or it would overflow
 	for i := range texts {
 		switch {
 		case ok && down:
@@ -85,45 +92,40 @@ func fillSeries(from []string, n int, down bool) []string {
 }
 
 // countOn returns the first and the last number of texts, and the step they are
-// all apart, 1 for one number in a text. It reports false for texts that do not
-// count on, as a number alone, which repeats.
+// all apart, 1 for one text that ends in a number. It reports false for texts
+// that do not count on, as a number alone, which repeats.
 func countOn(texts []string) (first, last countedText, step int64, ok bool) {
-	decimals, width := 0, 0
+	var like countedText // what they share
 	all := make([]countedText, len(texts))
 	for i, s := range texts {
-		if all[i], ok = parseCounted(s); !ok {
-			return
+		c, ok := parseCounted(s)
+		if i == 0 {
+			like.before, like.after = c.before, c.after
 		}
-		decimals, width = max(decimals, all[i].decimals), max(width, all[i].width)
+		if c.point != 0 && like.point == 0 {
+			like.point = c.point
+		}
+		if !ok || c.before != like.before || c.after != like.after || c.point != 0 && c.point != like.point {
+			return first, last, 0, false
+		}
+		like.decimals, like.width = max(like.decimals, c.decimals), max(like.width, c.width)
+		all[i] = c
 	}
 	for i := range all {
-		c, a := &all[i], &all[0]
-		if c.before != a.before || c.after != a.after {
-			return first, last, 0, false
+		c := &all[i]
+		if c.decimals != like.decimals && like.decimals == 3 {
+			return first, last, 0, false // "1.234" beside "567" is a thousand and more
 		}
-		if c.decimals != decimals {
-			// "1.234" beside "567" is a thousand and more, not a decimal.
-			if decimals == 3 || c.decimals != 0 && a.decimals != 0 && c.point != a.point {
+		for ; c.decimals < like.decimals; c.decimals++ {
+			if c.value *= 10; max(c.value, -c.value) >= 1e15 {
 				return first, last, 0, false
 			}
-			for ; c.decimals < decimals; c.decimals++ {
-				c.value *= 10
-			}
 		}
-		c.width = width
-		if c.point == 0 {
-			c.point = all[len(all)-1].point
-		}
-		if c.point == 0 {
-			c.point = a.point
-		}
-		if i > 0 && a.point != 0 && c.point != a.point {
-			return first, last, 0, false
-		}
+		c.point, c.width = like.point, like.width
 	}
-	first, last, step = all[0], all[len(all)-1], 1
+	first, last = all[0], all[len(all)-1]
 	if len(all) == 1 {
-		return first, last, step, strings.ContainsFunc(texts[0], unicode.IsLetter)
+		return first, last, 1, first.after == "" && strings.ContainsFunc(first.before, unicode.IsLetter)
 	}
 	step = all[1].value - all[0].value
 	for i := 1; i < len(all); i++ {
@@ -134,7 +136,7 @@ func countOn(texts []string) (first, last countedText, step int64, ok bool) {
 	return first, last, step, true
 }
 
-// countedText is a text holding one number: value with decimals digits after
+// countedText is a text by its last number: value with decimals digits after
 // point, padded with zeros to width digits.
 type countedText struct {
 	before, after string
@@ -144,29 +146,36 @@ type countedText struct {
 	width         int
 }
 
-// parseCounted returns s with its number apart, and false when it holds none, or
-// more than one, as a date does, or one of more digits than count safely.
+// parseCounted returns s with its last number apart, and false when it holds
+// none, or one of more digits than count safely, or others that make it no
+// count, as a date's or those of "1.234.567". A text that begins with a word may
+// hold others ("INV-2024-008"), and its number has no decimals ("v1.9").
 func parseCounted(s string) (c countedText, ok bool) {
 	const digits = "0123456789"
-	at := strings.IndexAny(s, digits)
-	if at < 0 {
+	end := strings.LastIndexAny(s, digits) + 1
+	if end == 0 {
 		return c, false
 	}
-	n := len(s[at:]) - len(strings.TrimLeft(s[at:], digits))
-	number, rest := s[at:at+n], s[at+n:]
-	if number[0] == '0' && n > 1 {
-		c.width = n
-	}
-	if len(rest) > 1 && (rest[0] == '.' || rest[0] == ',') {
-		if d := len(rest[1:]) - len(strings.TrimLeft(rest[1:], digits)); d > 0 {
-			c.point, c.decimals = rest[0], d
-			number, rest = number+rest[1:1+d], rest[1+d:]
+	at := len(strings.TrimRight(s[:end], digits))
+	number := s[at:end]
+	if c.after = s[end:]; !strings.ContainsFunc(s[:at], unicode.IsLetter) {
+		if whole := at - 1; whole > 0 && (s[whole] == '.' || s[whole] == ',') {
+			if from := len(strings.TrimRight(s[:whole], digits)); from < whole {
+				c.point, c.decimals = s[whole], len(number)
+				at, number = from, s[from:whole]+number
+			}
+		}
+		if strings.ContainsAny(s[:at], digits) {
+			return c, false
 		}
 	}
-	if strings.ContainsAny(rest, digits) || len(number) > 15 {
+	if len(number) > 15 {
 		return c, false
 	}
-	c.before, c.after = s[:at], rest
+	if whole := len(number) - c.decimals; whole > 1 && number[0] == '0' {
+		c.width = whole
+	}
+	c.before = s[:at]
 	c.value, _ = strconv.ParseInt(number, 10, 64) // at most 15 digits
 	if c.before == "-" {
 		c.before, c.value = "", -c.value
@@ -180,7 +189,7 @@ func (c countedText) plus(n int64) string {
 	minus := ""
 	if v < 0 {
 		v = -v
-		if c.before == "" { // "A-1", then "A-0" and "A-1" again, as Excel
+		if !strings.ContainsFunc(c.before, unicode.IsLetter) { // "A1", "A0", then "A1" again, as Excel
 			minus = "-"
 		}
 	}

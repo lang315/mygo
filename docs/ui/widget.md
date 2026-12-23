@@ -1271,13 +1271,13 @@ err := export.XLSX(f, header, rows) // or export.CSV; package ui/widget/export
   or column is left out. `OnCellEndEdit` runs for each cell written.
 
   A fill goes on by the step of the block's numbers ("10", "20", then "30"),
-  counts a number in a text on ("INV-008", then "INV-009") and repeats anything
-  else, dates among them.
+  counts on a text that ends in a number ("INV-008", then "INV-009") and repeats
+  anything else, dates among them. A read-only grid has no handle.
 
   `SelectedCells()` returns the block's keys and columns. `Undo()` and `Redo()` do
   what the keys do and report whether they wrote anything. A step is what the user
-  wrote in the grid: a cell that another goroutine changed since, or whose row
-  went, stays as it is, and changes the app makes are not steps. Undoing calls
+  wrote in the grid: a cell that another goroutine changed since, whose row
+  went, or that `CanEdit` now refuses, stays as it is, and changes the app makes are not steps. Undoing calls
   `CellEditor.Set` with the text the cell's editor began with, so give
   `EditText` where `Text` does not parse back.
 

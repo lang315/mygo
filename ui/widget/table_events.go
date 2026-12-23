@@ -207,7 +207,7 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 	if t.cells != nil {
 		paste = t.cells.paste
 	}
-	var undo func(again bool) bool
+	var undo func(rows ui.Element) []string
 	if t.editing != nil {
 		undo = t.editing.undo
 	}
@@ -233,7 +233,7 @@ func (t *DataGridViewWidget[T, K]) events(f *gridFrame[T, K]) {
 		rows.OnShortcut(ui.Cmd, ui.KeyV, func() { paste(f) })
 	}
 	if undo != nil {
-		commands = append(commands, undoKeys(rows.Element, undo)...)
+		commands = append(commands, undo(rows.Element)...)
 	}
 	rows.EditCommands(commands...)
 	for _, sc := range shortcuts { // before ui's keys and the grid's

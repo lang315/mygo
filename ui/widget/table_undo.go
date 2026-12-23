@@ -31,13 +31,13 @@ type editSteps[K comparable] struct {
 // A cell goes back by its CellEditor's Set, given the text its editor started
 // with, without Validate, and OnCellEndEdit runs for it. One whose text is no
 // longer what the step left, as another writer changed it, stays as it is, and
-// so does one whose row went: so Set must read what EditText (or Text) gives.
+// so does one whose row went, or that no longer edits (CanEdit): so Set must read what EditText (or Text) gives.
 func (t *DataGridViewWidget[T, K]) SetUndoLimit(n int) *DataGridViewWidget[T, K] {
 	t.change(func() {
 		t.enableEdit()
 		t.editing.record, t.editing.undo, t.editing.state.steps = nil, nil, nil
 		if n > 0 {
-			t.editing.record, t.editing.undo, t.editing.state.steps = t.recordStep, t.takeBack, &editSteps[K]{limit: n}
+			t.editing.record, t.editing.undo, t.editing.state.steps = t.recordStep, t.undoKeys, &editSteps[K]{limit: n}
 		}
 		t.remade()
 	})
@@ -65,7 +65,7 @@ func (t *DataGridViewWidget[T, K]) recordStep(step []cellChange[K]) {
 	}
 }
 
-// takeBack is cellEditing's undo: Undo, or Redo with again. Steps with nothing
+// takeBack is Undo, or Redo with again. Steps with nothing
 // left to change are dropped on the way.
 func (t *DataGridViewWidget[T, K]) takeBack(again bool) (changed bool) {
 	t.change(func() {
@@ -88,7 +88,7 @@ func (t *DataGridViewWidget[T, K]) takeBack(again bool) (changed bool) {
 				}
 				ci := slices.IndexFunc(t.cols, func(cl Column[T]) bool { return cl.Title == c.column })
 				i, there := t.src.index[c.key]
-				if !there || ci < 0 || t.cols[ci].edit == nil || t.editText(&t.src.rows[i], ci) != is {
+				if !there || ci < 0 || !t.canEdit(&t.src.rows[i], ci) || t.editText(&t.src.rows[i], ci) != is {
 					continue
 				}
 				do = append(do, cellWrite[K]{c.key, ci, want})
@@ -98,17 +98,16 @@ func (t *DataGridViewWidget[T, K]) takeBack(again bool) (changed bool) {
 			}
 			changed = true
 			*to = append(*to, step)
-			d.pendingCur = &curCell[K]{do[0].key, t.cols[do[0].col].Title}
+			d.pendingCur = &curCell[K]{key: do[0].key, col: t.cols[do[0].col].Title}
 		}
 	})
 	t.flushEdit()
 	return changed
 }
 
-// undoKeys has the keys and the Edit menu's items of f's rows take back and do
-// again what the user wrote, and returns the items' names.
-func undoKeys(rows ui.Element, take func(again bool) bool) []string {
-	undo, redo := func() { take(false) }, func() { take(true) }
+// undoKeys is cellEditing's undo.
+func (t *DataGridViewWidget[T, K]) undoKeys(rows ui.Element) []string {
+	undo, redo := func() { t.takeBack(false) }, func() { t.takeBack(true) }
 	rows.OnShortcut(ui.Cmd, ui.KeyZ, undo)
 	rows.OnShortcut(ui.Cmd|ui.Shift, ui.KeyZ, redo)
 	if !platform.MacKeys {

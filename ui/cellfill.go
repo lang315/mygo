@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
@@ -37,9 +39,10 @@ type fillDrag[K comparable] struct {
 // last cell's corner, as a spreadsheet's: dragging it up or down extends the
 // block over the rows it reaches, scrolling near the edges, and fill then has
 // the keys of the block's rows, in the order shown, and of the rows to fill,
-// going away from them. The columns are SelectedColumns. Rows chosen apart have
-// no handle, and rows that move while it is dragged end the drag, filling none.
-func (tb *TableElement[T, K]) FillHandle(fill func(from, to []K)) *TableElement[T, K] {
+// going away from them, down or up. The columns are SelectedColumns. Rows chosen
+// apart have no handle, and rows that move while it is dragged end the drag,
+// filling none.
+func (tb *TableElement[T, K]) FillHandle(fill func(from, to []K, down bool)) *TableElement[T, K] {
 	if tb.cells == nil {
 		panic("ui: a table fills (FillHandle) from the cells CellSelect chooses: give CellSelect first")
 	}
@@ -70,13 +73,14 @@ func (tb *TableElement[T, K]) FillHandle(fill func(from, to []K)) *TableElement[
 
 	var end K
 	var has, looked bool
+	var at K
 	var rev uint64
 	var gen uint32
 	look := func() {
-		if looked && rev == reactive.SetRevision(ch.set) && gen == v.gen {
+		if looked && rev == reactive.SetRevision(ch.set) && gen == v.gen && at == ch.sel.Peek() {
 			return
 		}
-		looked, rev, gen = true, reactive.SetRevision(ch.set), v.gen
+		looked, rev, gen, at = true, reactive.SetRevision(ch.set), v.gen, ch.sel.Peek()
 		was, had := end, has
 		_, hi, ok := block()
 		if has = ok; ok {
@@ -111,9 +115,21 @@ func (tb *TableElement[T, K]) FillHandle(fill func(from, to []K)) *TableElement[
 		})
 		drag.at, drag.end = a, b
 	}
-	// stop ends the drag with the block as it was.
+	// moved reports whether the rows are no longer those the drag shows.
+	moved := func() bool {
+		if drag.end >= ch.count() || ch.key(drag.lo) != drag.from[0] || ch.key(drag.hi) != drag.from[len(drag.from)-1] {
+			return true
+		}
+		for i := drag.at; i <= drag.end; i++ {
+			if !header(i) && !ch.set.PeekHas(ch.key(i)) {
+				return true
+			}
+		}
+		return false
+	}
+	// stop ends the drag with the block as it was, of the rows still there.
 	stop := func() {
-		ch.set.Replace(drag.from...)
+		ch.set.Replace(slices.DeleteFunc(drag.from, func(k K) bool { return !ch.set.PeekHas(k) })...)
 		drag = nil
 		l.endDrag()
 	}
@@ -123,6 +139,9 @@ func (tb *TableElement[T, K]) FillHandle(fill func(from, to []K)) *TableElement[
 		placed: look,
 		pointer: func(r *vrow[T, K], s *tableStrip, ev PointerEvent) bool {
 			if ev.Kind == PointerPress {
+				if drag != nil && ev.Button == 0 {
+					stop() // the row that heard its release went
+				}
 				if ev.Button != 0 || e.byFinger || !tb.onHandle(s, ev.Window) {
 					return false
 				}
@@ -141,8 +160,7 @@ func (tb *TableElement[T, K]) FillHandle(fill func(from, to []K)) *TableElement[
 				d := l.drag
 				d.on, d.pressed, d.at = true, true, ev.Window
 				d.to = func(to int) {
-					n := ch.count()
-					if hi >= n || ch.key(lo) != drag.from[0] || ch.key(hi) != drag.from[len(drag.from)-1] || drag.end >= n {
+					if moved() {
 						stop()
 						return
 					}
@@ -160,7 +178,7 @@ func (tb *TableElement[T, K]) FillHandle(fill func(from, to []K)) *TableElement[
 				if drag != nil {
 					l.dragScroll()
 				}
-			case ev.Kind == PointerCancel:
+			case ev.Kind == PointerCancel || ev.Kind == PointerRelease && ev.Button == 0 && moved():
 				stop()
 			case ev.Kind == PointerRelease && ev.Button == 0:
 				d := *drag
@@ -187,12 +205,12 @@ func (tb *TableElement[T, K]) FillHandle(fill func(from, to []K)) *TableElement[
 				ch.setPivot(from)
 				ch.span = last - from
 				ch.lead(last, false)
-				fill(d.from, to)
+				fill(d.from, to, last > from)
 			}
 			return true
 		},
 	}
-	WatchFunc(func() int { return ch.set.Len() }, func(int, int) { look() }, nil)
+	WatchFunc(func() int { ch.sel.Get(); return ch.set.Len() }, func(int, int) { look() }, nil)
 	return tb
 }
 
