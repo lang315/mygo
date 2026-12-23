@@ -21,6 +21,8 @@ type cellChoosing[T any, K comparable] struct {
 	// paste writes what is on the clipboard in the block, nil without
 	// PasteCells. On the window's thread, without mu.
 	paste func(f *gridFrame[T, K])
+	// fill gives f's block its handle, nil without SetFillHandle.
+	fill func(f *gridFrame[T, K])
 
 	// shown is the block's columns in ui, on the window's thread, and block the
 	// grid's, under mu.
@@ -70,6 +72,9 @@ func (t *DataGridViewWidget[T, K]) SelectedCells() (keys []K, columns []string) 
 func (t *DataGridViewWidget[T, K]) cellsFrame(f *gridFrame[T, K]) {
 	shown := t.cells.shown
 	f.tb.CellSelect(shown)
+	if t.cells.fill != nil {
+		t.cells.fill(f)
+	}
 	ui.Effect(func() {
 		block := shown.Get()
 		mu.Lock()

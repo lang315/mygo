@@ -268,6 +268,19 @@ grid = ui.Table(sheet, Line.Key, cols, func(i, col int) {
 	OnActivate(func(int) { grid.EditChosen() })
 ```
 
+### Filling cells
+
+`FillHandle(fill)`, given after `CellSelect`, puts a handle in the corner of the
+block's last cell. Dragging it up or down extends the block over the rows it
+reaches, scrolling near the edges, and `fill(from, to)` then has the keys of the
+block's rows, in the order shown, and of the rows to fill, going away from them;
+`SelectedColumns()` are the columns. Rows chosen apart from each other have no
+handle.
+
+```go
+grid.FillHandle(func(from, to []int) { app.fill(from, to, grid.SelectedColumns()) })
+```
+
 ## Accessibility
 
 Assistive technology sees a table (`RoleTable`) named by `Label`, with column

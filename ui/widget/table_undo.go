@@ -23,7 +23,7 @@ type editSteps[K comparable] struct {
 }
 
 // SetUndoLimit keeps the last n steps of what the user wrote in the cells, an
-// edit or a paste each, for Ctrl+Z and the Edit menu's Undo to take back, and
+// edit, a paste or a fill each, for Ctrl+Z and the Edit menu's Undo to take back, and
 // Ctrl+Y or Shift+Ctrl+Z (Shift+Cmd+Z) and Redo to do again. 0, the default,
 // keeps none, and forgets those kept. What the program writes (UpdateRow,
 // SetRows) is no step.
