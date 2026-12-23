@@ -16,6 +16,7 @@ func compose(tt *ui.Tester, s string) {
 func TestRichTextComposedShortcut(t *testing.T) {
 	doc := NewDocument(Text{})
 	tt, _ := richTester(t, doc)
+	t.Cleanup(tt.Close)
 	typeRunes(tt, "**")
 	compose(tt, "đậm**")
 	if got := runsOf(doc.Text()); got != "*đậm*" {
@@ -31,6 +32,7 @@ func TestRichTextComposedShortcut(t *testing.T) {
 func TestRichTextComposedWithoutMarker(t *testing.T) {
 	doc := NewDocument(Text{})
 	tt, _ := richTester(t, doc)
+	t.Cleanup(tt.Close)
 	typeRunes(tt, "**")
 	compose(tt, "đậm")
 	if got := runsOf(doc.Text()); got != "**đậm" {
@@ -52,6 +54,7 @@ func TestRichTextReplacedRangeShortcut(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			doc := NewDocument(NewText("**dam*"))
 			tt, _ := richTester(t, doc)
+			t.Cleanup(tt.Close)
 			doc.SetSelection(c.caret, c.caret)
 			tt.Frame()
 			client(t, tt).ReplaceText(&platform.TextRange{Start: 2, End: 6}, "đậm**")
