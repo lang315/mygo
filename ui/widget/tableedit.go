@@ -53,7 +53,11 @@ type cellEditing[T any, K comparable] struct {
 	cell func(f *gridFrame[T, K], ln *gridLine[T, K], ci int, show func())
 	// prune ends the edit of a row that went. Under mu.
 	prune func()
-	state *tableEditing[T, K]
+	// record keeps the cells the user wrote as a step for undo, which takes the
+	// last back or does it again: nil without SetUndoLimit. record is under mu.
+	record func(step []cellChange[K])
+	undo   func(again bool) bool
+	state  *tableEditing[T, K]
 }
 
 // enableEdit turns in-cell editing on: EditColumn and the other editing methods
@@ -88,6 +92,7 @@ type tableEditing[T any, K comparable] struct {
 	refocus    bool           // an edit ended while its editor had the focus: the table takes it
 	ended      []endedEdit[K] // edits written, for OnCellEndEdit, delivered by flushEdit
 	panics     []reported     // panics of column functions, for OnPanic
+	steps      *editSteps[K]  // SetUndoLimit's, nil for none
 }
 
 // ed returns the table's editing state, nil until editing is turned on.
@@ -647,7 +652,11 @@ func (t *DataGridViewWidget[T, K]) commitEditLocked(only *editState[K]) error {
 		r := &t.src.rows[i]
 		validate = func(draft string) error { return ed.Validate(r, draft) }
 	}
+	record, before := t.editing.record, ""
 	out := commitCore(&e.editCore, rowThere, validate, func(draft string) {
+		if record != nil {
+			before = t.editText(&t.src.rows[i], e.col)
+		}
 		t.src.updateLocked(e.key, func(row *T) {
 			n := *row
 			ed.Set(&n, draft)
@@ -659,6 +668,9 @@ func (t *DataGridViewWidget[T, K]) commitEditLocked(only *editState[K]) error {
 		return out.err
 	case committedWrote:
 		d.ended = append(d.ended, endedEdit[K]{e.key, e.title})
+		if record != nil {
+			record([]cellChange[K]{{e.key, e.title, before, t.editText(&t.src.rows[i], e.col)}})
+		}
 	case committedPanicked:
 		d.panics = append(d.panics, out.panic)
 	}

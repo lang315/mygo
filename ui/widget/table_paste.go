@@ -126,17 +126,33 @@ func (t *DataGridViewWidget[T, K]) writeCells(writes []cellWrite[K], refused str
 		}
 		do = append(do, w)
 	}
+	if step := t.setCells(do); t.editing.record != nil {
+		t.editing.record(step)
+	}
+	return true
+}
+
+// setCells writes the cells of do, row by row, and returns those it wrote: a Set
+// that panics leaves its row as it was. Under mu, in change; flushEdit tells of
+// them.
+func (t *DataGridViewWidget[T, K]) setCells(do []cellWrite[K]) (wrote []cellChange[K]) {
+	d := t.ed()
 	for len(do) > 0 {
 		n := slices.IndexFunc(do, func(w cellWrite[K]) bool { return w.key != do[0].key })
 		if n < 0 {
 			n = len(do)
 		}
-		row := do[:n]
+		cells := do[:n]
 		do = do[n:]
+		row := &t.src.rows[t.src.index[cells[0].key]]
+		changes := make([]cellChange[K], n)
+		for i, w := range cells {
+			changes[i] = cellChange[K]{key: w.key, column: t.cols[w.col].Title, before: t.editText(row, w.col)}
+		}
 		if v, stack, panicked := runColumnFn(func() {
-			t.src.updateLocked(row[0].key, func(r *T) {
+			t.src.updateLocked(cells[0].key, func(r *T) {
 				c := *r
-				for _, w := range row {
+				for _, w := range cells {
 					t.cols[w.col].editor().Set(&c, w.text)
 				}
 				*r = c
@@ -145,11 +161,13 @@ func (t *DataGridViewWidget[T, K]) writeCells(writes []cellWrite[K], refused str
 			d.panics = append(d.panics, reported{v, stack})
 			continue
 		}
-		for _, w := range row {
-			d.ended = append(d.ended, endedEdit[K]{w.key, t.cols[w.col].Title})
+		for i, w := range cells {
+			changes[i].after = t.editText(row, w.col)
+			d.ended = append(d.ended, endedEdit[K]{w.key, changes[i].column})
 		}
+		wrote = append(wrote, changes...)
 	}
-	return true
+	return wrote
 }
 
 // refuseCell opens the editor of the cell of w with its text and err, as when
