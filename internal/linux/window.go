@@ -2120,6 +2120,8 @@ func (w *window) laidOut() {
 		default:
 			w.requested = nil // the window manager, or the user, chose it
 		}
+	} else if resized && len(w.asked) > 0 {
+		w.laidOutLate()
 	}
 	if w.shapesInput() || w.csd {
 		w.applyInputShape()
@@ -2127,6 +2129,27 @@ func (w *window) laidOut() {
 	if resized {
 		w.h.Resized()
 	}
+}
+
+// laidOutLate takes a new size that came with no request pending. When the
+// window had the last size asked for as it was asked, the request ended
+// with a size asked for before on its way: the window is asked for the last
+// again, once. Any other size is the window manager's, or the user's.
+func (w *window) laidOutLate() {
+	size, last := [2]int32{w.width, w.height}, w.asked[len(w.asked)-1]
+	i := slices.Index(w.asked, size)
+	if i < 0 || w.IsMaximized() || w.IsFullScreen() {
+		w.asked = w.asked[:0]
+		return
+	}
+	if size == last {
+		return
+	}
+	w.asked = slices.Delete(w.asked, i, i+1)
+	r, f := w.Bounds(), w.frameExtents()
+	r.Width, r.Height = int(last[0]+f.left+f.right), int(last[1]+f.top+f.bottom)
+	w.requested, w.requestFrame, w.previous = &r, f, last
+	gtkWindowSetDefaultSize(w.win, last[0], last[1])
 }
 
 // atRequested reports whether the window is where it was asked to be on

@@ -216,3 +216,49 @@ func TestSetBoundsTakesTheWindowManagersPlace(t *testing.T) {
 		}
 	})
 }
+
+// A window asked for another size and, before it took it, for the one it
+// still has ends at the last, though the first size's layout comes after;
+// a size it was never asked for is the user's.
+func TestSetBoundsBackBeforeTheFirstSizeCame(t *testing.T) {
+	saved := []any{gtkWidgetGetMapped, gtkWindowGetResizable, gtkWidgetGetWidth, gtkWidgetGetHeight, gtkWidgetMeasure, gtkWindowSetDefaultSize, gtkWindowIsMaximized}
+	t.Cleanup(func() {
+		gtkWidgetGetMapped = saved[0].(func(ptr) bool)
+		gtkWindowGetResizable = saved[1].(func(ptr) bool)
+		gtkWidgetGetWidth = saved[2].(func(ptr) int32)
+		gtkWidgetGetHeight = saved[3].(func(ptr) int32)
+		gtkWidgetMeasure = saved[4].(func(ptr, int32, int32, *int32, *int32, *int32, *int32))
+		gtkWindowSetDefaultSize = saved[5].(func(ptr, int32, int32))
+		gtkWindowIsMaximized = saved[6].(func(ptr) bool)
+	})
+	height, asked := int32(240), int32(0)
+	gtkWidgetGetMapped = func(ptr) bool { return true }
+	gtkWindowGetResizable = func(ptr) bool { return true }
+	gtkWindowIsMaximized = func(ptr) bool { return false }
+	gtkWidgetGetWidth = func(ptr) int32 { return 500 }
+	gtkWidgetGetHeight = func(ptr) int32 { return height }
+	gtkWidgetMeasure = func(ptr, int32, int32, *int32, *int32, *int32, *int32) {}
+	gtkWindowSetDefaultSize = func(_ ptr, _, h int32) { asked = h }
+
+	w := &window{b: &Backend{}, h: nopResizeHandler{}, opts: &platform.WindowOptions{Frameless: true}, width: 500, height: 240}
+	laidOut := func(h int32) {
+		height, asked = h, 0
+		w.laidOut()
+	}
+	w.setBounds(platform.Rect{Width: 500, Height: 420}, false)
+	w.setBounds(platform.Rect{Width: 500, Height: 240}, false)
+	laidOut(420)
+	if asked != 240 || w.Bounds().Height != 240 {
+		t.Fatalf("laid out at 420: asked GTK for %d, Bounds %v; want 240 again", asked, w.Bounds())
+	}
+	laidOut(240)
+	if w.requested != nil || w.height != 240 {
+		t.Fatalf("laid out at 240: requested=%v, height %d", w.requested, w.height)
+	}
+	for _, h := range []int32{300, 420} { // the user drags its edge
+		laidOut(h)
+		if asked != 0 || w.Bounds().Height != int(h) {
+			t.Fatalf("resized to %d by the user: asked GTK for %d, Bounds %v", h, asked, w.Bounds())
+		}
+	}
+}
