@@ -539,7 +539,7 @@ func (e *avEngine) Frame(t time.Time) (media.Picture, bool, bool) {
 			if e.buf != 0 {
 				cvBufferRelease(e.buf)
 			}
-			e.buf, changed = buf, true
+			changed = true
 			e.w, e.h = int(cvPixelBufferGetWidth(buf)), int(cvPixelBufferGetHeight(buf))
 			m := matrixOf(buf)
 			if cvPixelBufferGetPixelFormat(buf) == pixelFormat420f {
@@ -549,6 +549,7 @@ func (e *avEngine) Frame(t time.Time) (media.Picture, bool, bool) {
 			e.surface = &scene.Surface{Format: scene.SurfaceNV12, Matrix: m, Native: buf,
 				DisplaySize: [2]float32{float32(size.W), float32(size.H)}}
 			e.mu.Lock()
+			e.buf = buf // poll reads it
 			if e.state == media.Loading {
 				e.state = media.Ready
 			}

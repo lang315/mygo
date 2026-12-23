@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -201,6 +202,41 @@ func TestPictureStaysWhileSeeking(t *testing.T) {
 	if c := centre(pic); !near(c, blue) {
 		t.Errorf("the first picture once the seek was done is %v, not the one sought, blue", c)
 	}
+}
+
+// TestFirstPictureWhilePolled polls a video over and over, as the watching
+// goroutine does, while Frame takes its first picture: with -race it fails if
+// Frame keeps the picture without the lock poll reads it under.
+func TestFirstPictureWhilePolled(t *testing.T) {
+	eng, err := newEngine(source{data: rgbMP4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := eng.(*avEngine)
+	t.Cleanup(func() { e.Close() })
+	quit := make(chan struct{})
+	var polling sync.WaitGroup
+	polling.Go(func() {
+		for {
+			select {
+			case <-quit:
+				return
+			default:
+			}
+			func() {
+				defer pooled()()
+				e.mu.Lock()
+				defer e.mu.Unlock()
+				e.poll()
+			}()
+		}
+	})
+	defer polling.Wait()
+	defer close(quit)
+	wait.Until(t, "the first picture", func() bool {
+		_, _, ok := e.Frame(time.Now())
+		return ok
+	})
 }
 
 // centre is the colour at the centre of a picture.
