@@ -26,6 +26,10 @@ type cellMark[K comparable] struct {
 // Left and Right move it, and a border shows the cell while the table has the
 // focus. Rows are still chosen whole, unlike with CellSelect.
 //
+// Given after CellSelect, the current cell is the block's Cursor: a press and
+// the arrows are CellSelect's, and col follows the Cursor and, set, makes a block
+// of the one column.
+//
 // Enter, F2 and a double click ask edit whether the cell of item in column col
 // edits; where it says yes they do nothing else, and what the cell shows then is
 // the app's, as a TextInput. moved, when set, runs as the current cell
@@ -51,10 +55,11 @@ func (tb *TableElement[T, K]) CurrentCell(col *Signal[string], edit func(item T,
 			i, ok := l.v.current(r)
 			if ev.Kind == PointerPress && ok && !(l.v.header != nil && l.v.header(i)) {
 				j := tb.columnAt(ev.Window)
-				if j >= 0 && t.cols[j].Title != "" {
-					col.Set(t.cols[j].id())
-				} else {
+				switch {
+				case j < 0 || t.cols[j].Title == "" || tb.cells != nil && t.cols[j].RowHeader:
 					j = -1
+				case tb.cells == nil:
+					col.Set(t.cols[j].id())
 				}
 				if ev.Button == 0 && ev.Clicks == 2 && ev.Mods == 0 && asks(i, j, CellPress{Point: ev.Window}) {
 					ev.Clicks = 1 // chooses the row, and does not activate it
@@ -64,7 +69,7 @@ func (tb *TableElement[T, K]) CurrentCell(col *Signal[string], edit func(item T,
 		}
 	}
 	l.OnKey(func(k KeyEvent) bool {
-		if k.Mods != 0 || e.focused != l.id {
+		if k.Mods != 0 || e.focused != l.id || tb.cells != nil && (k.Key == KeyLeft || k.Key == KeyRight) {
 			return false
 		}
 		d := 1
@@ -97,12 +102,18 @@ func (tb *TableElement[T, K]) CurrentCell(col *Signal[string], edit func(item T,
 		}
 		return true
 	})
-	// The border, over what the cell shows.
+	if tb.cells != nil {
+		tb.shareCursor(col)
+	}
+	// The border, over what the cell shows; a block has its own.
 	var at cellMark[K]
 	look := t.look
 	t.look = func(s *tableStrip, j int) {
 		if look != nil {
 			look(s, j)
+		}
+		if tb.cells != nil {
+			return
 		}
 		row := s.holder
 		x := e.x(s.cells[j])
@@ -141,6 +152,17 @@ func (tb *TableElement[T, K]) CurrentCell(col *Signal[string], edit func(item T,
 		}
 	})
 	return tb
+}
+
+// shareCursor keeps col, the column of the current cell, and the Cursor of the
+// block of cells chosen the same.
+func (tb *TableElement[T, K]) shareCursor(col *Signal[string]) {
+	reactive.Bind(func() string { return tb.cells.Get().Cursor }, col.Set)
+	reactive.Bind(col.Get, func(id string) {
+		if id != tb.cells.Peek().Cursor && tb.colIndex(id) >= 0 {
+			tb.cells.Set(ColumnRange{Cursor: id, Anchor: id})
+		}
+	})
 }
 
 // currentColumn returns the column of ID id, or else the first shown that has a

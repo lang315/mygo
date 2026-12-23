@@ -175,6 +175,14 @@ grid = ui.Table(sheet, Line.Key, cols, func(i, col int) {
 	OnActivate(func(int) { grid.EditChosen() })
 ```
 
+### 填充单元格
+
+`FillHandle(fill)` 在 `CellSelect` 之后调用，会在选中区域最后一个单元格的角上显示填充柄。向上或向下拖动它，选中区域会扩展到经过的行，靠近边缘时自动滚动；松开后，`fill(from, to, down)` 收到原区域各行的键（按显示顺序）、要填充的各行的键（由近到远）以及方向是否向下；列由 `SelectedColumns()` 给出。选中的行不相邻时没有填充柄。
+
+```go
+grid.FillHandle(func(from, to []int, down bool) { app.fill(from, to, down, grid.SelectedColumns()) })
+```
+
 ## 辅助功能
 
 辅助技术看到一个由 `Label` 命名的表格（`RoleTable`），其中有报告升序或降序排序状态的列表头（`RoleColumnHeader`），由 `RowLabel` 或其文本命名、带位置和数量的行（`RoleRow`），以及单元格（`RoleCell`，在 `RowHeader` 列中为 `RoleRowHeader`），每个单元格都报告它在所有列中的位置，无论是否已构建。设置了 `CellSelect` 时，块中的单元格报告自己被选中。在列中显示的大纲是 [`OutlineTable`](outline.md)。

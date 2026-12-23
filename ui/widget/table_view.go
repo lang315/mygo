@@ -171,7 +171,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 			f.edits = append(f.edits, t.cols[i].edit != nil)
 		}
 	}
-	icons := t.icons
+	icons, cells := t.icons, t.cells
 	measuring := windows[c].measuring
 	mu.Unlock()
 	f.update()
@@ -187,7 +187,7 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	if checks {
 		// The width of 1.0's check boxes and the cells' padding, as ui's
 		// tables had it.
-		cols = append([]ui.TableColumn{{ID: checkColumn, Width: c.Theme().Space(8), Align: style.Center, Fixed: true, Frozen: len(cols) > 0 && cols[0].Frozen}}, cols...)
+		cols = append([]ui.TableColumn{{ID: checkColumn, Width: c.Theme().Space(8), Align: style.Center, Fixed: true, RowHeader: cells != nil, Frozen: len(cols) > 0 && cols[0].Frozen}}, cols...)
 	}
 	// In a box of its own, the empty state goes over it.
 	var box ui.Element
@@ -231,6 +231,9 @@ func (t *DataGridViewWidget[T, K]) table(c *ui.Context, shape gridShape) {
 	f.tb, f.view = tb, tb.Rows.Element
 	tb.KeepRows(f.placed).RowLabel(f.labelOf).SelectMany(t.chosen.shown.keys()).RecordKeys().Columns(f.layout).
 		KeepOffset(true) // sorted again, the top row would take the view wherever it went
+	if cells != nil {
+		cells.frame(f)
+	}
 	if f.editing != nil {
 		f.editing.frame(f)
 	}

@@ -136,6 +136,8 @@ type TableElement[T any, K comparable] struct {
 	// look how it shows.
 	cells *Signal[ColumnRange]
 	look  CellsStyle
+	// fill is the handle of their block (FillHandle), nil for none.
+	fill *cellFill[T, K]
 	// inCell is the element holding the focus inside the rows, as an
 	// editor in a cell, for the cells to show as they hold it
 	// (CellSelect); 0 for none.

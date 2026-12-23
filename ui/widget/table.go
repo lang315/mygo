@@ -177,8 +177,10 @@ type DataGridViewWidget[T any, K comparable] struct {
 	searchBox *BoxWidget
 	shownN    shownCounts
 
-	// editing is in-cell editing, nil in a table that never edits.
+	// editing is in-cell editing, nil in a table that never edits, and cells
+	// the choice of cells (SelectCells), nil in one that chooses whole rows.
 	editing *cellEditing[T, K]
+	cells   *cellChoosing[T, K]
 
 	// rowFormat is SetRowFormat's, and statusHook makes the cells of a grid with
 	// badges or formats (enableStatus); boxes is a test hook, how many cells
@@ -294,7 +296,7 @@ func DataGridViewOf[T any, K comparable](src *RowSource[T, K], cols ...Column[T]
 func (t *DataGridViewWidget[T, K]) uiColumns() []ui.TableColumn {
 	var cs []ui.TableColumn
 	if t.numbered {
-		cs = append(cs, ui.TableColumn{Title: "#", Width: max(56, t.indexWidth), Align: style.End, Fixed: true, Sortable: t.bySource})
+		cs = append(cs, ui.TableColumn{Title: "#", Width: max(56, t.indexWidth), Align: style.End, Fixed: true, Sortable: t.bySource, RowHeader: t.cells != nil})
 	}
 	vis := make([]int, 0, len(t.cols)) // a new slice: rows ui makes late hold the old one
 	for i, cl := range t.cols {

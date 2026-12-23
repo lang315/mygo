@@ -1253,6 +1253,37 @@ err := export.XLSX(f, header, rows) // or export.CSV; package ui/widget/export
   changed wins over a change another goroutine made to the same cell meanwhile
   (the last writer wins on the cell; the row's other fields are kept). Closing
   the window discards an open draft: `IsEditing` tells an app there is one.
+- **Cells as in a spreadsheet.** Four methods, each of which links its own code
+  only into programs that call it:
+
+  | Method | What the user does |
+  | --- | --- |
+  | `SelectCells()` | chooses a block of cells rather than whole rows: a click, a drag, Shift with a click or the arrows, Ctrl+A. The index column and the check boxes' column choose whole rows. Ctrl+C copies the block's cells |
+  | `PasteCells()` | Ctrl+V writes the clipboard's cells from the block's first cell on, or one value in the whole block |
+  | `SetFillHandle(true)` | drags the handle in the block's corner up or down to fill the rows it reaches |
+  | `SetUndoLimit(n)` | Ctrl+Z and Ctrl+Y (Cmd+Z and Shift+Cmd+Z on macOS), and the Edit menu, take back the last `n` edits, pastes and fills |
+
+  `PasteCells` and `SetFillHandle` choose cells too, and write only the columns
+  given to `EditColumn`. A paste or a fill is whole or not at all: every cell's
+  `Validate` is asked first, of the row as it was, and one refusal writes nothing
+  and opens that cell's editor with the text refused and why. Cells that do not
+  edit keep what they hold, a paste adds no rows, and its text past the last row
+  or column is left out. `OnCellEndEdit` runs for each cell written.
+
+  A fill goes on by the step of the block's numbers ("10", "20", then "30"),
+  counts on a text that ends in a number ("INV-008", then "INV-009") and repeats
+  anything else, dates among them. A read-only grid has no handle.
+
+  `SelectedCells()` returns the block's keys and columns. `Undo()` and `Redo()` do
+  what the keys do and report whether they wrote anything. A step is what the user
+  wrote in the grid: a cell that another goroutine changed since, whose row
+  went, or that `CanEdit` now refuses, stays as it is, and changes the app makes are not steps. Undoing calls
+  `CellEditor.Set` with the text the cell's editor began with, so give
+  `EditText` where `Text` does not parse back.
+
+  ```go
+  grid.EditColumn("Qty", qtyEditor).PasteCells().SetFillHandle(true).SetUndoLimit(100)
+  ```
 - `OnSelectionChanged(fn)` runs `fn` on the event goroutine once the set of
   rows `Selected` returns changes: the user's clicks, Shift and Ctrl clicks,
   keys and select all, a delete of selected rows, and a search that hides or
@@ -1290,7 +1321,7 @@ err := export.XLSX(f, header, rows) // or export.CSV; package ui/widget/export
   sorted by a column stays sorted when it hides, and `Search` by a `Filterable`
   hidden column still works, as does the panel's choice of it.
   Cmd/Ctrl+C and the Edit menu's Copy copy the selected rows, a line each,
-  cells apart by tabs; `CopyFunc(fn)` replaces that text with what `fn` makes
+  cells apart by tabs, or the block of cells with `SelectCells`; `CopyFunc(fn)` replaces that text with what `fn` makes
   of the keys of the selected rows, in the order shown, for both, so they
   agree. `fn` runs on the main thread, off the lock: it may call the table's
   getters, but should be quick. `SetClipboardCopy(false)` turns both off, in

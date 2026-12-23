@@ -50,6 +50,10 @@ type cellLook struct {
 	// border is the color of the cursor's border, by column, unset for
 	// none.
 	border []style.Color
+	// last says the row is the last of a block with a handle (FillHandle),
+	// and handle is the color of the handle, by column, nil without one.
+	last   bool
+	handle []style.Color
 }
 
 // cellState is the state of a row of a table choosing cells: whether it
@@ -103,6 +107,9 @@ func (tb *TableElement[T, K]) CellSelect(cells *Signal[ColumnRange]) *TableEleme
 		if s := t.strips[r.node]; s != nil && s.look != nil {
 			tb.styleRow(r, s)
 		}
+		if tb.fill != nil {
+			tb.fill.placed()
+		}
 	}
 	// A cell whose editor takes the focus shows what it holds: the list
 	// keeps its focus (followFocusOwned), so the cells follow what in
@@ -152,6 +159,9 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 	l := tb.Rows
 	s.look = &cellLook{border: make([]style.Color, len(t.cols))}
 	k := r.key
+	if tb.fill != nil {
+		s.look.last = tb.fill.last(k)
+	}
 	reactive.Bind(func() cellState {
 		return cellState{on: l.ch.chosen(k), cur: l.ch.sel.Get() == k, focus: l.focus.Get(), cells: tb.cells.Get(), ver: t.verSig.Get(), inCell: tb.inCell.Get()}
 	}, func(st cellState) {
@@ -170,6 +180,9 @@ func (tb *TableElement[T, K]) cellRow(r *vrow[T, K], s *tableStrip) {
 	press := x.onPointer
 	x.fingerPans = false
 	x.onPointer = func(ev PointerEvent) {
+		if tb.fill != nil && tb.fill.pointer(r, s, ev) {
+			return
+		}
 		if press != nil {
 			press(ev)
 		}
@@ -285,10 +298,16 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 		s.look.border[j] = border
 		e.mark(id, dirtyPaint)
 	}
+	if tb.fill != nil {
+		tb.fill.style(s, j, on, fg)
+	}
 	if x := e.x(id); x.draw == nil {
 		x.draw = func(p *Painter, r Rect) {
 			if c := s.look.border[j]; c.IsSet() {
 				p.Border(r, c, 1, 0)
+			}
+			if s.look.handle != nil && s.look.handle[j].IsSet() {
+				p.Fill(tb.handleRect(r, fillHandle), s.look.handle[j], 0)
 			}
 		}
 	}

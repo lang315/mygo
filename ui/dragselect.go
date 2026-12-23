@@ -14,6 +14,9 @@ type dragSel struct {
 	from                     int
 	at                       Point
 	cancel                   func()
+	// to has the row the drag reaches, in place of choosing the rows to it
+	// (FillHandle), and nil otherwise.
+	to func(i int)
 }
 
 // dragAcross is what a drag choosing a table's cells (CellSelect) does
@@ -116,7 +119,7 @@ func (l *ListElement[T, K]) endDrag() {
 	if d.cancel != nil {
 		d.cancel()
 	}
-	d.on, d.pressed, d.cancel = false, false, nil
+	d.on, d.pressed, d.cancel, d.to = false, false, nil, nil
 }
 
 // dragTo chooses the rows from the pivot to the one at the window's y, in
@@ -127,6 +130,10 @@ func (l *ListElement[T, K]) dragTo(y float32) {
 	y = l.c.e.unpose(l.id, Point{l.drag.at.X, y}).Y
 	to := l.rowAt(y)
 	if to < 0 || l.v.header != nil && l.v.header(to) {
+		return
+	}
+	if l.drag.to != nil {
+		l.drag.to(to)
 		return
 	}
 	ch := l.ch
@@ -202,7 +209,7 @@ func (l *ListElement[T, K]) dragScroll() {
 	}
 	dy := dragScrollSpeed(d.at.Y-top, h)
 	moved := dy != 0 && l.v.scrollBy(float64(dy))
-	if a := l.across; a != nil && l.v.side != nil {
+	if a := l.across; a != nil && l.v.side != nil && d.to == nil {
 		// Choosing cells, near the sides of the columns that scroll
 		// sideways, or past them, it scrolls them.
 		x, w := a.area()
@@ -222,7 +229,7 @@ func (l *ListElement[T, K]) dragScroll() {
 		// The frame since placed the rows where it scrolled: those under
 		// the pointer now are chosen.
 		l.dragTo(d.at.Y)
-		if l.across != nil {
+		if l.across != nil && d.to == nil {
 			l.across.to(d.at.X)
 		}
 		l.dragScroll()

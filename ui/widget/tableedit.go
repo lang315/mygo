@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 
@@ -35,6 +36,9 @@ type editState[K comparable] struct {
 type curCell[K comparable] struct {
 	key K
 	col string
+	// to is the column the block of cells goes to, "" for the cell alone,
+	// chosen: the rows of a block are chosen already.
+	to string
 }
 
 // cellEditing is what a grid calls of in-cell editing, nil in one that edits
@@ -53,7 +57,12 @@ type cellEditing[T any, K comparable] struct {
 	cell func(f *gridFrame[T, K], ln *gridLine[T, K], ci int, show func())
 	// prune ends the edit of a row that went. Under mu.
 	prune func()
-	state *tableEditing[T, K]
+	// record keeps the cells the user wrote as a step, and undo has the keys of
+	// rows take the last back or do it again, and names the Edit menu's commands
+	// that do: nil without SetUndoLimit. record is under mu.
+	record func(step []cellChange[K])
+	undo   func(rows ui.Element) (commands []string)
+	state  *tableEditing[T, K]
 }
 
 // enableEdit turns in-cell editing on: EditColumn and the other editing methods
@@ -88,6 +97,7 @@ type tableEditing[T any, K comparable] struct {
 	refocus    bool           // an edit ended while its editor had the focus: the table takes it
 	ended      []endedEdit[K] // edits written, for OnCellEndEdit, delivered by flushEdit
 	panics     []reported     // panics of column functions, for OnPanic
+	steps      *editSteps[K]  // SetUndoLimit's, nil for none
 }
 
 // ed returns the table's editing state, nil until editing is turned on.
@@ -136,6 +146,9 @@ func (t *DataGridViewWidget[T, K]) SetReadOnly(on bool) *DataGridViewWidget[T, K
 	t.change(func() {
 		t.enableEdit()
 		t.ed().readOnly = on
+		if t.cells != nil && t.cells.fill != nil {
+			t.remade() // with its handle, or without
+		}
 		if on {
 			t.closeEdit()
 		}
@@ -183,7 +196,7 @@ func (t *DataGridViewWidget[T, K]) SetCurrentCell(k K, column string) bool {
 			return
 		}
 		if _, _, found := t.cellOf(k, column); found {
-			d.pendingCur, ok = &curCell[K]{k, column}, true
+			d.pendingCur, ok = &curCell[K]{key: k, col: column}, true
 		}
 	})
 	return ok
@@ -205,7 +218,7 @@ func (t *DataGridViewWidget[T, K]) BeginEdit(k K, column string) bool {
 		if _, ci, found := t.cellOf(k, column); !found {
 			return
 		} else if ok = t.beginLocked(k, ci, nil); ok {
-			d.pendingCur = &curCell[K]{k, column}
+			d.pendingCur = &curCell[K]{key: k, col: column}
 		}
 	})
 	t.flushEdit()
@@ -431,7 +444,7 @@ func (t *DataGridViewWidget[T, K]) tabFrom(e *editState[K], dir int) {
 			return
 		}
 		if t.beginLocked(k, ci, nil) {
-			d.pendingCur = &curCell[K]{k, t.cols[ci].Title}
+			d.pendingCur = &curCell[K]{key: k, col: t.cols[ci].Title}
 		}
 	})
 	t.flushEdit()
@@ -528,10 +541,11 @@ func (t *DataGridViewWidget[T, K]) takeEdit(f *gridFrame[T, K]) func() {
 	e, refocus, cur, line := d.edit, d.refocus, d.pendingCur, -1
 	d.refocus, d.pendingCur = false, nil
 	if cur != nil {
-		if line = t.lineOf(cur.key); line >= 0 {
+		if line = t.lineOf(cur.key); line >= 0 && cur.to == "" {
 			t.setSelected([]K{cur.key})
 		}
 	}
+	cells := t.cells
 	refusal, focus := "", e != nil && e.fresh && e.in != nil // it was refused: its editor takes the focus back
 	if focus {
 		refusal, e.fresh = e.err, false
@@ -554,6 +568,9 @@ func (t *DataGridViewWidget[T, K]) takeEdit(f *gridFrame[T, K]) func() {
 			f.tb.Rows.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 		if line >= 0 {
+			if cells != nil {
+				cells.shown.Set(ui.ColumnRange{Cursor: cur.col, Anchor: cmp.Or(cur.to, cur.col)})
+			}
 			f.column.Set(cur.col)
 			f.tb.MoveCursor(line)
 		}
@@ -647,7 +664,11 @@ func (t *DataGridViewWidget[T, K]) commitEditLocked(only *editState[K]) error {
 		r := &t.src.rows[i]
 		validate = func(draft string) error { return ed.Validate(r, draft) }
 	}
+	record, before := t.editing.record, ""
 	out := commitCore(&e.editCore, rowThere, validate, func(draft string) {
+		if record != nil {
+			before = t.editText(&t.src.rows[i], e.col)
+		}
 		t.src.updateLocked(e.key, func(row *T) {
 			n := *row
 			ed.Set(&n, draft)
@@ -659,6 +680,11 @@ func (t *DataGridViewWidget[T, K]) commitEditLocked(only *editState[K]) error {
 		return out.err
 	case committedWrote:
 		d.ended = append(d.ended, endedEdit[K]{e.key, e.title})
+		if record != nil {
+			if after := t.editText(&t.src.rows[i], e.col); after != before {
+				record([]cellChange[K]{{e.key, e.title, before, after}})
+			}
+		}
 	case committedPanicked:
 		d.panics = append(d.panics, out.panic)
 	}
