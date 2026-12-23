@@ -44,6 +44,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/atomicfile"
 	"github.com/egoist/mygo/plugins/updater/internal/frontend"
 	"github.com/egoist/mygo/updates"
 )
@@ -425,9 +426,7 @@ func (u *updater) save() {
 	if err != nil {
 		return
 	}
-	if err := os.WriteFile(u.file+".tmp", data, 0o644); err == nil {
-		_ = os.Rename(u.file+".tmp", u.file)
-	}
+	_ = atomicfile.Write(u.file, data, 0o644)
 }
 
 // add adds fn to the functions fns, which u.mu guards, and returns a
