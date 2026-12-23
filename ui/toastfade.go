@@ -7,7 +7,8 @@ const toastFade = 200 * time.Millisecond
 
 // Fade returns how opaque the toast is, for toast (ToastViewportBase) to give
 // its Root: from 0 to 1 over its first 200 ms and back to 0 over its last, and
-// 1 while the pointer or the focus, which stop its time, are in the toasts.
+// 1 while its time is stopped, as with the pointer or the focus in the
+// toasts.
 //
 //	t.Root.Style(s.Opacity(t.Fade()))
 //

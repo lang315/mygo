@@ -41,7 +41,8 @@ const (
 // Toast shows message near the bottom of the window for a few seconds. A
 // message already showing shows anew; others stack above it, the newest
 // three showing while older ones wait hidden, their time running. Their
-// time stops while the pointer rests on them or the focus is in them.
+// time stops while the pointer rests on them or the focus is in them, and
+// while the window is not active.
 //
 //	ui.Button("Save").OnClick(func() {
 //		app.save()
@@ -168,8 +169,8 @@ func (ts *toaster) shown() []*toastEntry {
 // holding them in a layer over the window, to style and place, and toast
 // makes each toast that shows, the newest three, oldest first, filling
 // its parts. Call it in the view, before the toasts show; their time
-// stops while the pointer is over the viewport or the focus is on an
-// ActionButton or a CloseButton.
+// stops while the pointer is over the viewport, the focus is on an
+// ActionButton or a CloseButton, or the window is not active.
 //
 //	ui.ToastViewportBase(func(v ui.Element) {
 //		v.Style(s.Position(s.Absolute), s.Top(12), s.Right(12), s.Gap(8))
@@ -357,14 +358,16 @@ func (ts *toaster) close(en *toastEntry) {
 }
 
 // timers runs the toasts' time, or stops it while the pointer or the
-// focus is in them.
+// focus is in them, or the window is not active.
 func (ts *toaster) timers() {
 	e := ts.c.e
 	now := e.clock()
 	list := ts.list.Peek()
 	// The focus in the toast it closed, as it went, no longer counts:
 	// in another, it does.
-	ts.paused = ts.hover || slices.ContainsFunc(list, func(en *toastEntry) bool { return en.focused })
+	// A window that never had the keyboard does not stop their time, or
+	// they would never close in one that stays inactive.
+	ts.paused = ts.hover || e.inactive && e.hadKeyboard || slices.ContainsFunc(list, func(en *toastEntry) bool { return en.focused })
 	for _, en := range list {
 		if en.timed != nil {
 			en.timed()

@@ -592,6 +592,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.setMods(0)
 		}
 		e.unfocused = !on
+		e.hadKeyboard = e.hadKeyboard || on
 		e.updateTextInput()
 		if e.activeFn != nil {
 			e.activeFn(on)

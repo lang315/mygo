@@ -75,6 +75,11 @@ func (e *engine) setActive(on bool) {
 	if a, ok := e.activeSig.(*reactive.Signal[bool]); ok {
 		e.handle(func() { a.Set(on) })
 	}
+	// The toasts' time, stopped while the window is not active: an
+	// interface, so that apps without toasts link none of it.
+	if t, ok := e.toasts.(interface{ timers() }); ok {
+		e.handle(t.timers)
+	}
 }
 
 // drawnTheme returns the theme the window draws t as: t while it is drawn

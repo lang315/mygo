@@ -159,10 +159,14 @@ func (ed *editor) ReplaceText(r *ui.TextInputRange, s string) {
 	}
 	ed.sync()
 	s = normalizeNewlines(s)
+	// What an input method commits runs the Markdown shortcuts, as typing
+	// it would, when the caret is left after it.
+	committed := false
 	switch {
 	case r == nil && (ed.compose != "" || ed.imeEdit):
 		ed.setCompose("", 0)
 		ed.imeReplace(ed.caret, ed.caret, s)
+		committed = true
 	case r == nil && s == "\n":
 		ed.enter()
 	case r == nil:
@@ -178,10 +182,17 @@ func (ed *editor) ReplaceText(r *ui.TextInputRange, s string) {
 		// The composition committed, the runes of the range are those of
 		// the text.
 		ed.imeEdit = edit
+		// An autocorrection elsewhere formats nothing, nor does a paste,
+		// whose range is empty.
+		committed = a < z && z == ed.caret
 		ed.imeReplace(a, z, s)
 	}
 	ed.dropCompose()
 	ed.imeEdit, ed.imeStep = false, false
+	if committed && s != "" {
+		last, _ := utf8.DecodeLastRuneInString(s)
+		ed.typed(string(last))
+	}
 	ed.reveal = true
 	ed.refresh()
 }
