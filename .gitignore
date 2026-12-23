@@ -59,3 +59,6 @@ benchmarks/dashboard/*/target
 zig-pkg/
 .zig-cache/
 .orch/
+
+# A clone of lang315/quiet-md, read for ideas.
+/quiet-md/
