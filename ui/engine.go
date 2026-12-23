@@ -350,6 +350,9 @@ type engine struct {
 	// once a text input is made, follows it changing (caret.go); blink
 	// blinks the focused text input's caret.
 	unfocused bool
+	// hadKeyboard says the window had the keyboard once: one that never
+	// did may never be drawn active again (toaster.timers).
+	hadKeyboard bool
 	// away is the element that had the focus as the window lost the
 	// keyboard and the focus with it (Tester.SetFocused), until the focus
 	// goes elsewhere: a list keeps its chosen rows' focused look meanwhile
