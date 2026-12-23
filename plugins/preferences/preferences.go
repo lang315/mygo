@@ -68,8 +68,8 @@ func Get(key string, v any) bool {
 }
 
 // Set keeps v, as JSON, under key, and writes the file. A failed write
-// leaves the previous preferences in effect. The file reaches the disk before
-// Set returns, so save at the end of a drag, not at each step.
+// leaves the previous preferences in effect. Set waits for the disk, so save
+// at the end of a drag, not at each step.
 func Set(key string, v any) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
