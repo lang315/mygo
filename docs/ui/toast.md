@@ -32,9 +32,9 @@ ones wait hidden with their timers still running. Resting the pointer on
 the toasts or focusing a toast's action button pauses all toast timers;
 pressing Escape while focused on a toast's button closes that toast. The
 timers also stop while the window is not the active one, once it has had the
-keyboard: a window shown without it, as a panel that does not activate, keeps
-them running. The
-pointer passes through the area around the toasts to the view behind.
+keyboard: a window shown without it, as a panel that does not activate,
+keeps them running. The pointer passes through the area around the toasts to
+the view behind.
 
 Toasts use the window's clock, so in tests `tt.Advance` advances their
 timers.

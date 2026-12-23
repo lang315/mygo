@@ -22,7 +22,8 @@ type Toast struct {
 	// Title, in semibold, and Message, which wraps.
 	Title, Message string
 	// Timeout: 4 seconds when zero (8 with an Action), until closed when
-	// negative. The time stops while the pointer rests on the toasts.
+	// negative. The time stops while the pointer rests on the toasts, or
+	// the window is not active.
 	Timeout time.Duration
 	// Action labels a button that runs OnAction and closes the toast.
 	Action   string

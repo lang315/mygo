@@ -24,8 +24,8 @@ A `Toast` has:
   [InfoBar](infobar.md)'s; `StatusNone` is neutral.
 - `Title`, in semibold, and `Message`, which wraps.
 - `Timeout`: 4 seconds when zero, 8 with an `Action`, until closed when
-  negative. The time stops while the pointer rests on the toasts, or the
-  keyboard focus is in them.
+  negative. The time stops while the pointer rests on the toasts, the
+  keyboard focus is in them, or the window is not the active one.
 - `Action` and `OnAction`: a button that runs `OnAction` and closes the toast.
 - `OnClose`: runs once when the toast closes, for any reason: its time is
   over, the user closed it (its close button, Escape with the focus in it,
