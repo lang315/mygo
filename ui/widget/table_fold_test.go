@@ -394,3 +394,133 @@ func TestGroupFoldIconViews(t *testing.T) {
 	tt.Frame()
 	wantShown(t, tt, "apple", "lemon")
 }
+
+// cellCropGrid is cropGrid with a third group, whose names edit, in the order
+// citrus (lemon, lime), pome (apple, pear, quince), stone (plum).
+func cellCropGrid(t *testing.T) (*DataGridViewWidget[crop, int], *ui.Tester) {
+	t.Helper()
+	g, tt := cropGrid(t)
+	g.AddRow(crop{6, "plum", "stone"}).SetGroupOrder("citrus", "pome", "stone").
+		EditColumn("Name", CellEditor[crop]{Set: func(c *crop, s string) { c.Name = s }})
+	tt.Frame()
+	return g, tt
+}
+
+// clickName clicks the Name cell of the row named name, with mods held.
+func clickName(t *testing.T, tt *ui.Tester, name string, mods ui.Modifiers) {
+	t.Helper()
+	clickAtWith(tt, mods, 50, find(t, tt, name).Center().Y)
+	tt.Frame()
+}
+
+func wantNames(t *testing.T, g *DataGridViewWidget[crop, int], want ...string) {
+	t.Helper()
+	_, rows := g.ShownCells()
+	var got []string
+	for _, r := range rows {
+		got = append(got, r[0])
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("names %q, want %q", got, want)
+	}
+}
+
+// A paste from a cell goes on over the rows shown, past a folded group.
+func TestGroupFoldPasteRows(t *testing.T) {
+	g, tt := cellCropGrid(t)
+	g.PasteCells().SetCollapsedGroups("pome")
+	settleTable(tt)
+	clickName(t, tt, "lime", 0)
+	paste(tt, "A\nB\n")
+	wantNames(t, g, "lemon", "A", "apple", "pear", "quince", "B")
+	if got := g.Selected(); !slices.Equal(got, []int{4, 6}) {
+		t.Errorf("selected %v", got)
+	}
+}
+
+// A block chosen before its group folded: a value pasted, a copy and
+// SelectedCells leave the folded rows out, and Selected keeps them.
+func TestGroupFoldBlock(t *testing.T) {
+	g, tt := cellCropGrid(t)
+	g.PasteCells()
+	settleTable(tt)
+	clickName(t, tt, "lime", 0)
+	clickName(t, tt, "plum", ui.Shift)
+	g.SetCollapsedGroups("pome")
+	settleTable(tt)
+	if got := g.Selected(); !slices.Equal(got, []int{4, 1, 3, 5, 6}) {
+		t.Errorf("selected %v", got)
+	}
+	if ks, cols := g.SelectedCells(); !slices.Equal(ks, []int{4, 6}) || !slices.Equal(cols, []string{"Name"}) {
+		t.Errorf("block %v %q", ks, cols)
+	}
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got := tt.Clipboard(); got != "lime\nplum" {
+		t.Errorf("copied %q", got)
+	}
+	paste(tt, "Z")
+	wantNames(t, g, "lemon", "Z", "apple", "pear", "quince", "Z")
+}
+
+// A block whose first rows are folded pastes from the first row shown.
+func TestGroupFoldPasteFromAHiddenFirstRow(t *testing.T) {
+	g, tt := cellCropGrid(t)
+	g.PasteCells()
+	settleTable(tt)
+	clickName(t, tt, "apple", 0)
+	clickName(t, tt, "plum", ui.Shift)
+	g.SetCollapsedGroups("pome")
+	settleTable(tt)
+	paste(tt, "A\nB")
+	wantNames(t, g, "lemon", "lime", "apple", "pear", "quince", "A")
+}
+
+// A drag of the fill handle across a folded group fills the rows shown.
+func TestGroupFoldFill(t *testing.T) {
+	g, tt := cellCropGrid(t)
+	g.SetFillHandle(true).SetCollapsedGroups("pome")
+	settleTable(tt)
+	clickName(t, tt, "lemon", 0)
+	tt.Press(point(197, find(t, tt, "lemon").Y+29), 0) // the handle, in the cell's corner
+	to := point(50, find(t, tt, "plum").Center().Y)
+	tt.MoveTo(to)
+	tt.Release(to)
+	settleTable(tt)
+	wantNames(t, g, "lemon", "lemon", "apple", "pear", "quince", "lemon")
+	// A block across the folded group, chosen since, fills from its rows.
+	g.SetRows([]crop{{1, "apple", "pome"}, {2, "lemon", "citrus"}, {4, "A8", "citrus"}, {6, "A9", "stone"}})
+	settleTable(tt)
+	clickName(t, tt, "A8", 0)
+	clickName(t, tt, "A9", ui.Shift)
+	to = point(50, find(t, tt, "lemon").Center().Y)
+	tt.Press(point(197, find(t, tt, "A9").Y+29), 0)
+	tt.MoveTo(to)
+	tt.Release(to)
+	settleTable(tt)
+	wantNames(t, g, "A7", "A8", "apple", "A9")
+}
+
+// Undo takes back an edit of a row folded since, and leaves the current cell.
+func TestGroupFoldUndo(t *testing.T) {
+	g, tt := cellCropGrid(t)
+	g.PasteCells().SetUndoLimit(5)
+	settleTable(tt)
+	clickName(t, tt, "apple", 0)
+	paste(tt, "apricot")
+	g.SetCollapsedGroups("pome")
+	settleTable(tt)
+	clickName(t, tt, "plum", 0)
+	if !g.Undo() {
+		t.Fatal("nothing undone")
+	}
+	settleTable(tt)
+	wantNames(t, g, "lemon", "lime", "apple", "pear", "quince", "plum")
+	if k, col, ok := g.CurrentCell(); !ok || k != 6 || col != "Name" {
+		t.Errorf("current cell %v %q %v", k, col, ok)
+	}
+	if !g.Redo() {
+		t.Fatal("nothing redone")
+	}
+	settleTable(tt)
+	wantNames(t, g, "lemon", "lime", "apricot", "pear", "quince", "plum")
+}

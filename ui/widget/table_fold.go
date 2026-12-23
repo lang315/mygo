@@ -41,8 +41,9 @@ type gridFold[T any, K comparable] struct {
 // another brings them back. Folding is a view, not a filter: the group's
 // count and its totals, the columns' Summary and ShownCells still give every
 // row, and Selected and Checked keep the rows chosen or checked before. Rows
-// folded away are not copied, and what the user chooses or checks next leaves
-// them out.
+// folded away are not copied, pasted in or filled (SelectCells), though Undo
+// takes back what was written in them, and what the user chooses or checks next
+// leaves them out.
 func (t *DataGridViewWidget[T, K]) SetGroupsCollapsible(on bool) *DataGridViewWidget[T, K] {
 	t.change(func() {
 		if d := t.folding(); d.on != on {

@@ -930,10 +930,10 @@ t := widget.DataGridView(key, name, status).
   returns the titles folded and `SetCollapsedGroups(names...)` folds those and
   unfolds the others; a title stays folded while no row has it. Folding is a
   view, not a filter: counts, `GroupSummary`, `Summary` and `ShownCells` (an
-  export) still give every row. Rows folded away are not drawn or copied, and
-  stay in `Selected` and `Checked` if they were chosen or checked before; what
-  is chosen or checked next, by Shift, select all or the header's check box,
-  leaves them out. A click that folds the group of the cell being edited
+  export) still give every row. Rows folded away are not drawn, copied,
+  pasted in or filled, and stay in `Selected` and `Checked` if they were
+  chosen or checked before; what is chosen or checked next, by Shift, select
+  all or the header's check box, leaves them out. A click that folds the group of the cell being edited
   writes it first (a refusal keeps the group open); folded by
   `SetCollapsedGroups`, the edit is given up. A `ListView`'s icon views do not
   fold.

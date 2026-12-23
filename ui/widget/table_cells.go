@@ -56,12 +56,16 @@ func (t *DataGridViewWidget[T, K]) SelectCells() *DataGridViewWidget[T, K] {
 }
 
 // SelectedCells returns the block of cells chosen (SelectCells): the keys of its
-// rows and the titles of its columns, both in the order shown. In a grid that
-// chooses whole rows the columns are all those shown.
+// rows and the titles of its columns, both in the order shown, without the rows
+// of folded groups (SetGroupsCollapsible). In a grid that chooses whole rows
+// the columns are all those shown.
 func (t *DataGridViewWidget[T, K]) SelectedCells() (keys []K, columns []string) {
 	mu.Lock()
 	defer mu.Unlock()
 	keys = t.shown(&t.chosen.value)
+	if t.fold != nil {
+		keys = t.fold.unfolded(keys)
+	}
 	for _, ci := range t.blockColumns() {
 		columns = append(columns, t.cols[ci].Title)
 	}
