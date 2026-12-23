@@ -517,6 +517,8 @@ func TestAutomaticDownloadsAskOnMeteredNetwork(t *testing.T) {
 	case s = <-h.presented:
 	case <-done:
 		t.Fatalf("no window offered the update, installed %d times", installs.Load())
+	case <-wait.Context(t).Done():
+		t.Fatal("the check neither offered the update nor ended")
 	}
 	v := waitView(t, s, "A new version of")
 	if !v.Checkbox || !v.Checked {
