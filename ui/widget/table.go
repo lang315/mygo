@@ -208,6 +208,10 @@ type DataGridViewWidget[T any, K comparable] struct {
 	filterHead  func(f *gridFrame[T, K], cell ui.Element, ci int)
 	filterStrip func()
 	tallHead    bool
+	// ranges are the columns' RangeFilter by index in cols, nil without one.
+	ranges []*gridRange[T]
+	// rangeCheck, set with them, asks the rows again as they change.
+	rangeCheck func()
 
 	// fits are the titles BestFit asked to fit, which fit, set with the first,
 	// has ui do; headMenu is SetColumnChooser's menu of the header, and hints
@@ -574,6 +578,9 @@ func (t *DataGridViewWidget[T, K]) multiSorts() bool {
 // took from the view last, whatever the view goes through meanwhile. Under mu.
 func (t *DataGridViewWidget[T, K]) sync() {
 	t.catchUp()
+	if t.rangeCheck != nil {
+		t.rangeCheck()
+	}
 	t.view.Sync(t.src.rows, t.sort.value...)
 	if t.onSelChanged != nil && t.filter != nil {
 		t.watchSearch()
