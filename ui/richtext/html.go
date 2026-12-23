@@ -420,6 +420,8 @@ type htmlBuilder struct {
 	items []openItem
 	style ParagraphStyle
 	pre   int
+	// word is set in a list paragraph of Word, whose marker is left out.
+	word bool
 	// pixels are those of the pictures decoded or tried so far (see
 	// pastedPixels).
 	pixels int64
@@ -573,6 +575,9 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 		}
 		return
 	}
+	if b.word && wordMarker(n) {
+		return
+	}
 	saved := b.style
 	block := false
 	switch n.DataAtom {
@@ -689,6 +694,15 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 	}
 	if style := attr(n, "style"); style != "" {
 		a = applyCSS(style, a, &b.style, block)
+		if n.DataAtom == atom.P {
+			// Word's lists are paragraphs that name their level, their
+			// marker written out as text.
+			if level := wordLevel(style); level > 0 {
+				b.style.List, b.style.Indent = wordKind(n), level-1
+				b.word = true
+				defer func() { b.word = false }()
+			}
+		}
 	}
 	if block {
 		switch strings.ToLower(attr(n, "align")) {
@@ -714,6 +728,58 @@ func (b *htmlBuilder) node(n *xhtml.Node, a Attributes) {
 		b.flush()
 		b.style = saved
 	}
+}
+
+// cssValue returns the value of property name of a style attribute, in
+// lower case.
+func cssValue(style, name string) string {
+	for decl := range strings.SplitSeq(style, ";") {
+		if k, v, ok := strings.Cut(decl, ":"); ok && strings.EqualFold(strings.TrimSpace(k), name) {
+			return strings.ToLower(strings.TrimSpace(v))
+		}
+	}
+	return ""
+}
+
+// wordLevel returns the level of a list paragraph of Word, from 1, as its
+// style names it ("mso-list:l0 level2 lfo1"), or 0 for none.
+func wordLevel(style string) int {
+	for f := range strings.FieldsSeq(cssValue(style, "mso-list")) {
+		if n, ok := strings.CutPrefix(f, "level"); ok {
+			level, _ := strconv.Atoi(n)
+			return level
+		}
+	}
+	return 0
+}
+
+// wordMarker reports whether n holds the marker of a list paragraph of
+// Word.
+func wordMarker(n *xhtml.Node) bool {
+	return cssValue(attr(n, "style"), "mso-list") == "ignore"
+}
+
+// wordKind returns the kind of the list the paragraph n of Word is in, by
+// its marker: numbers are digits or letters closed by a mark, as "1." or
+// "a)", anything else a bullet, as "·" or "o".
+func wordKind(n *xhtml.Node) ListKind {
+	for c := range n.Descendants() {
+		if c.Type != xhtml.ElementNode || !wordMarker(c) {
+			continue
+		}
+		var s strings.Builder
+		for t := range c.Descendants() {
+			if t.Type == xhtml.TextNode {
+				s.WriteString(t.Data)
+			}
+		}
+		m := strings.TrimSpace(s.String())
+		if strings.ContainsFunc(m, unicode.IsDigit) || strings.ContainsFunc(m, unicode.IsLetter) && strings.ContainsAny(m, ".)") {
+			return Numbers
+		}
+		break
+	}
+	return Bullets
 }
 
 // applyCSS applies the declarations of a style attribute to a run's
