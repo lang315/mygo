@@ -3237,9 +3237,8 @@ func TestUserInitiated(t *testing.T) {
 	// A user clicks the window of the app in front (see TestClick).
 	w.Focus()
 	eventually(t, "the window focused", w.IsFocused)
-	if !clickPage(w, 100, 50) {
-		t.Skip("clicking a page is not automated on this platform")
-	}
+	takesPresses(t, w.Page(), func() bool { return clickPage(w, 300, 200) })
+	clickPage(w, 100, 50)
 	opened("https://example.com/clicked", true)
 	clickPage(w, 100, 150)
 	opened("https://example.com/link", true)

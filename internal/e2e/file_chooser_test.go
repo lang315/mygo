@@ -101,6 +101,24 @@ func writeTestFile(t *testing.T, dir, name string, size int) (path, sum string) 
 	return path, hex.EncodeToString(h.Sum(nil))
 }
 
+// takesPresses clicks with click, away from what the page listens to,
+// until p hears the press: the clicks after it are not lost. WebView2
+// drops the presses of a page that just loaded, though not the pointer's
+// moves, and a click before a web view has its place goes to the content.
+func takesPresses(t *testing.T, p *mygo.Page, click func() bool) {
+	t.Helper()
+	if _, err := p.Eval("window.pressed = false; addEventListener('mousedown', () => { window.pressed = true }, true)"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a press to reach the page", func() bool {
+		if !click() {
+			t.Skip("click automation not available on this platform")
+		}
+		pressed, _ := mygo.EvalAs[bool](p, "window.pressed")
+		return pressed
+	})
+}
+
 // TestPageFileChooser verifies Page.OnFileChooser end to end: answering a
 // single-file input streams the exact bytes from disk to an HTTP endpoint,
 // answering a multiple-file input populates all chosen files, and Cancel
@@ -115,6 +133,7 @@ func TestPageFileChooser(t *testing.T) {
 	w := newWindow(t, mygo.WindowOptions{Title: "File chooser", Width: 400, Height: 300})
 	w.Page().LoadURL(srv.URL)
 	waitFor(t, w, "window.fcReady")
+	takesPresses(t, w.Page(), func() bool { return clickPage(w, 300, 200) })
 
 	// Single file: answer with f1 and verify streamed bytes + SHA-256.
 	seen := make(chan struct {
@@ -215,8 +234,8 @@ func TestWebViewFileChooser(t *testing.T) {
 	mygo.RunOnMain(func() { view.Set(v) })
 	v.Page().LoadURL(srv.URL)
 	waitForPage(t, v.Page(), "window.fcReady")
-	// The page loads before the view has its place, where a click reaches it.
-	waitForPage(t, v.Page(), "innerWidth > 200 && innerHeight > 60")
+	w.Focus()
+	takesPresses(t, v.Page(), func() bool { return click(w, 300, 200) })
 
 	off := v.Page().OnFileChooser(func(fc *mygo.FileChooser) {
 		if fc.Page() != v.Page() {
@@ -228,7 +247,6 @@ func TestWebViewFileChooser(t *testing.T) {
 	})
 	defer off()
 
-	w.Focus()
 	if !click(w, 40, 25) {
 		t.Skip("click automation not available on this platform")
 	}
