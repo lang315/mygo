@@ -1,11 +1,10 @@
-//go:build widget_unported
-
 package main
 
 import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/wait"
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 )
 
@@ -30,7 +29,7 @@ func TestTourTreeViewEntry(t *testing.T) {
 	if !ok {
 		t.Fatal("no Documents row")
 	}
-	tt.ClickAt(r.X+16, r.Y+r.H/2) // the arrow
+	tt.ClickAt(ui.Point{X: r.X + 16, Y: r.Y + r.H/2}) // the arrow
 	tt.Frame()
 	if !tt.Has(widget.ByLabel("Loading…")) {
 		t.Fatalf("opening Documents shows no Loading row: %q", tt.Texts())

@@ -1,6 +1,6 @@
-//go:build widget_unported
-
 package main
+
+import "strings"
 
 import "github.com/egoist/mygo/ui/widget"
 
@@ -37,14 +37,15 @@ func ribbonQAT() widget.Control {
 		AddQuickAccess(save, undo)
 	ribbon.OnQuickAccessChange(func() {
 		names := ribbon.QuickAccess()
-		text := "Quick Access:"
+		var text strings.Builder
+		text.WriteString("Quick Access:")
 		for i, n := range names {
 			if i > 0 {
-				text += ","
+				text.WriteString(",")
 			}
-			text += " " + n
+			text.WriteString(" " + n)
 		}
-		saved.SetText(text)
+		saved.SetText(text.String())
 	})
 	file := widget.Label("File: not saved")
 	ribbon.SetBackstage("File").

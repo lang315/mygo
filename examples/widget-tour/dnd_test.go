@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -14,13 +12,12 @@ func TestTourDragChipOntoTheZone(t *testing.T) {
 	tt.Find(widget.ByLabel("Containers")).Click()
 	tt.Find(widget.ByRole(ui.RoleTreeItem).Label("Drag and drop")).Click()
 	a, b := tt.Find(widget.ByLabel("Drag me")).Bounds(), tt.Find(widget.ByLabel("Drop here")).Bounds()
-	ax, ay, bx, by := a.X+a.W/2, a.Y+a.H/2, b.X+b.W/2, b.Y+b.H/2
-	tt.Press(ax, ay)
+	from, to := a.Center(), b.Center()
+	tt.Press(from, 0)
 	for i := float32(1); i <= 4; i++ {
-		tt.Move(ax+(bx-ax)*i/4, ay+(by-ay)*i/4)
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: from.X + (to.X-from.X)*i/4, Y: from.Y + (to.Y-from.Y)*i/4})
 	}
-	tt.Release(bx, by)
+	tt.Release(to)
 	tt.Settle()
 	if !tt.Has(widget.ByLabel("Dropped a chip")) {
 		t.Fatalf("texts %q", tt.Texts())

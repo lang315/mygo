@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -7,10 +5,11 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/widget"
 )
 
 // tourNode returns the tour's element of role r labeled l.
-func tourNode(t *testing.T, tt *ui.Tester, r ui.Role, l string) ui.TestNode {
+func tourNode(t *testing.T, tt *widget.Tester, r ui.AccessRole, l string) widget.TestNode {
 	t.Helper()
 	for _, n := range tt.Nodes() {
 		if n.Role == r && n.Label == l {
@@ -18,7 +17,7 @@ func tourNode(t *testing.T, tt *ui.Tester, r ui.Role, l string) ui.TestNode {
 		}
 	}
 	t.Fatalf("no element of role %v labeled %q", r, l)
-	return ui.TestNode{}
+	return widget.TestNode{}
 }
 
 // The tour's table filters from its header: typing in the Name column's
@@ -28,7 +27,7 @@ func tourNode(t *testing.T, tt *ui.Tester, r ui.Role, l string) ui.TestNode {
 func TestTourTableFilters(t *testing.T) {
 	tt := tourTableTab(t)
 	f := tourNode(t, tt, ui.RoleTextField, "Filter Name").Bounds
-	tt.ClickAt(f.X+f.W/2, f.Y+f.H/2)
+	tt.ClickAt(f.Center())
 	tt.Frame()
 	tt.Type("acct00001")
 	settle(tt)
@@ -47,7 +46,7 @@ func TestTourTableFilters(t *testing.T) {
 		t.Fatalf("after the panel's Clear; texts %q", tt.Texts())
 	}
 	b := tourNode(t, tt, ui.RoleButton, "Filter Status").Bounds
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(b.Center())
 	settle(tt)
 	tourNode(t, tt, ui.RoleCheckBox, "ok")
 	tourNode(t, tt, ui.RoleTextField, "Contains")

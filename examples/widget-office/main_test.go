@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -67,9 +65,9 @@ func tabs(tt *widget.Tester) []string {
 
 // toasts returns the toasts of the last frame: the nodes of RoleStatus and
 // RoleAlert.
-func toasts(tt *widget.Tester) []ui.TestNode {
+func toasts(tt *widget.Tester) []widget.TestNode {
 	tt.Frame()
-	var out []ui.TestNode
+	var out []widget.TestNode
 	for _, n := range tt.Nodes() {
 		if n.Role == ui.RoleStatus || n.Role == ui.RoleAlert {
 			out = append(out, n)
@@ -79,7 +77,7 @@ func toasts(tt *widget.Tester) []ui.TestNode {
 }
 
 // toast returns the one toast shown, failing without exactly one.
-func toast(t *testing.T, tt *widget.Tester) ui.TestNode {
+func toast(t *testing.T, tt *widget.Tester) widget.TestNode {
 	t.Helper()
 	cs := toasts(tt)
 	if len(cs) != 1 {

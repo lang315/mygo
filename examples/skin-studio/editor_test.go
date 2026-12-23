@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -7,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui/widget/skin"
 	"github.com/egoist/mygo/ui/widget/skin/skinfile"
 )
@@ -80,7 +78,7 @@ func TestEditorBuild(t *testing.T) {
 	if s.Name() != "Mine" {
 		t.Errorf("Name = %q, want Mine", s.Name())
 	}
-	if got, want := s.Tokens(false).Accent.Base, ui.Hex("#7c3aed"); got != want {
+	if got, want := s.Tokens(false).Accent.Base, style.Hex("#7c3aed"); got != want {
 		t.Errorf("light Accent.Base = %v, want %v", got, want)
 	}
 	if got := s.Tokens(true).Accent; got != skin.Classic.WithPalette(skin.ClassicSlate).Tokens(true).Accent {
@@ -413,7 +411,7 @@ func TestEditorAssignUnknownKind(t *testing.T) {
 func leaves(v reflect.Value, prefix string) []string {
 	var out []string
 	switch {
-	case v.Type() == reflect.TypeFor[ui.Color]():
+	case v.Type() == reflect.TypeFor[style.Color]():
 		return []string{prefix}
 	case v.Kind() == reflect.Struct:
 		for i := range v.NumField() {
@@ -438,8 +436,8 @@ func leaves(v reflect.Value, prefix string) []string {
 // of another kind fails here.
 func TestEditorAllFields(t *testing.T) {
 	paths := leaves(reflect.ValueOf(skin.Calm.Tokens(false)), "")
-	if len(paths) != 107 {
-		t.Errorf("Tokens has %d leaves, the editor was written for 107: check the new ones", len(paths))
+	if len(paths) != 108 {
+		t.Errorf("Tokens has %d leaves, the editor was written for 108: check the new ones", len(paths))
 	}
 	if got := tokenPaths(); !reflect.DeepEqual(got, paths) {
 		t.Errorf("tokenPaths = %v, want the leaves %v", got, paths)

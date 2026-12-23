@@ -1,11 +1,9 @@
-//go:build widget_unported
-
 package main
 
 import (
-	"fmt"
 	"image/color"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/widget"
 )
@@ -20,7 +18,7 @@ type Gauge struct {
 func NewGauge() *Gauge {
 	g := &Gauge{}
 	g.CustomWidget = widget.Custom(func(c *ui.Context) ui.Element {
-		return ui.Text(c, fmt.Sprintf("Gauge %.0f%%", g.value*100)).Bold()
+		return ui.Textf("Gauge %.0f%%", g.value*100).Style(style.FontWeight(style.Bold))
 	})
 	return g
 }

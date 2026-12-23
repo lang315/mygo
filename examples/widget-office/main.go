@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 // Widget-office puts the controls of an office app together in one window: a
 // Ribbon, a NavBar, closable tabs of orders with a LookUpEdit, a TreeView in
 // columns and toasts, over the orders of a small shop.
