@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,9 +114,13 @@ func TestNSISCloseApp(t *testing.T) {
 // shortcut but not the desktop one the finish page offers, and the
 // uninstall removes both.
 func TestWindowsInstaller(t *testing.T) {
+	sign, err := json.Marshal("echo %1>>signed.txt && " + fakeSign())
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir, work, artifacts := buildTestInstaller(t, map[string]string{
 		"main.go":              "package main\n\nfunc main() {}\n",
-		"mygo.json":            `{"name": "Setup Test", "identifier": "com.example.setuptest", "version": "2.0.0", "urlSchemes": ["setuptest"], "fileAssociations": [{"ext": ["setuptest"], "name": "Setup Test File"}], "windows": {"signCommand": "echo %1>>signed.txt"}, "i18n": {}}`,
+		"mygo.json":            `{"name": "Setup Test", "identifier": "com.example.setuptest", "version": "2.0.0", "urlSchemes": ["setuptest"], "fileAssociations": [{"ext": ["setuptest"], "name": "Setup Test File"}], "windows": {"signCommand": ` + string(sign) + `}, "i18n": {}}`,
 		"locales/en.json":      `{}`,
 		"locales/zh-Hans.json": `{}`,
 		"resources/data/a.txt": "a",
