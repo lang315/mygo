@@ -87,7 +87,24 @@ func signWindows(c *Config, file string) error {
 	return t.end(signWindowsFile(c, file), "Signed "+filepath.Base(file))
 }
 
+// signWindowsFile signs file, and fails when the signer exits well but left a
+// PE image with no signature. Presence only, not the chain, so that
+// self-signed test certificates pass.
 func signWindowsFile(c *Config, file string) error {
+	if err := runWindowsSigner(c, file); err != nil {
+		return err
+	}
+	if image, signed := peImage(file); image && !signed {
+		setting := "windows.certificate"
+		if c.Windows.SignCommand != "" {
+			setting = "windows.signCommand"
+		}
+		return fmt.Errorf("%s left %s unsigned: it has no certificate table", setting, file)
+	}
+	return nil
+}
+
+func runWindowsSigner(c *Config, file string) error {
 	w := c.Windows
 	if w.SignCommand != "" {
 		return runSignCommand(c, "windows.signCommand", w.SignCommand, file)

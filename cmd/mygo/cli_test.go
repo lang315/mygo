@@ -1004,6 +1004,25 @@ func TestWindowsSignCommand(t *testing.T) {
 	}
 }
 
+// A sign command that exits 0 without signing fails the build: the file would
+// ship unsigned.
+func TestWindowsSignCommandThatSignsNothing(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "My App.exe")
+	if err := os.WriteFile(file, peHeaders(true, 0), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &Config{root: dir, Windows: Windows{SignCommand: "echo %1"}}
+	err := signWindowsFile(c, file)
+	if err == nil || !strings.Contains(err.Error(), "My App.exe") || !strings.Contains(err.Error(), "windows.signCommand") {
+		t.Errorf("a command that signs nothing: %v", err)
+	}
+	c.Windows.SignCommand = fakeSign()
+	if err := signWindowsFile(c, file); err != nil {
+		t.Errorf("a command that signs: %v", err)
+	}
+}
+
 // TestMacOSSignCommand signs a bundle whose path the shell gets quoted with
 // macos.signCommand, on any system and in place of codesign.
 func TestMacOSSignCommand(t *testing.T) {
@@ -1126,7 +1145,7 @@ func TestSignWindowsResources(t *testing.T) {
 	if err := copyResources(res, dir); err != nil {
 		t.Fatal(err)
 	}
-	c := &Config{root: dir, Windows: Windows{SignCommand: `printf signed >> %1`}}
+	c := &Config{root: dir, Windows: Windows{SignCommand: fakeSign()}}
 	if err := signWindowsResources(c, dir, res); err != nil {
 		t.Fatal(err)
 	}
@@ -1143,6 +1162,10 @@ func TestSignWindowsResources(t *testing.T) {
 		t.Errorf("a dotfile resource was not copied and signed: %q, %v", b, err)
 	}
 	c.Windows.SignCommand = "false %1"
+	// Unsigned again: signed files are left alone.
+	if err := copyResources(res, dir); err != nil {
+		t.Fatal(err)
+	}
 	if err := signWindowsResources(c, dir, res); err == nil {
 		t.Error("a failing sign command succeeded")
 	}

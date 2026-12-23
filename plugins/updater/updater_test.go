@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,11 +14,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/fake"
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/plugins/updater/internal/frontend"
 	"github.com/egoist/mygo/plugins/updater/internal/markdown"
 	"github.com/egoist/mygo/ui"
 )
+
+// fb is the desktop the app of the tests runs on.
+var fb *fake.Backend
+
+// TestMain runs the app on the fake backend, which the updater asks about the
+// network.
+func TestMain(m *testing.M) {
+	fb = fake.New()
+	platform.TestBackend = fb
+	mygo.App.SetName("UpdaterTest")
+	mygo.App.OnWindowAllClosed(func() {})
+	mygo.App.WhenReady(func() {
+		go func() { os.Exit(m.Run()) }()
+	})
+	if err := mygo.App.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
 
 // harness runs the updater without windows: its open function records the sessions
 // that would show one.
@@ -470,6 +493,41 @@ func TestAutomaticDownloads(t *testing.T) {
 	waitDone(t, done)
 	if h.relaunches.Load() != 1 || h.checks.Load() != 1 {
 		t.Errorf("relaunches %d, checks %d", h.relaunches.Load(), h.checks.Load())
+	}
+}
+
+// On a metered connection a background check offers the update as with
+// automatic downloads off, and leaves them on. TestAutomaticDownloads has the
+// connection that isn't.
+func TestAutomaticDownloadsAskOnMeteredNetwork(t *testing.T) {
+	mygo.RunOnMain(func() { fb.Metered = true })
+	t.Cleanup(func() { mygo.RunOnMain(func() { fb.Metered = false }) })
+	h := newHarness(t, Options{})
+	h.u.update(func(s *state) { s.AutomaticDownloads = true })
+	var installs atomic.Int32
+	h.result = func(context.Context) (*release, error) {
+		return newRelease("2.0.0", func(context.Context, func(int64, int64)) error {
+			installs.Add(1)
+			return nil
+		}), nil
+	}
+	done := h.begin(false)
+	var s *session
+	select {
+	case s = <-h.presented:
+	case <-done:
+		t.Fatalf("no window offered the update, installed %d times", installs.Load())
+	case <-wait.Context(t).Done():
+		t.Fatal("the check neither offered the update nor ended")
+	}
+	v := waitView(t, s, "A new version of")
+	if !v.Checkbox || !v.Checked {
+		t.Errorf("view %+v", v)
+	}
+	s.Respond(v.Prompt, actionLater, v.Checked)
+	waitDone(t, done)
+	if installs.Load() != 0 || !h.saved().AutomaticDownloads {
+		t.Errorf("installed %d times, automatic downloads %v", installs.Load(), h.saved().AutomaticDownloads)
 	}
 }
 

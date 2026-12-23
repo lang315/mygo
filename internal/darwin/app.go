@@ -588,7 +588,7 @@ func (a appController) SetDockMenu(m *platform.Menu) {
 func (a appController) SetDockIcon(png []byte) error {
 	var img id
 	if len(png) > 0 {
-		img = send(send(class("NSImage"), "alloc"), "initWithData:", uintptr(nsData(png)))
+		img = dockIconImage(png)
 		if img == 0 {
 			return errInvalidImage
 		}
@@ -597,6 +597,23 @@ func (a appController) SetDockIcon(png []byte) error {
 	release(a.b.dockIcon)
 	a.b.dockIcon = img
 	return nil
+}
+
+// dockIconImage returns the NSImage of a PNG for the Dock, owned, or 0
+// for data that is not an image. It is at most 256 points a side, keeping
+// its aspect: AppKit keeps a bitmap of the image's size in points, which
+// for 1024 pixels at a Retina screen's scale is tens of megabytes.
+func dockIconImage(png []byte) id {
+	img := send(send(class("NSImage"), "alloc"), "initWithData:", uintptr(nsData(png)))
+	if img == 0 {
+		return 0
+	}
+	const side = 256
+	size := msgSize(img, sel("size"))
+	if long := max(size.Width, size.Height); long > side {
+		msgSetSize(img, sel("setSize:"), NSSize{size.Width * side / long, size.Height * side / long})
+	}
+	return img
 }
 
 func (a appController) ShowAboutPanel(o platform.AboutPanelOptions) {

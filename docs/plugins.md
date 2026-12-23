@@ -52,7 +52,9 @@ JavaScript package whose functions call them. The app uses the Go half with
 - Preferences (`plugins/preferences`): small values an app keeps between
   its runs, as UserDefaults and SharedPreferences do, in a JSON file in
   the app's data directory. A `Set` or `Delete` that can't write the file
-  returns its error and changes nothing. It is all Go.
+  returns its error and changes nothing. They wait for the disk, not only
+  the system's cache, so save at the end of a drag, not at each step. It is
+  all Go.
 - Camera (`plugins/camera`): on phones a camera's live preview in native
   UI, its photos and the QR codes it sees ([Phones](mobile/plugins.md)).
   `camera.ReadCodes` reads the QR codes in an image's bytes, a screenshot

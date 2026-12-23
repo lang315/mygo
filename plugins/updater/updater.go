@@ -44,6 +44,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/atomicfile"
 	"github.com/egoist/mygo/plugins/updater/internal/frontend"
 	"github.com/egoist/mygo/updates"
 )
@@ -159,7 +160,8 @@ func SetAutomaticChecks(on bool) {
 
 // AutomaticDownloads reports whether updates found in the background are
 // installed without asking: they run the next time the app starts. The
-// update window offers to turn it on.
+// update window offers to turn it on. On a metered connection
+// (mygo.Network) the window offers them instead.
 func AutomaticDownloads() bool {
 	u := used()
 	u.load()
@@ -425,9 +427,7 @@ func (u *updater) save() {
 	if err != nil {
 		return
 	}
-	if err := os.WriteFile(u.file+".tmp", data, 0o644); err == nil {
-		_ = os.Rename(u.file+".tmp", u.file)
-	}
+	_ = atomicfile.Write(u.file, data, 0o644)
 }
 
 // add adds fn to the functions fns, which u.mu guards, and returns a
@@ -635,7 +635,8 @@ func (u *updater) run(s *session) {
 		if skipped {
 			return
 		}
-		if automatic {
+		// A download costs on a metered connection: ask first.
+		if automatic && !mygo.Network.Status().Metered {
 			u.install(s, r)
 			return
 		}

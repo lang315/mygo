@@ -845,6 +845,9 @@ export default defineConfig({
 });
 ```
 
+The build fails when a signed file has no signature afterwards, so a
+command that exits 0 without signing does not ship an unsigned file.
+
 Signing usually shortens the first start too. Windows checks an executable
 it has not seen before any of the app's code runs, so the first start after
 an install or an update can take a second or more, and the next ones are

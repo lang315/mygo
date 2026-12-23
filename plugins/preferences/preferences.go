@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/internal/atomicfile"
 )
 
 var (
@@ -67,7 +68,8 @@ func Get(key string, v any) bool {
 }
 
 // Set keeps v, as JSON, under key, and writes the file. A failed write
-// leaves the previous preferences in effect.
+// leaves the previous preferences in effect. Set waits for the disk, so save
+// at the end of a drag, not at each step.
 func Set(key string, v any) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -130,17 +132,5 @@ func save() error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(p), ".preferences-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), p)
+	return atomicfile.Write(p, data, 0o600)
 }

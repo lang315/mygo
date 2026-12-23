@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +31,13 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "sign-uninstaller" {
 		if err := runSignUninstaller(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "mygo:", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	if len(os.Args) > 2 && os.Args[1] == "fake-sign" {
+		if err := addCertificateTable(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "fake-sign:", err)
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -627,4 +635,28 @@ func TestDevDesktopEntry(t *testing.T) {
 	if _, err := os.Stat(entry); !os.IsNotExist(err) {
 		t.Errorf("%s is left: %v", entry, err)
 	}
+}
+
+// fakeSign is a windows.signCommand that signs as far as mygo checks: the test
+// binary gives the file a certificate table.
+func fakeSign() string {
+	return shellQuote(os.Args[0]) + " fake-sign %1"
+}
+
+// addCertificateTable appends "signed" to a PE image and points its
+// certificate table at it.
+func addCertificateTable(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	le := binary.LittleEndian
+	opt := int(le.Uint32(b[0x3c:])) + 24
+	dirs := 96 // PE32
+	if le.Uint16(b[opt:]) == 0x20b {
+		dirs = 112
+	}
+	le.PutUint32(b[opt+dirs+4*8:], uint32(len(b)))
+	le.PutUint32(b[opt+dirs+4*8+4:], uint32(len("signed")))
+	return os.WriteFile(path, append(b, "signed"...), 0o755)
 }
