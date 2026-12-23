@@ -70,6 +70,9 @@ type cellWrite[K comparable] struct {
 // rows. Under mu.
 func (t *DataGridViewWidget[T, K]) pasted(values [][]string) (writes []cellWrite[K], rows []K) {
 	chosen, cols := t.shown(&t.chosen.value), t.blockColumns()
+	if t.fold != nil {
+		chosen = t.fold.unfolded(chosen) // a folded row is not written
+	}
 	if len(chosen) == 0 || len(cols) == 0 {
 		return nil, nil
 	}
@@ -84,11 +87,15 @@ func (t *DataGridViewWidget[T, K]) pasted(values [][]string) (writes []cellWrite
 	order := t.shownOrder()
 	order = order[slices.Index(order, cols[0]):]
 	at := t.positionOf(chosen[0])
-	for i, line := range values {
-		if at+i >= t.view.Len() {
+	for _, line := range values {
+		for t.fold != nil && at < t.view.Len() && t.lineAt(at) < 0 {
+			at++
+		}
+		if at >= t.view.Len() {
 			break
 		}
-		k := t.key(&t.src.rows[t.view.Row(at+i)])
+		k := t.key(&t.src.rows[t.view.Row(at)])
+		at++
 		rows = append(rows, k)
 		for j, text := range line[:min(len(line), len(order))] {
 			writes = append(writes, cellWrite[K]{k, order[j], text})

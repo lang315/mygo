@@ -102,10 +102,13 @@ func headerLook(c *ui.Context, cell ui.Element) {
 
 // groupHeader makes the header of a group, whose text (groupText) is its title
 // and its count, over a background that tells it from the rows.
-func groupHeader(text func() string) {
+func groupHeader(text func() string, lead func()) ui.Element {
 	th := ui.Current().Theme()
-	ui.Row().Style(style.Grow(1), style.Align(style.Center), style.PaddingLeft(th.Space(2)),
+	return ui.Row().Style(style.Grow(1), style.Align(style.Center), style.PaddingLeft(th.Space(2)),
 		style.Background(style.Palette.SurfaceHover), style.Radius(th.Radius)).Children(func() {
+		if lead != nil {
+			lead()
+		}
 		ui.Text(text).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	})
 }

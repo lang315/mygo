@@ -196,6 +196,9 @@ type DataGridViewWidget[T any, K comparable] struct {
 	footer    *gridFooter
 	summarize func(ver, seq uint64) uint64
 	groupSums *gridGroupSums
+	// fold is the folding of the groups (table_fold.go), nil for a grid that
+	// never asked for it.
+	fold *gridFold[T, K]
 
 	// Column filters (table_filter.go): flAny, a *gridFilters held as an any
 	// so that a grid without filters does not link it, is made at the first

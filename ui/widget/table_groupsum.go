@@ -87,7 +87,10 @@ func (f *gridFrame[T, K]) groupTotals(g *gridGroupSums) {
 		// An empty total makes nothing.
 		ui.Show(func() bool { return total() != "" }, func() {
 			g.cells++
-			ui.Text(total).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			text := ui.Text(total).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			if fold := f.t.fold; fold != nil && fold.on { // over the header, it folds as it does
+				text.OnClick(func() { f.t.toggleGroup(title) })
+			}
 		})
 	})
 }
