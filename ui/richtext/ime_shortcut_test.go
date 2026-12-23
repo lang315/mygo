@@ -65,3 +65,18 @@ func TestRichTextReplacedRangeShortcut(t *testing.T) {
 		})
 	}
 }
+
+// A middle-click's paste replaces an empty range where the caret may be: it
+// formats nothing, as any paste.
+func TestRichTextPastedAtTheCaretIsNoShortcut(t *testing.T) {
+	doc := NewDocument(NewText("**dam"))
+	tt, _ := richTester(t, doc)
+	t.Cleanup(tt.Close)
+	doc.SetSelection(5, 5)
+	tt.Frame()
+	client(t, tt).ReplaceText(&platform.TextRange{Start: 5, End: 5}, "**")
+	tt.Frame()
+	if got := runsOf(doc.Text()); got != "**dam**" {
+		t.Fatalf("runs %q", got)
+	}
+}

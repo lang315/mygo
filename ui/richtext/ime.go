@@ -182,8 +182,9 @@ func (ed *editor) ReplaceText(r *ui.TextInputRange, s string) {
 		// The composition committed, the runes of the range are those of
 		// the text.
 		ed.imeEdit = edit
-		// An autocorrection elsewhere formats nothing.
-		committed = z == ed.caret
+		// An autocorrection elsewhere formats nothing, nor does a paste,
+		// whose range is empty.
+		committed = a < z && z == ed.caret
 		ed.imeReplace(a, z, s)
 	}
 	ed.dropCompose()
