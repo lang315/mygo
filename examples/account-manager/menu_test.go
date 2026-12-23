@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -80,17 +78,17 @@ func TestMenuActionNeedsCheckedAccounts(t *testing.T) {
 func TestMenuActionRunsOnTheTabShown(t *testing.T) {
 	a := newApp(10)
 	tt := newTester(t, a)
-	a.loops = 1000 // a run that cannot end before the test stops it
+	a.loops.Set(1000) // a run that cannot end before the test stops it
 	tt.do(tt.Click("Ads"))
 	tt.do(tt.Click("Check all"))
 	choose(t, tt, "Backup")
-	if a.run == nil || a.action != "Backup" {
-		t.Fatalf("run %v, action %q after the menu's Backup", a.run, a.action)
+	if a.run == nil || a.action.Peek() != "Backup" {
+		t.Fatalf("run %v, action %q after the menu's Backup", a.run, a.action.Peek())
 	}
 	choose(t, tt, "Đăng nhập")
 	tt.want("Đang chạy!")
-	if a.action != "Backup" {
-		t.Fatalf("a second action changed %q while running", a.action)
+	if a.action.Peek() != "Backup" {
+		t.Fatalf("a second action changed %q while running", a.action.Peek())
 	}
 	choose(t, tt, "Dừng")
 	tt.wait(&a.run)
@@ -100,18 +98,18 @@ func TestMenuFolders(t *testing.T) {
 	a := newApp(10)
 	tt := newTester(t, a)
 	choose(t, tt, "Thêm thư mục")
-	if a.folder != "Thư mục 3" || len(a.s.folders) != 4 {
-		t.Fatalf("folder %q of %d", a.folder, len(a.s.folders))
+	if a.folder.Peek() != "Thư mục 3" || len(a.s.folders) != 4 {
+		t.Fatalf("folder %q of %d", a.folder.Peek(), len(a.s.folders))
 	}
 	choose(t, tt, "Đổi tên")
-	if !strings.HasSuffix(a.folder, "(đổi tên)") {
-		t.Fatalf("folder %q not renamed", a.folder)
+	if !strings.HasSuffix(a.folder.Peek(), "(đổi tên)") {
+		t.Fatalf("folder %q not renamed", a.folder.Peek())
 	}
 	choose(t, tt, "Xóa thư mục")
-	if a.folder != "Mặc định" || len(a.s.folders) != 3 {
-		t.Fatalf("after deleting: folder %q of %d", a.folder, len(a.s.folders))
+	if a.folder.Peek() != "Mặc định" || len(a.s.folders) != 3 {
+		t.Fatalf("after deleting: folder %q of %d", a.folder.Peek(), len(a.s.folders))
 	}
-	a.folder = "Thùng rác"
+	a.folder.Set("Thùng rác")
 	a.showFolder()
 	choose(t, tt, "Xóa thư mục")
 	if len(a.s.folders) != 3 {
@@ -123,7 +121,7 @@ func TestMenuFolders(t *testing.T) {
 func TestMenuDoesNotDeleteAFolderWhileRunning(t *testing.T) {
 	a := newApp(10)
 	tt := newTester(t, a)
-	a.loops = 1000
+	a.loops.Set(1000)
 	tt.do(tt.Click("Check all"))
 	choose(t, tt, "Backup")
 	if a.run == nil {
@@ -142,11 +140,11 @@ func TestMenuDoesNotDeleteAFolderWhileRunning(t *testing.T) {
 func TestMenuRenameOfTheTrashSaysSo(t *testing.T) {
 	a := newApp(10)
 	tt := newTester(t, a)
-	a.folder = "Thùng rác"
+	a.folder.Set("Thùng rác")
 	a.showFolder()
 	choose(t, tt, "Đổi tên")
-	if a.folder != "Thùng rác" {
-		t.Fatalf("the trash was renamed: %q", a.folder)
+	if a.folder.Peek() != "Thùng rác" {
+		t.Fatalf("the trash was renamed: %q", a.folder.Peek())
 	}
 	tt.want("Không đổi tên được thùng rác!")
 }
@@ -161,10 +159,10 @@ func TestMenuStopWithNothingRunningSaysSo(t *testing.T) {
 func TestMenuActionRefusedLeavesTheActionSelectAlone(t *testing.T) {
 	a := newApp(10)
 	tt := newTester(t, a)
-	a.action = "Backup" // chosen in the toolbar's select
+	a.action.Set("Backup") // chosen in the toolbar's select
 	choose(t, tt, "Bật 2FA")
 	tt.want("Bạn chưa chọn tài khoản nào để chạy!")
-	if a.action != "Backup" {
-		t.Fatalf("a refused action changed the select to %q", a.action)
+	if a.action.Peek() != "Backup" {
+		t.Fatalf("a refused action changed the select to %q", a.action.Peek())
 	}
 }

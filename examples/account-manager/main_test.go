@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -28,7 +26,8 @@ type tester struct {
 
 func newTester(t *testing.T, a *app) *tester {
 	tt := &tester{t: t, a: a, Tester: ui.NewTester(a.build, 1280, 800)}
-	a.update = func(fn func()) { tt.asked.Add(1); tt.Update(fn) }
+	// a.c is the window's context, which the view took as it was made.
+	a.update = func(fn func()) { tt.asked.Add(1); a.c.Post(fn) }
 	return tt
 }
 
@@ -117,7 +116,7 @@ func TestAppWith100kAccounts(t *testing.T) {
 	tt.do(tt.Click(u2))
 	tt.Key(0, ui.KeySpace)
 	tt.want("Đã chọn: 1")
-	a.action = "Backup" // the select's popup is the select's own test's
+	a.action.Set("Backup") // the select's popup is the select's own test's
 	release := holdRuns(t, a)
 	tt.do(tt.Click("Start"))
 	if a.run == nil {
@@ -135,7 +134,7 @@ func TestAppWith100kAccounts(t *testing.T) {
 	tt.do(tt.RightClick(u2))
 	tt.do(tt.ChooseMenuItem("Xóa 1 tài khoản"))
 	tt.want("Tổng số dòng: 0")
-	a.folder = "Thùng rác"
+	a.folder.Set("Thùng rác")
 	a.showFolder()
 	tt.Frame()
 	tt.want("Tổng số dòng: 1")
@@ -171,8 +170,8 @@ func TestDeletingTheFolderShownFallsBack(t *testing.T) {
 	tt.do(tt.Click("Xóa thư mục"))
 	tt.want("Tổng số dòng: 0") // now on Thư mục 2
 	tt.do(tt.Click("Xóa thư mục"))
-	if a.folder != "Thùng rác" {
-		t.Fatalf("showing %q", a.folder)
+	if a.folder.Peek() != "Thùng rác" {
+		t.Fatalf("showing %q", a.folder.Peek())
 	}
 	tt.want("Tổng số dòng: 2")
 	if !strings.Contains(strings.Join(tt.Texts(), "\n"), "Thùng rác") {
@@ -184,10 +183,10 @@ func TestStartSaysTheRowsCheckedAreHidden(t *testing.T) {
 	a := newApp(100)
 	tt := newTester(t, a)
 	tt.do(tt.Click("Check " + a.s.accounts[0].UID))
-	a.keyword = a.s.accounts[1].UID
+	a.keyword.Set(a.s.accounts[1].UID)
 	a.filter()
 	tt.Frame()
-	a.action = "Backup"
+	a.action.Set("Backup")
 	tt.do(tt.Click("Start"))
 	if a.run != nil {
 		t.Fatal("a run started on rows the search hides")
@@ -198,7 +197,7 @@ func TestStartSaysTheRowsCheckedAreHidden(t *testing.T) {
 func TestAddedAccountShowsInTheOrderSorted(t *testing.T) {
 	a := newApp(100)
 	tt := newTester(t, a)
-	a.table.Sort = ui.SortOrder{Column: "Bạn bè"} // its header is out of view
+	a.table.SetSort(ui.SortOrder{Column: "Bạn bè"}) // its header is out of view
 	tt.Frame()
 	tt.do(tt.Click("Thêm tài khoản"))
 	tt.want("Tổng số dòng: 101")
@@ -218,7 +217,7 @@ func TestDedupeRemovesTheRepeatedUID(t *testing.T) {
 	a := newApp(1000)
 	tt := newTester(t, a)
 	uid := a.s.accounts[500].UID
-	a.keyword = uid
+	a.keyword.Set(uid)
 	a.filter()
 	tt.Frame()
 	tt.want("Tổng số dòng: 2")
@@ -235,7 +234,7 @@ func TestFoldersChangeWhileRunning(t *testing.T) {
 	a := newApp(50)
 	tt := newTester(t, a)
 	tt.do(tt.Click("Check all"))
-	a.action = "Backup"
+	a.action.Set("Backup")
 	holdRuns(t, a) // 50 accounts could end the run before the cancel below
 	tt.do(tt.Click("Start"))
 	if a.run == nil {
@@ -243,8 +242,8 @@ func TestFoldersChangeWhileRunning(t *testing.T) {
 	}
 	tt.do(tt.Click("Thêm thư mục"))
 	tt.do(tt.Click("Đổi tên"))
-	if len(a.s.folders) != 4 || a.folder != "Thư mục 3 (đổi tên)" {
-		t.Fatalf("folders %q, showing %q", a.s.names(), a.folder)
+	if len(a.s.folders) != 4 || a.folder.Peek() != "Thư mục 3 (đổi tên)" {
+		t.Fatalf("folders %q, showing %q", a.s.names(), a.folder.Peek())
 	}
 	a.run.cancel()
 	tt.wait(&a.run)
@@ -298,7 +297,7 @@ func BenchmarkLiveUpdates(b *testing.B) {
 			for _, k := range ks {
 				b.Run(fmt.Sprintf("rows=%d/sort=%s/k=%d", n, cmp.Or(sorted, "none"), k), func(b *testing.B) {
 					a := newApp(n)
-					a.table.Sort = ui.SortOrder{Column: sorted}
+					a.table.SetSort(ui.SortOrder{Column: sorted})
 					tt := ui.NewTester(a.build, 1280, 800)
 					rnd := rand.New(rand.NewPCG(1, 2))
 					now := time.Now()
@@ -321,14 +320,14 @@ func BenchmarkLiveUpdates(b *testing.B) {
 // builds the frame.
 func BenchmarkSearch(b *testing.B) {
 	a := newApp(1_000_000)
-	a.table.Sort = ui.SortOrder{Column: "Bạn bè"}
+	a.table.SetSort(ui.SortOrder{Column: "Bạn bè"})
 	tt := ui.NewTester(a.build, 1280, 800)
 	on := false
 	for b.Loop() {
 		if on = !on; on {
-			a.keyword = "77"
+			a.keyword.Set("77")
 		} else {
-			a.keyword = ""
+			a.keyword.Set("")
 		}
 		a.filter()
 		tt.Frame()
@@ -354,7 +353,7 @@ func TestMoveSortsOnlyTheRowMoved(t *testing.T) {
 		f := a.table.Columns[i].Compare
 		a.table.Columns[i].Compare = func(x, y *account) int { calls++; return f(x, y) }
 	}
-	a.table.Sort = ui.SortOrder{Column: "Bạn bè"}
+	a.table.SetSort(ui.SortOrder{Column: "Bạn bè"})
 	f := a.s.addFolder()
 	tt := newTester(t, a)
 	tt.Frame()
@@ -379,15 +378,15 @@ func BenchmarkSearchStatus(b *testing.B) {
 	for i := range a.s.accounts {
 		a.s.accounts[i].Status = statuses[i%len(statuses)]
 	}
-	a.table.Sort = ui.SortOrder{Column: "Bạn bè"}
-	a.column = "Trạng thái"
+	a.table.SetSort(ui.SortOrder{Column: "Bạn bè"})
+	a.column.Set("Trạng thái")
 	tt := ui.NewTester(a.build, 1280, 800)
 	on := false
 	for b.Loop() {
 		if on = !on; on {
-			a.keyword = "Thành công"
+			a.keyword.Set("Thành công")
 		} else {
-			a.keyword = ""
+			a.keyword.Set("")
 		}
 		a.filter()
 		tt.Frame()
@@ -416,13 +415,24 @@ func TestFolderSwitchKeepsTheSearchAndClearsTheChecks(t *testing.T) {
 	tt.do(tt.Click(a.s.accounts[6].UID))
 	tt.want("Đã chọn: 1")
 	tt.want("Số dòng đang bôi đen: 1")
-	a.keyword = a.s.accounts[1].UID
+	a.keyword.Set(a.s.accounts[1].UID)
 	a.filter() // hides the rows checked and highlighted, and all of folder 0
 	tt.Frame()
-	a.folder = other.Name
+	a.folder.Set(other.Name)
 	a.showFolder()
 	tt.Frame()
 	tt.want("Tổng số dòng: 1") // the search is kept: not the three accounts of the folder
 	tt.want("Đã chọn: 0")
 	tt.want("Số dòng đang bôi đen: 0")
+}
+
+func TestCmdCCopiesTheRowsChosen(t *testing.T) {
+	a := newApp(10)
+	tt := newTester(t, a)
+	x := a.s.accounts[0]
+	tt.do(tt.Click(x.UID))
+	tt.Key(ui.Cmd, ui.KeyC)
+	if got, want := tt.Clipboard(), x.UID+"|"+x.Password+"|"+x.TwoFA; got != want {
+		t.Fatalf("clipboard %q, want %q", got, want)
+	}
 }

@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -47,7 +45,7 @@ func TestLiveColumns(t *testing.T) {
 	a.s.move(ids, other.ID)
 	e := &live{t: t, tt: newTester(t, a), a: a, compare: compare(),
 		rnd: rand.New(rand.NewPCG(1, 2)), r: &runner{done: make(chan struct{})}}
-	e.tt.SetSize(3200, 800) // every column shown, for its header to click and its cells to read
+	e.tt.Resize(3200, 800) // every column shown, for its header to click and its cells to read
 	e.tt.Frame()
 	e.check()
 
@@ -56,8 +54,8 @@ func TestLiveColumns(t *testing.T) {
 		title := columns[col].Title
 		for _, desc := range []bool{false, true} {
 			e.tt.do(e.tt.Click(title))
-			if want := (ui.SortOrder{Column: title, Descending: desc}); a.table.Sort != want {
-				t.Fatalf("a click on %s sorted by %+v, want %+v", title, a.table.Sort, want)
+			if want := (ui.SortOrder{Column: title, Descending: desc}); a.table.Sort() != want {
+				t.Fatalf("a click on %s sorted by %+v, want %+v", title, a.table.Sort(), want)
 			}
 			e.check()
 			e.ticks(10)
@@ -67,7 +65,7 @@ func TestLiveColumns(t *testing.T) {
 	// Sorted by a column changing, searched by one changing: the rows the
 	// search keeps change at every tick.
 	e.tt.do(e.tt.Click(columns[colFriends].Title))
-	a.column = columns[colStatus].Title // the select's popup is the select's own test's
+	a.column.Set(columns[colStatus].Title) // the select's popup is the select's own test's
 	e.tt.do(e.tt.Click("Nhập từ khoá (UID1|UID2|…)"))
 	e.tt.Type("thành công")
 	e.tt.do(e.tt.Click("Tìm kiếm"))
@@ -76,13 +74,13 @@ func TestLiveColumns(t *testing.T) {
 	}
 	e.check()
 	e.ticks(10)
-	a.keyword = ""
+	a.keyword.Set("")
 	e.tt.do(e.tt.Click("Tìm kiếm"))
 	e.check()
 	e.ticks(10)
 
 	for _, f := range []string{other.Name, a.s.folders[0].Name} {
-		a.folder = f
+		a.folder.Set(f)
 		a.showFolder()
 		e.tt.Frame()
 		e.check()
@@ -148,10 +146,10 @@ func (e *live) check() {
 			i++
 		}
 		column, keyword := a.table.Search()
-		e.t.Fatalf("sort %+v, search %q in %q: %d rows, want %d; they differ from row %d", a.table.Sort, keyword, column, len(got), len(want), i)
+		e.t.Fatalf("sort %+v, search %q in %q: %d rows, want %d; they differ from row %d", a.table.Sort(), keyword, column, len(got), len(want), i)
 	}
 	if changed := !slices.Equal(got, e.order); changed != (a.table.Version() != e.version) {
-		e.t.Fatalf("sort %+v: the order changed %v, the version changed %v", a.table.Sort, changed, !changed)
+		e.t.Fatalf("sort %+v: the order changed %v, the version changed %v", a.table.Sort(), changed, !changed)
 	}
 	e.order, e.version = got, a.table.Version()
 	// A row shows its check box, labeled by the UID, then its cells.
@@ -160,11 +158,11 @@ func (e *live) check() {
 		x := &a.s.accounts[got[row]]
 		i := slices.Index(texts, "Check "+x.UID)
 		if i <= at || i+len(columns) >= len(texts) {
-			e.t.Fatalf("sort %+v: row %d, %s, not shown after row %d", a.table.Sort, row, x.UID, row-1)
+			e.t.Fatalf("sort %+v: row %d, %s, not shown after row %d", a.table.Sort(), row, x.UID, row-1)
 		}
 		for col := range columns {
 			if s := cellText(x, col); texts[i+1+col] != s {
-				e.t.Fatalf("sort %+v: row %d's %s shows %q, want %q", a.table.Sort, row, columns[col].Title, texts[i+1+col], s)
+				e.t.Fatalf("sort %+v: row %d's %s shows %q, want %q", a.table.Sort(), row, columns[col].Title, texts[i+1+col], s)
 			}
 		}
 		at = i
@@ -175,7 +173,7 @@ func (e *live) check() {
 // again here from the app's texts, not from the code under test.
 func (e *live) keep() func(*account) bool {
 	a := e.a
-	f, _ := a.s.folderByName(a.folder)
+	f, _ := a.s.folderByName(a.folder.Peek())
 	column, keyword := a.table.Search()
 	col := slices.Index(tabTitles[tabAccounts], column)
 	list := strings.Contains(keyword, "|")
@@ -217,7 +215,7 @@ func (e *live) sorted(got []int) bool {
 	if len(got) != n {
 		return false
 	}
-	f := e.compare[a.table.Sort.Column]
+	f := e.compare[a.table.Sort().Column]
 	for k, i := range got {
 		if !kept[i] {
 			return false
@@ -228,7 +226,7 @@ func (e *live) sorted(got []int) bool {
 		h, d := got[k-1], 0
 		switch {
 		case f == nil:
-		case a.table.Sort.Descending:
+		case a.table.Sort().Descending:
 			d = f(&rows[i], &rows[h])
 		default:
 			d = f(&rows[h], &rows[i])
@@ -251,9 +249,9 @@ func (e *live) want() []int {
 			rows = append(rows, i)
 		}
 	}
-	if f := e.compare[a.table.Sort.Column]; f != nil {
+	if f := e.compare[a.table.Sort().Column]; f != nil {
 		slices.SortStableFunc(rows, func(i, j int) int {
-			if a.table.Sort.Descending {
+			if a.table.Sort().Descending {
 				return f(&a.s.accounts[j], &a.s.accounts[i])
 			}
 			return f(&a.s.accounts[i], &a.s.accounts[j])

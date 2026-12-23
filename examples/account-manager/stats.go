@@ -1,5 +1,3 @@
-//go:build widget_unported
-
 package main
 
 import (
@@ -56,10 +54,10 @@ func (s *stats) flush(now time.Time, a *app) string {
 		return ""
 	}
 	order := "-"
-	if a.shown().Sort.Column != "" {
-		order = a.shown().Sort.Column + "↑"
-		if a.shown().Sort.Descending {
-			order = a.shown().Sort.Column + "↓"
+	if a.shown().Sort().Column != "" {
+		order = a.shown().Sort().Column + "↑"
+		if a.shown().Sort().Descending {
+			order = a.shown().Sort().Column + "↓"
 		}
 	}
 	heap, cycles, goroutines := readRuntime()
