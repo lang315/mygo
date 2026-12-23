@@ -181,6 +181,9 @@ func (t *DataGridViewWidget[T, K]) copyRows(rows []int) string {
 		return fn(keys)
 	}
 	defer mu.Unlock()
+	if t.cells != nil {
+		return t.cells.copy(t.frame, rows)
+	}
 	var lines []string
 	for _, row := range rows {
 		r := t.frame.rowAt(row)
