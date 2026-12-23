@@ -50,7 +50,11 @@ type gridFrame[T any, K comparable] struct {
 	// the lines are of.
 	version, removed uint64
 	made             bool
-	filtered         bool // a filter hid rows, or may have
+	// shut says which of groups are folded, their rows not among the lines,
+	// nil while none is; folds is the fold's gen the lines are of.
+	shut     []bool
+	folds    uint64
+	filtered bool // a filter hid rows, or may have
 	// titles numbers the groups' titles, for the keys of their headers.
 	titles map[string]int32
 	near   int // the group of the line asked last: see locate
@@ -408,6 +412,9 @@ func (f *gridFrame[T, K]) update() {
 		if t.groupSums != nil {
 			sums += t.groupSums.update(f.groups, ver, seq)
 		}
+		if f.shut != nil {
+			t.fold.took(f)
+		}
 		if f.editing != nil {
 			edit = f.editing.take(f)
 		}
@@ -451,6 +458,8 @@ func (f *gridFrame[T, K]) update() {
 		t.checked.changed, t.checked.dirty, t.gone = t.checked.changed[:0], false, false // the rows read value
 		if t.checks {
 			switch n := t.shownCount(&t.checked.value); {
+			case f.shut != nil:
+				all = t.fold.checkState(f)
 			case n == 0:
 			case n >= t.view.Len():
 				all = ui.CheckOn
@@ -522,9 +531,14 @@ func (f *gridFrame[T, K]) update() {
 func (f *gridFrame[T, K]) take() bool {
 	v, s := f.t.view, f.t.src
 	f.rows, f.last = s.rows, nil
-	if f.made && f.version == v.Version() && f.removed == s.removedSeq {
+	fold, folds := f.t.fold, uint64(0)
+	if fold != nil {
+		folds = fold.gen
+	}
+	if f.made && f.version == v.Version() && f.removed == s.removedSeq && f.folds == folds {
 		return false
 	}
+	f.folds, f.shut = folds, nil
 	f.made, f.version, f.removed, f.filtered = true, v.Version(), s.removedSeq, f.t.filter != nil
 	next := slices.Grow(f.spare[:0], v.Places())
 	f.groups = append(f.groups[:0], v.Groups()...)
@@ -536,6 +550,13 @@ func (f *gridFrame[T, K]) take() bool {
 			f.titles[group.Title] = int32(len(f.titles) + 1)
 		}
 		next = append(next, -1-g)
+		if fold != nil && fold.shut(group.Title) {
+			if f.shut == nil {
+				f.shut, f.filtered = make([]bool, len(f.groups)), true
+			}
+			f.shut[g] = true
+			continue
+		}
 		next = v.AppendRows(next, group.Start, group.Start+group.Len)
 	}
 	f.order, f.spare = next, f.order
@@ -618,7 +639,10 @@ func (f *gridFrame[T, K]) placed(item int, i int) {
 		return
 	}
 	if ln := f.lines[f.keyOf(item)]; ln != nil && ln.pos != nil {
-		if len(f.groups) > 0 {
+		switch {
+		case f.shut != nil:
+			i = f.t.fold.pos(f, i)
+		case len(f.groups) > 0:
 			i, _ = f.groups.PosOf(i)
 		}
 		ln.pos.Set(i)
@@ -629,7 +653,11 @@ func (f *gridFrame[T, K]) placed(item int, i int) {
 func (f *gridFrame[T, K]) headVersion(k lineKey[K]) uint64 {
 	for _, g := range f.groups {
 		if f.titles[g.Title] == k.head {
-			return uint64(g.Len)
+			v := uint64(g.Len) << 1
+			if f.t.fold != nil && f.t.fold.shut(g.Title) {
+				v++
+			}
+			return v
 		}
 	}
 	return 0
@@ -687,7 +715,11 @@ func (f *gridFrame[T, K]) checkAllCell() {
 // groupCell makes the header of a group, which spans the columns.
 func (f *gridFrame[T, K]) groupCell(item int) {
 	ln := f.line(item)
-	groupHeader(func() string { ln.tick.Get(); return f.headText(ln.key) })
+	if fold := f.t.fold; fold != nil && fold.on {
+		fold.head(f, ln)
+		return
+	}
+	groupHeader(func() string { ln.tick.Get(); return f.headText(ln.key) }, nil)
 }
 
 // cell makes what the cell of the row item shows in column ci, -1 for the index

@@ -344,6 +344,9 @@ func (t *DataGridViewWidget[T, K]) arranged(l ui.TableLayout) {
 func (t *DataGridViewWidget[T, K]) checkChosen() {
 	locked(func() {
 		ks := t.shown(&t.chosen.value)
+		if t.fold != nil {
+			ks = t.fold.unfolded(ks) // the user sees what it checks
+		}
 		on := slices.ContainsFunc(ks, func(k K) bool { return !t.checked.value.Has(k) })
 		ks = slices.DeleteFunc(ks, func(k K) bool { return t.checked.value.Has(k) == on })
 		for _, k := range ks {

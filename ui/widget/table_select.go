@@ -167,9 +167,18 @@ func (t *DataGridViewWidget[T, K]) positionOf(k K) int {
 // headers of the groups: -1 if it is hidden or gone. Under mu.
 func (t *DataGridViewWidget[T, K]) lineOf(k K) int {
 	if pos := t.positionOf(k); pos >= 0 {
-		return t.view.PlaceOf(pos)
+		return t.lineAt(pos)
 	}
 	return -1
+}
+
+// lineAt returns the line of the row at position pos of the view, -1 when its
+// group is folded. Under mu.
+func (t *DataGridViewWidget[T, K]) lineAt(pos int) int {
+	if t.fold != nil {
+		return t.fold.line(t.view.Groups(), pos)
+	}
+	return t.view.PlaceOf(pos)
 }
 
 // placed returns the keys of in whose rows show in the view, with
@@ -209,9 +218,11 @@ func (t *DataGridViewWidget[T, K]) chosenRows() ([]int, bool) {
 		return nil, false
 	}
 	found := t.placed(in)
-	rows := make([]int, len(found))
-	for i, f := range found {
-		rows[i] = t.view.PlaceOf(int(f.pos))
+	rows := make([]int, 0, len(found))
+	for _, f := range found {
+		if line := t.lineAt(int(f.pos)); line >= 0 {
+			rows = append(rows, line)
+		}
 	}
 	return rows, true
 }

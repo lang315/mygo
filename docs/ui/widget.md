@@ -924,6 +924,25 @@ t := widget.DataGridView(key, name, status).
   order shown. `SetGroupBy(nil)` shows no groups. `fn` runs once for each
   row when the rows or the groups change, and for each row changed in place.
   A `ListView` groups with its own `SetGroupBy`, not its `Details()`'.
+- `SetGroupsCollapsible(true)` lets the user fold a group with a click on its
+  header, which shows an arrow and tells assistive technology it is expanded
+  or collapsed; the keys pass over headers, as ever. `CollapsedGroups()`
+  returns the titles folded and `SetCollapsedGroups(names...)` folds those and
+  unfolds the others; a title stays folded while no row has it. Folding is a
+  view, not a filter: counts, `GroupSummary`, `Summary` and `ShownCells` (an
+  export) still give every row. Rows folded away are not drawn or copied, and
+  stay in `Selected` and `Checked` if they were chosen or checked before; what
+  is chosen or checked next, by Shift, select all or the header's check box,
+  leaves them out. A click that folds the group of the cell being edited
+  writes it first (a refusal keeps the group open); folded by
+  `SetCollapsedGroups`, the edit is given up. A `ListView`'s icon views do not
+  fold.
+
+  ```go
+  grid.SetGroupBy(func(p *Profile) string { return p.Status }).
+  	SetGroupsCollapsible(true).
+  	SetCollapsedGroups("idle") // folded until the user opens it
+  ```
 - A column's `Summary` gives it a cell in a row of totals under the table.
   It gets the rows shown (after the search, in the order shown) and returns
   the cell's text; the cells of columns without one, and of the `#` column,
