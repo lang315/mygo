@@ -22,6 +22,8 @@ type gridFold[T any, K comparable] struct {
 
 	// head makes the header of the line ln.
 	head func(f *gridFrame[T, K], ln *gridLine[T, K])
+	// toggle folds the group titled title, or unfolds it, as the user did.
+	toggle func(title string)
 	// line returns the line of the row at position pos among those of the
 	// groups gs, -1 when its group is folded.
 	line func(gs ui.TableGroups, pos int) int
@@ -92,6 +94,7 @@ func (t *DataGridViewWidget[T, K]) folding() *gridFold[T, K] {
 	}
 	d := &gridFold[T, K]{view: &t.mode, closed: map[string]bool{}}
 	d.head = t.foldHead
+	d.toggle = t.toggleGroup
 	d.line = func(gs ui.TableGroups, pos int) int {
 		line := gs.PlaceOf(pos)
 		if !d.on || len(d.closed) == 0 || len(gs) == 0 {

@@ -89,7 +89,7 @@ func (f *gridFrame[T, K]) groupTotals(g *gridGroupSums) {
 			g.cells++
 			text := ui.Text(total).Style(style.FontWeight(style.Bold), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			if fold := f.t.fold; fold != nil && fold.on { // over the header, it folds as it does
-				text.OnClick(func() { f.t.toggleGroup(title) })
+				text.OnClick(func() { fold.toggle(title) })
 			}
 		})
 	})
