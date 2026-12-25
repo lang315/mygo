@@ -27,4 +27,3 @@ func (t *TokenFieldElement) AddTogether() *TokenFieldElement {
 func (cb *ComboboxParts) listsAll(dir int) {
 	cb.listing, cb.start = dir > 0 && cb.text.Peek() == "", 0
 }
-
