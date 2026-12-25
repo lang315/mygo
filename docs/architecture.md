@@ -7102,6 +7102,12 @@ the test binary's app ID. It passes on Debian 13 (portal 1.20, Plasma 6.3)
 and Debian 12 (portal 1.16, Plasma 5.27); Ubuntu 24.04 (portal 1.18, Plasma
 5.27) binds no shortcuts for any app.
 
+A fresh Windows machine draws a few glyphs differently once, seconds after
+it first uses the fonts: DirectWrite gives a glyph it drew before other
+pixels for the same request, so tests that compare images of text fail
+in the first processes of a new runner and never after. CI's Windows jobs
+draw text once before their tests for that.
+
 ### Waiting in tests
 
 A test never decides on how long something took. CI runners are slow
