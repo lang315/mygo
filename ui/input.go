@@ -1659,7 +1659,9 @@ func (e *engine) reveal(id nodeID) {
 					l, t, rr, b := e.style(id).edges()
 					in = Rect{in.X + l*kx, in.Y + t*ky, max(in.W-(l+rr)*kx, 0), max(in.H-(t+b)*ky, 0)}
 				}
-				caret = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}
+				// Shown whole, but not past it for its ring: the view
+				// scrolls no further than the input takes.
+				caret, pad = Rect{float32(c.X), float32(c.Y), max(float32(c.W), 1), float32(c.H)}, 0
 				caret.X = max(in.X, min(caret.X, in.X+in.W-caret.W))
 				caret.Y = max(in.Y, min(caret.Y, in.Y+in.H-caret.H))
 			}

@@ -597,10 +597,12 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 	}, nil)
 	l := comboLooksOf()
 	cb.Popup(func(panel Element) {
-		// As wide as the field, and at least as wide as a menu for ListAll
-		// and AutocompleteOptions.MatchWidth.
+		// Virtualized, as wide as the field; otherwise as a menu, and as the
+		// field, at least as wide as a menu, for ListAll and
+		// AutocompleteOptions.MatchWidth.
 		w := cb.e.n(cb.l.anchor).w
-		if cb.lists || cb.wide {
+		fit := cb.lists || cb.wide
+		if fit {
 			w = max(w, 160)
 		}
 		minW := style.MinWidth(w)
@@ -614,8 +616,10 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 		Effect(func() {
 			if isVirt.Get() {
 				panel.baseStyle(l.panel, minW)
-			} else {
+			} else if fit {
 				panel.baseStyle(l.panel, style.Overflow(style.Scroll), minW)
+			} else {
+				panel.baseStyle(l.panel, style.Overflow(style.Scroll))
 			}
 		})
 		Show(isVirt.Get, func() {
