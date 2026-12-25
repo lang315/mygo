@@ -85,7 +85,7 @@ func sheetWant(t *testing.T, rows [][]string, i, from int, want ...string) {
 func TestSheetPageShowsTheRows(t *testing.T) {
 	tt := widget.NewTester(t, tour(nil), 1000, 700)
 	tt.Frame()
-	sheetClick(t, tt, "Spreadsheet")
+	sheetClick(t, tt, "Sheet")
 	for _, s := range []string{"Cà phê sữa đá", "Bánh mì thịt", "30000"} {
 		if !tt.HasText(s) {
 			t.Fatalf("%q is not shown; texts %q", s, tt.Texts())
