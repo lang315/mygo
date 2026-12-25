@@ -129,6 +129,30 @@ func ensureObserverClasses() {
 	}
 }
 
+// The fork's activeSpaceChanged: (the Dock icon of a regular app off its
+// Space) goes to the main thread too, as #4309 has the others.
+func TestActiveSpaceChangedMarshalsToMainThread(t *testing.T) {
+	load()
+	ensureObserverClasses()
+	b := New()
+	b.h = &observerTestAppHandler{}
+	previous := theBackend
+	theBackend = b
+	delegate := alloc("MyGoAppDelegate")
+	t.Cleanup(func() {
+		withPool(func() {
+			drainMainQueue()
+			release(delegate)
+		})
+		theBackend = previous
+	})
+	runOffMain(b, func() { send(delegate, "activeSpaceChanged:", 0) })
+	if got := pendingMainQueueLen(); got != 1 {
+		t.Fatalf("pending mainQueue items = %d, want 1: it ran off the main thread", got)
+	}
+	withPool(drainMainQueue)
+}
+
 func TestAppDelegateObserversMarshalToMainThread(t *testing.T) {
 	load()
 	ensureObserverClasses()

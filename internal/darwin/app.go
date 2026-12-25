@@ -474,7 +474,7 @@ func registerAppDelegate() {
 			})
 		}),
 		method("activeSpaceChanged:", func(self id, _ objc.SEL, n id) {
-			theBackend.regularOffSpace()
+			theBackend.runOnMain(theBackend.regularOffSpace)
 		}),
 	})
 }
