@@ -300,7 +300,8 @@ window.ready = true;
 			t.Fatalf("the window to be in front never happened (waited %v); %s", wait.Guard, foregroundState(w))
 		}
 	}
-	v.Focus()
+	v.Focus() // which a frame may not have shown yet
+	waitForPage(t, v.Page(), "document.hasFocus()")
 	if _, err := v.Page().Eval("document.getElementById('e').focus()"); err != nil {
 		t.Fatal(err)
 	}

@@ -137,20 +137,21 @@ func TestPangoLayoutAtMeasuredWidthWithLetterSpacing(t *testing.T) {
 }
 
 // Settings the desktop leaves unknown ("") keep the engine's defaults,
-// grayscale antialiasing and medium hinting, rather than fontconfig's:
-// where fontconfig asks for subpixel antialiasing, a glyph drawn for
-// grayscale comes out colored, and text loses its color.
+// grayscale antialiasing and slight hinting (GTK 4's, which newPango starts
+// with since upstream #4403), rather than fontconfig's: where fontconfig
+// asks for subpixel antialiasing, a glyph drawn for grayscale comes out
+// colored, and text loses its color.
 func TestPangoUnknownRenderingKeepsDefaults(t *testing.T) {
 	e, err := newPango()
 	if err != nil {
 		t.Skip(err)
 	}
-	e.setFontRendering(fontRendering{antialias: "subpixel", hinting: "full", subpixels: "rgb"})
+	e.setFontRendering(&fontRendering{antialias: "subpixel", hinting: "full", subpixels: "rgb"})
 	if e.antialias != cairoAntialiasSubpixel || e.hintStyle != cairoHintStyleFull || e.subpixels != 1 {
 		t.Fatalf("subpixel, full, rgb: antialias %d, hint style %d, subpixels %d", e.antialias, e.hintStyle, e.subpixels)
 	}
-	e.setFontRendering(fontRendering{})
-	if e.antialias != cairoAntialiasGray || e.hintStyle != cairoHintStyleMedium {
+	e.setFontRendering(&fontRendering{})
+	if e.antialias != cairoAntialiasGray || e.hintStyle != cairoHintStyleSlight {
 		t.Fatalf("unknown: antialias %d, hint style %d", e.antialias, e.hintStyle)
 	}
 }
@@ -322,7 +323,7 @@ func TestLCDFilterRule(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.setFontRendering(fontRendering{antialias: "subpixel", hinting: "slight", subpixels: "rgb"})
+		e.setFontRendering(&fontRendering{antialias: "subpixel", hinting: "slight", subpixels: "rgb"})
 		var out []byte
 		for _, r := range e.shape([]rune("Illumination 测试"), Style{Family: "sans-serif", Size: 13}, nil, 0, false, false)[0].runs {
 			for _, g := range r.glyphs {
@@ -390,7 +391,7 @@ func TestGrayGlyphsWhereFontconfigAsksForSubpixels(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.setFontRendering(fontRendering{antialias: r[0], hinting: r[1], subpixels: r[2]})
+		e.setFontRendering(&fontRendering{antialias: r[0], hinting: r[1], subpixels: r[2]})
 		_, subpixel := e.textParams()
 		drawn := 0
 		for _, run := range e.shape([]rune("Candle 显示右侧边栏"), Style{Family: "sans-serif", Size: 13}, nil, 0, false, false)[0].runs {
@@ -429,7 +430,7 @@ func TestGrayscaleFontPreservesColorGlyphs(t *testing.T) {
 	if !found {
 		t.Skip("needs Noto Color Emoji")
 	}
-	e.setFontRendering(fontRendering{antialias: "gray", hinting: "slight", subpixels: "rgb"})
+	e.setFontRendering(&fontRendering{antialias: "gray", hinting: "slight", subpixels: "rgb"})
 	drawn := 0
 	for _, run := range e.shape([]rune("😀"), Style{Family: "Noto Color Emoji", Size: 20}, nil, 0, false, false)[0].runs {
 		for _, g := range run.glyphs {
@@ -538,5 +539,111 @@ func TestUnhintedMetricsByDefault(t *testing.T) {
 	s.SetFontRendering("gray", "slight", "", false)
 	if w2, h2, _ := measure(s); whole(w2) && whole(h2) {
 		t.Errorf("Cancel at 14 px measures %v×%v once metrics are unhinted again", w2, h2)
+	}
+}
+
+// UnderlineMetrics returns Pango's font underline position and thickness
+// for a layout or span, and Decorate rounds (baseline + below)*scale once
+// under unhinted metrics so strokes match GTK 4 labels without double
+// rounding.
+func TestUnderlineMetricsAndDecorate(t *testing.T) {
+	const family = "MyGo Test Underline"
+	s := newSystem()
+	if err := s.RegisterFont(goregular.TTF, family); err != nil {
+		t.Fatal(err)
+	}
+	for _, sz := range []float32{11, 14, 16, 20, 24, 28} {
+		l := s.Layout(Params{Text: "Hxg Cancel Settings", Style: Style{Size: sz, Family: family}})
+		below, thick, ok := s.UnderlineMetrics(l, 0)
+		if !ok || below <= 0 || thick <= 0 {
+			t.Fatalf("size %v: UnderlineMetrics = (%v, %v, %v)", sz, below, thick, ok)
+		}
+		for _, scale := range []float32{1, 2} {
+			st := s.Decorate(l, 0, 0, len(l.Lines[0].Glyphs), 0, 0, scale, Underline, LineStyle{})
+			if len(st) != 1 {
+				t.Fatalf("size %v scale %v: %d strokes", sz, scale, len(st))
+			}
+			wantTop := float32(math.Round(float64((l.Lines[0].Baseline + below) * scale)))
+			wantH := max(float32(math.Round(float64(thick*scale))), 1)
+			if st[0].Top != wantTop || st[0].Bottom-st[0].Top != wantH {
+				t.Errorf("size %v scale %v: stroke [%v..%v], want [%v..%v]",
+					sz, scale, st[0].Top, st[0].Bottom, wantTop, wantTop+wantH)
+			}
+		}
+	}
+	// A span with a larger font size resolves to that span's underline metrics.
+	spans := EncodeSpans([]Span{{End: 6}, {End: 9, Size: 28}})
+	ls := s.Layout(Params{Text: "small BIG", Style: Style{Size: 14, Family: family}, Spans: spans})
+	b0, t0, ok0 := s.UnderlineMetrics(ls, 0)
+	b1, t1, ok1 := s.UnderlineMetrics(ls, 6)
+	if !ok0 || !ok1 || b1 <= b0 || t1 <= t0 {
+		t.Errorf("span metrics: small=(%v,%v,%v), big=(%v,%v,%v)", b0, t0, ok0, b1, t1, ok1)
+	}
+	// With hinted metrics, Decorate keeps whole-pixel alignment from the
+	// floored baseline.
+	s.SetFontRendering("gray", "slight", "", true)
+	lh := s.Layout(Params{Text: "Hxg Cancel Settings", Style: Style{Size: 14, Family: family}})
+	bh, th, okh := s.UnderlineMetrics(lh, 0)
+	if !okh || bh <= 0 || th <= 0 {
+		t.Fatalf("hinted UnderlineMetrics = (%v, %v, %v)", bh, th, okh)
+	}
+	sth := s.Decorate(lh, 0, 0, len(lh.Lines[0].Glyphs), 0, 0, 2, Underline, LineStyle{})
+	wantTop := float32(math.Round(float64(s.Baseline(lh.Lines[0].Baseline*2) + bh*2)))
+	if len(sth) != 1 || sth[0].Top != wantTop {
+		t.Errorf("hinted stroke %+v, want top %v", sth, wantTop)
+	}
+}
+
+// Reuse resets SetFontRendering back to GTK 4's automatic font rendering
+// (grayscale, slight hinting, unhinted metrics, fractional positions) and
+// clears cached glyph placements, so a pooled text system starts as fresh
+// for the next Tester (#4390).
+func TestReuseResetsFontRendering(t *testing.T) {
+	const family = "MyGo Test Reuse Rendering"
+	whole := func(v float32) bool { return v == float32(math.Round(float64(v))) }
+	s := New()
+	if err := s.RegisterFont(goregular.TTF, family); err != nil {
+		t.Fatal(err)
+	}
+	p := Params{Text: "Cancel", Style: Style{Size: 14, Family: family}}
+
+	s.SetFontRendering("subpixel", "full", "rgb", true)
+	s.TextParams()
+	if !s.subpixel {
+		t.Fatal("subpixel not enabled after SetFontRendering(subpixel)")
+	}
+	lh := s.Layout(p)
+	if !whole(lh.Width) || !whole(lh.Height) {
+		t.Fatalf("hinted Cancel measured %v×%v, want whole pixels", lh.Width, lh.Height)
+	}
+	f := lh.Lines[0].Glyphs[0].Font
+	if _, n, _ := s.place(f, 1, false, 0.25); n != 1 {
+		t.Fatalf("hinted placement positions = %d, want 1", n)
+	}
+
+	s.Reuse()
+
+	s.TextParams()
+	if s.subpixel {
+		t.Error("Reuse kept subpixel antialiasing")
+	}
+	pe := s.engine().(*pangoEngine)
+	if pe.antialias != cairoAntialiasGray || pe.hintStyle != cairoHintStyleSlight || pe.subpixels != 0 || pe.hintMetrics {
+		t.Errorf("Reuse left engine options antialias=%d hintStyle=%d subpixels=%d hintMetrics=%v",
+			pe.antialias, pe.hintStyle, pe.subpixels, pe.hintMetrics)
+	}
+	lu := s.Layout(p)
+	if whole(lu.Width) && whole(lu.Height) {
+		t.Errorf("after Reuse, Cancel measured %v×%v (whole pixels), want unhinted", lu.Width, lu.Height)
+	}
+	if _, n, _ := s.place(lu.Lines[0].Glyphs[0].Font, 1, false, 0.25); n != 4 {
+		t.Errorf("after Reuse, placement positions = %d, want 4", n)
+	}
+	// Switching SetFontRendering on the same System also clears the L1
+	// placement cache (lastPlaceKey), even when reusing the same Font.
+	fu := lu.Lines[0].Glyphs[0].Font
+	s.SetFontRendering("gray", "slight", "", true)
+	if _, n, _ := s.place(fu, 1, false, 0.25); n != 1 {
+		t.Errorf("after SetFontRendering(hintMetrics=true), placement positions = %d, want 1", n)
 	}
 }

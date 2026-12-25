@@ -20,6 +20,12 @@ type Config struct {
 	Platform string `json:"platform"`
 	WindowID int    `json:"windowId"`
 	Version  string `json:"version"`
+	// Secret prefixes the messages of a browser tab of `mygo dev`
+	// (Endpoint), the secret of its session: a window's document makes its
+	// own and says it in a hello.
+	Secret string `json:"secret,omitempty"`
+	// RuntimeName is the public property on window, by default "mygo".
+	RuntimeName string `json:"runtimeName,omitempty"`
 	// Locale is the language the app shows, e.g. "zh-Hans", and Dir the
 	// direction it is written in, "ltr" or "rtl", which pages read as
 	// mygo.locale and mygo.dir from document start.
@@ -32,6 +38,10 @@ type Config struct {
 	// web view's handler of MyGo's schemes, instead of to the script
 	// message handler.
 	IPC *IPC `json:"ipc,omitempty"`
+	// Endpoint, as "/__mygo/", is where the app serves a browser tab of
+	// `mygo dev`, which talks to Go over HTTP rather than through a web
+	// view: it posts its messages to post, hears Go's at events.
+	Endpoint string `json:"endpoint,omitempty"`
 }
 
 // HideHandlerScript is the user script, for every frame, that takes the message
@@ -104,6 +114,14 @@ func (c Config) JSON() []byte {
 	b = strconv.AppendInt(b, int64(c.WindowID), 10)
 	b = append(b, `,"version":`...)
 	b = jsonlite.AppendString(b, c.Version)
+	if c.Secret != "" {
+		b = append(b, `,"secret":`...)
+		b = jsonlite.AppendString(b, c.Secret)
+	}
+	if c.RuntimeName != "" {
+		b = append(b, `,"runtimeName":`...)
+		b = jsonlite.AppendString(b, c.RuntimeName)
+	}
 	b = append(b, `,"locale":`...)
 	b = jsonlite.AppendString(b, c.Locale)
 	b = append(b, `,"dir":`...)
@@ -118,6 +136,10 @@ func (c Config) JSON() []byte {
 	if c.IPC != nil {
 		b = append(b, `,"ipc":`...)
 		b = c.IPC.appendJSON(b)
+	}
+	if c.Endpoint != "" {
+		b = append(b, `,"endpoint":`...)
+		b = jsonlite.AppendString(b, c.Endpoint)
 	}
 	return append(b, '}')
 }
@@ -213,6 +235,49 @@ func (t TitleBar) JSON() ([]byte, bool) {
 	}
 	return append(b, '}'), true
 }
+
+// browserSource lends the bridge of a browser tab of `mygo dev` the
+// transport of browsers, which only the builds of mygo dev link.
+//
+//go:embed browser.js
+var browserSource string
+
+// BrowserScript returns the script a browser tab of `mygo dev` runs
+// before the bridge, whose Config names the tab's Endpoint.
+func BrowserScript() string { return browserSource }
+
+// consoleSource is the script of the pages whose console Go listens to,
+// which only apps that call Page.OnConsoleMessage link.
+//
+//go:embed console.js
+var consoleSource string
+
+// ConsoleConfig is passed to the console script as __MYGO_CONSOLE__.
+type ConsoleConfig struct {
+	// Max is the size of the largest message the script posts, in bytes
+	// of UTF-8, the secret left out: the script cuts the text, the stack
+	// and the URL to fit. The bridge posts them, with the secret of the
+	// document, which only it knows.
+	Max int `json:"max"`
+}
+
+// ConsoleScript returns the console script configured for one window: it
+// wraps the page's console methods and listens for its uncaught errors and
+// unhandled rejections, and posts each as a message
+// {"t":"console","l":level,"v":text,"u":url,"n":line,"c":column,"s":stack}.
+// It hooks a document once, wherever it is injected, and running again
+// unmutes the hook ConsoleMuteScript muted.
+func ConsoleScript(cfg ConsoleConfig) string {
+	// As encoding/json writes it, which a native app does not link.
+	b := append(strconv.AppendInt([]byte(`{"max":`), int64(cfg.Max), 10), '}')
+	return "(function(__MYGO_CONSOLE__){\n" + consoleSource + "})(" + string(b) + ");"
+}
+
+// ConsoleMuteScript mutes the console script's hook in the page showing:
+// its wrappers stay, so that a page's own wrapper put over them since
+// keeps working, but call the console's methods alone, telling and
+// formatting nothing, until ConsoleScript runs in the page again.
+const ConsoleMuteScript = `(function(h){if(h)h.muted=true})(window[Symbol.for("mygo.console")]);`
 
 // TitleBarEvent tells a page of a window with a hidden title bar the room
 // the window controls take. The bridge keeps it in the --mygo-titlebar-*

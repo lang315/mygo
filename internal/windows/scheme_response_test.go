@@ -4,9 +4,37 @@ package windows
 
 import (
 	"bytes"
+	"io"
 	"sync"
 	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
 )
+
+// A request body read from WebView2's IStream, counted against the limits
+// of request bodies, comes out whole (upstream's case of #2372 in its
+// scheme_stream_test.go, which the fork has not).
+func TestReadStreamCountsTheBody(t *testing.T) {
+	want := bytes.Repeat([]byte("body "), 300<<10)
+	s := memStream(want)
+	if s == 0 {
+		t.Fatal("SHCreateMemStream failed")
+	}
+	defer release(s)
+	var budget platform.SchemeBodyReservation
+	defer budget.Release()
+	body, status := readStream(s, &budget) // reads until S_FALSE
+	if status != 0 {
+		t.Fatal(status)
+	}
+	got, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("read %d bytes, want %d", len(got), len(want))
+	}
+}
 
 // The body's memory takes the size the app's handler announced, up to a
 // bound, and a body of another length is still whole.

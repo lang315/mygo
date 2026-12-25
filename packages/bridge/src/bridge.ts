@@ -3,7 +3,6 @@
 import { contextTarget } from "./context-menu";
 import { find, stopFind } from "./find";
 import { type FitLimits, fitContent } from "./fit-content";
-import { fetchTransport, ipcURL } from "./ipc";
 import { createRuntime } from "./runtime";
 import { watchThemeColor } from "./theme-color";
 import { connect } from "./transport";
@@ -29,8 +28,9 @@ let rootStyle: HTMLStyleElement | null = null;
   if (w.__mygo) return;
 
   // First of all, before any script of the page: the hello that tells Go this
-  // document's secret, and the functions every later message goes through.
-  const channel = connect(w, __MYGO_CONFIG__.ipc);
+  // document's secret, and the functions every later message goes through. A
+  // browser tab of `mygo dev` posts over HTTP (browser-tab.ts).
+  const channel = connect(w, __MYGO_CONFIG__.ipc, __MYGO_CONFIG__.endpoint, __MYGO_CONFIG__.secret);
   if (!channel) return;
   const { post, stringify } = channel;
 
@@ -49,9 +49,24 @@ let rootStyle: HTMLStyleElement | null = null;
   // The messages a host posts reach the runtime as they do the script of a
   // flush: receive checks the secret of each reply and channel value.
   channel.listen?.((data) => internal.receive(data as any));
-  Object.defineProperty(w, "mygo", { value: runtime, enumerable: true });
-  // receive only: restored is the bridge's, not the page's to call.
-  Object.defineProperty(w, "__mygo", { value: Object.freeze({ receive: internal.receive, find, stopFind }) });
+  // The console script (console-script.ts) posts through the bridge, which
+  // alone knows the secret: only messages of its kind, which Go hands to the
+  // listeners of the page's console and nothing else, as the page's own
+  // console.log would.
+  const startsWith: (s: string, prefix: string) => boolean = Function.prototype.call.bind(String.prototype.startsWith);
+  const consolePost = (m: unknown) => {
+    if (typeof m === "string" && startsWith(m, '{"t":"console",')) post(m);
+  };
+  // receive only: restored is the bridge's, not the page's to call. runtime
+  // gives mygo-runtime a stable reference even when the page owns window.mygo.
+  Object.defineProperty(w, "__mygo", {
+    value: Object.freeze({ receive: internal.receive, find, stopFind, runtime, console: consolePost }),
+  });
+  const name = __MYGO_CONFIG__.runtimeName;
+  const descriptor = { value: runtime, enumerable: true };
+  if (!name || name in w || !Reflect.defineProperty(w, name, descriptor)) {
+    Object.defineProperty(w, "mygo", descriptor);
+  }
 
   // A window with a hidden title bar tells its pages the room its window
   // controls take, from document start on: CSS variables on :root.

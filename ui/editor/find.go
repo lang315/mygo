@@ -27,7 +27,6 @@ type finder struct {
 	// The matches of the last search, and the text and options it was of;
 	// subs are a regular expression's submatches, as found in the text.
 	matches  []diffRange
-	spare    []diffRange // the array of the matches before searchLines, for the next
 	subs     [][]int
 	dirty    []lineSpan // lines edits changed, to search again
 	current  int
@@ -480,19 +479,19 @@ func (f *finder) moved(cs []change) {
 		return
 	}
 	out := f.matches[:0]
+	// Both lists are in document order. A match clear of the next
+	// change shifts by the cumulative byte delta of the preceding one.
+	i, delta := 0, 0
 	for _, m := range f.matches {
-		// The first change ending at or after the match, the changes being
-		// in order and apart.
-		i, _ := slices.BinarySearchFunc(cs, m.start, func(c change, off int) int {
+		for i < len(cs) && cs[i].oldEnd < m.start {
 			mapSteps++
-			if c.oldEnd < off {
-				return -1
-			}
-			return 1
-		})
-		if i == len(cs) || cs[i].oldStart > m.end {
-			out = append(out, diffRange{mapOffset(m.start, cs, biasRight), mapOffset(m.end, cs, biasLeft)})
+			delta = cs[i].newEnd - cs[i].oldEnd
+			i++
 		}
+		if i < len(cs) && cs[i].oldStart <= m.end {
+			continue // search again even when the change just touches an end
+		}
+		out = append(out, diffRange{m.start + delta, m.end + delta})
 	}
 	f.matches = out
 	for i := range f.dirty {
@@ -511,31 +510,55 @@ var searchSteps int
 func (f *finder) searchLines(ed *editor) {
 	r := &ed.view.text
 	n := r.LineCount()
-	// Clamped before merging, the spans are apart and in order: one pass
-	// keeps the matches before each, drops those in it and adds its own.
+	// Clamped before merging, the spans are apart and in order.
 	for i, sp := range f.dirty {
 		f.dirty[i] = lineSpan{min(sp.from, n-1), min(sp.to, n-1)}
 	}
 	spans := mergeSpans(f.dirty)
 	f.dirty = nil
-	old, j := f.matches, 0
-	f.matches = f.spare[:0]
+	matches := f.matches
+	out := matches[:0]
+	next, lastLine := 0, -1
+	inPlace := true
+	var found []diffRange
 	for _, sp := range spans {
-		a, z := r.LineStart(sp.from), r.LineEnd(sp.to)
-		for ; j < len(old) && old[j].start <= z; j++ {
-			searchSteps++
-			if old[j].start < a {
-				f.matches = append(f.matches, old[j])
-			}
+		from, to := min(sp.from, n-1), min(sp.to, n-1)
+		if from <= lastLine {
+			break // the remaining spans also clamp to the last line
 		}
+		lastLine = to
+		a, z := r.LineStart(from), r.LineEnd(to)
+		first, _ := slices.BinarySearchFunc(matches[next:], a, func(m diffRange, off int) int { return m.start - off })
+		first += next
+		end := first
+		for end < len(matches) && matches[end].start <= z {
+			searchSteps++
+			end++
+		}
+		found = found[:0]
 		f.scan(ed, r.Slice(a, z), "", a, func(m diffRange, _ []int) bool {
 			searchSteps++
-			f.matches = append(f.matches, m)
+			found = append(found, m)
 			return true
 		})
+		// A single splice can use the original slice's spare capacity.
+		if len(spans) == 1 {
+			out = slices.Replace(matches, first, end, found...)
+			next = len(matches)
+			break
+		}
+		// Copy each unchanged range once. Reuse the match slice unless
+		// a growing prefix would overwrite matches we haven't read yet.
+		out = append(out, matches[next:first]...)
+		if inPlace && end < len(matches) && len(out)+len(found) > end {
+			tmp := make([]diffRange, len(out), max(len(matches), len(out)+len(found)))
+			copy(tmp, out)
+			out, inPlace = tmp, false
+		}
+		out = append(out, found...)
+		next = end
 	}
-	f.matches = append(f.matches, old[j:]...)
-	f.spare = old
+	f.matches = append(out, matches[next:]...)
 	if len(f.matches) > maxMatches {
 		f.matches = f.matches[:maxMatches]
 	}

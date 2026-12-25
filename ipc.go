@@ -731,8 +731,19 @@ func (e *Event[T]) Emit(w *Window, payload T) error {
 		return nil
 	}
 	w.enqueue(msg, true)
+	if devTabs != nil {
+		// The browser tabs of `mygo dev` stand in for the window.
+		for _, t := range devTabs(w) {
+			t.enqueue(msg, true)
+		}
+	}
 	return nil
 }
+
+// devTabs returns the browser tabs of `mygo dev` (devbrowser.go) that
+// stand in for w, or every tab for nil. Builds that serve no tabs, every
+// build but `mygo dev`'s, leave it nil.
+var devTabs func(w *Window) []*Window
 
 // EmitPage sends the event to a page: of a window, or of a web view
 // (WebView.Page), whether the app trusts it or not.
@@ -760,6 +771,11 @@ func (e *Event[T]) Broadcast(payload T) error {
 	for _, w := range pageWindows() {
 		if !w.hostile() {
 			w.enqueue(msg, true)
+		}
+	}
+	if devTabs != nil {
+		for _, t := range devTabs(nil) {
+			t.enqueue(msg, true)
 		}
 	}
 	return nil

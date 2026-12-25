@@ -1,7 +1,5 @@
 package ui
 
-import "github.com/egoist/mygo/style"
-
 // Input returns the field's text input, after the chips: to take its pastes
 // (OnPaste), or to know of its focus.
 func (t *TokenFieldElement) Input() *TextInputElement { return t.input }
@@ -30,10 +28,3 @@ func (cb *ComboboxParts) listsAll(dir int) {
 	cb.listing, cb.start = dir > 0 && cb.text.Peek() == "", 0
 }
 
-// fitPanel makes panel as wide as what it is anchored to, at least as wide as a
-// menu (ListAll, AutocompleteOptions.MatchWidth).
-func (cb *ComboboxParts) fitPanel(panel Element) {
-	if cb.lists || cb.wide {
-		panel.baseStyle(style.MinWidth(max(cb.e.n(cb.l.anchor).w, 160)))
-	}
-}

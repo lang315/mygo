@@ -124,3 +124,35 @@ func TestCleanUpdateLeftoversRemovesTheLeftoversOfABuildWithUpdates(t *testing.T
 		}
 	}
 }
+
+// What an update of the AppImage the app runs from, stopped in the middle,
+// left next to it is removed at launch, and nothing else (package updates'
+// TestUpdaterAppImage installs it).
+func TestCleanAppImageLeftovers(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("APPIMAGE is set by the runtime of AppImages, on Linux")
+	}
+	dir := t.TempDir()
+	img := filepath.Join(dir, "my-app.AppImage")
+	if err := os.WriteFile(img, []byte("image"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	left := filepath.Join(dir, ".my-app.AppImage.update-123")
+	if err := os.MkdirAll(left, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(left, "my-app.AppImage"), []byte("half"), 0o644)
+	mount := t.TempDir()
+	t.Setenv("APPIMAGE", img)
+	t.Setenv("APPDIR", mount)
+	updates := updatehook.Updates.Load()
+	defer updatehook.Updates.Store(updates)
+	updatehook.Updates.Store(true)
+	cleanUpdateLeftovers(filepath.Join(mount, "app"))
+	if _, err := os.Stat(left); !os.IsNotExist(err) {
+		t.Errorf("the leftover of an update stays: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("%d entries next to the AppImage, want it alone", len(entries))
+	}
+}

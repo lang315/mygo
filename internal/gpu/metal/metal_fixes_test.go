@@ -355,6 +355,8 @@ func TestSetLayerOpaqueWaitsForPresenter(t *testing.T) {
 		default:
 			close(gate)
 		}
+		r.pre.wait() // the last fetch, whose thread reads nextDrawable
+		nextDrawable = origNext
 	}()
 
 	var busyAtOpaqueFlush atomic.Bool

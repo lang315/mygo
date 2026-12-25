@@ -1,6 +1,21 @@
 import { fetchTransport, ipcURL } from "./ipc";
 import type { IPCConfig } from "./types";
 
+/** How a browser tab of `mygo dev` posts to Go (browser.ts). */
+export interface Transport {
+  /** Posts a message; an urgent one may overtake those waiting (ipc.ts). */
+  post(message: string, urgent?: boolean): void;
+  /** Posts File objects along with a message (WebView2). */
+  postWithFiles?(message: string, files: FileList): void;
+  /** The page is left, or shows again from the back-forward cache. */
+  hide?(): void;
+  show?(): void;
+}
+
+/** Where a browser tab of `mygo dev` finds its transport (browser-tab.ts),
+ * which the bridge takes when its configuration names an endpoint. */
+export const BROWSER_TRANSPORT = Symbol.for("mygo.browser");
+
 /** What the bridge says to Go: the messages of one document. */
 export interface Channel {
   /** JSON.stringify as it was when the bridge started. */
@@ -35,8 +50,17 @@ export interface Channel {
  * getRandomValues. A page that replaces them later, or looks one up again on
  * the handler, gets nothing; a bound function calls its target without looking
  * anything up.
+ *
+ * A browser tab of `mygo dev` (endpoint set) has no handler and says no hello:
+ * Go served it the bridge with the secret of the tab's session (tabSecret),
+ * which its messages carry instead.
  */
-export function connect(w: any, ipc?: IPCConfig): Channel | null {
+export function connect(w: any, ipc?: IPCConfig, endpoint?: string, tabSecret?: string): Channel | null {
+  if (endpoint) {
+    const tab: Transport | undefined = w[BROWSER_TRANSPORT]?.(endpoint, tabSecret);
+    if (!tab) return null;
+    return { stringify: w.JSON.stringify, post: (message, urgent) => tab.post(tabSecret + message, urgent) };
+  }
   const handler = w.webkit?.messageHandlers?.mygo;
   const webview = w.chrome?.webview;
   const addListener: ((type: string, fn: (e: MessageEvent) => void) => void) | undefined =

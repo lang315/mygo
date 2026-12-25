@@ -1732,19 +1732,25 @@ func registerTrayTarget() {
 		// dark/light) and visible on the status item (⌘-drag removal or
 		// SetVisible).
 		method("observeValueForKeyPath:ofObject:change:context:", func(self id, _ objc.SEL, keyPath, object, change id, ctx unsafe.Pointer) {
-			if t := theBackend.trays[object]; t != nil {
-				if dark := t.Dark(); dark != t.dark {
-					t.dark = dark
-					t.h.AppearanceChanged()
+			// Keep object alive across the async handoff so a destroyed tray's
+			// button or status item cannot have its address reused before lookup.
+			retain(object)
+			theBackend.runOnMain(func() {
+				defer release(object)
+				if t := theBackend.trays[object]; t != nil {
+					if dark := t.Dark(); dark != t.dark {
+						t.dark = dark
+						t.h.AppearanceChanged()
+					}
+					return
 				}
-				return
-			}
-			if t := theBackend.trayItems[object]; t != nil {
-				if visible := t.Visible(); visible != t.visible {
-					t.visible = visible
-					t.h.VisibleChanged(visible)
+				if t := theBackend.trayItems[object]; t != nil {
+					if visible := t.Visible(); visible != t.visible {
+						t.visible = visible
+						t.h.VisibleChanged(visible)
+					}
 				}
-			}
+			})
 		}),
 	})
 }
@@ -1967,6 +1973,21 @@ func (t *tray) SetMenu(m *platform.Menu) {
 	}
 }
 
+// openMenu tells the app that the icon's menu opens (MenuWillOpen), which
+// may make the menu again (Tray.OnMenuWillOpen) or take it away, and then
+// builds the menu set last (fillMenu). It reports whether there is one to
+// show.
+func (t *tray) openMenu() bool {
+	if t.h != nil {
+		t.h.MenuWillOpen()
+	}
+	if t.menu == nil || t.nsMenu == 0 {
+		return false
+	}
+	t.fillMenu()
+	return true
+}
+
 // fillMenu gives the icon's menu the items of the menu kept, as the icon's
 // action is about to show it.
 func (t *tray) fillMenu() {
@@ -2077,7 +2098,9 @@ func (t *tray) popUpPressed(ev id, typ uint) {
 		number = sendInt(ev, "windowNumber")
 		at = msgPoint(ev, sel("locationInWindow"))
 	}
-	t.fillMenu()
+	if !t.openMenu() {
+		return
+	}
 	menu := retain(t.nsMenu)
 	t.popUp(menu)
 	withPool(func() { t.freeMenu(menu) })

@@ -35,6 +35,9 @@ func serveScheme(h http.Handler, req *platform.SchemeRequest, call schemehook.Ca
 		}
 		rw.Finish()
 	}()
+	// The body's bytes count against SetBodyLimits until the handler
+	// returns, panics included.
+	defer req.BodyReservation.Release()
 	if h == nil {
 		rw.WriteHeader(http.StatusNotFound)
 		return

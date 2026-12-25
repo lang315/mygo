@@ -25,7 +25,7 @@ func TestFindEditDoesNotAllocateTheMatches(t *testing.T) {
 		ed.apply([]Edit{{Start: at, End: at + 1, Text: text}}, editOther, nil)
 		ed.find.search(ed)
 	}
-	// The first edit makes the spare array, and the second uses it.
+	// Warm up, as an editor that was already edited.
 	edit(0)
 	edit(1)
 	const edits = 4

@@ -48,6 +48,9 @@ type Manifest struct {
 	// Signature2 refuse a manifest without it; apps now check Signature2,
 	// whose statement holds the version, and ignore it.
 	VersionSignature string `json:"versionSignature,omitempty"`
+	// AppImage is the app as an AppImage, on Linux, which an app running
+	// as one replaces itself with, when the release has one.
+	AppImage *Image `json:"appImage,omitempty"`
 	// Deltas update earlier versions with smaller downloads (delta.go).
 	Deltas []Delta `json:"deltas,omitempty"`
 	// Previous are the archives of the versions before, newest first,
@@ -82,6 +85,17 @@ type Archive struct {
 type Signature struct {
 	Algorithm string `json:"algorithm"`
 	Signature string `json:"signature"`
+}
+
+// Image is a file that replaces the app whole, as an AppImage does: its
+// URL, its size in bytes and its signatures, as the manifest's archive
+// has them.
+type Image struct {
+	URL        string      `json:"url"`
+	Size       int64       `json:"size"`
+	Signature  string      `json:"signature"`
+	Signature2 string      `json:"signature2,omitempty"`
+	Signatures []Signature `json:"signatures,omitempty"`
 }
 
 // MissingSignature returns the first algorithm of keys, the post-quantum
@@ -172,7 +186,7 @@ type File struct {
 	// App is the identifier of the app (mygo.config.ts' identifier): a
 	// developer may sign the updates of several apps with one key.
 	App string
-	// Kind is "archive" or "delta".
+	// Kind is "archive", "delta" or "appimage".
 	Kind string
 	// Target is the platform of the app, as darwin-arm64 or
 	// darwin-universal, the name of its manifest has.
@@ -368,8 +382,7 @@ func ExtractArchive(r io.Reader, dir string) error {
 				return err
 			}
 		case tar.TypeSymlink:
-			resolved := path.Join(path.Dir(name), hdr.Linkname)
-			if path.IsAbs(hdr.Linkname) || !fs.ValidPath(resolved) {
+			if !safeLinkTarget(name, hdr.Linkname) {
 				return fmt.Errorf("update archive link %q points outside the app", hdr.Name)
 			}
 			if err := root.MkdirAll(filepath.Dir(target), 0o755); err != nil {
@@ -382,4 +395,16 @@ func ExtractArchive(r io.Reader, dir string) error {
 			return fmt.Errorf("unsupported entry in update archive: %q", hdr.Name)
 		}
 	}
+}
+
+// safeLinkTarget reports whether a symlink at entryPath pointing to target
+// stays within the app directory on both Unix and Windows.
+func safeLinkTarget(entryPath, target string) bool {
+	if target == "" || strings.Contains(target, "\\") || path.IsAbs(target) {
+		return false
+	}
+	if len(target) >= 2 && target[1] == ':' && (target[0] >= 'a' && target[0] <= 'z' || target[0] >= 'A' && target[0] <= 'Z') {
+		return false
+	}
+	return fs.ValidPath(path.Join(path.Dir(entryPath), target))
 }
