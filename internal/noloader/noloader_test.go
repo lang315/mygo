@@ -61,6 +61,7 @@ var loadAllowed = map[string]string{
 	"plugins/game/gamepad":          "the system's controller APIs (GameController, XInput)",
 	"plugins/permissionflow":        "the system's privacy frameworks, and shell32 on Windows",
 	"plugins/render":                "the system's encoders (AVFoundation, GStreamer, Media Foundation)",
+	"plugins/screencapture":         "the system's capture (ScreenCaptureKit, Windows.Graphics.Capture, the portals with PipeWire)",
 	"plugins/sfsymbols":             "macOS's frameworks, for SF Symbols",
 	"plugins/sqlite":                "the system's SQLite, in a test that compares with it on Linux",
 	"plugins/terminal/internal/pty": "the pseudo console of kernel32, on Windows",
