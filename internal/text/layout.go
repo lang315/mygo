@@ -2169,6 +2169,14 @@ func (s *System) populateLayout(l *Layout, p Params, runes []rune, glyphBuf *[]G
 	m := metricsOf(s.font(p.Style), p.Style)
 	s.runes += uint64(len(runes))
 	spans := DecodeSpans(p.Spans)
+	// The spans' fonts now, as the style's: fellBack compares a layout's
+	// glyphs with them after a registration, which on Linux gives fonts
+	// loaded after it faces of their own (Pango's config changed).
+	for _, sp := range spans {
+		if st := sp.style(p.Style); st != p.Style {
+			s.font(st)
+		}
+	}
 	// The layout keeps its parameters as they came; the engine shapes in
 	// the system's language where they name none.
 	if p.Style.Lang == "" {
