@@ -1145,7 +1145,8 @@ func (u inspOffMainUse) String() string {
 // than the main one, and notes, and logs once, where.
 func inspectOffMain(write bool) bool {
 	h := windowsMain.Load()
-	if h == nil || h.isMain() {
+	// The turn first: a backend's isMain may allocate (the fake one's does).
+	if h == nil || holdsGraphTurn() || h.isMain() {
 		return false
 	}
 	at := untrackedAt()

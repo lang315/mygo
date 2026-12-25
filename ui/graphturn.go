@@ -70,6 +70,23 @@ func graphTurnOf(e *engine) func() {
 
 func noTurn() {}
 
+// holdsGraphTurn reports whether the caller holds the turn, or borrows it:
+// it uses the graph alone, as a Tester's frames and handlers do on their
+// test's goroutine.
+func holdsGraphTurn() bool {
+	if graphTurns.Load() == nil {
+		return false
+	}
+	t := &graphTurn
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.depth == 0 && t.borrowed == 0 {
+		return false
+	}
+	g := goroutineID(t.stack[:])
+	return t.depth > 0 && t.g == g || t.borrowed > 0 && t.borrower == g
+}
+
 // takeGraphTurn waits until no other goroutine has the turn, or borrows it
 // while it is lent, and returns the function giving it back.
 func takeGraphTurn() func() {

@@ -14,6 +14,57 @@ import (
 	"github.com/egoist/mygo/internal/wait"
 )
 
+// A Tester driven on its test's goroutine once a window showed holds the
+// graph's turn (graphTurn): its frames and handlers use the signals off
+// the main thread, which nothing else uses then, and are not reported;
+// its view's untracked read is still found. A goroutine of its own is.
+func TestInspectorTesterAfterAWindowIsNotOffMain(t *testing.T) {
+	n, once := NewSignal(0), NewSignal(0)
+	tt := NewTester(func() {
+		_ = once.Get() // in the body, once: untracked
+		Textf("n %d", n)
+		Button("more").OnClick(func() { n.Set(n.Peek() + 1) })
+	}, 400, 300)
+	defer tt.Close()
+	host := windowsMain.Load()
+	windowsMain.Store(&graphHost{post: func(func()) bool { return false }, isMain: func() bool { return false }})
+	seen, order := inspOffMain.seen, inspOffMain.order
+	inspOffMain.seen, inspOffMain.order = nil, nil
+	var logged bytes.Buffer
+	w := log.Writer()
+	log.SetOutput(&logged)
+	t.Cleanup(func() {
+		log.SetOutput(w)
+		windowsMain.Store(host)
+		inspOffMain.seen, inspOffMain.order = seen, order
+	})
+	// The window's inspector, which watches for uses off the main thread.
+	attachInspector(&windowHost{e: tt.e, conn: &surface.Conn{DevTools: true}})
+	for range 2 {
+		tt.Click("more")
+		tt.Frame()
+	}
+	if logged.Len() > 0 || len(inspOffMain.order) > 0 {
+		t.Fatalf("a Tester's own work reported off the main thread: %s", logged.String())
+	}
+	if tt.Find("n 2"); n.Peek() != 2 {
+		t.Fatalf("n = %d after two clicks", n.Peek())
+	}
+	if len(tt.Untracked()) == 0 {
+		t.Error("the view's untracked read was not found")
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		n.Get()
+		n.Set(9)
+	}()
+	wait.For(t, "the goroutine", done)
+	if !strings.Contains(logged.String(), "reads a signal on a goroutine") || !strings.Contains(logged.String(), "writes a signal on a goroutine") {
+		t.Errorf("a goroutine of its own was not reported: %q", logged.String())
+	}
+}
+
 // A signal read or written on a goroutine is logged with its place, once,
 // and listed among the issues; on the main thread it is not.
 func TestInspectorSignalsOffMain(t *testing.T) {
