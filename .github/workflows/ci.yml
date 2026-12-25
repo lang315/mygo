@@ -325,6 +325,15 @@ jobs:
         if: steps.sqlitecore-cache.outputs.cache-hit == 'true'
         shell: bash
         run: touch "${{ steps.sqlitecore.outputs.path }}"
+      # A fresh Windows runner draws a few glyphs differently once, seconds
+      # after it first uses the fonts: on 8 machines the first four test
+      # processes failed an image comparison of text (32 of 32), the 96 after
+      # them never; drawing text once before (this) took it to 0 of 12. It
+      # may fail when the switch falls into it; a build error shows below.
+      - name: Draw text once, as a fresh Windows changes how it draws some glyphs
+        if: runner.os == 'Windows' && (matrix.shard == 'ui' || matrix.shard == 'rest')
+        continue-on-error: true
+        run: go test -race -shuffle=on -count=1 -timeout 25m -run 'TestViewFollowsFontSize$' ./ui/markdown
       # The race detector and a shuffled order of the tests and benchmarks'
       # run on the unit tests; the GUI tests below are not run with them.
       # cmd/mygo takes 9 to 10 minutes on macOS under -race, the default limit.
@@ -335,15 +344,6 @@ jobs:
       # Its
       # production build, without the inspector, is the noinspector job's:
       # in the ui job too, it left the four cores short.
-      # A fresh Windows runner draws a few glyphs differently once, seconds
-      # after it first uses the fonts: on 8 machines the first four test
-      # processes failed an image comparison of text (32 of 32), the 96 after
-      # them never; drawing text once before (this) took it to 0 of 12. It
-      # may fail when the switch falls into it; a build error shows below.
-      - name: Draw text once, as a fresh Windows changes how it draws some glyphs
-        if: runner.os == 'Windows' && (matrix.shard == 'ui' || matrix.shard == 'rest')
-        continue-on-error: true
-        run: go test -race -shuffle=on -count=1 -timeout 25m -run 'TestViewFollowsFontSize$' ./ui/markdown
       - name: Unit tests
         if: matrix.shard != 'check' && matrix.shard != 'noinspector'
         shell: bash
