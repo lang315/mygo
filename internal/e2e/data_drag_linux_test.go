@@ -274,13 +274,9 @@ func TestNativeGTKFileDragHoverRevealsDropTarget(t *testing.T) {
 	if r := gtkDragResult(t, result); r.Operation != transfer.Copy || r.Canceled || r.Err != nil {
 		t.Fatalf("releasing over the drawer returned %+v", r)
 	}
-	select {
-	case files := <-dropped:
-		if !slices.Equal(files, []string{path}) {
-			t.Errorf("drawer received %q, want %q", files, path)
-		}
-	case <-time.After(wait.Guard):
-		t.Fatal("GTK accepted the file but the drawer did not receive it")
+	// GTK accepted the file: the drawer receives it.
+	if files := wait.For(t, "the drawer to receive the file", dropped); !slices.Equal(files, []string{path}) {
+		t.Errorf("drawer received %q, want %q", files, path)
 	}
 	eventually(t, "the drawer to close after delivery", func() bool { return !shown.Load() })
 	if n := deliveries.Load(); n != 1 {

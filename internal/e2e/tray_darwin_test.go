@@ -187,7 +187,7 @@ func TestTrayPopoverHiddenMenuBar(t *testing.T) {
 		t.Skip("no tray: ", err)
 	}
 	defer tray.Destroy()
-	waitTrayLaidOut(tray)
+	waitTrayLaidOut(t, tray)
 	fl := mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Width: 40, Height: 120, Hidden: true, Popover: true,
 		Content: ui.View(func() {})})
 	defer fl.Destroy()

@@ -17,11 +17,10 @@ import (
 	"github.com/egoist/mygo/internal/wait"
 )
 
+// procEnumWindows and procIsWindowVisible are installer_smoke_windows_test.go's.
 var (
 	user32DLL             = syscall.NewLazyDLL("user32.dll")
-	procEnumWindows       = user32DLL.NewProc("EnumWindows")
 	procGetWindowPID      = user32DLL.NewProc("GetWindowThreadProcessId")
-	procIsWindowVisible   = user32DLL.NewProc("IsWindowVisible")
 	procIsWindowEnabled   = user32DLL.NewProc("IsWindowEnabled")
 	procGetDlgItem        = user32DLL.NewProc("GetDlgItem")
 	procGetWindowTextW    = user32DLL.NewProc("GetWindowTextW")
