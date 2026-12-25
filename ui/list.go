@@ -744,6 +744,13 @@ func (l *ListElement[T, K]) nameRow(r *vrow[T, K]) {
 		return
 	}
 	r.named = true
+	var s string
+	if !reactive.Reads(func() { s = l.label(r.item) }) {
+		// It reads no signal: nothing would run it again, and no binding
+		// need be made for each row.
+		l.setRowName(el, s)
+		return
+	}
 	r.owner.Run(func() {
 		follow(func() {
 			s := l.label(r.item)
