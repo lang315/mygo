@@ -607,6 +607,7 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 		}
 		minW := style.MinWidth(w)
 		virt := len(items.Peek()) > virtualOptionThreshold
+		openedVirt := virt
 		isVirt := NewMemo(func() bool {
 			if len(items.Get()) > virtualOptionThreshold {
 				virt = true
@@ -614,7 +615,11 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 			return virt
 		})
 		Effect(func() {
-			if isVirt.Get() {
+			if isVirt.Get() && !openedVirt && !fit {
+				// A menu growing past the threshold as it shows: virtualized
+				// rows cannot measure the widest, so it keeps its width.
+				panel.baseStyle(l.panel, style.MinWidth(cb.e.n(panel.id).w))
+			} else if isVirt.Get() {
 				panel.baseStyle(l.panel, minW)
 			} else if fit {
 				panel.baseStyle(l.panel, style.Overflow(style.Scroll), minW)

@@ -11,6 +11,42 @@ import (
 // ListAll lists the suggestions for Down in the empty input alone, Up starts
 // from the first, and the list is as wide as the field; AddTogether tells of
 // the tokens of one text once. Without them, a TokenField does neither.
+// Options that grow past virtualOptionThreshold while they show keep the
+// width they opened with: a menu's, not the field's.
+func TestTokenFieldOptionsGrowingPastTheThresholdKeepTheirWidth(t *testing.T) {
+	opts := strings_([]string{"alpha", "beta", "gamma"})
+	tt := NewTester(func() {
+		TokenField(strings_(nil), opts).Label("Tags").Style(style.Width(360))
+	}, 500, 400)
+	width := func() float64 {
+		for _, n := range tt.accessTree().Nodes {
+			if n.Role == platform.RoleList {
+				return n.Bounds.W
+			}
+		}
+		t.Fatalf("no list: %q", tt.Texts())
+		return 0
+	}
+	tt.Click("Tags")
+	tt.Type("a")
+	opened := width()
+	if opened >= 360 {
+		t.Fatalf("the menu opened %v wide, as the field", opened)
+	}
+	var grown []string
+	for _, o := range makeOptions(virtualOptionThreshold + 10) {
+		grown = append(grown, "a "+o)
+	}
+	opts.Set(grown)
+	tt.Frame()
+	if !tt.HasText("a Option 0000") {
+		t.Fatalf("the grown options do not show: %q", tt.Texts())
+	}
+	if w := width(); w != opened {
+		t.Errorf("past the threshold the list is %v wide, want the %v it opened with", w, opened)
+	}
+}
+
 func TestTokenFieldListAll(t *testing.T) {
 	for _, all := range []bool{false, true} {
 		tags, runs := strings_(nil), 0
