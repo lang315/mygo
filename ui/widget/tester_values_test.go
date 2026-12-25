@@ -71,7 +71,7 @@ func TestTesterFocusFailsOnAnElementThatCannotTakeIt(t *testing.T) {
 
 // The text of a field is among a tester's Texts, as ui.Tester's (#3411);
 // its node holds it too.
-func TestTesterTextsLeaveOutFieldValues(t *testing.T) {
+func TestTesterTextsHoldFieldValues(t *testing.T) {
 	tt := tester(t, VBox(2).Add(TextBox().SetText("in a field"), Label("a label"), MultilineTextBox().SetText("in an area")))
 	if !tt.HasText("a label") || !tt.HasText("in a field") || !tt.HasText("in an area") {
 		t.Fatalf("texts %q", tt.Texts())
