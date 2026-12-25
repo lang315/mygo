@@ -603,7 +603,13 @@ func TestLookUpEditSetItemsCopies(t *testing.T) {
 	tt, _ := lookTester(t, l)
 	items[1].Name = "Changed"
 	lookField(tt).Click()
-	if tt.HasText("Changed") || !tt.HasText("Beta") {
+	// The field holds the chosen name too (Tester.Texts lists it): Beta
+	// must show in a row of the drop-down.
+	inRows := false
+	for _, r := range lookRows(tt) {
+		inRows = inRows || strings.Contains(r.Label(), "Beta")
+	}
+	if tt.HasText("Changed") || !inRows {
 		t.Fatalf("the drop-down shows the caller's change to its slice: %q", tt.Texts())
 	}
 }

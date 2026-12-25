@@ -16,8 +16,8 @@ import (
 	"github.com/ebitengine/purego"
 
 	"github.com/egoist/mygo/internal/gpu/vulkan"
-	"github.com/egoist/mygo/internal/media"
 	"github.com/egoist/mygo/internal/scene"
+	"github.com/egoist/mygo/ui"
 )
 
 // On Linux, GStreamer plays the video: a playbin, which demuxes, decodes
@@ -412,7 +412,7 @@ type gstEngine struct {
 	changed        bool
 	w, h           int
 	interval       time.Duration
-	state          media.State
+	state          ui.VideoState
 	err            error
 	wake           func()
 	wantPlay, loop bool
@@ -473,7 +473,7 @@ type gstHolder uintptr
 func (s gstHolder) Hold()    { gstMiniObjectRef(uintptr(s)) }
 func (s gstHolder) Release() { gstMiniObjectUnref(uintptr(s)) }
 
-func newEngine(s source) (media.Engine, error) {
+func newEngine(s source) (ui.VideoEngine, error) {
 	if err := loadGStreamer(); err != nil {
 		return nil, err
 	}
@@ -714,8 +714,8 @@ func (e *gstEngine) took(i int, fpsN, fpsD int32) {
 	if fpsN > 0 && fpsD > 0 {
 		e.interval = time.Duration(int64(time.Second) * int64(fpsD) / int64(fpsN))
 	}
-	if e.state == media.Loading {
-		e.state = media.Ready
+	if e.state == ui.VideoLoading {
+		e.state = ui.VideoReady
 	}
 	wake := e.wake
 	e.mu.Unlock()
@@ -934,7 +934,7 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		}
 		e.missing = goString((*byte)(cptr(d)))
 		gFree(d)
-		if e.state == media.Failed {
+		if e.state == ui.VideoFailed {
 			e.err = missingError(e.missing)
 		}
 	case gstMessageAsyncDone:
@@ -944,7 +944,7 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		e.prerolled, e.seeking, e.changing = true, false, false
 		if first && e.noDecoder != "" && e.videoStreams() == 0 {
 			// The sound plays, and no picture comes.
-			e.state, e.err = media.Failed, errors.New("video: GStreamer has no decoder for "+e.noDecoder)
+			e.state, e.err = ui.VideoFailed, errors.New("video: GStreamer has no decoder for "+e.noDecoder)
 			if e.missing != "" {
 				e.err = missingError(e.missing) // names the plugin, as an error does
 			}
@@ -963,19 +963,19 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 			// the video as it plays on from where it was sought.
 			break
 		}
-		if e.state == media.Loading && !e.sinkHadPicture() {
+		if e.state == ui.VideoLoading && !e.sinkHadPicture() {
 			// It played to its end, and no picture reached the sink, as
 			// for a file of sound alone, or one whose frames GStreamer's AVI
 			// demuxer dropped: it never was ready, and fails, as with
 			// AVFoundation. One that loops would play again with none.
-			e.state, e.err = media.Failed, errors.New("video: the system played the video to its end without a picture")
+			e.state, e.err = ui.VideoFailed, errors.New("video: the system played the video to its end without a picture")
 			e.applyState()
 			break
 		}
 		if e.loop {
 			e.seekLocked(0)
 		} else {
-			e.state = media.Ended
+			e.state = ui.VideoEnded
 		}
 	case gstMessageError:
 		var gerr, debug uintptr
@@ -990,7 +990,7 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 		if debug != 0 {
 			gFree(debug)
 		}
-		e.state, e.err = media.Failed, errors.New("video: "+text)
+		e.state, e.err = ui.VideoFailed, errors.New("video: "+text)
 		e.seeking, e.changing = false, false
 		if e.missing != "" {
 			e.err = missingError(e.missing)
@@ -1003,10 +1003,10 @@ func (e *gstEngine) handle(msg uintptr, kind uint32) {
 			e.buffering = busy
 		}
 		switch {
-		case e.buffering && e.state == media.Ready:
-			e.state = media.Buffering
-		case !e.buffering && e.state == media.Buffering:
-			e.state = media.Ready
+		case e.buffering && e.state == ui.VideoReady:
+			e.state = ui.VideoBuffering
+		case !e.buffering && e.state == ui.VideoBuffering:
+			e.state = ui.VideoReady
 		}
 		e.applyState()
 	case gstMessageDurationChanged:
@@ -1104,7 +1104,7 @@ func (e *gstEngine) applyState() {
 	if e.closed {
 		return
 	}
-	if e.wantPlay && !e.buffering && e.state != media.Ended && e.state != media.Failed {
+	if e.wantPlay && !e.buffering && e.state != ui.VideoEnded && e.state != ui.VideoFailed {
 		if e.prerolled && !e.seeking && !e.changing {
 			e.setState(gstStatePlaying)
 		}
@@ -1128,11 +1128,11 @@ func (e *gstEngine) SetWake(wake func()) {
 	e.mu.Unlock()
 }
 
-func (e *gstEngine) Frame(time.Time) (media.Picture, bool, bool) {
+func (e *gstEngine) Frame(time.Time) (ui.VideoPicture, bool, bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.latest < 0 {
-		return media.Picture{}, false, false
+		return ui.VideoPicture{}, false, false
 	}
 	changed := e.changed
 	e.shown, e.changed = e.latest, false
@@ -1140,14 +1140,14 @@ func (e *gstEngine) Frame(time.Time) (media.Picture, bool, bool) {
 	s := &f.surface
 	w, h := f.w, f.h
 	if s.DMABUF != nil {
-		return media.Picture{Surface: s, W: w, H: h, RGBA: func(dst []byte) []byte { return e.readBack(s, w, h, dst) }}, changed, true
+		return picture(s, w, h, func(dst []byte) []byte { return e.readBack(s, w, h, dst) }), changed, true
 	}
-	return media.Picture{Surface: s, W: w, H: h, RGBA: func(dst []byte) []byte { return s.RGBA(dst, w, h) }}, changed, true
+	return picture(s, w, h, nil), changed, true
 }
 
 func (e *gstEngine) Interval() time.Duration { return 0 } // the appsink wakes the window
 
-func (e *gstEngine) State() (media.State, error) {
+func (e *gstEngine) State() (ui.VideoState, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.state, e.err
@@ -1191,8 +1191,8 @@ func (e *gstEngine) Play() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.wantPlay = true
-	if e.state == media.Ended {
-		e.state = media.Ready
+	if e.state == ui.VideoEnded {
+		e.state = ui.VideoReady
 		e.seekLocked(0)
 	}
 	e.applyState()
@@ -1208,8 +1208,8 @@ func (e *gstEngine) Pause() {
 func (e *gstEngine) Seek(d time.Duration) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.state == media.Ended {
-		e.state = media.Ready
+	if e.state == ui.VideoEnded {
+		e.state = ui.VideoReady
 	}
 	e.seekLocked(d)
 	e.applyState()
@@ -1341,5 +1341,3 @@ func (e *gstEngine) free() {
 		}
 	}
 }
-
-var _ media.NativePlayer = (*gstEngine)(nil)

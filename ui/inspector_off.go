@@ -14,3 +14,6 @@ func (e *engine) dropNote(nodeID)                                               
 func (t *Tester) inspect(string) error {
 	return errors.New("ui: the inspector is built out (mygo_noinspector)")
 }
+
+// inspectStrayPlace is the inspector's (inspector.go): never called here.
+func inspectStrayPlace() {}

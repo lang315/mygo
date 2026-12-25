@@ -58,6 +58,11 @@ func TestMain(m *testing.M) {
 		runtimeDir = dir
 		os.Setenv("MYGO_TEST_RUNTIME_DIR", dir)
 		os.Setenv("XDG_RUNTIME_DIR", dir)
+		if runtime.GOOS == "windows" {
+			// Windows keeps the socket in the user's temporary folder alone.
+			os.Setenv("TMP", dir)
+			os.Setenv("TEMP", dir)
+		}
 	}
 	if os.Getenv("MYGO_TEST_SECOND_INSTANCE") == "1" {
 		// Helper process for TestSingleInstance. Only an instance that
@@ -90,6 +95,10 @@ func TestMain(m *testing.M) {
 				ControlDownload(url, path string, action platform.DownloadAction) error
 			}).ControlDownload(url, path, action)
 		}
+	}
+	if dir := os.Getenv("MYGO_TEST_FILE_DRAG_QUIT"); dir != "" {
+		quitDuringFileDrag(dir)
+		return
 	}
 	if os.Getenv("MYGO_TEST_STUCK_QUIT") == "1" {
 		stuckQuit()

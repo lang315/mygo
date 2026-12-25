@@ -32,6 +32,11 @@ type docFileWatch struct {
 
 // watch watches b's file, after it opened or moved.
 func (b *docBase) watch() {
+	// Held as b.watched is read and set: a document closing as it moves
+	// would else drop the old watch while the move starts the new one, which
+	// nothing then stops.
+	docWatches.Lock()
+	defer docWatches.Unlock()
 	b.mu.Lock()
 	path := ""
 	if !b.closed {
@@ -43,8 +48,6 @@ func (b *docBase) watch() {
 	if path == old {
 		return
 	}
-	docWatches.Lock()
-	defer docWatches.Unlock()
 	if old != "" {
 		if w := docWatches.files[old]; w != nil {
 			if w.refs--; w.refs == 0 {

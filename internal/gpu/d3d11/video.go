@@ -37,6 +37,7 @@ var (
 // system's decoder made one, so apps that play none do not link it.
 var (
 	surfaceViewFn   func(r *Renderer, img *scene.Image, s *scene.Surface) uintptr
+	bgraViewFn      func(r *Renderer, img *scene.Image, p scene.Plane) uintptr
 	releaseSharedFn func(r *Renderer)
 	sweepSharedFn   func(r *Renderer, all bool)
 )
@@ -45,6 +46,7 @@ var (
 // the first frame of video.
 func LinkVideo() {
 	surfaceViewFn = (*Renderer).surfaceView
+	bgraViewFn = (*Renderer).bgraView
 	releaseSharedFn = (*Renderer).releaseShared
 	sweepSharedFn = (*Renderer).sweepShared
 }

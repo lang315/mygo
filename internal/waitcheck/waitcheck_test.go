@@ -35,6 +35,9 @@ var instead = map[string]string{
 // call" (a short time.After in a check that nothing happens, which a slow
 // machine can only make miss a bug), each with why.
 var allowed = map[string]string{
+	"internal/darwin/file_receiver_test.go coordinatedPromiseWrite time.After":                    "wait.Guard, in a block with no t to give wait.For: it only turns a provider that never replies into an error",
+	"plugins/screencapture/device_test.go TestDevice time.Since":                                  "logs how long a capture took, which nothing checks",
+	"plugins/screencapture/device_test.go record time.AfterFunc":                                  "records for a while for the log's frame count, which nothing checks (a still screen makes few)",
 	"plugins/updater/updater_test.go TestOnChange time.After":                                     "no change is told when none was made: a late call can only miss a bug",
 	"plugins/updater/updater_test.go TestCheckAtLaunch time.Sleep":                                "no second check starts at once: a slow machine can only miss a bug",
 	"plugins/terminal/terminal_test.go TestResizeByConn time.After":                               "Conn is not told the size a second time: a late call can only miss a bug",

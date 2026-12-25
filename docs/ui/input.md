@@ -396,7 +396,7 @@ For custom scrollable or zoomable views (such as a chart or terminal):
 
 - `Element.OnScroll(func(ui.ScrollEvent) bool)` runs before enclosing
   scroll containers. `ScrollEvent` has `X`, `Y`, `DX`, `DY`, `Precise`
-  (true for touchpads, false for mouse wheel notches), `Momentum`, `Phase`,
+  (true for touchpads and fingers, false for mouse wheel notches), `Momentum`, `Phase`,
   `Mods`, and `Distance() (dx, dy float32)` (scaling non-precise notches
   by 40 DIPs). Return `false` to let enclosing scroll containers scroll.
   `Phase` follows the fingers on a touchpad (see below).
@@ -425,7 +425,8 @@ On touchscreens (Windows, Linux, browsers, iOS and Android):
   element.
 - `Element.DragAxis(s.Horizontal | s.Vertical)` lets an `OnPointer`
   element claim touch drags along one axis without blocking an enclosing
-  scroll container along the other.
+  scroll container along the other. A mouse drags it too from an element
+  inside it that takes clicks, which then hears none.
 - `Element.PullToRefresh(refreshing, fn)` adds pull-to-refresh to a scroll
   container, calling `fn` when pulled past the threshold while
   `refreshing` (`*ui.Signal[bool]`) tracks completion.
@@ -468,6 +469,37 @@ ui.Box().
 		}
 	}).
 	OnFileDrop(func(files []string) { insert(files, insertAt.Peek()) })
+```
+
+`Element.OnFileDragHover(func(over bool))` passively observes a native drag
+that advertises files without accepting it, negotiating copy or move, or
+reading file data. The topmost element under the drag and its ancestors
+receive `true` while hovered and `false` when the drag leaves, the element
+is disabled or covered, or after a drop is delivered; hover also follows
+layout, clipping, disabled and content zoom changes under a stationary
+pointer. Drop acceptance, copy or move negotiation and file reads stay
+with `OnFileDrop` or `OnDataDrop`.
+
+A collapsed sidebar can observe one container covering both its edge and
+its expanded drawer; hover holds while the drop is delivered so the
+revealed drop target receives the files before the drawer closes:
+
+```go
+open := ui.NewSignal(false)
+ui.Column().
+	Style(s.Height(160), s.Dynamic(func() s.Attr {
+		if open.Get() {
+			return s.Width(260)
+		}
+		return s.Width(12)
+	})).
+	OnFileDragHover(open.Set).
+	Children(func() {
+		ui.Show(open, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).
+				OnFileDrop(func(files []string) { loadFiles(files) })
+		})
+	})
 ```
 
 For dragging Go values or typed `transfer.Data` within or between windows

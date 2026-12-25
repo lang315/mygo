@@ -107,7 +107,8 @@ Next to the installers of each platform it writes:
   each delta.
 
 Each file is signed twice. `signature2` signs what the file is with its
-SHA-256 digest: the app's `identifier`, an archive or a delta, the target,
+SHA-256 digest: the app's `identifier`, an archive, a delta or an AppImage,
+the target,
 the version it installs and, for a delta, the version it updates. So a
 feed cannot serve an older version's archive, another platform's, or
 another of your apps', as this one, though each is signed with your key,
@@ -149,7 +150,7 @@ Publish the files where `updates` points to:
   "Set as the latest release", and apps find it by its tag.
 - **S3**: `mygo build -upload` uploads them, with the installers, to the
   bucket of `updates.s3`; see [below](#publishing-to-s3).
-- **Your server**: upload the archives, deltas and manifests to the `url`
+- **Your server**: upload the archives, deltas, AppImages and manifests to the `url`
   directory, with `install.sh`, `install.ps1` and `SHA256SUMS` (with the
   lines of every platform), and keep the files of earlier versions there. Upload the manifests last, so apps never see a manifest
   whose files are missing.
@@ -277,7 +278,7 @@ export default defineConfig({
 });
 ```
 
-`mygo build` then signs each archive and delta with every key, giving the
+`mygo build` then signs each archive, delta and AppImage with every key, giving the
 statement `signature2` signs a signature of each algorithm in
 `signatures`, and builds the app with the keys: it installs an update only
 when each of them, and Ed25519, signed it. Apps built before, and
@@ -363,7 +364,8 @@ func checkForUpdates(ctx context.Context) {
   for skipped releases, `Notes` shows each version newer than the
   running app under its own heading, newest first. Single-version
   upgrades and manifests without history keep the target's notes as is.
-- `Install` downloads the archive, or the delta of the running version,
+- `Install` downloads the archive, or the delta of the running version
+  (the AppImage of an app running as one),
   checks its signature, and replaces the app. The progress callback gets
   the bytes of the delta, and when the delta fails, starts over with those
   of the archive. The running app is not affected: the new version runs
@@ -391,7 +393,8 @@ func checkForUpdates(ctx context.Context) {
   there and that version may be offered again. An app without windows,
   as one of the menu bar's, calls `updates.ConfirmStart` once it is up. The
   previous version waits in `.mygo-previous` in the app's folder, or
-  beside the bundle on macOS (`.My App.app.previous`); the uninstallers
+  beside the bundle on macOS (`.My App.app.previous`) or the AppImage on
+  Linux (`.my-app.AppImage.previous`); the uninstallers
   of `mygo build` remove it with the app. Apps that do not link package
   `updates` carry none of it.
 - `Enabled` reports whether the app can update itself: it was built with
@@ -528,7 +531,11 @@ An app replaces itself, so it must be able to write where it is installed:
   in `%LOCALAPPDATA%\Programs`.
 - Linux: a directory of the user, such as `~/.local/my-app.app`, where
   [`install.sh`](distribution.md#the-install-script) installs the app, or
-  the extracted build.
+  the extracted build; or the folder of the
+  [AppImage](distribution.md#appimage) the app runs as, which an update
+  replaces at the same path with the new version's, when `linux.formats`
+  has `appimage`. The AppImage of an app whose releases have none keeps
+  updates off.
 
 Apps installed by a package manager, such as the Debian package in
 `/opt`, are updated by it instead: `Enabled` is false for them.

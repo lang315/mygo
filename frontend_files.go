@@ -66,6 +66,7 @@ func serveFrontend(req *platform.SchemeRequest, call schemehook.Call) {
 			}
 			w.Finish()
 		}()
+		defer req.BodyReservation.Release() // as package protocol's serving
 		if !validRequest(req) {
 			w.WriteHeader(400) // http.StatusBadRequest
 			return

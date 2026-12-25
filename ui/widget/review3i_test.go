@@ -107,9 +107,9 @@ func TestNoopPopupSetterKeepsUserChanges(t *testing.T) {
 }
 
 // After a button showed the next month, the keys move in the month shown,
-// from the chosen day's number: Right goes to February 15, Enter chooses
-// February 14, Home February 1, PageDown March 14; Shift+PageDown does
-// nothing.
+// from the chosen day's number: Right goes to February 15, Home February 1,
+// PageDown March 14; Shift+PageDown does nothing. Enter is the focused
+// button's, which it presses again (ui's clicksInside), choosing no day.
 func TestMonthCalendarKeysAfterPagingStayInTheMonthShown(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -118,7 +118,7 @@ func TestMonthCalendarKeysAfterPagingStayInTheMonthShown(t *testing.T) {
 		want string
 	}{
 		{"Right", 0, ui.KeyRight, "2026-02-15"},
-		{"Enter", 0, ui.KeyEnter, "2026-02-14"},
+		{"Enter", 0, ui.KeyEnter, "2026-01-14"},
 		{"Home", 0, ui.KeyHome, "2026-02-01"},
 		{"PageDown", 0, ui.KeyPageDown, "2026-03-14"},
 		{"Shift+PageDown", ui.Shift, ui.KeyPageDown, "2026-01-14"},
@@ -132,6 +132,9 @@ func TestMonthCalendarKeysAfterPagingStayInTheMonthShown(t *testing.T) {
 		zKey(tt, c.mods, c.k)
 		if got := m.Value().Format("2006-01-02"); got != c.want {
 			t.Errorf("Next month, then %s: %s, want %s", c.name, got, c.want)
+		}
+		if c.k == ui.KeyEnter && !tt.HasText("March 2026") {
+			t.Errorf("Next month, then Enter: the calendar shows %q, want March 2026", tt.Texts())
 		}
 	}
 }

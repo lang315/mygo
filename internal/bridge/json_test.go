@@ -29,6 +29,15 @@ func TestJSONIsMarshal(t *testing.T) {
 	for _, s := range strs {
 		cfg := Config{Platform: s, WindowID: -7, Version: s, Locale: s, Dir: s}
 		same("Config", cfg.JSON(), cfg)
+		cfg.Secret, cfg.RuntimeName, cfg.Endpoint = s, s, s
+		same("Config of a browser tab", cfg.JSON(), cfg)
+	}
+	for _, n := range []int{0, 16 << 10, -1} {
+		cfg := ConsoleConfig{Max: n}
+		want, _ := json.Marshal(cfg)
+		if s := ConsoleScript(cfg); !bytes.HasSuffix([]byte(s), append(append([]byte("})("), want...), ");"...)) {
+			t.Errorf("ConsoleScript(%+v) ends %q, encoding/json writes %s", cfg, s[max(0, len(s)-40):], want)
+		}
 	}
 	for _, f := range floats {
 		tb := TitleBar{Height: f, Left: -f, Right: f / 3}

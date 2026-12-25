@@ -55,7 +55,8 @@ var retryClock = time.Now
 // good, and dropping the edit would lose a keystroke: after retryBudget
 // the edit waits in ed.deferred, for the next frame to make, and the edits
 // after it wait behind it, so that they happen in the order made. It
-// reports whether the edit was made or is waiting.
+// reports whether the edit was made or is waiting. The buffer's OnEdit
+// functions hear of fn's edits once it is done (tries).
 func (ed *editor) retry(fn func() bool) bool {
 	if ed.drainDeferred() {
 		if ok, made := ed.tries(fn); made {
@@ -71,6 +72,7 @@ func (ed *editor) retry(fn func() bool) bool {
 // for as long as it takes in an editor that does not show, which has no
 // next frame.
 func (ed *editor) tries(fn func() bool) (ok, made bool) {
+	defer ed.tell()
 	end := retryClock().Add(retryBudget)
 	for {
 		ed.sync()
@@ -99,6 +101,15 @@ func (ed *editor) drainDeferred() bool {
 	}
 	ed.deferred = nil
 	return true
+}
+
+// tell tells the buffer's OnEdit functions of the edits of a command once
+// it is done: told in the middle of one, an edit of theirs would make the
+// rest of the command stale and run it again from the start (retry).
+func (ed *editor) tell() {
+	if b := ed.buf(); b != nil {
+		b.tell()
+	}
 }
 
 func (ed *editor) dispatch(ev InputEvent) bool {
@@ -199,6 +210,22 @@ func (ed *editor) key(ev InputEvent) bool {
 		return did
 	}
 	return true
+}
+
+// takesInnerKey reports whether the editor takes a key that a control
+// inside it let go, as a button of the find bar or an input of a block:
+// those that search, copy what was found and take back what was replaced.
+// The others are not the text's.
+func (ed *editor) takesInnerKey(k ui.KeyEvent) bool {
+	b, _ := keymap{app: ed.o.bindings, def: defaultCodeBindings()}.lookup(nil, k.Mods, k.Key)
+	if b == nil {
+		return false
+	}
+	switch b.Command {
+	case Find, FindReplace, FindNext, FindPrevious, GoToLine, Copy, Undo, Redo:
+		return true
+	}
+	return false
 }
 
 // commandEdits reports whether a command edits the text.
@@ -501,6 +528,9 @@ func (ed *editor) pointerMove(ev InputEvent) bool {
 		ed.link = l
 		changed = true
 	}
+	if ed.hoverGutterMark() {
+		changed = true
+	}
 	h := &ed.hover
 	off := ed.textAt(ev.X, ev.Y)
 	// Trailing inlays are the exception: their caret deliberately stays
@@ -698,6 +728,10 @@ func (ed *editor) gutterPress(ev InputEvent) bool {
 			return true
 		}
 	}
+	if mw := ed.markWidth(); ed.o.onMarkClick != nil && mw > 0 && ev.X >= 0 && ev.X < 3+mw {
+		ed.o.onMarkClick(line)
+		return true
+	}
 	if ed.o.onGutterClick != nil {
 		ed.o.onGutterClick(line)
 		return true
@@ -855,7 +889,7 @@ func (ed *editor) replaceText(r *ui.TextInputRange, s string) {
 	s = lf(s)
 	ed.replaceRanges(ts, s, editCompose, -1, -1)
 	if b := ed.buf(); b != nil {
-		b.endGroup()
+		b.EndGroup()
 	}
 	ed.complete.close()
 	ed.afterTyping(s)
@@ -951,15 +985,19 @@ func (ed *editor) replaceRanges(ts []ui.TextInputRange, s string, kind editKind,
 func (ed *editor) UnmarkText() {
 	ed.markedActive, ed.marked = false, nil
 	if b := ed.buf(); b != nil {
-		b.endGroup()
+		b.EndGroup()
 	}
 }
 
 // SetTextSelection moves the selection, as an on-screen keyboard's cursor
 // does (ui.TextInputSelectionSetter): to one selection, leaving what was
-// composed in as it is.
+// composed in as it is. The selection it has already keeps the composition,
+// as Android's setSelection keeps the composing span.
 func (ed *editor) SetTextSelection(r ui.TextInputRange) {
 	ed.sync()
+	if ed.markedActive && len(ed.sels) == 1 && (ui.TextInputRange{Start: min(r.Start, r.End), End: max(r.Start, r.End)}) == ed.Selection().Range {
+		return
+	}
 	ed.UnmarkText()
 	t := &ed.view.text
 	ed.setSels([]sel{ed.newSel(t.FromUTF16(r.Start), t.FromUTF16(r.End))}, revealFit)

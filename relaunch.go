@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/internal/appimage"
 	"github.com/egoist/mygo/internal/fsretry"
 	"github.com/egoist/mygo/internal/updatehook"
 )
@@ -29,8 +30,13 @@ func relaunchNow() {
 		return
 	}
 	// The executable the app started from, which an update may have
-	// replaced.
-	cmd := exec.Command(startExe, args...)
+	// replaced; of an AppImage, the AppImage, as the image it was mounted
+	// from goes once the app exits, and an update replaced the file.
+	exe := startExe
+	if p := appimage.Path(startExe); p != "" {
+		exe = p
+	}
+	cmd := exec.Command(exe, args...)
 	cmd.Dir = startDir
 	if runtime.GOOS != "windows" {
 		// GUI executables on Windows have no standard streams to pass on.
@@ -110,6 +116,22 @@ func startCleaningUpdateLeftovers() { go cleanUpdateLeftovers(startExe) }
 // beside it is someone else's.
 func cleanUpdateLeftovers(exe string) {
 	if runtime.GOOS == "darwin" || exe == "" || !updatehook.Updates.Load() {
+		return
+	}
+	// What an update of the AppImage left next to it when the app was
+	// stopped in the middle of it (updates' workPattern).
+	if p := appimage.Path(exe); p != "" {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			p = real
+		}
+		// By prefix, not a pattern: the user names the AppImage.
+		dir, prefix := filepath.Dir(p), "."+filepath.Base(p)+".update-"
+		entries, _ := readDirBounded(dir)
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), prefix) {
+				_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+			}
+		}
 		return
 	}
 	// Not filepath.Glob, which reads the whole folder however long its
