@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/bridge"
+	"github.com/egoist/mygo/internal/schemehook"
 	"github.com/egoist/mygo/internal/wait"
 )
 
@@ -48,11 +49,12 @@ func devBrowserServer(t *testing.T) *httptest.Server {
 // withFrontend serves fsys as the frontend for the duration of t.
 func withFrontend(t *testing.T, fsys fstest.MapFS) {
 	t.Helper()
-	frontend.Lock()
-	prev := frontend.fsys
-	frontend.fsys = fsys
-	frontend.Unlock()
-	t.Cleanup(func() { SetFrontend(prev) })
+	prev, serving := schemehook.Frontend(), frontendServing.Load()
+	SetFrontend(fsys)
+	t.Cleanup(func() {
+		schemehook.SetFrontend(prev)
+		frontendServing.Store(serving)
+	})
 }
 
 // testTab is a browser tab: the session its bridge started, and the

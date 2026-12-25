@@ -20,7 +20,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/bridge"
-	"github.com/egoist/mygo/internal/schemeserve"
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/internal/schemehook"
 )
 
 // While `mygo dev` runs the app, the app also serves its frontend to
@@ -173,31 +174,69 @@ func browserFrontend() http.Handler {
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := schemeHandler(frontendScheme)
 		iw := &injectingWriter{ResponseWriter: w}
-		req := &schemeserve.Request{
-			Context:       r.Context(),
-			Method:        r.Method,
-			URL:           frontendScheme + "://localhost" + r.URL.RequestURI(),
-			Header:        r.Header,
-			ContentLength: r.ContentLength,
-			RemoteAddr:    "mygo:0",
+		req := &platform.SchemeRequest{
+			Context: r.Context(),
+			Method:  r.Method,
+			URL:     frontendScheme + "://localhost" + r.URL.RequestURI(),
+			Header:  r.Header,
 		}
 		if r.ContentLength != 0 {
-			req.Body = r.Body
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, "cannot read the request", http.StatusBadRequest)
+				return
+			}
+			req.Body = platform.BytesBody(body)
 		}
-		h(tabWriter{iw}, req)
+		resp := &tabResponder{w: iw, done: make(chan struct{})}
+		req.Responder = resp
+		// As a window's request is served (schemeCall), without a window:
+		// the tab's page is of this server, and no other origin asks.
+		call := schemehook.Call{
+			Context:  r.Context(),
+			CORS:     func(map[string][]string, string, map[string][]string) bool { return false },
+			OnMain:   onMain,
+			PostMain: postMain,
+		}
+		postMain(func() {
+			if l := schemeServing(req.URL); l != nil {
+				l.Serve(req, call)
+				return
+			}
+			resp.Respond(http.StatusNotFound, map[string][]string{"Content-Type": {"text/plain; charset=utf-8"}})
+			resp.Finish()
+		})
+		<-resp.done
 		iw.finish()
 	})
 }
 
-// tabWriter writes the response of a scheme's handler to a browser.
-type tabWriter struct{ w *injectingWriter }
+// tabResponder writes the response the mygo scheme serves to a browser, as
+// a web view's backend takes it.
+type tabResponder struct {
+	w    *injectingWriter
+	done chan struct{}
+	once sync.Once
+}
 
-func (s tabWriter) Header() map[string][]string { return s.w.Header() }
-func (s tabWriter) WriteHeader(code int)        { s.w.WriteHeader(code) }
-func (s tabWriter) Write(b []byte) (int, error) { return s.w.Write(b) }
-func (s tabWriter) Flush()                      { s.w.Flush() }
+func (t *tabResponder) Respond(status int, header map[string][]string) {
+	for k, v := range header {
+		t.w.Header()[k] = v
+	}
+	t.w.WriteHeader(status)
+}
+
+func (t *tabResponder) Write(p []byte)           { _, _ = t.w.Write(p) }
+func (t *tabResponder) WriteBody(p []byte) error { _, err := t.w.Write(p); return err }
+func (t *tabResponder) Finish()                  { t.once.Do(func() { close(t.done) }) }
+
+func (t *tabResponder) Fail(error) {
+	if !t.w.decided {
+		t.w.WriteHeader(http.StatusInternalServerError)
+	}
+	t.Finish()
+}
 
 // devServerProxy forwards requests to the dev server, WebSocket upgrades
 // (hot reload) included, and adds the bridge to its HTML pages.
