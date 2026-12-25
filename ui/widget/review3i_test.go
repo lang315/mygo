@@ -133,6 +133,9 @@ func TestMonthCalendarKeysAfterPagingStayInTheMonthShown(t *testing.T) {
 		if got := m.Value().Format("2006-01-02"); got != c.want {
 			t.Errorf("Next month, then %s: %s, want %s", c.name, got, c.want)
 		}
+		if c.k == ui.KeyEnter && !tt.HasText("March 2026") {
+			t.Errorf("Next month, then Enter: the calendar shows %q, want March 2026", tt.Texts())
+		}
 	}
 }
 
