@@ -234,6 +234,7 @@ func TestSheetRangeFilter(t *testing.T) {
 		{"0", "0", []string{"0"}},
 		{"3", "2", nil},
 		{"abc", "", []string{"2", "1", "2", "5", "6", "3", "4", "2", "0", "7", "3", "1", "2", "8"}}, // no value: filters nothing
+		{"", "abc", []string{"2", "1", "2", "5", "6", "3", "4", "2", "0", "7", "3", "1", "2", "8"}}, // as an upper bound too: 0 would hide most
 		{"", "", []string{"2", "1", "2", "5", "6", "3", "4", "2", "0", "7", "3", "1", "2", "8"}},
 	} {
 		if got := qty(c.from, c.to); !slices.Equal(got, c.want) {
@@ -245,6 +246,11 @@ func TestSheetRangeFilter(t *testing.T) {
 	settle(tt)
 	if got, want := itemsShown(grid), []string{"Trà sữa trân châu", "Sinh tố xoài"}; !slices.Equal(got, want) {
 		t.Fatalf("Price from 30000 to 32000 shows %q, want %q", got, want)
+	}
+	grid.SetColumnFilter("Price", widget.ColumnFilter{To: "abc"}) // no value: filters nothing
+	settle(tt)
+	if got := len(itemsShown(grid)); got != 14 {
+		t.Fatalf("Price to abc shows %d rows, want 14", got)
 	}
 }
 
