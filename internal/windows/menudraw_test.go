@@ -110,10 +110,13 @@ func TestDrawnItemShowsIcon(t *testing.T) {
 	LinkMenuIcons()
 	b := &Backend{menus: newMenuTable()}
 	dpi := dpiOf(0)
+	// Wider than a menu's least width (menuMinWidth) without the icons'
+	// column, which would hide that column in both menus' widths.
+	const plain = "A plain item, wider than the least width of a menu"
 	withIcon := drawnMenu(t, b, dpi,
 		&platform.MenuItem{ID: 1, Label: "Icon", Enabled: true, Visible: true, Icon: &platform.MenuIcon{PNG: redPNG(t)}},
-		&platform.MenuItem{ID: 2, Label: "Plain", Enabled: true, Visible: true})
-	without := drawnMenu(t, b, dpi, &platform.MenuItem{ID: 3, Label: "Plain", Enabled: true, Visible: true})
+		&platform.MenuItem{ID: 2, Label: plain, Enabled: true, Visible: true})
+	without := drawnMenu(t, b, dpi, &platform.MenuItem{ID: 3, Label: plain, Enabled: true, Visible: true})
 
 	_, red := drawnItem(b, withIcon["Icon"], dpi, 0)
 	if red < 200 {
@@ -123,8 +126,8 @@ func TestDrawnItemShowsIcon(t *testing.T) {
 	if dimmed <= 0 || dimmed >= red {
 		t.Errorf("the disabled item's icon is %d redder than green, want it shown and fainter than the enabled one's %d", dimmed, red)
 	}
-	wide, plainRed := drawnItem(b, withIcon["Plain"], dpi, 0)
-	narrow, _ := drawnItem(b, without["Plain"], dpi, 0)
+	wide, plainRed := drawnItem(b, withIcon[plain], dpi, 0)
+	narrow, _ := drawnItem(b, without[plain], dpi, 0)
 	if plainRed > 0 {
 		t.Errorf("the item without an icon has red in its icon's place (%d)", plainRed)
 	}
