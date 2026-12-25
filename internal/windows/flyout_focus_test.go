@@ -46,7 +46,9 @@ func TestFlyoutPressKeepsKeyboard(t *testing.T) {
 					s.message(fly, wmLButtonDown, 1, lp)
 					s.message(fly, wmLButtonUp, 0, lp)
 				} else {
+					// A tap: the gesture presses as the finger lifts.
 					s.fingerMessage(wmPointerDown, uintptr(pointerMessageFlagPrimary|pointerMessageFlagInContact)<<16|7, 10, 10, 0.5, 0)
+					s.fingerMessage(wmPointerUp, 7, 10, 10, 0.5, 50)
 				}
 				procReleaseCapture.Call()
 				want, who := parent, "the parent"

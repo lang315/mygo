@@ -310,6 +310,7 @@ func TestMousePointerSampleTime(t *testing.T) {
 }
 
 func TestTouchPointerSampleTime(t *testing.T) {
+	touchPointers(t, true)
 	h := &penSampleHandler{}
 	s := &surface{w: &window{h: h, opts: &platform.WindowOptions{}}, sample: pointerSample{kind: platform.PointerTouch, time: 12.75}}
 	const flags = pointerMessageFlagPrimary | pointerMessageFlagInContact
