@@ -177,6 +177,10 @@ type surface struct {
 
 	// capture gives the content every key pressed first (CaptureKeys).
 	capture bool
+	// captured is the key that went down last while capture was on, until
+	// it goes up: a shortcut recorder stops capturing at the press it
+	// records, whose repeats and release are not the window's either.
+	captured uintptr
 	// keyTaken tells that the content took the key down, whose
 	// WM_SYSCHAR then opens no menu; lastDown is that key's virtual key.
 	keyTaken bool
@@ -844,7 +848,8 @@ func setDIBitsToDevice(dc uintptr, pix unsafe.Pointer, stride, width, height int
 
 // CaptureKeys gives the content every key pressed first: the shortcuts of
 // the menus run for none, and DefWindowProc gets no system key (Alt
-// opening the menu bar, F10, Alt+Space, Alt+F4).
+// opening the menu bar, F10, Alt+Space, Alt+F4), nor the rest of the key
+// that turns capturing off.
 func (s *surface) CaptureKeys(on bool) { s.capture = on }
 
 func (s *surface) SetCursor(c platform.Cursor) {
@@ -1411,13 +1416,20 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 	case wmKeyDown, wmSysKeyDown:
 		s.clientComposition.Reset()
 		s.keyTaken, s.menuRan, s.lastDown, s.acted = false, false, wp, false
+		if lp&(1<<30) == 0 {
+			s.captured = 0
+		}
+		if s.capture {
+			s.captured = wp
+		}
+		captured := s.captured == wp
 		modifiers := mods()
 		if modifierKey(wp) {
 			s.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: modifiers})
 		}
 		// The shortcuts of the app's own items run before the content,
 		// unless it records the keys pressed (CaptureKeys).
-		if !s.capture && s.menuShortcut(wp, false) {
+		if !captured && s.menuShortcut(wp, false) {
 			return 0, true
 		}
 		rawTaken := false
@@ -1428,13 +1440,17 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			rawTaken = s.rawKey(platform.RawKeyPressed, wp, lp, physical, modifiers)
 			s.keyTaken = rawTaken
 		}
-		if !s.keyTaken && !s.capture && s.menuShortcut(wp, true) {
+		if !s.keyTaken && !captured && !s.capture && s.menuShortcut(wp, true) {
 			return 0, true
 		}
 		// Alt+F4, Alt+Space and F10 keep working, and Alt the menu bar, unless
 		// the content took it as a key of its own, or records the keys.
-		return 0, m == wmKeyDown || rawTaken || s.capture
+		return 0, m == wmKeyDown || rawTaken || captured || s.capture
 	case wmKeyUp, wmSysKeyUp:
+		captured := s.captured == wp
+		if captured {
+			s.captured = 0
+		}
 		modifiers := mods()
 		if modifierKey(wp) {
 			s.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: modifiers})
@@ -1453,12 +1469,12 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		}
 		// Alt let go of alone opens the menu bar, unless the content
 		// records the keys.
-		return 0, m == wmKeyUp || rawTaken || s.capture
+		return 0, m == wmKeyUp || rawTaken || captured || s.capture
 	case wmSysChar:
 		if s.menuRan {
 			return 0, true
 		}
-		if s.keyTaken || s.capture {
+		if s.keyTaken || s.capture || s.captured != 0 {
 			// The content took Alt and the key, as a terminal does, or
 			// records the keys.
 			return 0, true
