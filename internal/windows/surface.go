@@ -165,8 +165,12 @@ type surface struct {
 	imeConversion uint32
 	imeASCII      bool
 
-	// touch follows the fingers on the surface (fingerMessage).
-	touch touchTracker
+	// gesture or touch follows the fingers on the surface (fingerMessage):
+	// touch where pointers, which platform.TouchPointers set as the
+	// primary finger of these touches landed, says so.
+	gesture  platform.TouchGesture
+	touch    touchTracker
+	pointers bool
 	// canceledUp tells that the system took the press of the pen or the
 	// finger (cancelPress): the mouse button's release that follows is
 	// its, and goes nowhere.

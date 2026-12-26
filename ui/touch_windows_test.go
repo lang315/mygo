@@ -9,10 +9,15 @@ import (
 	"github.com/egoist/mygo/style"
 )
 
-// TestFingerEnablesTouch checks that a window on Windows follows fingers
-// from the first that lands (touchOnDemand), and not before: a mouse
-// leaves it a desktop's.
+// TestFingerEnablesTouch checks that a window on Windows, in an app that
+// called EnableTouch, follows fingers from the first that lands
+// (touchOnDemand), and not before: a mouse leaves it a desktop's.
 func TestFingerEnablesTouch(t *testing.T) {
+	t.Cleanup(func() { touchOnDemand, platform.TouchPointers = nil, false })
+	EnableTouch()
+	if !platform.TouchPointers {
+		t.Fatal("EnableTouch did not ask the backend for Touch: true pointer events")
+	}
 	val := NewSignal(20.0)
 	tt := NewTester(func() {
 		StepSlider(val, 0, 100, 10).Label("Level").Style(style.Width(240))

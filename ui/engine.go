@@ -824,10 +824,10 @@ type backSwiper interface {
 var newTouch func(e *engine) toucher
 
 // touchOnDemand has a window follow fingers once the first one lands, on
-// desktops whose backend sends fingers as Touch: true pointer events
-// (Windows, touch_windows.go): mice there keep the desktop's ways until a
-// finger comes. Nil elsewhere, so that the desktops without it link none
-// of touch.go.
+// desktops whose backend then sends fingers as Touch: true pointer events
+// (Windows, set by EnableTouch): mice there keep the desktop's ways until
+// a finger comes. Nil elsewhere, so that apps without it link none of
+// touch.go.
 var touchOnDemand func(e *engine)
 
 // host is what the engine draws on: a window's surface, or a Tester's.

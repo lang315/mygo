@@ -435,6 +435,15 @@ On touchscreens (Windows, Linux, browsers, iOS and Android):
 - `Element.KeyboardDismiss()` clears focus and dismisses the software
   keyboard when a finger begins panning inside the element.
 
+On Windows a tap clicks, a finger held still half a second right-clicks,
+a drag scrolls and two fingers zoom, and `OnTouch` hears each finger. Call
+`ui.EnableTouch()` at the start of `main` to have the windows follow
+fingers as phones do instead, from the first that lands: flings, sliders
+and `OnPointer` elements dragged by a finger, `OnLongPress`, a long press
+choosing a word with its selection handles, `DragAxis`, `PullToRefresh`
+and `KeyboardDismiss`. It adds about 0.55 MB to the app; elsewhere it does
+nothing.
+
 ## Dropped files
 
 `Element.OnFileDrop(func(files []string))` accepts files dragged from

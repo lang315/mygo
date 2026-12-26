@@ -12,13 +12,20 @@ import (
 // and two pinch to zoom between them and scroll as they move together.
 // The systems make the first finger the mouse, which pressed where it
 // landed and selected text as it moved: backends take the touches
-// instead and give them to a TouchGesture (GTK's touch events on Linux).
-// Windows sends its fingers as Touch: true pointer events instead, as
-// phones and browsers do, which ui's touch engine follows.
+// instead and give them to a TouchGesture (GTK's touch events on Linux,
+// WM_POINTER's on Windows). Windows sends them as Touch: true pointer
+// events instead once an app asks for TouchPointers.
 const (
 	TouchSlop = 8   // DIPs
 	LongPress = 500 // milliseconds
 )
+
+// TouchPointers has the Windows backend send fingers as Touch: true
+// pointer events, as phones and browsers do, which ui's touch engine
+// follows (ui.EnableTouch sets it), rather than give them to a
+// TouchGesture. A finger keeps the way it landed in until the last of its
+// touches lifts. Other backends ignore it.
+var TouchPointers bool
 
 // TouchGesture follows the fingers on a surface, by ids the backend
 // gives them, and turns them into surface events. Its zero value has no

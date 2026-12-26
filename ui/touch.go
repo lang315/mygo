@@ -24,7 +24,8 @@ import (
 //
 // Desktops send no touches: a window has fingers (engine.touch) only
 // where the platform has touch screens (touch_mobile.go sets newTouch),
-// or once a Tester's finger lands, for apps of desktops not to link this.
+// on Windows once a finger lands in an app that called EnableTouch, or
+// once a Tester's finger lands, for apps of desktops not to link this.
 
 // overscroll is how content goes past its ends under a finger.
 type overscroll uint8
