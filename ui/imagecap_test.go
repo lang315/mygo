@@ -116,6 +116,26 @@ func TestDecodeBitmapRefusesHugeImage(t *testing.T) {
 	}
 }
 
+// A thumbnail of an image its rows do not stream (a 1-bit PNG here) is
+// decoded whole first, which the cap keeps from a header's huge size.
+func TestDecodeBitmapScaledRefusesHugeImage(t *testing.T) {
+	var err error
+	n := allocated(func() { _, err = DecodeBitmapScaled(grayPNG(t, 5, 13421773), 200) })
+	if err == nil {
+		t.Error("a PNG of MaxImagePixels+1 decoded")
+	}
+	if n > 64<<20 {
+		t.Errorf("refusing a PNG of MaxImagePixels+1 allocated %d MB", n>>20)
+	}
+	bm, err := DecodeBitmapScaled(grayPNG(t, 8192, 8192), 200)
+	if err != nil {
+		t.Fatalf("a PNG of MaxImagePixels: %v", err)
+	}
+	if w, h := bm.Size(); w != 200 || h != 200 {
+		t.Errorf("a PNG of MaxImagePixels shrunk to %d×%d", w, h)
+	}
+}
+
 // A menu's icon is decoded apart from DecodeBitmap, and has its cap too: one
 // past MaxImagePixels is refused from the header.
 func TestMenuIconRefusesHugeImage(t *testing.T) {

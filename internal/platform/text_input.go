@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"math"
 	"unicode/utf16"
 )
 
@@ -72,14 +73,32 @@ func (c *InputComposition) Reset() {
 
 func (c *InputComposition) End(client TextInputClient) {
 	c.Reset()
-	if r, ok := client.MarkedRange(); ok {
-		c.pending = &r
-		if k, ok := client.(markKeeper); ok && k.KeepMarkedUntilCommit() {
-			c.client, c.kept = client, true
+	r, ok := client.MarkedRange()
+	var before int
+	if ok {
+		r = NormalizeTextRange(r)
+		// The mark stays, so the text it covers is what the commit replaces.
+		if k, keeps := client.(markKeeper); keeps && k.KeepMarkedUntilCommit() {
+			c.pending, c.client, c.kept = &r, client, true
 			return
 		}
+		_, end := client.TextForRange(TextRange{Start: math.MaxInt32, End: math.MaxInt32})
+		before = end.End
 	}
 	client.UnmarkText()
+	if !ok {
+		return
+	}
+	_, end := client.TextForRange(TextRange{Start: math.MaxInt32, End: math.MaxInt32})
+	// UnmarkText can truncate or drop marked text (for example under MaxLength
+	// or a character filter); shrink the pending range to what remained so the
+	// following Replace does not overwrite committed text after it.
+	if end.End < before {
+		sel := NormalizeTextRange(client.Selection().Range)
+		r.Start = min(r.Start, end.End)
+		r.End = min(r.End, max(r.Start, min(sel.End, end.End)))
+	}
+	c.pending = &r
 }
 
 // Cancel discards the marked text, for an input method that gives its

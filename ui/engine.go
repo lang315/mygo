@@ -36,7 +36,11 @@ type engine struct {
 	inks []inkCache
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
-	paints  uint64
+	paints uint64
+	// treeGen counts node allocations and retirements, so windowHost can
+	// tell when the tree stopped changing even while small repaints keep
+	// presenting frames.
+	treeGen uint64
 	free    []nodeID
 	retired []nodeID
 	// tidyAsked tells that the host was asked to tidy (engine.tidy);
@@ -99,8 +103,9 @@ type engine struct {
 	// it after touchend: the keyboard does not hide, moving what it held
 	// up from under the finger, before the tap clicks what it pressed.
 	liftFocus struct {
-		on       bool
-		id, from nodeID
+		on           bool
+		id, from     nodeID
+		gen, fromGen uint32
 	}
 	// lastTouch says the last pointer event was a finger's: a finger
 	// hovers nothing, and only a mouse or a trackpad, as on a tablet,

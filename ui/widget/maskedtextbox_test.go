@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -489,5 +490,54 @@ func TestMaskedTextBoxPhoneFillsFromTheParenthesis(t *testing.T) {
 	tt.Find(ByRole(ui.RoleTextField)).Click().Type("5551234567")
 	if got := mt.TextWithLiterals(); got != "(555) 123-4567" {
 		t.Fatalf("TextWithLiterals %q", got)
+	}
+}
+
+// Telex's "aa" over all of a mask's text, through the platform's client with
+// an explicit range as macOS's input methods send it: a mask of digits keeps
+// what was selected, and one of letters takes "â" in its place.
+func TestMaskedTextBoxInputMethodRangeOverSelection(t *testing.T) {
+	for _, c := range []struct {
+		mask, text, want string
+	}{
+		{"000-000", "123456", "123-456"},
+		{"LLL", "xyz", "â  "}, // TextWithLiterals shows empty slots as spaces
+	} {
+		for _, mark := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s marked %v", c.mask, mark), func(t *testing.T) {
+				mt := MaskedTextBox(c.mask)
+				tt := NewTester(t, mt, 400, 120)
+				mt.SetText(c.text)
+				tt.Settle()
+				was := mt.TextWithLiterals()
+				box := tt.Find(ByRole(ui.RoleTextField)).Focus()
+				box.Key(ui.Cmd, ui.KeyA)
+				cl := tt.Tester.TextInputState().Client
+				cl.SetMarkedText(nil, "a", ui.TextInputRange{Start: 1, End: 1})
+				tt.Settle()
+				r, ok := cl.MarkedRange()
+				if !ok {
+					t.Fatal("nothing marked")
+				}
+				if mark {
+					cl.SetMarkedText(&r, "â", ui.TextInputRange{Start: 1, End: 1})
+					tt.Settle()
+					cl.ReplaceText(nil, "â")
+				} else {
+					cl.ReplaceText(&r, "â")
+				}
+				tt.Settle()
+				if got := mt.TextWithLiterals(); got != c.want {
+					t.Fatalf("%q, want %q", got, c.want)
+				}
+				if c.want != was {
+					box.Key(ui.Cmd, ui.KeyZ)
+					tt.Settle()
+					if got := mt.TextWithLiterals(); got != was {
+						t.Errorf("one undo: %q, want %q", got, was)
+					}
+				}
+			})
+		}
 	}
 }

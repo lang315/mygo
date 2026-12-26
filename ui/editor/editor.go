@@ -414,8 +414,9 @@ type editor struct {
 	// are made under.
 	owner *reactive.Owner
 	// parts are the signals and elements of the parts (parts.go), and
-	// what of the completions they show.
+	// what of the completions they show, and the theme they show it in.
 	parts            parts
+	partsTheme       Theme
 	partsCompVersion uint64
 	partsCompPrefix  string
 	partsCompN       int
@@ -706,6 +707,7 @@ func (ed *editor) resetForBuffer() {
 	ed.nextID++
 	ed.selUndo, ed.selRedo = nil, nil
 	ed.folds, ed.autoclosed, ed.marked, ed.diags = nil, nil, nil, nil
+	ed.markedActive = false
 	ed.view.inlays, ed.suggestion = nil, ""
 	ed.view.repls, ed.view.replCross = nil, nil
 	ed.view.lineStyles, ed.view.stylesDirty = nil, true
@@ -727,6 +729,9 @@ func (ed *editor) resetForBuffer() {
 
 // setSels sets the selections, noting the old ones for Undo Selection.
 func (ed *editor) setSels(sels []sel, reveal reveal) {
+	if ed.markedActive {
+		ed.UnmarkText()
+	}
 	if ed.snippet != nil && !ed.snippet.contains(sels) {
 		ed.snippet = nil
 	}

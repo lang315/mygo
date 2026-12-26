@@ -73,6 +73,119 @@ func (ed *textEdit) commitComposition() {
 	ed.edit(a, b, s, editComposing)
 }
 
+// finishComposition commits what is composed and closes its step of the
+// history, reporting whether a composition was active.
+func (ed *textEdit) finishComposition() bool {
+	if ed.composing == "" {
+		return false
+	}
+	ed.commitComposition()
+	ed.tx, ed.txStep = false, false
+	return true
+}
+
+// takeVirtualRange resolves range r of the virtual document (the text with
+// the composition at the caret) to rune range [a, z) of the underlying text
+// and any prefix/suffix of the composition outside r. When r overlaps or
+// covers the composition, the composition is cleared without committing it
+// first so limits, filters, watchers and undo never see uncommitted marked
+// text; endComposing controls whether clearing notifies Composing watchers.
+// When r is disjoint, the composition is committed first and [a, z) is
+// adjusted by what was actually inserted. overSel reports that r was the
+// composition of a rewriting input whose OnEdit refused its commit: the
+// selection stays, the composition's place, which the next commit replaces.
+func (ed *textEdit) takeVirtualRange(r TextInputRange, endComposing bool) (a, z int, keepBefore, keepAfter string, keptComposing, overSel bool) {
+	va, vz := ed.virtualRune(r.Start), ed.virtualRune(r.End)
+	if ed.composing == "" {
+		return va, vz, "", "", false, false
+	}
+	comp, c, m := ed.composing, ed.caret, utf8.RuneCountInString(ed.composing)
+	if ed.rewrites() && ed.anchor != ed.caret {
+		a, z, overSel = ed.takeRangeOverSelection(va, vz)
+		return a, z, "", "", false, overSel
+	}
+	switch {
+	case vz <= c:
+		ed.commitComposition()
+		n := ed.n()
+		return min(va, n), min(vz, n), "", "", false, false
+	case va >= c+m:
+		before := ed.n()
+		ed.commitComposition()
+		added := ed.n() - before
+		n := ed.n()
+		return max(0, min(va-m+added, n)), max(0, min(vz-m+added, n)), "", "", false, false
+	default:
+		if endComposing {
+			ed.setComposing("")
+		} else {
+			ed.composing = ""
+		}
+		ed.composeAt, ed.composeSel = 0, TextInputRange{}
+		if va > c {
+			keepBefore = comp[:runeOffset(comp, va-c)]
+		}
+		if vz < c+m {
+			keepAfter = comp[runeOffset(comp, vz-c):]
+		}
+		return min(va, c), max(c, vz-m), keepBefore, keepAfter, !endComposing, false
+	}
+}
+
+// takeRangeOverSelection is takeVirtualRange for an input that rewrites its
+// edits and composes beside the selection its commit replaces (commitRange):
+// the virtual document holds the selection and the composition, at the
+// caret, before or after it. The composition is committed over the
+// selection, and runes va to vz of the virtual document are mapped to the
+// text after the commit: into what the commit inserted, or to where the
+// selection was. A commit OnEdit refused inserted nothing and left the
+// selection: the composition's runes map to the caret, and a range wholly in
+// them is the composition's place (overSel).
+func (ed *textEdit) takeRangeOverSelection(va, vz int) (a, z int, overSel bool) {
+	sa, sb := ed.sel()
+	m := utf8.RuneCountInString(ed.composing)
+	cs := sb // the composition's first rune in the virtual document
+	if ed.caret == sa {
+		cs = sa
+	}
+	was := ed.whole()
+	plain := ed.slice(0, sa) + ed.composing + ed.slice(sb, ed.n())
+	before := ed.n()
+	ed.commitComposition()
+	n := ed.n()
+	if ed.whole() == was && plain != was {
+		// Refused: the text is as it was, the selection too. A commit of
+		// the text it replaces ("ab" over "ab") is not: its runes are the
+		// selection's, one by one, as below.
+		if va >= cs && vz <= cs+m {
+			return ed.caret, ed.caret, true
+		}
+		at := func(p int) int {
+			if p > cs {
+				return max(cs, p-m)
+			}
+			return p
+		}
+		return min(at(va), n), min(at(vz), n), false
+	}
+	added := n - before + sb - sa // what the commit inserted, as OnEdit had it
+	at := func(p int) int {
+		switch {
+		case p <= sa:
+			return p
+		case p >= sb+m:
+			return p - m - (sb - sa) + added
+		case p >= cs && p <= cs+m:
+			return sa + min(p-cs, added)
+		case cs == sa:
+			return sa + added // in the selection, after the composition
+		}
+		return sa // in the selection, before the composition
+	}
+	a, z = max(0, min(at(va), n)), max(0, min(at(vz), n))
+	return min(a, z), z, false
+}
+
 func (ed *textEdit) TextForRange(r TextInputRange) (string, TextInputRange) {
 	r = platform.NormalizeTextRange(r)
 	a, z := ed.virtualRune(r.Start), ed.virtualRune(r.End)
@@ -148,20 +261,36 @@ func (ed *textEdit) ReplaceText(r *TextInputRange, s string) {
 		ed.editSelection(s, k)
 	default:
 		wanted := platform.NormalizeTextRange(*r)
-		tx := ed.tx
-		ed.commitComposition()
-		a, z := ed.virtualRune(wanted.Start), ed.virtualRune(wanted.End)
+		if ed.composing != "" && !ed.tx {
+			ed.tx, ed.txStep = true, false
+		}
+		a, z, keepBefore, keepAfter, _, overSel := ed.takeVirtualRange(wanted, true)
+		if overSel {
+			a, z = ed.commitRange() // the composition's place: the selection
+		}
 		k := editOther
-		if tx {
+		if ed.tx {
 			k = editComposing
 		}
-		if a == z && s == "" {
+		repl := keepBefore + s + keepAfter
+		if a == z && repl == "" {
+			ed.caret, ed.anchor = a, a
+			ed.vis = visualSel{}
 			ed.changed()
 		} else {
-			ed.edit(a, z, s, k)
+			ed.edit(a, z, repl, k)
+			if keepAfter != "" {
+				at := min(a+utf8.RuneCountInString(keepBefore)+utf8.RuneCountInString(s), ed.caret)
+				if at != ed.caret {
+					if ed.hist.at == ed.caret {
+						ed.hist.at = at
+					}
+					ed.caret, ed.anchor = at, at
+				}
+			}
 		}
 	}
-	ed.tx = false
+	ed.tx, ed.txStep = false, false
 	ed.goal = false
 }
 
@@ -175,27 +304,44 @@ func (ed *textEdit) SetMarkedText(r *TextInputRange, s string, selected TextInpu
 		// delivered the text: nothing to mark, and no step to start.
 		return
 	}
+	keptComposing := false
 	if ed.composing == "" || r != nil {
-		a, z := ed.sel()
-		if r != nil {
-			wanted := platform.NormalizeTextRange(*r)
-			ed.commitComposition()
-			a, z = ed.virtualRune(wanted.Start), ed.virtualRune(wanted.End)
-		}
 		if !ed.tx {
 			// The composition is one step of the history, from the text
 			// before it to the text it commits, which its first change
 			// makes: given up, it leaves none.
 			ed.tx, ed.txStep = true, false
 		}
-		if a != z && r == nil {
-			if !ed.rewrites() {
-				ed.editSelection("", editComposing)
+		if r == nil {
+			a, z := ed.sel()
+			if a != z {
+				if !ed.rewrites() {
+					ed.editSelection("", editComposing)
+				}
+			} else {
+				ed.caret, ed.anchor = a, a
 			}
-		} else if a != z {
-			ed.edit(a, z, "", editComposing)
 		} else {
-			ed.caret, ed.anchor = a, a
+			a, z, keepBefore, keepAfter, kept, overSel := ed.takeVirtualRange(platform.NormalizeTextRange(*r), s == "")
+			keptComposing = kept
+			keep := keepBefore + keepAfter
+			if overSel {
+				// The selection stays beside the composition, for its commit.
+			} else if a != z || keep != "" {
+				ed.edit(a, z, keep, editComposing)
+				if keepAfter != "" {
+					at := min(a+utf8.RuneCountInString(keepBefore), ed.caret)
+					if at != ed.caret {
+						if ed.hist.at == ed.caret {
+							ed.hist.at = at
+						}
+						ed.caret, ed.anchor = at, at
+					}
+				}
+			} else {
+				ed.caret, ed.anchor = a, a
+				ed.vis = visualSel{}
+			}
 		}
 	}
 	s = ed.markedRoom(s)
@@ -204,7 +350,14 @@ func (ed *textEdit) SetMarkedText(r *TextInputRange, s string, selected TextInpu
 	selected.Start, selected.End = min(selected.Start, n), min(selected.End, n)
 	selected.Start = UTF16Len(s[:UTF16ByteOffset(s, selected.Start)])
 	selected.End = UTF16Len(s[:UTF16ByteOffset(s, selected.End)])
-	ed.setComposing(s)
+	if keptComposing {
+		ed.composing = s
+	} else {
+		ed.setComposing(s)
+	}
+	if s == "" && r != nil && !ed.txStep {
+		ed.tx = false
+	}
 	ed.composeSel = selected
 	ed.composeAt = utf8.RuneCountInString(s[:UTF16ByteOffset(s, selected.End)])
 	ed.goal = false

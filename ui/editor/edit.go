@@ -33,6 +33,9 @@ func (ed *editor) applyEnds(edits []Edit, ends func(lineEnds) []string, kind edi
 	if b == nil || ed.o.readOnly || len(edits) == 0 {
 		return false
 	}
+	if kind != editCompose && ed.markedActive {
+		ed.UnmarkText()
+	}
 	before := slices.Clone(ed.sels)
 	b.mu.Lock()
 	if b.version != ed.view.version {
@@ -70,6 +73,13 @@ func (ed *editor) applyEnds(edits []Edit, ends func(lineEnds) []string, kind edi
 		sels := after(func(off int, _ bias) int { return off })
 		if sels == nil {
 			return false
+		}
+		if kind == editCompose {
+			ed.sels = mergeSels(sels)
+			ed.reveal = max(ed.reveal, revealFit)
+			ed.keepScrollX = false
+			ed.blinkAgain = true
+			return true
 		}
 		ed.setSels(mergeSels(sels), revealFit)
 		return true
@@ -457,6 +467,9 @@ func (ed *editor) undo(redo bool) bool {
 	}
 	if afterEditHook != nil {
 		afterEditHook()
+	}
+	if ed.markedActive {
+		ed.UnmarkText()
 	}
 	ed.sync()
 	if sels != nil {

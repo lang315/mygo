@@ -35,11 +35,11 @@ func TestDocumentMoveKeepsTheMode(t *testing.T) {
 	}
 }
 
-func TestCrossDevice(t *testing.T) {
-	if !crossDevice(&os.LinkError{Err: syscall.EXDEV}) {
+func TestAcrossVolumes(t *testing.T) {
+	if !acrossVolumes(&os.LinkError{Err: syscall.EXDEV}) {
 		t.Error("EXDEV is a move across devices")
 	}
-	if got, want := crossDevice(&os.LinkError{Err: syscall.Errno(17)}), runtime.GOOS == "windows"; got != want {
+	if got, want := acrossVolumes(&os.LinkError{Err: syscall.Errno(17)}), runtime.GOOS == "windows"; got != want {
 		t.Errorf("Errno(17) = %v, want %v (ERROR_NOT_SAME_DEVICE on Windows, EEXIST on Unix)", got, want)
 	}
 }

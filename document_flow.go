@@ -594,9 +594,13 @@ func (b *docBase) relocate(target string) error {
 	path := b.Path()
 	before, _, _ := statStamp(path)
 	err := renameFile(path, target)
-	if crossDevice(err) {
+	if acrossVolumes(err) {
 		err = copyFile(path, target)
 		if err == nil {
+			// The permissions a rename keeps, where the volume has them.
+			if info, serr := os.Stat(path); serr == nil {
+				_ = os.Chmod(target, info.Mode().Perm())
+			}
 			err = os.Remove(path)
 		}
 	}
