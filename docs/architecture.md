@@ -7496,7 +7496,8 @@ links and starts every test binary (`go test -run '^$' ./...`, where a broken
 linkname shows as a link error or a crash before `main`; `--quick` stops
 there), then runs the tests of `internal`, `ui` and the root package. The CI
 of every pull request does the starting too, with `CGO_ENABLED=0`, on macOS
-and Linux (the "Start every test binary through fakecgo" step), so that a
+and Linux (the "Start every test binary through fakecgo" step, which on macOS
+has a job of its own, "macOS (fakecgo)"), so that a
 change of ours cannot break fakecgo unseen either. `.github/workflows/go-next.yml` runs it on Mondays and on
 demand (Actions, "Go next", Run workflow, with the toolchain) on macOS, Linux,
 Linux ARM64 and Windows; it gates no pull request, a red run is the news. A
