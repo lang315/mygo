@@ -66,6 +66,33 @@ func TestRichTextReplacedRangeShortcut(t *testing.T) {
 	}
 }
 
+// A commit replacing a range across what is still composed formats when the
+// range ends where the composition does, the caret once it is in the text,
+// and not when it ends inside it.
+func TestRichTextReplacedComposedRangeShortcut(t *testing.T) {
+	for _, c := range []struct {
+		name, composed, want string
+	}{
+		{"to its end", "dam", "*đậm*"},
+		{"inside it", "dam*", "**đậm***"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			doc := NewDocument(NewText("**"))
+			tt, _ := richTester(t, doc)
+			t.Cleanup(tt.Close)
+			doc.SetSelection(2, 2)
+			tt.Frame()
+			cl := client(t, tt)
+			cl.SetMarkedText(nil, c.composed, platform.TextRange{Start: 3, End: 3})
+			cl.ReplaceText(&platform.TextRange{Start: 2, End: 5}, "đậm**")
+			tt.Frame()
+			if got := runsOf(doc.Text()); got != c.want {
+				t.Fatalf("runs %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // A middle-click's paste replaces an empty range where the caret may be: it
 // formats nothing, as any paste.
 func TestRichTextPastedAtTheCaretIsNoShortcut(t *testing.T) {
