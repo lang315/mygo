@@ -90,6 +90,76 @@ func TestLocalVolume(t *testing.T) {
 	}
 }
 
+// nonLocalTarget returns a directory on a volume that is not local, or
+// skips the test where the machine has none.
+func nonLocalTarget(t *testing.T) string {
+	t.Helper()
+	for _, p := range []string{"/System/Volumes/Data/home"} { // autofs on macOS
+		if _, err := os.Stat(p); err == nil && !localVolume(p) {
+			return p
+		}
+	}
+	t.Skip("no volume that is not local here")
+	return ""
+}
+
+// linkToNonLocal makes a symlink in a local directory to a volume that is
+// not local, and returns it, with what os.Stat says of it.
+func linkToNonLocal(t *testing.T) (link string, info os.FileInfo) {
+	t.Helper()
+	target := nonLocalTarget(t)
+	link = filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return link, info
+}
+
+// A file on a local volume has an identity in its stamp.
+func TestStampOfALocalFileHasItsIdentity(t *testing.T) {
+	path := writeTemp(t, "local.txt", "mine")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stampOf(info, path).file.ok {
+		t.Error("a file in the temporary directory has no identity")
+	}
+}
+
+// A symlink on a local volume to a volume that is not local, which may not
+// keep identities, has none in its stamp: its target's volume is judged.
+func TestStampOfALinkToAVolumeNotLocalHasNoIdentity(t *testing.T) {
+	link, info := linkToNonLocal(t)
+	if stampOf(info, link).file.ok {
+		t.Error("a symlink to a volume that is not local has an identity")
+	}
+}
+
+// The same symlink, renamed or removed once it was looked at, leaves only
+// its local directory to judge, which is not its target's volume: it has
+// no identity either.
+func TestStampOfALinkToAVolumeNotLocalGoneHasNoIdentity(t *testing.T) {
+	link, info := linkToNonLocal(t)
+	renamed := filepath.Join(filepath.Dir(link), "renamed")
+	if err := os.Rename(link, renamed); err != nil {
+		t.Fatal(err)
+	}
+	if stampOf(info, link).file.ok {
+		t.Error("a symlink to a volume that is not local, renamed, has an identity")
+	}
+	if err := os.Remove(renamed); err != nil {
+		t.Fatal(err)
+	}
+	if stampOf(info, renamed).file.ok {
+		t.Error("a symlink to a volume that is not local, removed, has an identity")
+	}
+}
+
 // A document edited here, whose file another app replaced by one of the
 // same time and size, is not written over it.
 func TestDocumentSaveOverAFileReplacedWithTheSameTimeAndSize(t *testing.T) {
