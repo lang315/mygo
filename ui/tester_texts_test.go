@@ -28,6 +28,65 @@ func testerTextIdle(s *text.System) bool {
 	return s != nil && slices.Contains(testerTexts.idle, s)
 }
 
+// leftTesterTexts calls leave, which makes Testers and returns their text
+// systems, the Testers unreachable, and returns those text systems once
+// all are idle. Testers of earlier tests, not yet collected, may fill the
+// room for idle ones first, and one left then goes instead: then it
+// empties the pool and calls leave again.
+func leftTesterTexts(t *testing.T, leave func() []*text.System) []*text.System {
+	t.Helper()
+	var left []weak.Pointer[text.System]
+	var systems []*text.System
+	wait.Until(t, "the text systems of unreachable Testers to be idle", func() bool {
+		if left == nil {
+			testerTexts.mu.Lock()
+			idle := slices.Clone(testerTexts.idle)
+			clear(testerTexts.idle)
+			testerTexts.idle = testerTexts.idle[:0]
+			testerTexts.mu.Unlock()
+			for _, s := range idle {
+				s.CloseEngine()
+			}
+			for _, s := range leave() {
+				left = append(left, weak.Make(s))
+			}
+		}
+		runtime.GC()
+		systems = systems[:0]
+		for _, w := range left {
+			s := w.Value()
+			if s == nil {
+				left = nil // it went: no room
+				return false
+			}
+			if !testerTextIdle(s) {
+				return false
+			}
+			systems = append(systems, s)
+		}
+		return true
+	})
+	return systems
+}
+
+// takeLeftTesterText returns a Tester next makes that takes s, an idle
+// text system. The next Tester takes the last idle, which is another's
+// when a Tester before is collected in between: then the one after it
+// does.
+func takeLeftTesterText(t *testing.T, s *text.System, next func() *Tester) *Tester {
+	t.Helper()
+	var tt *Tester
+	wait.Until(t, "a Tester to take the text system left", func() bool {
+		testerTexts.mu.Lock()
+		i := slices.Index(testerTexts.idle, s)
+		testerTexts.idle = append(slices.Delete(testerTexts.idle, i, i+1), s)
+		testerTexts.mu.Unlock()
+		tt = next()
+		return tt.e.text == s
+	})
+	return tt
+}
+
 // keepIdleTesterTexts has the Testers keep n idle text systems for the
 // rest of the test.
 func keepIdleTesterTexts(t *testing.T, n int) {
@@ -70,16 +129,12 @@ func TestTestersReuseTextSystems(t *testing.T) {
 	// Testers of earlier tests may still end while this one runs: keep
 	// every text system they leave, so that this Tester's stays.
 	keepIdleTesterTexts(t, 1<<20)
-	left := func() weak.Pointer[text.System] {
+	leftTesterTexts(t, func() []*text.System {
 		tt := NewTester(textHeavyView, 600, 400)
 		if tt.e.text == text.Shared() {
 			t.Fatal("the Tester draws in the process's text system")
 		}
-		return weak.Make(tt.e.text)
-	}()
-	wait.Until(t, "the text system of an unreachable Tester to be idle", func() bool {
-		runtime.GC()
-		return testerTextIdle(left.Value())
+		return []*text.System{tt.e.text}
 	})
 	made := testerTextsMade()
 	tt := NewTester(textHeavyView, 600, 400)
@@ -133,13 +188,9 @@ func TestTesterTextSystemUnreachable(t *testing.T) {
 // allocates.
 func TestTesterTextsOverMaxWaitForTheNextTester(t *testing.T) {
 	keepIdleTesterTexts(t, 0)
-	systems := func() [2]*text.System {
+	systems := leftTesterTexts(t, func() []*text.System {
 		a, b := NewTester(textHeavyView, 300, 200), NewTester(textHeavyView, 300, 200)
-		return [2]*text.System{a.e.text, b.e.text}
-	}()
-	wait.Until(t, "the text systems of unreachable Testers to be idle", func() bool {
-		runtime.GC()
-		return testerTextIdle(systems[0]) && testerTextIdle(systems[1])
+		return []*text.System{a.e.text, b.e.text}
 	})
 	NewTester(textHeavyView, 300, 200)
 	if testerTextIdle(systems[0]) || testerTextIdle(systems[1]) {
@@ -154,7 +205,7 @@ func TestTesterTextsOverMaxWaitForTheNextTester(t *testing.T) {
 func TestReusedTextSystemStartsAnew(t *testing.T) {
 	keepIdleTesterTexts(t, 1<<20)
 	before := NewTester(textHeavyView, 600, 400).Image().Pix
-	left := func() weak.Pointer[text.System] {
+	s := leftTesterTexts(t, func() []*text.System {
 		tt := NewTester(func() {
 			Column().Children(func() {
 				for i := range 200 {
@@ -170,24 +221,9 @@ func TestReusedTextSystemStartsAnew(t *testing.T) {
 		if s.MaskAtlas.W*s.MaskAtlas.H <= 256*256 && s.ColorAtlas.W*s.ColorAtlas.H <= 1 {
 			t.Fatal("the fixture did not grow an atlas")
 		}
-		return weak.Make(s)
-	}()
-	wait.Until(t, "the text system of an unreachable Tester to be idle", func() bool {
-		runtime.GC()
-		return testerTextIdle(left.Value())
-	})
-	// The next Tester takes the last left, which is another's when a
-	// Tester before is collected in between: then the one after it does.
-	s := left.Value()
-	var tt *Tester
-	wait.Until(t, "a Tester to take the text system left", func() bool {
-		testerTexts.mu.Lock()
-		i := slices.Index(testerTexts.idle, s)
-		testerTexts.idle = append(slices.Delete(testerTexts.idle, i, i+1), s)
-		testerTexts.mu.Unlock()
-		tt = NewTester(textHeavyView, 600, 400)
-		return tt.e.text == s
-	})
+		return []*text.System{s}
+	})[0]
+	tt := takeLeftTesterText(t, s, func() *Tester { return NewTester(textHeavyView, 600, 400) })
 	if l := s.Language(); l != "" {
 		t.Errorf("the text system left has language %q; want none", l)
 	}
