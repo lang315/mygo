@@ -76,10 +76,7 @@ func DecodeBitmapScaled(data []byte, maxSide int) (*Bitmap, error) {
 	if s, ok := decodeBitmapScaledPNG(data, maxSide); ok {
 		return &Bitmap{img: s, w: s.W, h: s.H}, nil
 	}
-	if pngTooShort(data) {
-		return nil, png.FormatError("not enough pixel data")
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, err := decodeWhole(data)
 	if err != nil {
 		return nil, err
 	}
@@ -197,6 +194,21 @@ func shrinkRow(out, pix []byte, width, rows int) {
 // decodeImage decodes the bytes to a premultiplied RGBA bitmap, upright
 // as a JPEG's EXIF orientation says.
 func decodeImage(data []byte) (*scene.Image, error) {
+	img, err := decodeWhole(data)
+	if err != nil {
+		return nil, err
+	}
+	s := scene.NewImage(img)
+	if o := exifOrientation(data); o > 1 {
+		s = orient(s, o)
+	}
+	return s, nil
+}
+
+// decodeWhole decodes the bytes with the decoders the program has, refusing
+// from the header a PNG short of its pixels or an image of more than
+// MaxImagePixels.
+func decodeWhole(data []byte) (image.Image, error) {
 	if pngTooShort(data) {
 		return nil, png.FormatError("not enough pixel data")
 	}
@@ -211,11 +223,7 @@ func decodeImage(data []byte) (*scene.Image, error) {
 	if err != nil {
 		return nil, missingDecoder(data, err)
 	}
-	s := scene.NewImage(img)
-	if o := exifOrientation(data); o > 1 {
-		s = orient(s, o)
-	}
-	return s, nil
+	return img, nil
 }
 
 // maxDeflateRatio is the most a deflate stream inflates by: a match of
