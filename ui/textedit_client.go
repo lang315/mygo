@@ -154,7 +154,9 @@ func (ed *textEdit) takeRangeOverSelection(va, vz int) (a, z int, overSel bool) 
 	ed.commitComposition()
 	n := ed.n()
 	if ed.whole() == was && plain != was {
-		// Refused: the text is as it was, the selection too.
+		// Refused: the text is as it was, the selection too. A commit of
+		// the text it replaces ("ab" over "ab") is not: its runes are the
+		// selection's, one by one, as below.
 		if va >= cs && vz <= cs+m {
 			return ed.caret, ed.caret, true
 		}

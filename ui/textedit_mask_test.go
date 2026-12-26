@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -313,6 +314,67 @@ func TestTextInputOnEditRefusedCommitOverSelection(t *testing.T) {
 					if got := value.Peek(); got != c.text {
 						t.Errorf("one undo: %q, want %q", got, c.text)
 					}
+				}
+			})
+		}
+	}
+}
+
+// A commit taken with the text it replaces ("ab" over a selected "ab") is no
+// refusal, though the text is as it was: a range of part of the composition
+// is that part of the text, not the whole selection.
+func TestTextInputOnEditSameTextCommitOverSelection(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		anchor, at int
+		r          TextInputRange // the composition's "b"
+	}{
+		{"forward", 0, 2, TextInputRange{Start: 3, End: 4}},
+		{"backward", 2, 0, TextInputRange{Start: 1, End: 2}},
+	} {
+		for _, mark := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s marked %v", c.name, mark), func(t *testing.T) {
+				value := NewSignal("ab")
+				tt := NewTester(func() {
+					in := TextInput(value)
+					in.Label("field").Style(style.Width(250))
+					in.OnEdit(func(e TextEdit) (string, int, bool) {
+						r := []rune(e.Text)
+						return string(r[:e.Start]) + e.Insert + string(r[e.End:]), e.Start + len([]rune(e.Insert)), true
+					})
+				}, 300, 200)
+				tt.Focus("field")
+				tt.Key(Cmd, KeyA)
+				tt.Key(0, KeyLeft)
+				for range c.anchor {
+					tt.Key(0, KeyRight)
+				}
+				for range c.at - c.anchor {
+					tt.Key(Shift, KeyRight)
+				}
+				for range c.anchor - c.at {
+					tt.Key(Shift, KeyLeft)
+				}
+				cl := tt.TextInputState().Client
+				cl.SetMarkedText(nil, "ab", TextInputRange{Start: 2, End: 2})
+				tt.Frame()
+				if mark {
+					cl.SetMarkedText(&c.r, "c", TextInputRange{Start: 1, End: 1})
+					tt.Frame()
+					cl.ReplaceText(nil, "c")
+				} else {
+					cl.ReplaceText(&c.r, "c")
+				}
+				tt.Frame()
+				if got := value.Peek(); got != "ac" {
+					t.Fatalf("text %q, want ac", got)
+				}
+				if s := cl.Selection().Range; s != (TextInputRange{Start: 2, End: 2}) {
+					t.Errorf("selection %v, want the caret at 2", s)
+				}
+				tt.Key(Cmd, KeyZ)
+				if got := value.Peek(); got != "ab" {
+					t.Errorf("one undo: %q, want ab", got)
 				}
 			})
 		}
