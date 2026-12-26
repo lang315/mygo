@@ -338,12 +338,13 @@ type composeClient struct {
 
 func (c *composeClient) MarkedRange() (TextRange, bool) { return TextRange{Start: 2, End: 4}, c.marked }
 func (c *composeClient) KeepMarkedUntilCommit() bool    { return c.keep }
+func (c *composeClient) UnmarkText()                    { c.calls = append(c.calls, "unmark"); c.marked = false }
 
 // TextForRange gives a document of 4 units, which unmarking leaves whole.
 func (c *composeClient) TextForRange(TextRange) (string, TextRange) {
 	return "", TextRange{Start: 4, End: 4}
 }
-func (c *composeClient) UnmarkText()                    { c.calls = append(c.calls, "unmark"); c.marked = false }
+
 func (c *composeClient) ReplaceText(r *TextRange, s string) {
 	c.calls = append(c.calls, "replace "+s)
 	c.replace = r
