@@ -227,3 +227,94 @@ func TestTextInputOnEditExplicitRangeOverSelection(t *testing.T) {
 		})
 	}
 }
+
+// What the user selected is never removed by letters a rewriting input
+// refused: a field of digits keeps its selection through Telex's "aa", an
+// input that refuses "a" but takes "â" replaces the selection with "â", and
+// "a" committed over a selected "a", the same text but taken, is replaced by
+// "â" as any.
+func TestTextInputOnEditRefusedCommitOverSelection(t *testing.T) {
+	refuse := map[string]func(insert string) bool{
+		"digits": func(s string) bool { return strings.Trim(s, "0123456789") != "" },
+		"a":      func(s string) bool { return s == "a" },
+		"none":   func(string) bool { return false },
+	}
+	type selection struct{ anchor, at int }
+	for _, c := range []struct {
+		name, text, refuse string
+		sel                selection
+		want               string
+		after              selection // the selection after it
+	}{
+		{"digits forward", "123", "digits", selection{0, 3}, "123", selection{0, 3}},
+		{"digits backward", "123", "digits", selection{3, 0}, "123", selection{3, 0}},
+		{"digits forward, text around", "x123y", "digits", selection{1, 4}, "x123y", selection{1, 4}},
+		{"digits backward, text around", "x123y", "digits", selection{4, 1}, "x123y", selection{4, 1}},
+		{"first letter refused forward", "123", "a", selection{0, 3}, "â", selection{1, 1}},
+		{"first letter refused backward", "123", "a", selection{3, 0}, "â", selection{1, 1}},
+		{"first letter refused, text around", "x123y", "a", selection{4, 1}, "xây", selection{2, 2}},
+		{"the same text taken forward", "a", "none", selection{0, 1}, "â", selection{1, 1}},
+		{"the same text taken backward", "a", "none", selection{1, 0}, "â", selection{1, 1}},
+	} {
+		for _, mark := range []bool{true, false} {
+			name := c.name + ", replaced"
+			if mark {
+				name = c.name + ", marked"
+			}
+			t.Run(name, func(t *testing.T) {
+				value := NewSignal(c.text)
+				tt := NewTester(func() {
+					in := TextInput(value)
+					in.Label("field").Style(style.Width(250))
+					in.OnEdit(func(e TextEdit) (string, int, bool) {
+						if refuse[c.refuse](e.Insert) {
+							return e.Text, e.Caret, true
+						}
+						r := []rune(e.Text)
+						return string(r[:e.Start]) + e.Insert + string(r[e.End:]), e.Start + len([]rune(e.Insert)), true
+					})
+				}, 300, 200)
+				tt.Focus("field")
+				tt.Key(Cmd, KeyA)
+				tt.Key(0, KeyLeft)
+				for range c.sel.anchor {
+					tt.Key(0, KeyRight)
+				}
+				for range c.sel.at - c.sel.anchor {
+					tt.Key(Shift, KeyRight)
+				}
+				for range c.sel.anchor - c.sel.at {
+					tt.Key(Shift, KeyLeft)
+				}
+				cl := tt.TextInputState().Client
+				cl.SetMarkedText(nil, "a", TextInputRange{Start: 1, End: 1})
+				tt.Frame()
+				r, ok := cl.MarkedRange()
+				if !ok {
+					t.Fatal("nothing marked")
+				}
+				if mark {
+					cl.SetMarkedText(&r, "â", TextInputRange{Start: 1, End: 1})
+					tt.Frame()
+					cl.ReplaceText(nil, "â")
+				} else {
+					cl.ReplaceText(&r, "â")
+				}
+				tt.Frame()
+				if got := value.Peek(); got != c.want {
+					t.Fatalf("text %q, want %q", got, c.want)
+				}
+				lo, hi := min(c.after.anchor, c.after.at), max(c.after.anchor, c.after.at)
+				if s := cl.Selection().Range; s != (TextInputRange{Start: lo, End: hi}) {
+					t.Errorf("selection %v, want %d..%d", s, lo, hi)
+				}
+				if c.want != c.text {
+					tt.Key(Cmd, KeyZ)
+					if got := value.Peek(); got != c.text {
+						t.Errorf("one undo: %q, want %q", got, c.text)
+					}
+				}
+			})
+		}
+	}
+}
