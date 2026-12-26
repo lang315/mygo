@@ -59,10 +59,12 @@ func statRead(path string) (fileRead, error) {
 	return readOf(info, path), nil
 }
 
-// stampOf returns the stamp of the file at path, which info describes.
+// stampOf returns the stamp of the file at path, which info describes. Its
+// volume is its directory's: another app may rename the file once info
+// was taken, as a read looks at it through its handle.
 func stampOf(info os.FileInfo, path string) fileStamp {
 	id, ok := fileWatchIdentity(StatIdentity(info))
-	ok = ok && id.volume != 0 && id.index != 0 && localVolume(path)
+	ok = ok && id.volume != 0 && id.index != 0 && localVolume(filepath.Dir(path))
 	id.typ = info.Mode().Type()
 	return fileStamp{ModTime: info.ModTime().UnixNano(), Size: info.Size(), file: fileWatchGone{id, ok}}
 }
