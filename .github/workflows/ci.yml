@@ -95,9 +95,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     # macOS: on a cold Go cache, vetting for iOS takes 22 minutes and starting
     # every test binary through fakecgo 30, beside the tests; only main saves
-    # the cache (a branch starts from main's). The whole job takes 100 minutes
-    # on main, and over 120 on a slow runner, which cancelled it before its
-    # GUI tests.
+    # the cache (a branch starts from main's). With both, rest took 100
+    # minutes on main, over 120 on a slow runner, which cancelled it before
+    # its GUI tests, and later 145; starting through fakecgo, near an hour of
+    # it, is now the fakecgo job's.
     timeout-minutes: ${{ matrix.os == 'macos-latest' && 150 || 45 }} # -race: Linux took 24 minutes, macOS 18
     env:
       MYGO_E2E_CALLBACKS_FILE: ${{ github.workspace }}/callbacks.txt # what the GUI tests print, which go test hides
@@ -117,7 +118,8 @@ jobs:
       # check, one more, the formatting, the committed bundles and the
       # shards (every platform builds and vets in the build job, beside
       # these), and noinspector the tests of production builds. rest has the
-      # other steps, which need no -race. A pull request tests the packages
+      # other steps, which need no -race, but on macOS starting every test
+      # binary through fakecgo, which is fakecgo's. A pull request tests the packages
       # its change affects (internal/ciaffected). A pull request runs the cmd
       # and ui shards on macOS and Windows only, which cover them under -race
       # as Linux does; Linux keeps rest, the GUI tests of its backend, and
@@ -131,7 +133,7 @@ jobs:
         # on main only, as its other shards. noinspector runs ./ui and the
         # root package in two jobs the same way: in one, under -race on
         # Linux's 4 cores, it passed the 25 minutes on a slow runner.
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"macos-latest","shard":"ui","part":"a"},{"os":"macos-latest","shard":"ui","part":"b"},{"os":"windows-latest","shard":"ui","part":"a"},{"os":"windows-latest","shard":"ui","part":"b"},{"os":"ubuntu-latest","shard":"rest"},{"os":"ubuntu-latest","shard":"check"},{"os":"ubuntu-latest","shard":"noinspector","part":"a"},{"os":"ubuntu-latest","shard":"noinspector","part":"b"}]' || '[{"os":"macos-latest","shard":"ui","part":"a"},{"os":"macos-latest","shard":"ui","part":"b"},{"os":"windows-latest","shard":"ui","part":"a"},{"os":"windows-latest","shard":"ui","part":"b"},{"os":"ubuntu-latest","shard":"ui","part":"a"},{"os":"ubuntu-latest","shard":"ui","part":"b"},{"os":"ubuntu-latest","shard":"rest"},{"os":"ubuntu-latest","shard":"check"},{"os":"ubuntu-latest","shard":"noinspector","part":"a"},{"os":"ubuntu-latest","shard":"noinspector","part":"b"}]') }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"macos-latest","shard":"ui","part":"a"},{"os":"macos-latest","shard":"ui","part":"b"},{"os":"macos-latest","shard":"fakecgo"},{"os":"windows-latest","shard":"ui","part":"a"},{"os":"windows-latest","shard":"ui","part":"b"},{"os":"ubuntu-latest","shard":"rest"},{"os":"ubuntu-latest","shard":"check"},{"os":"ubuntu-latest","shard":"noinspector","part":"a"},{"os":"ubuntu-latest","shard":"noinspector","part":"b"}]' || '[{"os":"macos-latest","shard":"ui","part":"a"},{"os":"macos-latest","shard":"ui","part":"b"},{"os":"macos-latest","shard":"fakecgo"},{"os":"windows-latest","shard":"ui","part":"a"},{"os":"windows-latest","shard":"ui","part":"b"},{"os":"ubuntu-latest","shard":"ui","part":"a"},{"os":"ubuntu-latest","shard":"ui","part":"b"},{"os":"ubuntu-latest","shard":"rest"},{"os":"ubuntu-latest","shard":"check"},{"os":"ubuntu-latest","shard":"noinspector","part":"a"},{"os":"ubuntu-latest","shard":"noinspector","part":"b"}]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -279,7 +281,7 @@ jobs:
       # per-run Zig build cache, which wrote ~280 MB per run (~6.5 GB of the
       # 10 GB repo cap) even when sqlitecore hit its own cache below.
       - uses: mlugg/setup-zig@v2
-        if: matrix.shard != 'check' && matrix.shard != 'noinspector'
+        if: matrix.shard != 'check' && matrix.shard != 'noinspector' && matrix.shard != 'fakecgo'
         with:
           version: ${{ env.ZIG_VERSION }}
           use-cache: false
@@ -305,7 +307,7 @@ jobs:
           key: sqlitecore-${{ runner.os }}-${{ runner.arch }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('plugins/sqlite/internal/sqlitecore/**', 'internal/nativegen/**', 'internal/nativelib/**', 'cmd/mygo/native*.go', 'go.mod') }}
       - name: Build the SQLite plugin's native module
         id: sqlitecore-build
-        if: matrix.shard != 'check' && matrix.shard != 'noinspector' && steps.sqlitecore-cache.outputs.cache-hit != 'true'
+        if: matrix.shard != 'check' && matrix.shard != 'noinspector' && matrix.shard != 'fakecgo' && steps.sqlitecore-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           go run ./cmd/mygo native build -target host plugins/sqlite/internal/sqlitecore
@@ -345,7 +347,7 @@ jobs:
       # production build, without the inspector, is the noinspector job's:
       # in the ui job too, it left the four cores short.
       - name: Unit tests
-        if: matrix.shard != 'check' && matrix.shard != 'noinspector'
+        if: matrix.shard != 'check' && matrix.shard != 'noinspector' && matrix.shard != 'fakecgo'
         shell: bash
         run: |
           pkgs=$(bash .github/ci-shard.sh ${{ matrix.shard }})
@@ -393,9 +395,10 @@ jobs:
       # Without cgo the apps run on purego's fakecgo, which links against the
       # runtime's internals: start every test binary that way, and the
       # packages of the native calls (the tests above use the real cgo where
-      # a C compiler is, so none of them meets fakecgo).
+      # a C compiler is, so none of them meets fakecgo). On macOS in a job of
+      # its own, fakecgo: it takes near an hour there.
       - name: Start every test binary through fakecgo
-        if: runner.os != 'Windows' && matrix.shard == 'rest'
+        if: (runner.os == 'Linux' && matrix.shard == 'rest') || matrix.shard == 'fakecgo'
         env:
           CGO_ENABLED: 0
         run: |
