@@ -1639,6 +1639,44 @@ func TestDocumentCheckFollowsARenamedFile(t *testing.T) {
 	}
 }
 
+// TestDocumentCheckFollowsAFileRenamedAsItWasRead: another app renames the
+// file while the document reads it, once the read opened the file and
+// looked at it through its handle, and before the read stamped it: the
+// stamp still knows the file, and a look follows it where it went rather
+// than take the document for deleted. (A look of the watch read the file
+// as TestDocumentCheckFollowsARenamedFile renamed it.)
+func TestDocumentCheckFollowsAFileRenamedAsItWasRead(t *testing.T) {
+	d, dir, path := openDocumentInTempDir(t)
+	// The document's watch would follow the rename itself.
+	docWatches.Lock()
+	docWatches.files[path].cancel()
+	docWatches.Unlock()
+	docWork.Wait()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := f.Stat()
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed := filepath.Join(dir, "renamed.txt")
+	if err := otherAppRename(path, renamed); err != nil {
+		t.Fatal(err)
+	}
+	d.mu.Lock()
+	d.stamp = readOf(info, path).stamp // as readFile stamps what it read
+	d.mu.Unlock()
+	d.checkDisk()
+	if got := d.Path(); got != renamed {
+		t.Fatalf("the document is at %q, want %q", got, renamed)
+	}
+	if d.State().Deleted {
+		t.Error("the document is taken for deleted")
+	}
+}
+
 // TestDocumentCheckFollowsAFileRelocatedByCopy: a document moved across
 // devices is a copy of its file, with an identity of its own, which a look
 // finds where another app renamed it.
