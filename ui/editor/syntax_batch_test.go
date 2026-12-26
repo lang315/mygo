@@ -14,7 +14,7 @@ func syntaxBenchmarkFixture(b *testing.B, file, mode string, count int) (Snapsho
 	b.Helper()
 	var raw string
 	if file == "synthetic" {
-		raw = strings.Repeat("func a() { /* x */ }\n", 100000)
+		raw = strings.Repeat("func a() { /* x */ }\n", 20000)
 	} else {
 		data, err := os.ReadFile("../../" + file)
 		if err != nil {
@@ -75,33 +75,54 @@ func syntaxBenchmarkFixture(b *testing.B, file, mode string, count int) (Snapsho
 	return old, next, publicChanges(cs[0]), cs[0], h
 }
 func BenchmarkSyntaxLoggedBatch(b *testing.B) {
-	for _, file := range []string{"internal/gpu/d3d11/shaders.go", "docs/architecture.md", "synthetic"} {
-		for _, mode := range []string{"insert", "mixed", "same", "equal", "tail", "partial", "sparse"} {
-			for _, k := range []int{1, 64, 1000, 10000} {
-				b.Run(fmt.Sprintf("%s/%s/%d", file, mode, k), func(b *testing.B) {
-					old, next, cs, logged, h := syntaxBenchmarkFixture(b, file, mode, k)
-					for _, variant := range []string{"stock", "logged"} {
-						b.Run(variant, func(b *testing.B) {
-							b.ReportAllocs()
-							buf := make([]uint64, len(h.states), len(h.states)+2*len(cs))
-							b.ResetTimer()
-							for range b.N {
-								b.StopTimer()
-								copy(buf, h.states)
-								x := *h
-								x.states = buf[:len(h.states)]
-								b.StartTimer()
-								if variant == "stock" {
-									x.Edit(old, next, cs)
-								} else {
-									x.editLogged(next, logged)
-								}
+	for _, c := range []struct {
+		file, mode string
+		count      int
+	}{
+		{"internal/gpu/d3d11/shaders.go", "mixed", 1000},
+		{"internal/gpu/d3d11/shaders.go", "same", 64},
+		{"docs/architecture.md", "equal", 64},
+		{"docs/architecture.md", "tail", 64},
+		{"docs/architecture.md", "partial", 1000},
+		{"docs/architecture.md", "sparse", 1000},
+		{"synthetic", "insert", 10000},
+	} {
+		b.Run(fmt.Sprintf("%s/%s/%d", c.file, c.mode, c.count), func(b *testing.B) {
+			old, next, cs, logged, h := syntaxBenchmarkFixture(b, c.file, c.mode, c.count)
+			// The operation edits states in place, so each run needs a fresh copy.
+			// Restoring one per run would cost as much as the run: restore a batch
+			// of buffers (at most 32 MB) with the timer stopped, then time the batch.
+			size := len(h.states) + 2*len(cs)
+			batch := max(1, min(256, 32<<20/(8*size)))
+			for _, variant := range []string{"stock", "logged"} {
+				b.Run(variant, func(b *testing.B) {
+					b.ReportAllocs()
+					bufs := make([][]uint64, batch)
+					for i := range bufs {
+						bufs[i] = make([]uint64, len(h.states), size)
+					}
+					b.ResetTimer()
+					for done := 0; done < b.N; {
+						n := min(batch, b.N-done)
+						b.StopTimer()
+						for _, buf := range bufs[:n] {
+							copy(buf, h.states)
+						}
+						b.StartTimer()
+						for _, buf := range bufs[:n] {
+							x := *h
+							x.states = buf
+							if variant == "stock" {
+								x.Edit(old, next, cs)
+							} else {
+								x.editLogged(next, logged)
 							}
-						})
+						}
+						done += n
 					}
 				})
 			}
-		}
+		})
 	}
 }
 func TestSyntaxLoggedBatch(t *testing.T) {
