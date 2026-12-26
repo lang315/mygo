@@ -160,6 +160,20 @@ func TestStampOfALinkToAVolumeNotLocalGoneHasNoIdentity(t *testing.T) {
 	}
 }
 
+// A file in a directory on a volume that is not local, renamed once it was
+// looked at, leaves its directory to judge, on the file's own volume, which
+// is not local: it has no identity.
+func TestStampOfAFileGoneFromAVolumeNotLocalHasNoIdentity(t *testing.T) {
+	target := nonLocalTarget(t)
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stampOf(info, filepath.Join(target, "gone")).file.ok {
+		t.Error("a file gone from a directory on a volume that is not local has an identity")
+	}
+}
+
 // A document edited here, whose file another app replaced by one of the
 // same time and size, is not written over it.
 func TestDocumentSaveOverAFileReplacedWithTheSameTimeAndSize(t *testing.T) {
