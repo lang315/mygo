@@ -6,12 +6,10 @@ import (
 	"runtime"
 	"slices"
 	"testing"
-	"weak"
 
 	"golang.org/x/image/font/gofont/goregular"
 
 	"github.com/egoist/mygo/internal/text"
-	"github.com/egoist/mygo/internal/wait"
 	"github.com/egoist/mygo/style"
 )
 
@@ -136,30 +134,15 @@ func TestReusedTextSystemResetsFontRendering(t *testing.T) {
 	beforePix := slices.Clone(before.Image().Pix)
 	before.Close()
 
-	left := func() weak.Pointer[text.System] {
+	s := leftTesterTexts(t, func() []*text.System {
 		tt := NewTesterWith(view, 300, 80, TesterOptions{
 			FontRendering: FontRendering{Antialias: "subpixel", Hinting: "full", Subpixels: "rgb", HintMetrics: true},
 		})
-		s := tt.e.text
 		tt.Close()
-		return weak.Make(s)
-	}()
-	wait.Until(t, "the text system of an unreachable Tester to be idle", func() bool {
-		runtime.GC()
-		return testerTextIdle(left.Value())
-	})
-	// Force the next Tester to take the exact text system left behind.
-	s := left.Value()
-	testerTexts.mu.Lock()
-	i := slices.Index(testerTexts.idle, s)
-	testerTexts.idle = append(slices.Delete(testerTexts.idle, i, i+1), s)
-	testerTexts.mu.Unlock()
-
-	after := NewTester(view, 300, 80)
+		return []*text.System{tt.e.text}
+	})[0]
+	after := takeLeftTesterText(t, s, func() *Tester { return NewTester(view, 300, 80) })
 	defer after.Close()
-	if after.e.text != s {
-		t.Fatal("the Tester did not take the text system left")
-	}
 	afterRect, _ := after.Find("The quick brown fox")
 	if afterRect != beforeRect {
 		t.Errorf("reused text system box = %v, want %v (from fresh Tester)", afterRect, beforeRect)

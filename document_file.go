@@ -62,9 +62,30 @@ func statRead(path string) (fileRead, error) {
 // stampOf returns the stamp of the file at path, which info describes.
 func stampOf(info os.FileInfo, path string) fileStamp {
 	id, ok := fileWatchIdentity(StatIdentity(info))
-	ok = ok && id.volume != 0 && id.index != 0 && localVolume(path)
+	ok = ok && id.volume != 0 && id.index != 0 && localFile(path, id.volume)
 	id.typ = info.Mode().Type()
 	return fileStamp{ModTime: info.ModTime().UnixNano(), Size: info.Size(), file: fileWatchGone{id, ok}}
+}
+
+// localFile reports whether the file at path, on volume, is on a local
+// volume. Another app may rename it once a read looked at it through its
+// handle, which leaves no path to judge: then its directory is judged, if
+// the file was on the directory's own volume, and not a symlink's target
+// on another.
+func localFile(path string, volume uint64) bool {
+	if localVolume(path) {
+		return true
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	dir := filepath.Dir(path)
+	info, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	id, ok := fileWatchIdentity(StatIdentity(info))
+	return ok && id.volume == volume && localVolume(dir)
 }
 
 // same reports whether s and t stamp the same content: the same file, when
