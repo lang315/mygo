@@ -16,10 +16,12 @@ import (
 // that handle none: the surface reads its samples from them, which the
 // mouse messages that follow deliver (penMessage). A finger's it
 // takes (fingerMessage), so that DefWindowProc makes no mouse of the first
-// finger, and forwards PointerDown/Move/Up/Leave with Touch: true (as
-// mobile and web do) so ui's touch engine handles taps, panning, flings,
-// long presses, and interactive controls like sliders directly; two
-// fingers send PointerZoom. A finger landing on a web view embedded in
+// finger, and gives them to a platform.TouchGesture: a finger dragging
+// scrolls, two pinch, a tap clicks and press and hold right-clicks, as on
+// Linux. An app that asks for platform.TouchPointers (ui.EnableTouch) has
+// them forwarded instead as PointerDown/Move/Up/Leave with Touch: true, as
+// phones and browsers do, which ui's touch engine follows; two fingers
+// send PointerZoom. A finger landing on a web view embedded in
 // the content is left to DefWindowProc, whose mouse messages the web view
 // gets (forwardMouse), as is one landing on a drag region of a title bar
 // the content draws, whose press moves the window. Every finger is also
@@ -463,27 +465,90 @@ func (tr *touchTracker) center() (float64, float64) {
 	return (a.x + b.x) / 2, (a.y + b.y) / 2
 }
 
-// fingerMessage forwards a finger's WM_POINTERDOWN, UPDATE or UP, at x, y
-// in DIPs, pressing with pressure at time t, as both raw Touch events
-// (sendFinger) and Touch: true pointer events matching mobile and web.
-// Two fingers cancel an active press and emit PointerZoom. It reports
-// whether it took the message: a finger landing on an embedded web view,
-// or on a drag region of the content (platform.DragRegionAt), is left to
-// DefWindowProc.
+// fingerMessage gives a finger's WM_POINTERDOWN, UPDATE or UP, at x, y in
+// DIPs, pressing with pressure at time t, to the surface's gesture
+// (gestureFinger), or, where the app asked for platform.TouchPointers, sends
+// it as Touch: true pointer events (pointerFinger). It reports whether it
+// took the message: a finger landing on an embedded web view, or on a drag
+// region of the content (platform.DragRegionAt), it leaves to
+// DefWindowProc, whose mouse the web view gets, or which moves the window
+// as the mouse's press does there.
 func (s *surface) fingerMessage(m uint32, wp uintptr, x, y, pressure float64, t uint32) bool {
+	if m == wmPointerDown && hiword(wp)&pointerMessageFlagPrimary != 0 {
+		// The first finger of new touches: no other is down, whatever
+		// ended unseen. These touches keep the way they begin in.
+		if s.touch.touching {
+			s.cancelTouchPointer()
+		}
+		s.touch.reset()
+		s.gesture.Reset()
+		s.pointers = platform.TouchPointers
+	}
+	if s.pointers {
+		return s.pointerFinger(m, wp, x, y, pressure, t)
+	}
+	return s.gestureFinger(m, wp, x, y, pressure, t)
+}
+
+// gestureFinger gives a finger's message to the surface's gesture, and
+// sends the finger and what the gesture makes of it: taps click, a long
+// one right-clicks, a drag scrolls and two fingers pinch, as on Linux.
+func (s *surface) gestureFinger(m uint32, wp uintptr, x, y, pressure float64, t uint32) bool {
+	id := uintptr(loword(wp))
+	var evs []platform.SurfaceEvent
+	switch {
+	case m == wmPointerDown:
+		if !s.gesture.Holds(id) && s.leavesFinger(x, y) {
+			return false
+		}
+		evs = s.gesture.Begin(id, x, y, t)
+	case !s.gesture.Holds(id):
+		return false
+	case m == wmPointerUpdate:
+		evs = s.gesture.Move(id, x, y)
+	default:
+		evs = s.gesture.End(id, x, y, t, pointerCanceled(wp))
+	}
+	s.sendFinger(m, wp, x, y, pressure)
+	s.sendGesture(evs, pressure, t)
+	return true
+}
+
+// sendGesture sends the events of the gesture, by a finger pressing with
+// pressure at time t.
+func (s *surface) sendGesture(evs []platform.SurfaceEvent, pressure float64, t uint32) {
+	for _, ev := range evs {
+		ev.Mods = mods()
+		ev.Pointer, ev.Pressure, ev.Time = platform.PointerTouch, pressure, s.sample.time
+		if ev.Kind == platform.PointerDown {
+			ev.Clicks = s.pressFinger(ev.Button, ev.X, ev.Y, t)
+		}
+		s.send(ev)
+	}
+}
+
+// pressFinger focuses the surface for a finger's press of button at x, y
+// at time t, as a click does, and returns its count of presses, counted as
+// a mouse's in the window's pixels, though taps land further apart.
+func (s *surface) pressFinger(button int, x, y float64, t uint32) int {
+	s.takeKeyboard()
+	scale := float64(s.dpi()) / 96
+	ms, _, _ := procGetDoubleClickTime.Call()
+	w, h := systemMetric(smCxDoubleClk, s.hwnd), systemMetric(smCyDoubleClk, s.hwnd)
+	dc := platform.DoubleClick{Time: time.Duration(ms) * time.Millisecond, DX: max(float64(w)/2, platform.TouchSlop*scale), DY: max(float64(h)/2, platform.TouchSlop*scale)}
+	return s.clicks.Press(button, x*scale, y*scale, t, dc)
+}
+
+// pointerFinger sends a finger's message both as a raw Touch event
+// (sendFinger) and as Touch: true pointer events, as phones and browsers
+// do, for ui's touch engine: the primary finger is the pointer, and two
+// fingers cancel its press and zoom (PointerZoom).
+func (s *surface) pointerFinger(m uint32, wp uintptr, x, y, pressure float64, t uint32) bool {
 	sampleTime := s.sample.time
 	id := uintptr(loword(wp))
 	tr := &s.touch
 	switch {
 	case m == wmPointerDown:
-		if hiword(wp)&pointerMessageFlagPrimary != 0 {
-			// The first finger of new touches: no other is down,
-			// whatever ended unseen.
-			if tr.touching {
-				s.cancelTouchPointer()
-			}
-			tr.reset()
-		}
 		if !tr.holds(id) && s.leavesFinger(x, y) {
 			return false
 		}
@@ -504,15 +569,7 @@ func (s *surface) fingerMessage(m uint32, wp uintptr, x, y, pressure float64, t 
 			return true
 		}
 		tr.primary, tr.touching = id, true
-		// A press focuses the surface, as a click does, and counts its
-		// presses as a mouse's, in the window's pixels, though taps land
-		// further apart.
-		scale := float64(s.dpi()) / 96
-		ms, _, _ := procGetDoubleClickTime.Call()
-		w, h := systemMetric(smCxDoubleClk, s.hwnd), systemMetric(smCyDoubleClk, s.hwnd)
-		dc := platform.DoubleClick{Time: time.Duration(ms) * time.Millisecond, DX: max(float64(w)/2, platform.TouchSlop*scale), DY: max(float64(h)/2, platform.TouchSlop*scale)}
-		tr.clicks = s.clicks.Press(0, x*scale, y*scale, t, dc)
-		s.takeKeyboard()
+		tr.clicks = s.pressFinger(0, x, y, t)
 		mod := mods()
 		s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: x, Y: y, Mods: mod, Touch: true, Pointer: platform.PointerTouch, Pressure: pressure, Time: sampleTime, TouchTime: sampleTime / 1000})
 		s.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: x, Y: y, Button: 0, Clicks: tr.clicks, Mods: mod, Touch: true, Pointer: platform.PointerTouch, Pressure: pressure, Time: sampleTime, TouchTime: sampleTime / 1000})
@@ -589,9 +646,16 @@ func (s *surface) leavesFinger(x, y float64) bool {
 
 // touchCaptureLost ends without a click the finger of a
 // WM_POINTERCAPTURECHANGED, whose window took it, and reports whether it
-// was tracked.
+// was the gesture's or tracked.
 func (s *surface) touchCaptureLost(wp uintptr) bool {
 	id := uintptr(loword(wp))
+	if !s.pointers {
+		if !s.gesture.Holds(id) {
+			return false
+		}
+		s.sendGesture(s.gesture.End(id, 0, 0, 0, true), 0, 0)
+		return true
+	}
 	tr := &s.touch
 	i := tr.find(id)
 	if i < 0 {
