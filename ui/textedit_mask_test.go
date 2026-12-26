@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -120,5 +121,109 @@ func TestTextInputOnEditSeesEveryEdit(t *testing.T) {
 	tt.Frame()
 	if value.Peek() != "AÉYCD" {
 		t.Fatalf("the commit over the selection: %q", value.Peek())
+	}
+}
+
+// An input method's explicit range, while an input whose OnEdit rewrites
+// composes beside the selection its commit replaces, is a range of the text
+// with both: Telex's "aa" over a selection makes "â" in its place, forward or
+// backward, and a range before or after both replaces what it names. With no
+// selection the input composes as any. One undo takes it all back.
+func TestTextInputOnEditExplicitRangeOverSelection(t *testing.T) {
+	type edit struct {
+		text, insert string
+		start, end   int
+	}
+	for _, c := range []struct {
+		name       string
+		text       string
+		anchor, at int  // the selection: anchor, caret
+		mark       bool // SetMarkedText then the commit, else ReplaceText
+		r          TextInputRange
+		with, want string
+		caret      int
+		edits      []edit
+	}{
+		{"marked forward", "abc", 0, 3, true, TextInputRange{Start: 3, End: 4}, "â", "â", 1,
+			[]edit{{"abc", "a", 0, 3}, {"a", "", 0, 1}, {"", "â", 0, 0}}},
+		{"replaced forward", "abc", 0, 3, false, TextInputRange{Start: 3, End: 4}, "â", "â", 1,
+			[]edit{{"abc", "a", 0, 3}, {"a", "â", 0, 1}}},
+		{"marked backward", "abc", 3, 0, true, TextInputRange{Start: 0, End: 1}, "â", "â", 1,
+			[]edit{{"abc", "a", 0, 3}, {"a", "", 0, 1}, {"", "â", 0, 0}}},
+		{"replaced backward", "abc", 3, 0, false, TextInputRange{Start: 0, End: 1}, "â", "â", 1,
+			[]edit{{"abc", "a", 0, 3}, {"a", "â", 0, 1}}},
+		{"marked forward, text around", "xabcy", 1, 4, true, TextInputRange{Start: 4, End: 5}, "â", "xây", 2,
+			[]edit{{"xabcy", "a", 1, 4}, {"xay", "", 1, 2}, {"xy", "â", 1, 1}}},
+		{"replaced forward, text around", "xabcy", 1, 4, false, TextInputRange{Start: 4, End: 5}, "â", "xây", 2,
+			[]edit{{"xabcy", "a", 1, 4}, {"xay", "â", 1, 2}}},
+		{"marked backward, text around", "xabcy", 4, 1, true, TextInputRange{Start: 1, End: 2}, "â", "xây", 2,
+			[]edit{{"xabcy", "a", 1, 4}, {"xay", "", 1, 2}, {"xy", "â", 1, 1}}},
+		{"replaced backward, text around", "xabcy", 4, 1, false, TextInputRange{Start: 1, End: 2}, "â", "xây", 2,
+			[]edit{{"xabcy", "a", 1, 4}, {"xay", "â", 1, 2}}},
+		{"before the selection, forward", "xabcy", 1, 4, false, TextInputRange{Start: 0, End: 1}, "z", "zay", 1,
+			[]edit{{"xabcy", "a", 1, 4}, {"xay", "z", 0, 1}}},
+		{"before the selection, backward", "xabcy", 4, 1, false, TextInputRange{Start: 0, End: 1}, "z", "zay", 1,
+			[]edit{{"xabcy", "a", 1, 4}, {"xay", "z", 0, 1}}},
+		{"after both, forward", "xabcy", 1, 4, false, TextInputRange{Start: 5, End: 6}, "z", "xaz", 3,
+			[]edit{{"xabcy", "a", 1, 4}, {"xay", "z", 2, 3}}},
+		{"after both, backward", "xabcy", 4, 1, false, TextInputRange{Start: 5, End: 6}, "z", "xaz", 3,
+			[]edit{{"xabcy", "a", 1, 4}, {"xay", "z", 2, 3}}},
+		{"no selection, marked", "xy", 1, 1, true, TextInputRange{Start: 1, End: 2}, "â", "xây", 2,
+			[]edit{{"xy", "â", 1, 1}}},
+		{"no selection, replaced", "xy", 1, 1, false, TextInputRange{Start: 1, End: 2}, "â", "xây", 2,
+			[]edit{{"xy", "â", 1, 1}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			value := NewSignal(c.text)
+			var edits []edit
+			tt := NewTester(func() {
+				in := TextInput(value)
+				in.Label("field").Style(style.Width(250))
+				in.OnEdit(func(e TextEdit) (string, int, bool) {
+					edits = append(edits, edit{e.Text, e.Insert, e.Start, e.End})
+					r := []rune(e.Text)
+					return string(r[:e.Start]) + e.Insert + string(r[e.End:]), e.Start + len([]rune(e.Insert)), true
+				})
+			}, 300, 200)
+			tt.Focus("field")
+			tt.Key(Cmd, KeyA)
+			tt.Key(0, KeyLeft)
+			for range c.anchor {
+				tt.Key(0, KeyRight)
+			}
+			for range c.at - c.anchor {
+				tt.Key(Shift, KeyRight)
+			}
+			for range c.anchor - c.at {
+				tt.Key(Shift, KeyLeft)
+			}
+			cl := tt.TextInputState().Client
+			cl.SetMarkedText(nil, "a", TextInputRange{Start: 1, End: 1})
+			tt.Frame()
+			if m, ok := cl.MarkedRange(); !ok || m != (TextInputRange{Start: c.at, End: c.at + 1}) {
+				t.Fatalf("marked %v %v, want at the caret %d", m, ok, c.at)
+			}
+			if c.mark {
+				cl.SetMarkedText(&c.r, c.with, TextInputRange{Start: 1, End: 1})
+				tt.Frame()
+				cl.ReplaceText(nil, c.with)
+			} else {
+				cl.ReplaceText(&c.r, c.with)
+			}
+			tt.Frame()
+			if got := value.Peek(); got != c.want {
+				t.Fatalf("text %q, want %q", got, c.want)
+			}
+			if s := cl.Selection().Range; s != (TextInputRange{Start: c.caret, End: c.caret}) {
+				t.Errorf("selection %v, want the caret at %d", s, c.caret)
+			}
+			if !slices.Equal(edits, c.edits) {
+				t.Errorf("OnEdit saw %+v, want %+v", edits, c.edits)
+			}
+			tt.Key(Cmd, KeyZ)
+			if got := value.Peek(); got != c.text {
+				t.Errorf("one undo: %q, want %q", got, c.text)
+			}
+		})
 	}
 }

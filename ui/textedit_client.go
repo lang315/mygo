@@ -98,6 +98,9 @@ func (ed *textEdit) takeVirtualRange(r TextInputRange, endComposing bool) (a, z 
 		return va, vz, "", "", false
 	}
 	comp, c, m := ed.composing, ed.caret, utf8.RuneCountInString(ed.composing)
+	if ed.rewrites() && ed.anchor != ed.caret {
+		return ed.takeRangeOverSelection(va, vz)
+	}
 	switch {
 	case vz <= c:
 		ed.commitComposition()
@@ -124,6 +127,41 @@ func (ed *textEdit) takeVirtualRange(r TextInputRange, endComposing bool) (a, z 
 		}
 		return min(va, c), max(c, vz-m), keepBefore, keepAfter, !endComposing
 	}
+}
+
+// takeRangeOverSelection is takeVirtualRange for an input that rewrites its
+// edits and composes beside the selection its commit replaces (commitRange):
+// the virtual document holds the selection and the composition, at the
+// caret, before or after it. The composition is committed over the
+// selection, and runes va to vz of the virtual document are mapped to the
+// text after the commit: into what the commit inserted, or to where the
+// selection was.
+func (ed *textEdit) takeRangeOverSelection(va, vz int) (a, z int, keepBefore, keepAfter string, keptComposing bool) {
+	sa, sb := ed.sel()
+	m := utf8.RuneCountInString(ed.composing)
+	cs := sb // the composition's first rune in the virtual document
+	if ed.caret == sa {
+		cs = sa
+	}
+	before := ed.n()
+	ed.commitComposition()
+	n := ed.n()
+	added := n - before + sb - sa // what the commit inserted, as OnEdit had it
+	at := func(p int) int {
+		switch {
+		case p <= sa:
+			return p
+		case p >= sb+m:
+			return p - m - (sb - sa) + added
+		case p >= cs && p <= cs+m:
+			return sa + min(p-cs, added)
+		case cs == sa:
+			return sa + added // in the selection, after the composition
+		}
+		return sa // in the selection, before the composition
+	}
+	a, z = max(0, min(at(va), n)), max(0, min(at(vz), n))
+	return min(a, z), z, "", "", false
 }
 
 func (ed *textEdit) TextForRange(r TextInputRange) (string, TextInputRange) {
