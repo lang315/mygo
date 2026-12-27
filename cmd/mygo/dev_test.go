@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net"
 	"os"
@@ -288,7 +289,7 @@ func TestWatcher(t *testing.T) {
 		// miss a spurious change, never fail a right watcher.
 		select {
 		case reported = <-changes:
-			t.Fatalf("%s: change reported", what)
+			t.Fatalf("%s: change reported: %v", what, reported)
 		case <-time.After(300 * time.Millisecond):
 		}
 	}
@@ -438,6 +439,37 @@ func TestReadDir(t *testing.T) {
 	}
 	if _, err := readDir(dir); !os.IsNotExist(err) {
 		t.Errorf("readDir of a deleted directory: %v", err)
+	}
+}
+
+// TestReadDirWalk walks as filepath.WalkDir does: links not followed,
+// skipped directories, a missing root.
+func TestReadDirWalk(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"a.txt": "", "skip/b.txt": "", "sub/c.txt": "", "sub/skip/d.txt": "", "z/e.txt": ""})
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink(filepath.Join(dir, "sub"), filepath.Join(dir, "link")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	visits := func(walk func(string, fs.WalkDirFunc)) []string {
+		var got []string
+		walk(dir, func(path string, d fs.DirEntry, err error) error {
+			got = append(got, fmt.Sprint(path, d != nil && d.IsDir(), err != nil))
+			if d != nil && d.Name() == "skip" {
+				return filepath.SkipDir
+			}
+			return nil
+		})
+		walk(filepath.Join(dir, "missing"), func(path string, d fs.DirEntry, err error) error {
+			got = append(got, fmt.Sprint(path, d != nil, os.IsNotExist(err)))
+			return nil
+		})
+		return got
+	}
+	want := visits(func(root string, fn fs.WalkDirFunc) { _ = filepath.WalkDir(root, fn) })
+	if got := visits(walkDir); !slices.Equal(got, want) {
+		t.Errorf("walkDir visits\n%q\nwant\n%q", got, want)
 	}
 }
 

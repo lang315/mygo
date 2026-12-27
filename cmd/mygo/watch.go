@@ -355,7 +355,7 @@ func snapshot(in *buildInputs) map[string]string {
 	for _, dir := range in.embedTrees {
 		// A file in a new subdirectory is embedded too, and inputs only
 		// refresh after a build, so the trees are watched whole.
-		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		walkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			switch {
 			case err != nil:
 				s[path] = "-"
@@ -416,7 +416,7 @@ func snapshot(in *buildInputs) map[string]string {
 		tree(t)
 	}
 	for _, dir := range in.natives {
-		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		walkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			switch {
 			case err != nil:
 				s[path] = "-"
@@ -446,6 +446,35 @@ func readDir(name string) ([]os.DirEntry, error) {
 	entries, err := f.ReadDir(-1)
 	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	return entries, err
+}
+
+// walkDir is filepath.WalkDir, but lists directories with readDir, so that
+// it neither takes a directory that another process renames for missing
+// nor stops the rename.
+func walkDir(root string, fn fs.WalkDirFunc) {
+	var walk func(path string, d fs.DirEntry) error
+	walk = func(path string, d fs.DirEntry) error {
+		if err := fn(path, d, nil); err != nil || !d.IsDir() {
+			return err
+		}
+		entries, err := readDir(path)
+		if err != nil {
+			if err := fn(path, d, err); err != nil {
+				return err
+			}
+		}
+		for _, e := range entries {
+			if err := walk(filepath.Join(path, e.Name()), e); err != nil && err != filepath.SkipDir {
+				return err
+			}
+		}
+		return nil
+	}
+	if info, err := os.Lstat(root); err != nil {
+		fn(root, nil, err)
+	} else {
+		walk(root, fs.FileInfoToDirEntry(info))
+	}
 }
 
 // watch polls every interval and sends the paths of the inputs that changed
