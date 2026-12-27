@@ -131,17 +131,23 @@ func TestPasteAcrossGroups(t *testing.T) {
 }
 
 func TestPasteSetThatPanicsLeavesItsRow(t *testing.T) {
+	got := reports(t)
 	tt, grid, _ := pasteGrid(t)
+	setErr := errors.New("set")
 	grid.EditColumn("Name", CellEditor[acct]{Set: func(a *acct, s string) {
 		a.name = s
 		if s == "bad" {
-			panic(errors.New("set"))
+			panic(setErr)
 		}
 	}})
 	settleTable(tt)
 	click(t, tt, "ann")
 	paste(tt, "a\nbad\nc")
 	rowsAre(t, grid, "a 30", "bob 10", "c 20")
+	// The report is posted: take it, so that it cannot reach a later test.
+	if r := received(t, got); r.v != setErr {
+		t.Fatalf("reported %v, want %v", r.v, setErr)
+	}
 }
 
 func TestPasteFromTheEditMenu(t *testing.T) {
