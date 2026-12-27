@@ -3,6 +3,7 @@ package automationcli
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -153,7 +154,10 @@ func (f *fakeApp) serve(t *testing.T) string {
 // accept answers the connections of l until the test ends.
 func (f *fakeApp) accept(t *testing.T, l net.Listener) {
 	var conns sync.WaitGroup
-	t.Cleanup(conns.Wait) // runs after the listener closes (cleanups are LIFO); a connection ends when its CLI run closes it
+	// Runs after the listener closes (cleanups are LIFO). The fake app closes
+	// its connections when the test ends: on Windows a Unix socket's pending
+	// read sometimes never learns that the client closed it.
+	t.Cleanup(conns.Wait)
 	t.Cleanup(func() { l.Close() })
 	conns.Go(func() {
 		for {
@@ -163,6 +167,7 @@ func (f *fakeApp) accept(t *testing.T, l net.Listener) {
 			}
 			conns.Go(func() {
 				defer c.Close()
+				defer context.AfterFunc(t.Context(), func() { c.Close() })()
 				sc := bufio.NewScanner(c)
 				for sc.Scan() {
 					var req struct {
